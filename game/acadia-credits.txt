@@ -10,3 +10,13 @@ https://www.nps.gov/thingstodo/hike-ocean-path-trail.htm
 
 For the geographic datasets, licences and measured resolutions, see acadia-scenery-credits.txt.
 For species, recording locations, recordists and audio licences, see soundscape-credits.txt and field-audio-credits.txt.
+
+OTTER CLIFF TERRAIN
+NOAA National Geodetic Survey Maine coastal topobathymetric lidar (2022–2023),
+distributed by NOAA Office for Coastal Management. The Otter Cliff inset
+uses a 1 m coastal surface and classified dry ground returns from tile
+20221121_564500e_4907000n, projected into the local game terrain. NAVD88,
+Geoid18. The survey covers the cliff and near seabed. Nodata and the unsurveyed
+outer seabed use the existing game surface.
+https://www.fisheries.noaa.gov/inport/item/77189
+https://www.fisheries.noaa.gov/inport/item/77200

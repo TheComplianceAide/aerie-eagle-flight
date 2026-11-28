@@ -1,0 +1,12 @@
+Surry Mountain Dam rockfill
+
+Gray Rocks by Dimitrios Savva, Poly Haven, CC0 1.0.
+https://polyhaven.com/a/gray_rocks
+https://polyhaven.com/license
+
+Aerie adapted the photographed color, displacement and ambient occlusion from
+the 1.8 m scan. The local receiver atlas uses the existing game terrain and
+quarry stone placements. The scan supplies representative rock appearance.
+
+Site reference: U.S. Army Corps of Engineers, New England District.
+https://www.nae.usace.army.mil/Missions/Civil-Works/Flood-Risk-Management/New-Hampshire/Surry/

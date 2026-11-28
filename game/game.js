@@ -25,6 +25,14 @@
   let renderer, scene, camera, world, eagle, player, gaze, cameraTarget;
   let gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
+    if(scene?.userData.surryFill){
+      scene.userData.surryFill.dispose();
+      scene.userData.surryFill=null;
+    }
+    if(world?.nuggetOutwash){
+      world.nuggetOutwash.dispose();
+      world.nuggetOutwash=null;
+    }
     terrainShadows?.dispose();terrainShadows=null;
     canopy?.dispose();
     geology?.dispose();
@@ -605,6 +613,10 @@
       }
       loadPromise=Promise.all([assets,world.ready,eagle.ready,geology?.ready,fieldScenery?.ready]);
       await loadPromise;
+      if(region==='alaska'&&window.installNuggetOutwash){
+        try{world.nuggetOutwash=await window.installNuggetOutwash(THREE,renderer,scene,world);}
+        catch(error){console.warn('Nugget Falls uses its default outwash material.',error);}
+      }
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
@@ -613,6 +625,10 @@
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);
+      if(region==='surry'&&renderer.capabilities.isWebGL2&&window.installSurryRockfill){
+        try{scene.userData.surryFill=await window.installSurryRockfill(THREE,scene,world);}
+        catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
+      }
       terrainShadows=window.makeTerrainShadows(THREE,renderer,scene,world);
       window.addShoreContact?.(THREE,renderer,scene,world,camera);
       window.skipUnseenDraws?.(THREE,renderer,scene,world,eagle.object);

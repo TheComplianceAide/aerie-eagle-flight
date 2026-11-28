@@ -1,0 +1,13 @@
+NUGGET FALLS OUTWASH · MENDENHALL LAKE
+
+Dry River Pebbles by Amal Kumar and Gravelly Sand by Dario Barresi, from
+Poly Haven, CC0. The local material combines their color, normal, roughness
+and relief maps. Scatter locations and stone thickness are illustrative.
+https://polyhaven.com/a/dry_river_pebbles
+https://polyhaven.com/a/gravelly_sand
+https://polyhaven.com/license
+
+The U.S. Geological Survey describes sand and gravel outwash in the
+Mendenhall Glacier forefield and lake margin.
+https://pubs.usgs.gov/of/1972/0255/report.pdf
+https://pubs.usgs.gov/of/2004/1220/
