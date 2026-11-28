@@ -30,6 +30,8 @@
       source:'USGS 3DEP 1/3-arcsecond DEM and USDA California 2022 60 cm NAIP, Yosemite National Park'},
     watchman:{name:'The Watchman · observation station and andesite rim',asset:'watchman',source:'USGS 3DEP, Oregon DOGAMI 2010 lidar and USDA NAIP'},
     cleetwood:{name:'Cleetwood Cove · trail, boulder shore and submerged shelf',asset:'cleetwood',source:'USGS 3DEP, DOGAMI lidar, USDA NAIP and July 2000 USGS multibeam bathymetry'},
+    pumicecastle:{name:'Pumice Castle · east caldera wall',asset:'pumicecastle',water:1880.62,
+      source:'NOAA Oregon DOGAMI 2010 lidar, USGS 3DEP, USDA NAIP, and a public-domain Heather Wright USGS field photograph'},
     crater:{name:'Wizard Island · crater rim and lava apron',asset:'crater',water:1880.62,source:'USGS 3DEP and USDA NAIP, Crater Lake, Oregon'},
     winnipesaukee:{name:'Rattlesnake Island · high spine and shore ledges',asset:'winnipesaukee',water:153.11,source:'USGS 3DEP and USDA NAIP, Lake Winnipesaukee, New Hampshire'},
     dixville:{name:'Mount Gloriette · western notch wall',asset:'dixville',source:'USGS 3DEP and USDA NAIP, Dixville Notch, New Hampshire'},
@@ -45,7 +47,7 @@
   const available=new Map(),pending=new Map();
   const ease=x=>{const f=Math.max(0,Math.min(1,x));return f*f*(3-2*f);};
   const url=file=>window.aerieAssetURL?.(file)||file;
-  function decode(spec,buffer){
+  function decode(spec,buffer,photoImage){
     const head=new DataView(buffer);
     const version=head.getUint16(4,true);
     if(head.getUint32(0)!==0x41524631||(version!==1&&version!==2))throw Error('Unreadable regional terrain survey');
@@ -129,6 +131,7 @@
       :spec.island?window.makeAcadiaLedgeSurf?.bedWeight:null;
     function fitElevation(x,z,h,base,w){
       const fitted=base+(h-base)*w;
+      if(spec.asset==='pumicecastle')return base+(fitted-base)*ease((Math.min(base,h)-1884.)/12.);
       if(spec.water===undefined||h>spec.water+.12)return fitted;
       const deep=Math.min(base,h),weight=surveyedBed?.(x,z)||0;
       return deep+(fitted-deep)*weight;
@@ -199,7 +202,8 @@
       material.uniforms={...initialMaterial.uniforms};
       if(material.uniforms.linearOutput)material.uniforms.linearOutput={value:false};
       const hasDetail=material.uniforms.detailOrtho!==undefined;
-      const photo=texture('landform-'+spec.asset+'-aerial.webp');
+      const photo=photoImage?new T.Texture(photoImage):texture('landform-'+spec.asset+'-aerial.webp');
+      if(photoImage){photo.anisotropy=12;photo.needsUpdate=true;}
       if(spec.style==='alaska')material.uniforms.localPhoto={value:photo};
       else if(spec.style)material.uniforms.photo={value:photo};
       else if(hasDetail)material.uniforms.detailOrtho={value:photo};
@@ -238,6 +242,52 @@
       }else if(hasDetail)material.fragmentShader=material.fragmentShader.replace('photo=mix(photo,texture2D(detailOrtho,vec2(focus.x,-focus.y)/2900.+.5).rgb,blend);',
         'photo=mix(photo,texture2D(detailOrtho,'+localUV+').rgb,landformHorizon.w);');
       else material.fragmentShader=material.fragmentShader.replace('texture2D(aerial,photoUv)','texture2D(aerial,'+localUV+')');
+      if(spec.asset==='pumicecastle'){
+        // Reuse the near-field aerial map in the inactive far-field binding.
+        material.uniforms.ranges={value:initialMaterial.uniforms.aerial.value};
+        material.fragmentShader=material.fragmentShader
+          .replace(/vec3 photo=mix\(texture2D\(aerial,[^;]+;/,`
+            vec2 castleUV=${localUV};
+            vec4 castleAtlas=texture2D(aerial,vec2(castleUV.x,.546875+.4375*castleUV.y));
+            vec3 photo=mix(texture2D(ranges,photoUv).rgb,castleAtlas.rgb,
+                           landformHorizon.w*smoothstep(1885.,1898.,wp.y)*.67);`)
+          .replace('float squallShade=craterShade(wp);',`/* Pumice Castle field photograph and measured carrier. */
+float stoneSite=landformHorizon.w*smoothstep(1885.,1898.,wp.y);
+float bareWall=(1.-smoothstep(.065,.54,max(dense,landformHorizon.z)))*smoothstep(.12,.67,1.-normal.y);
+float castleRock=castleAtlas.a*bareWall;
+if(stoneSite>.002){
+  // V runs up the wall. One exposure has subvertical tephra pillars, while
+  // the neighboring dacite and talus use the neutral specimen from the same
+  // photograph. A world-space phase keeps the features still as we move.
+  vec2 localWall=vec2(dot(wp.xz-vec2(5444.,1827.),vec2(.46,.888)),
+                      wp.y-2111.0-.034*(wp.x-5444.)+.071*(wp.z-1827.));
+  vec2 wallA=abs(mod(localWall*vec2(.061,.041)+vec2(.35,.65),2.)-1.);
+  vec2 wallB=abs(mod(mat2(.985,.173,-.173,.985)*localWall*vec2(.087,.049)+vec2(.38,.25),2.)-1.);
+  vec3 orangeA=texture2D(aerial,vec2(.016,.078)+wallA*.436).rgb;
+  vec3 orangeB=texture2D(aerial,vec2(.016,.078)+wallB*.436).rgb;
+  vec3 neutralA=texture2D(aerial,vec2(.516,.078)+wallA*.436).rgb;
+  vec3 neutralB=texture2D(aerial,vec2(.516,.078)+wallB*.436).rgb;
+  float seam=fieldGrain(localWall*.12+vec2(3.7,2.3));
+  vec3 orange=mix(orangeA,orangeB,seam);
+  vec3 neutral=mix(neutralA,neutralB,seam);
+  // A shallow slope preserves registered aerial color and existing tree
+  // transmission. A very steep wall no longer magnifies compressed ortho
+  // pixels into dark stretched streaks.
+  float jointBand=.72+.31*smoothstep(-.4,.75,sin(localWall.y*.34+sin(localWall.x*.1)*.66));
+  float toe=1.-smoothstep(210.,510.,d);
+  float fine=lum(soilCapture(sod,localWall*.52+vec2(.13,.37),4.).rgb);
+  neutral*=1.+(fine-.24)*.42*toe;
+  orange*=1.+(fine-.24)*.40*toe;
+  vec3 volcanic=mix(castleAtlas.rgb,neutral*jointBand,.69*bareWall);
+  volcanic=mix(volcanic,orange,clamp(castleRock*1.71,0.,1.));
+  float reliefLight=.80+.20*landformHorizon.x;
+  vec3 newReflectance=pow(max(volcanic,vec3(.009)),vec3(2.2))*(ambient+direct)*reliefLight;
+  float weight=stoneSite*(.17+.79*bareWall);
+  c=mix(c,newReflectance,clamp(max(weight,castleRock*stoneSite*1.28),0.,1.));
+}
+
+            float squallShade=craterShade(wp);`);
+      }
       if(spec.asset==='cabert')window.shadeCabertBanks(material,localUV,texture);
       if(spec.asset==='watchman'||spec.asset==='cleetwood'){
         // The broader caldera relief is several metres per texel. Retain its storm lighting
@@ -505,14 +555,25 @@
     }
     return {rect,edge,sample,height,surfacePatch,add,maskOriginal,spec,woodland,canopyObserved,watercourse};
   }
+  async function pumicePhoto(){
+    const image=new Image();
+    image.crossOrigin='anonymous';
+    image.decoding='async';
+    image.src=url('landform-pumicecastle-aerial.webp');
+    await image.decode();
+    if(image.naturalWidth!==1024||image.naturalHeight!==1024)throw Error('Invalid Pumice Castle texture bounds');
+    return image;
+  }
   async function prepare(region){
     if(!catalog[region])return;
     if(!pending.has(region)){
       const spec=catalog[region];
-      const load=fetch(url('landform-'+spec.asset+'.bin')).then(r=>{
+      const terrainBytes=fetch(url('landform-'+spec.asset+'.bin')).then(r=>{
         if(!r.ok)throw Error('Terrain survey '+r.status);
         return r.arrayBuffer();
-      }).then(bytes=>{available.set(region,decode(spec,bytes));}).catch(e=>{
+      });
+      const inputs=region==='pumicecastle'?Promise.all([terrainBytes,pumicePhoto()]):terrainBytes.then(bytes=>[bytes]);
+      const load=inputs.then(([bytes,photo])=>{available.set(region,decode(spec,bytes,photo));}).catch(e=>{
         pending.delete(region);console.warn('Regional landmark terrain unavailable',region,e.message);
       });
       pending.set(region,load);

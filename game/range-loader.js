@@ -40,6 +40,8 @@
     }[region]||[];
     if(lakes||region==='crater')surveyDetail.push('terrain-indices.js');
     if(['surry','dixville','yosemite','lofoten'].includes(region))surveyDetail.push('regional-field-fixtures.js');
+    const pumiceMode=region==='crater'?new URLSearchParams(location.search).get('pumiceCastle'):'0';
+    const pumiceSeams=pumiceMode!=='0'&&pumiceMode!=='control'?open('castle-seams.js').catch(()=>{}):null;
     const geodata={
       acadia:['geodata-coast.js'],
       alaska:['geodata-mendenhall.js','geodata-canopy.js'],
@@ -62,6 +64,10 @@
       ? Promise.all([open('close-tree-detail.js'),open('close-bark-material.js').catch(()=>{}),open('veteran-trees.js').catch(()=>{})]).then(()=>open(name)) : open(name))]);
     const lakeBays=window.aerieLakeBankSites?.[region]||[];
     const extraSurveys=region==='acadia'?['eggrock','bakerisland']:region==='yosemite'?['yosemitefalls']:region==='crater'?['watchman','cleetwood']:region==='swiss'?[...lakeBays,'frunden']:region==='lofoten'?[...lakeBays,'korten','reine','reinebringen']:lakeBays;
+    if(pumiceSeams){
+      await pumiceSeams;
+      if(typeof window.aeriePumiceBoundary==='function')extraSurveys.push('pumicecastle');
+    }
     const secondarySurvey={canyon:'canyonshelves',lofoten:'hamnoy',swiss:'swisswest',labrador:'cabert',yosemite:'yosemitesummits'}[region];
     await Promise.all([...extraSurveys.map(name=>window.aerieRegionalLandforms.prepare(name)),region==='acadia'?Promise.all([window.prepareAcadiaStationCrowns(),window.prepareBakerSlabs(),window.prepareAcadiaLedgeField()]):region==='yellowstone'?null:window.prepareRangeRelief(region),window.aerieRegionalLandforms.prepare(region),(lakes||['alaska','yosemite','crater'].includes(region))?window.aerieTerrainIndices.prepare(region):null,secondarySurvey?window.aerieRegionalLandforms.prepare(secondarySurvey):null,region==='moosehead'?window.prepareMooseheadUplands():null]);
   };

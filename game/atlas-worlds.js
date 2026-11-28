@@ -570,7 +570,15 @@ class Water extends Mesh {
   const yosemiteFallsTerrain=region==='yosemite'?window.aerieRegionalLandforms.get('yosemitefalls'):null;
   const fallsBoundary=yosemiteFallsTerrain?window.makeYosemiteFallsBoundary(THREE,yosemiteFallsTerrain.rect):null;
   const easternSummits=region==='yosemite'?window.aerieRegionalLandforms.get('yosemitesummits'):null;
+  const pumiceMode=region==='crater'?new URLSearchParams(location.search).get('pumiceCastle'):'0';
+  const loadedCastle=pumiceMode!=='0'&&pumiceMode!=='control'&&typeof window.aeriePumiceBoundary==='function'
+    ?window.aerieRegionalLandforms.get('pumicecastle'):null;
+  const castleArea=loadedCastle?.rect?.length===4&&loadedCastle.rect.every((value,i)=>value===[5300,1710,5580,1960][i])
+    ?loadedCastle:null;
   const craterAreas=region==='crater'?['watchman','cleetwood'].map(name=>window.aerieRegionalLandforms.get(name)):[];
+  if(castleArea)craterAreas.push(castleArea);
+  let castleSurface=null;
+  const castleBoundary=castleArea?window.aeriePumiceBoundary(castleArea.rect):null;
   function craterAreaAt(x,z){return craterAreas.find(a=>x>a.rect[0]&&x<a.rect[2]&&z>a.rect[1]&&z<a.rect[3]);}
   const namedBays=window.aerieLakeBankSites?.[region]||[];
   const bankSurveys=namedBays.map(name=>window.aerieRegionalLandforms.get(name)).filter(Boolean);
@@ -611,7 +619,10 @@ class Water extends Mesh {
     if(yosemiteFallsTerrain)base=yosemiteFallsTerrain.height(x,z,fallsBoundary.corrected(x,z,base,regionalElevation));
     if(easternSummits)base=easternSummits.height(x,z,base);
     if(acadia){const site=islandAt(x,z);if(site)base=site.height(x,z,base);}
-    if(craterAreas.length){const site=craterAreaAt(x,z);if(site)base=site.height(x,z,base);}
+    if(craterAreas.length){
+      const site=craterAreaAt(x,z);
+      if(site)base=site===castleArea?(castleSurface?.(x,z)??site.height(x,z,base)):site.height(x,z,base);
+    }
     if(bankSurveys.length){const bank=bayAt(x,z);if(bank)base=bank.height(x,z,base);}
     if(!brookGrid||!insideBrook(x,z))return kineo?kineo.elevation(x,z,base):base;
     const dx=x-localDEM.x,dz=z-localDEM.z,h=localDEM.half;
@@ -1427,6 +1438,7 @@ class Water extends Mesh {
     return {uniforms,terrainEdges,update,calderaBed,closestBank};
   }
   const shoreDetail=settings.water!==undefined?localShoreField():null;
+  castleSurface=castleArea?.surfacePatch(5440,1835,190,(x,z)=>regionalElevation(x,z,false));
   if(region==='crater')ship=window.makePhantomShip(THREE,scene,texture,settings.water+.16);
 
   // Keep one ground mesh per 64 m square. Refine the survey near the eagle
@@ -1585,6 +1597,7 @@ class Water extends Mesh {
     const otterCut=otterPatch?.refineTile(THREE,grid,nx,nz,elevation);
     fallsBoundary?.observe(left,top,width,depth,nx,nz,grid);
     shoreDetail?.terrainEdges(grid,localBed);
+    if(!localBed)castleBoundary?.collect(grid,left,top,width,depth,nx,nz);
     const mountCut=!mountMajorTile&&mountMajorFocus?.refine(grid,left,top,width,depth,nx,nz);
     if(mountCut)mountMajorTile=mountCut;
     if(window.aerieTerrainIndices&&!localBed&&!otterCut&&!mountCut){
@@ -1888,7 +1901,10 @@ class Water extends Mesh {
     if(footbridge?.contains(tree.x,tree.z)&&!tree.observedCreek)return;
     if((reineTerrain?.edge(tree.x,tree.z)>.2||reineWall?.edge(tree.x,tree.z)>.2)&&!tree.measuredReine)return;
     if(cityPark?.ownsCanopy(tree.x,tree.z)&&!tree.observedRiverPark)return;
-    if(craterAreas.length&&!tree.measuredCrater&&craterAreaAt(tree.x,tree.z)?.edge(tree.x,tree.z)>.40)return;
+    if(craterAreas.length&&!tree.measuredCrater){
+      const site=craterAreaAt(tree.x,tree.z);
+      if(site&&site!==castleArea&&site.edge(tree.x,tree.z)>.40)return;
+    }
     if(bankHabitat&&!measuredBank&&bankHabitat.ownsTree(tree.x,tree.z))return;
     if(acadia&&window.acadiaSandOpening(tree.x,tree.z))return;
     if(cabert&&!tree.measuredCabert&&cabert.ownsCrowns(tree.x,tree.z))return;
@@ -2109,6 +2125,12 @@ class Water extends Mesh {
     landmarks.push({name:'Reine stockfish racks',x:2168,z:4360,approach:[2295,4334,2168,4360,24,0,10]});
     landmarks.push({name:'Olstinden',x:1570,z:1780,approach:[2570,2250,1570,1780,370,0,2]});
   }
+  if(castleArea||pumiceMode==='control'){
+    landmarks.push(
+      {name:'Pumice Castle · Face Pass',x:5444,z:1827,approach:[5344,1900,5430,1765,22,-12,19]},
+      {name:'Pumice Castle · Rim Glide',x:5444,z:1827,approach:[5432,1893,5453,1740,28,-18,26]}
+    );
+  }
   if(roofHeight?.colony)landmarks=[...landmarks,roofHeight.colony.landmark];
   if(brook)landmarks=[...landmarks,{name:brook.name}];
   if(ship)landmarks=landmarks.map(mark=>mark.name===ship.mark.name?ship.mark:mark);
@@ -2147,7 +2169,7 @@ class Water extends Mesh {
   if(dam?.park&&waterfalls)waterfalls.impacts.push(dam.park.impact);
   if(reinevatnet){world.channelWater=reinevatnet.at;world.reinevatnet=reinevatnet;}
   if(reineTerrain){world.reineVillage=reineVillage;world.reineVessel=reineVessel;world.blocksInfillTree=(x,z)=>reineTerrain.edge(x,z)>.2||reineWall?.edge(x,z)>.2;}
-  if(craterStructures){world.craterRim=craterStructures;world.hydrography=survey;world.blocksInfillTree=(x,z)=>craterAreaAt(x,z)?.edge(x,z)>.40;}
+  if(craterStructures){world.craterRim=craterStructures;world.hydrography=survey;world.blocksInfillTree=(x,z)=>{const area=craterAreaAt(x,z);return area!==castleArea&&area?.edge(x,z)>.40;};}
   const openRoad=craterStructures?.blocksLooseClutter||reineVillage?.blocks||resort?.openRoadAt||bankHabitat?.managedGround||dam?.park?.managedGround;
   if(openRoad)world.openRoadAt=openRoad;
   if(waterfront||bankHabitat||resort||cityPark)world.blocksInfillTree=(x,z)=>
@@ -2165,7 +2187,13 @@ class Water extends Mesh {
   if(easternSummits)world.easternSummits=easternSummits.add(THREE,scene,terrain,(x,z)=>regionalElevation(x,z,false),texture);
   for(const area of craterAreas){
     const underlying=area.spec.asset==='watchman'?(x,z)=>landmarkTerrain.height(x,z,regionalElevation(x,z,false)):(x,z)=>regionalElevation(x,z,false);
-    area.add(THREE,scene,terrain,underlying,texture);
+    const seam=area===castleArea?castleBoundary.finish(underlying):null;
+    const carrier=seam?.height??underlying;
+    const meshes=area.add(THREE,scene,terrain,carrier,texture);
+    if(area===castleArea){
+      castleSurface=area.surfacePatch(5440,1835,190,carrier);
+      world.pumiceCastle={meshes,material:meshes.children[0].material,surface:castleSurface,seam,area};
+    }
   }
   waterfront?.finishIslandTerrain(world.landformMesh);
   if(reineWall)world.reineWall=reineWall.add(THREE,scene,terrain,(x,z)=>regionalElevation(x,z,false),texture);
