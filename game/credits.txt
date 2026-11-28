@@ -104,6 +104,8 @@ https://polyhaven.com/a/industrial_sunset_02_puresky
 
 DETAILED ALASKA SURVEY
 
+Nugget Falls gravel and sand detail uses the CC0 scans credited in nugget-outwash/credits.txt.
+
 ArcticDEM v4.1, Porter et al. (2023), Polar Geospatial Center. CC BY 4.0. Regional terrain reprojected, sampled and shaded. The 2-metre source is sampled at 3 metres in the western crest area and 8 metres across the broader detailed area.
 https://doi.org/10.7910/DVN/3VDC4W
 Juneau Icefield 1770–2020, Davies, Bethan (2024), Mendeley Data V3. CC BY 4.0. Historical aerial texture detail blended onto stable bedrock.
@@ -329,6 +331,7 @@ Surry Dam model referenced the U.S. Army Corps of Engineers, New England Distric
 https://www.nae.usace.army.mil/Missions/Recreation/Surry-Mountain-Lake/
 https://www.hec.usace.army.mil/sustainablerivers/sites/connecticut/
 https://polyhaven.com/a/qwantani_late_afternoon_puresky
+The close dam rockfill uses the CC0 scan credited in surry-rockfill/credits.txt.
 
 Keene municipal buildings from City of Keene GIS footprints and elevation. Additional footprints © Microsoft, Open Database License. Selected roads from the U.S. Census Bureau TIGER/Line 2024. Bricks101, Asphalt011 and Concrete034 from ambientCG, CC0.
 https://keenenh.gov/online-services/gis-and-mapping-services/

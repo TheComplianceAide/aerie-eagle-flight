@@ -1,6 +1,8 @@
 /* Registered terrain, aerial imagery and original 3D waterfront structures. */
-window.makeWinnipesaukeeWaterfront=function(T,scene,texture){
-  const {tiles,settlement,features,launches,landmarks}=window.WINNIPESAUKEE_WATERFRONT;
+window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
+  const {tiles,settlement:stockSettlement,features,launches,landmarks:stockLandmarks}=window.WINNIPESAUKEE_WATERFRONT;
+  const settlement=depot?{...stockSettlement,buildings:stockSettlement.buildings.filter(([polygon])=>!depot.exactBox(polygon))}:stockSettlement;
+  const landmarks=arrival?[...stockLandmarks,arrival]:stockLandmarks;
   const {smoothstep,lerp}=T.MathUtils;
   const decode=string=>Uint8Array.from(atob(string),c=>c.charCodeAt(0));
   const surveys=tiles.map(tile=>({...tile,grid:new Int16Array(decode(tile.heights).buffer)}));
@@ -785,6 +787,7 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture){
     }
     function addObstacle(x,z,r,y){obstacles.push({x,z,r,y});}
 
+    const depotRoof=depot?.build(T,{materials,finish,box,beam,section,waterLevel,elevation:ground});
     const alton=features.alton;
     if(alton.bandstand){
       const f=footprint(alton.bandstand),platform=footprint(alton.bandstandPlatform||alton.bandstand);
@@ -1081,7 +1084,7 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture){
       instances.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.computeBoundingSphere();root.add(mesh);
     }
     return (x,z)=>{
-      let y=Math.max(vesselHeight(x,z),dockHeight(x,z),arrowHeight(x,z),stationRoof(x,z));
+      let y=Math.max(vesselHeight(x,z),dockHeight(x,z),arrowHeight(x,z),stationRoof(x,z),depotRoof?.(x,z)??-Infinity);
       for(const o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r)y=Math.max(y,o.y);
       return y;
     };

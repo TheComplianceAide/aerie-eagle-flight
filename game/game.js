@@ -25,6 +25,18 @@
   let renderer, scene, camera, world, eagle, player, gaze, cameraTarget;
   let gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
+    if(world?.castleSurface){
+      world.castleSurface.dispose();
+      world.castleSurface=null;
+    }
+    if(scene?.userData.surryFill){
+      scene.userData.surryFill.dispose();
+      scene.userData.surryFill=null;
+    }
+    if(world?.nuggetOutwash){
+      world.nuggetOutwash.dispose();
+      world.nuggetOutwash=null;
+    }
     terrainShadows?.dispose();terrainShadows=null;
     canopy?.dispose();
     geology?.dispose();
@@ -533,10 +545,28 @@
       last=performance.now();graphicsLost=false;graphicsRecovery.close();syncAudio();
     });
   }
-  async function init() {
-    if (world && eagle && loadPromise) return loadPromise;
+  function releaseMountMajorRange(){
+    disposeCanopy();
+    updateLight?.releaseReflection?.();
+    scene?.userData.mountMajorFocus?.dispose();
+    const previous=renderer;
+    renderer=scene=camera=world=eagle=loadPromise=dynamics=null;
+    gameVision=perching=perchRoute=perchMarker=windSoarer=null;
+    updateLight=updateWeather=updateOptics=updateTalus=updateForest=updateHabitat=updateUnderstory=updateMist=null;
+    // The monitor reports context loss from canvases attached to the document.
+    previous?.domElement.remove();
+    previous?.dispose();
+    previous?.forceContextLoss();
+    if(graphicsLost){graphicsLost=false;graphicsRecovery.close();}
+  }
+  async function init(departure) {
     const region=el("worldPicker")?.value||"swiss";
-    await loadFlightRange(region);
+    const wantsMountMajor=region==='winnipesaukee'&&departure==='mount-major';
+    if(world&&eagle&&loadPromise){
+      if(region!=='winnipesaukee'||wantsMountMajor===Boolean(world.mountMajorFocus))return loadPromise;
+      releaseMountMajorRange();
+    }
+    await loadFlightRange(region,departure);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
     const advancedMaterials=renderer.capabilities.isWebGL2;
     await Promise.all([window.aerieWaterOpacity.prepare(region,advancedMaterials),
@@ -546,6 +576,10 @@
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
     scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(76,1,.035,["winnipesaukee","moosehead","surry"].includes(region)?83000:49000);
     camera.layers.enable(1); // Sediment, prints and the water surface itself belong in the direct view.
+    if(wantsMountMajor){
+      try{scene.userData.mountMajorFocus=await window.prepareMountMajorFocus?.(THREE,renderer.capabilities);}
+      catch(error){console.warn('Mount Major uses its default terrain.',error);}
+    }
     player=new THREE.Vector3();gaze=new THREE.Vector3();cameraTarget=new THREE.Vector3();
     previousOffset=new THREE.Vector3();transitionOffset=new THREE.Vector3();
     previousRotation=new THREE.Quaternion();transitionRotation=new THREE.Quaternion();
@@ -562,7 +596,7 @@
     try {
       scene.userData.geodata=await window.prepareAerieGeodata(THREE,region,renderer.capabilities.maxTextureSize);
       const factory={swiss:window.makeWorld,alaska:window.makeAlaska,canyon:window.makeCanyon,yellowstone:window.makeYellowstone}[region];
-      world=region==='yellowstone'?await factory(THREE,scene,launchPicker.value):
+      world=region==='yellowstone'?await factory(THREE,scene,departure):
         factory?await factory(THREE,scene):await window.makeAtlasWorld(THREE,scene,region);
       world.region=region;
       world.geodata=scene.userData.geodata;
@@ -605,6 +639,10 @@
       }
       loadPromise=Promise.all([assets,world.ready,eagle.ready,geology?.ready,fieldScenery?.ready]);
       await loadPromise;
+      if(region==='alaska'&&window.installNuggetOutwash){
+        try{world.nuggetOutwash=await window.installNuggetOutwash(THREE,renderer,scene,world);}
+        catch(error){console.warn('Nugget Falls uses its default outwash material.',error);}
+      }
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
@@ -613,14 +651,18 @@
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);
+      if(region==='surry'&&renderer.capabilities.isWebGL2&&window.installSurryRockfill){
+        try{scene.userData.surryFill=await window.installSurryRockfill(THREE,scene,world);}
+        catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
+      }
       terrainShadows=window.makeTerrainShadows(THREE,renderer,scene,world);
       window.addShoreContact?.(THREE,renderer,scene,world,camera);
       window.skipUnseenDraws?.(THREE,renderer,scene,world,eagle.object);
       window.skipIdleTerrainReads?.(scene);
       await window.prepareFlightMaterials(THREE,renderer,scene,camera);
       const departingCanopy=canopy;
-      departingCanopy.ready?.then(()=>departingCanopy.warmApproachPrograms?.(camera));
-      if(launchPicker.value==='canopy'&&canopy.ready){
+      departingCanopy.ready?.then(()=>{if(canopy===departingCanopy)departingCanopy.warmApproachPrograms?.(camera);});
+      if(departure==='canopy'&&canopy.ready){
         // Start this departure beside its authored branches when bandwidth allows.
         // A slow optional pack can still hand over naturally in flight.
         let timer;
@@ -628,8 +670,11 @@
         finally{clearTimeout(timer);}
       }
     } catch(error) {
-      disposeCanopy();
-      loadPromise=null;world=null;eagle=null;renderer.dispose();renderer=null;
+      if(wantsMountMajor)releaseMountMajorRange();
+      else{
+        disposeCanopy();
+        loadPromise=null;world=null;eagle=null;renderer.dispose();renderer=null;
+      }
       if(graphicsLost){graphicsLost=false;graphicsRecovery.close();}
       throw error;
     } finally {
@@ -643,8 +688,7 @@
     const w=app.clientWidth,h=app.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
   }
   window.addEventListener("resize",resize);
-  function startFlight(){
-    const departure=launchPicker.value;
+  function startFlight(departure=launchPicker.value){
     const launch=world.launches?.[departure] || world.spawn;
     landmarkLook=subject=previousSubject=null;nextSighting=1.4;
     dynamics=makeFlight(launch,world);
@@ -665,10 +709,11 @@
   el("fly").onclick=async()=>{
     if(launchPending)return;
     if(soundOn)startAudio();
-    const button=el("fly");launchPending=true;button.disabled=true;button.lastChild.textContent=" Opening range…";
+    const button=el("fly"),departure=launchPicker.value,departureWasDisabled=launchPicker.disabled;
+    launchPending=true;button.disabled=true;launchPicker.disabled=true;button.lastChild.textContent=" Opening range…";
     try{
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      await init();startFlight();
+      await init(departure);startFlight(departure);
       const snapshot=savedFlight();
       if(snapshot){resumeSaved(snapshot);if(app.dataset.ticketLaunch!=="true")showDialog("pause");}
     }catch(error){
@@ -684,7 +729,7 @@
       el("summary").textContent=/webgl|graphics context/i.test(String(error))
         ?"3D graphics could not start. Reopen Aerie and try again."
         :"The range could not finish loading. Try again to reopen this flight.";
-    }finally{delete app.dataset.ticketLaunch;launchPending=false;button.disabled=false;flyLabel();}
+    }finally{delete app.dataset.ticketLaunch;launchPending=false;button.disabled=false;launchPicker.disabled=departureWasDisabled;flyLabel();}
   };
   // The access-pass script owns "Unlock this world"; otherwise offer a saved flight back.
   window.aerieFlyText=()=>savedFlight()?"Resume flight":"Take flight";

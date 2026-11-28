@@ -1,0 +1,516 @@
+{
+  "layouts": {
+    "512": {
+      "dimensions": [
+        512,
+        512,
+        4
+      ],
+      "sha256": "d3d4e3b2d3d697992144b51cda36ad6be1adaf60f5d616b967d396b138bb0cc8",
+      "bytes": 2214689,
+      "raw_bytes": 4194304,
+      "regional_statistics": {
+        "dry_river_pebbles": {
+          "q": [
+            0.3609,
+            0.4806,
+            0.5316,
+            0.5788
+          ],
+          "source_mean": 0.4177,
+          "regions": 158
+        },
+        "gravelly_sand": {
+          "q": [
+            0.4455,
+            0.4597,
+            0.476,
+            0.4951
+          ],
+          "source_mean": 0.4533,
+          "regions": 67
+        }
+      },
+      "stone_shapes": [
+        {
+          "outline": [
+            [
+              0.4142,
+              -0.3916
+            ],
+            [
+              0.2604,
+              0.3008
+            ],
+            [
+              0.1835,
+              0.3777
+            ],
+            [
+              -0.2011,
+              0.5315
+            ],
+            [
+              -0.2011,
+              0.5315
+            ],
+            [
+              -0.4319,
+              0.3008
+            ],
+            [
+              -0.4319,
+              0.3008
+            ],
+            [
+              -0.355,
+              -0.1608
+            ],
+            [
+              -0.1242,
+              -0.3916
+            ],
+            [
+              0.0296,
+              -0.4685
+            ],
+            [
+              0.3373,
+              -0.4685
+            ],
+            [
+              0.4142,
+              -0.3916
+            ]
+          ],
+          "diameter": 0.0508,
+          "tone": 0.49,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.494,
+              -0.131
+            ],
+            [
+              0.494,
+              -0.0133
+            ],
+            [
+              0.1411,
+              0.3396
+            ],
+            [
+              -0.0354,
+              0.3985
+            ],
+            [
+              -0.3295,
+              0.2808
+            ],
+            [
+              -0.4471,
+              0.1632
+            ],
+            [
+              -0.506,
+              -0.0133
+            ],
+            [
+              -0.4471,
+              -0.131
+            ],
+            [
+              -0.3883,
+              -0.1898
+            ],
+            [
+              0.1411,
+              -0.3662
+            ],
+            [
+              0.3764,
+              -0.3074
+            ],
+            [
+              0.4352,
+              -0.2486
+            ]
+          ],
+          "diameter": 0.0664,
+          "tone": 0.5317,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.5017,
+              -0.1948
+            ],
+            [
+              0.5017,
+              -0.1548
+            ],
+            [
+              0.0617,
+              0.5252
+            ],
+            [
+              -0.0983,
+              0.5252
+            ],
+            [
+              -0.4183,
+              0.4052
+            ],
+            [
+              -0.4583,
+              0.3652
+            ],
+            [
+              -0.4583,
+              0.3252
+            ],
+            [
+              -0.2983,
+              -0.3148
+            ],
+            [
+              -0.2183,
+              -0.3948
+            ],
+            [
+              -0.0183,
+              -0.4748
+            ],
+            [
+              0.3817,
+              -0.3548
+            ],
+            [
+              0.4617,
+              -0.2748
+            ]
+          ],
+          "diameter": 0.0977,
+          "tone": 0.6108,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.4865,
+              0.0071
+            ],
+            [
+              0.422,
+              0.3296
+            ],
+            [
+              0.3897,
+              0.3619
+            ],
+            [
+              0.1962,
+              0.3619
+            ],
+            [
+              -0.3522,
+              0.2006
+            ],
+            [
+              -0.4813,
+              0.0716
+            ],
+            [
+              -0.5135,
+              -0.1865
+            ],
+            [
+              -0.4813,
+              -0.251
+            ],
+            [
+              -0.449,
+              -0.2833
+            ],
+            [
+              -0.3845,
+              -0.3155
+            ],
+            [
+              0.2929,
+              -0.251
+            ],
+            [
+              0.422,
+              -0.1542
+            ]
+          ],
+          "diameter": 0.1211,
+          "tone": 0.46,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.3958,
+              -0.3169
+            ],
+            [
+              0.1311,
+              0.4184
+            ],
+            [
+              0.0722,
+              0.4772
+            ],
+            [
+              -0.0748,
+              0.5067
+            ],
+            [
+              -0.1631,
+              0.4772
+            ],
+            [
+              -0.3689,
+              0.2714
+            ],
+            [
+              -0.4278,
+              0.1537
+            ],
+            [
+              -0.2219,
+              -0.258
+            ],
+            [
+              -0.1042,
+              -0.3757
+            ],
+            [
+              0.1899,
+              -0.4933
+            ],
+            [
+              0.3075,
+              -0.4933
+            ],
+            [
+              0.3369,
+              -0.4639
+            ]
+          ],
+          "diameter": 0.1328,
+          "tone": 0.597,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.489,
+              0.0192
+            ],
+            [
+              0.489,
+              0.068
+            ],
+            [
+              0.4402,
+              0.1167
+            ],
+            [
+              -0.3403,
+              0.2631
+            ],
+            [
+              -0.4867,
+              0.2387
+            ],
+            [
+              -0.511,
+              0.2143
+            ],
+            [
+              -0.511,
+              0.068
+            ],
+            [
+              -0.3647,
+              -0.2003
+            ],
+            [
+              -0.3403,
+              -0.2247
+            ],
+            [
+              0.1963,
+              -0.3711
+            ],
+            [
+              0.3426,
+              -0.3467
+            ],
+            [
+              0.367,
+              -0.3223
+            ]
+          ],
+          "diameter": 0.1602,
+          "tone": 0.2358,
+          "heightRatio": 0.14
+        },
+        {
+          "outline": [
+            [
+              0.5217,
+              -0.2246
+            ],
+            [
+              0.3695,
+              0.3188
+            ],
+            [
+              0.3043,
+              0.3841
+            ],
+            [
+              -0.087,
+              0.4928
+            ],
+            [
+              -0.2392,
+              0.4493
+            ],
+            [
+              -0.3696,
+              0.3406
+            ],
+            [
+              -0.4131,
+              -0.3116
+            ],
+            [
+              -0.3696,
+              -0.4855
+            ],
+            [
+              -0.3696,
+              -0.4855
+            ],
+            [
+              -0.3262,
+              -0.5072
+            ],
+            [
+              0.4999,
+              -0.2464
+            ],
+            [
+              0.5217,
+              -0.2246
+            ]
+          ],
+          "diameter": 0.1797,
+          "tone": 0.4818,
+          "heightRatio": 0.1418
+        }
+      ]
+    },
+    "256": {
+      "dimensions": [
+        256,
+        256,
+        4
+      ],
+      "sha256": "79ea0540b31b177096a1dfd81992f0caed11c5c4c0488d84571d39c05326919e",
+      "bytes": 544165,
+      "raw_bytes": 1048576,
+      "regional_statistics": {
+        "dry_river_pebbles": {
+          "q": [
+            0.3518,
+            0.4798,
+            0.5318,
+            0.588
+          ],
+          "source_mean": 0.4178,
+          "regions": 152
+        },
+        "gravelly_sand": {
+          "q": [
+            0.4452,
+            0.4593,
+            0.4758,
+            0.4956
+          ],
+          "source_mean": 0.4533,
+          "regions": 56
+        }
+      },
+      "stone_shapes": []
+    }
+  },
+  "source": [
+    {
+      "asset": "dry_river_pebbles",
+      "license": "CC0 1.0",
+      "credit": "Amal Kumar / Poly Haven",
+      "physical_width_m": 2.0,
+      "attribution": "https://polyhaven.com/a/dry_river_pebbles",
+      "images": {
+        "Diffuse": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_river_pebbles/dry_river_pebbles_diff_1k.jpg",
+          "sha256": "fee6e37afda0396857e0b7ae79fb7eaf3aa40eab71fba0cbb66d43f258f564a6",
+          "provider_md5": "970ed34655bdf437d6016b130742668f"
+        },
+        "nor_gl": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_river_pebbles/dry_river_pebbles_nor_gl_1k.jpg",
+          "sha256": "6e266f6cde5ed79b103533bd14bb4a29fbb5966c00782790bd5db41d12ab4e97",
+          "provider_md5": "309cc625d2f3834f281720bdd1d8cdbe"
+        },
+        "Displacement": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_river_pebbles/dry_river_pebbles_disp_1k.jpg",
+          "sha256": "0356b989d8875c6c061ed78ff1f4e0551ffab11ab563e2fe9c50f8c988f726aa",
+          "provider_md5": "e866f543f22b2380919222a4a04eecea"
+        },
+        "Rough": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_river_pebbles/dry_river_pebbles_rough_1k.jpg",
+          "sha256": "2a108753c134f2d755613b45dff51f65193b609ffe5277498350befcbf190a5a",
+          "provider_md5": "8e07eb86e5850fc7568344009b2065ef"
+        }
+      }
+    },
+    {
+      "asset": "gravelly_sand",
+      "license": "CC0 1.0",
+      "credit": "Dario Barresi / Poly Haven",
+      "physical_width_m": 2.5,
+      "attribution": "https://polyhaven.com/a/gravelly_sand",
+      "images": {
+        "Diffuse": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_diff_1k.jpg",
+          "sha256": "bc1624594ce807f04eaa023f6f9df93ffefd20904570cd46ca302b954ef80eec",
+          "provider_md5": "16b7593a26ce1bd43f1d95e61dc25f05"
+        },
+        "nor_gl": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_nor_gl_1k.jpg",
+          "sha256": "7ccb08525d46520a6d00262f4f73483b3569cc6cbc2908da069f033290d1c2f8",
+          "provider_md5": "92053a3e135c938def2dc974c76e3763"
+        },
+        "Displacement": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_disp_1k.jpg",
+          "sha256": "46ee8adede9d04ae47fc797ec5fa3ce46ab734dcd01af4b48ba3afa8270ecd00",
+          "provider_md5": "68bff5c2b245c76ce54f3944a0c258ea"
+        },
+        "Rough": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_rough_1k.jpg",
+          "sha256": "57188f62c17950f96a5f2b8ce11bc9776e2b5bff8eff5c903402d89553ba3654",
+          "provider_md5": "1152ab34b85ec42a5d4d6c8ed2c1100b"
+        }
+      }
+    }
+  ]
+}

@@ -479,7 +479,12 @@ class Water extends Mesh {
 
   const coastGeodata=scene.userData.geodata?.coast;
   const originalSurvey=window.ATLAS_SURVEYS[region];
-  const survey=region==='crater'?{...originalSurvey,shore:window.craterRimShore(originalSurvey.shore)}:originalSurvey;
+  const altonModel=region==='winnipesaukee'?window.aerieAltonDepot:null;
+  const depotBuildings=altonModel?window.WINNIPESAUKEE_WATERFRONT?.settlement?.buildings:null;
+  const altonBank=altonModel&&depotBuildings?.filter(([outline])=>altonModel.exactBox(outline)).length===1
+    ?altonModel.shoreline(originalSurvey.shore):null;
+  const survey=region==='crater'?{...originalSurvey,shore:window.craterRimShore(originalSurvey.shore)}:
+    altonBank?{...originalSurvey,shore:altonBank,shoreHoles:originalSurvey.shoreHoles?.slice()}:originalSurvey;
   if(region==='moosehead')window.refineMooseheadShore(survey);
   if(region==='moosehead'||region==='winnipesaukee')window.refineLakeBays(region,survey);
   if(region==='winnipesaukee')window.makeWinnipesaukeeWaterfront?.refineShoreline(survey.shoreHoles);
@@ -491,10 +496,12 @@ class Water extends Mesh {
   }[region]||window.ATLAS_PROFILES?.[region];
   if(region==='labrador')window.registerBerteNarrows(survey,settings);
   const acadia=region==='acadia';
+  const otterPatch=acadia?window.makeOtterSurveyPatch?.():null;
   const surry=region==='surry';
   const dixville=region==='dixville';
   const newEngland=acadia||dixville||region==='moosehead'||region==='winnipesaukee'||surry;
-  const waterfront=region==='winnipesaukee'?window.makeWinnipesaukeeWaterfront?.(THREE,scene,texture):null;
+  const waterfront=region==='winnipesaukee'?window.makeWinnipesaukeeWaterfront?.(THREE,scene,texture,
+    altonBank?altonModel:null,altonBank?altonModel.landmark:null):null;
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const unpack=s=>new Int16Array(bytes(s).buffer), near=unpack(survey.terrain),far=unpack(survey.outer),tight=survey.inner?unpack(survey.inner):null,cover=bytes(survey.canopy);
   const h=survey.half,farH=survey.farHalf,{clamp,smoothstep,lerp}=THREE.MathUtils;
@@ -576,9 +583,14 @@ class Water extends Mesh {
     }
   }
   const campSurface=region==='labrador'&&survey.cabin?landmarkTerrain?.surfacePatch(survey.cabin.x,survey.cabin.z,72,(x,z)=>regionalElevation(x,z,false)):null;
+  const mountMajorFocus=region==='winnipesaukee'?scene.userData.mountMajorFocus:null;
+  let mountMajorTile;
   function elevation(x,z,includeIslet=true){
+    const mountHeight=mountMajorTile?.height(x,z);
+    if(mountHeight!==undefined)return mountHeight;
     const value=stockElevation(x,z,includeIslet);
-    return coastGeodata?.terrain?.(x,z,value)??value;
+    const surveyed=coastGeodata?.terrain?.(x,z,value)??value;
+    return otterPatch?otterPatch.elevation(x,z,surveyed):surveyed;
   }
   function stockElevation(x,z,includeIslet=true){
     if(campSurface){const y=campSurface(x,z);if(y!==null)return y;}
@@ -1485,6 +1497,7 @@ class Water extends Mesh {
   }
   const repairedLanding=region==='moosehead'?window.aerieRegionalLandforms.get('rockwood'):null;
   const brookMeshes=[];
+  let worldOtterMetadata=null;
   function patch(left,top,width,depth,nx,nz,localBed=false,trimmedLanding=false){
     // Cut the existing terrain around the high-resolution inset. The same
     // survey supplies the drawn rock, physical surface and waterfall rails.
@@ -1569,15 +1582,19 @@ class Water extends Mesh {
       const dx=elevation(x-step,z)-elevation(x+step,z),dz=elevation(x,z-step)-elevation(x,z+step),inv=1/Math.hypot(dx,2*step,dz);
       n.setXYZ(i,dx*inv,2*step*inv,dz*inv);
     }
+    const otterCut=otterPatch?.refineTile(THREE,grid,nx,nz,elevation);
     fallsBoundary?.observe(left,top,width,depth,nx,nz,grid);
     shoreDetail?.terrainEdges(grid,localBed);
-    if(window.aerieTerrainIndices&&!localBed){
+    const mountCut=!mountMajorTile&&mountMajorFocus?.refine(grid,left,top,width,depth,nx,nz);
+    if(mountCut)mountMajorTile=mountCut;
+    if(window.aerieTerrainIndices&&!localBed&&!otterCut&&!mountCut){
       const reduced=window.aerieTerrainIndices?.forGrid(region,left,top,nx,nz,grid);
       if(reduced)distantTiles.push({left,top,right:left+width,bottom:top+depth,grid,native:grid.index,reduced});
     }
     grid.computeBoundingSphere();
     const mesh=new THREE.Mesh(grid,terrain);
     mesh.userData.terrainCaster=true;
+    if(otterCut){mesh.name='Otter Cliff · surveyed NOAA ledges';worldOtterMetadata=grid.userData.otterSurvey;}
     scene.add(mesh);
     if(localBed)brookMeshes.push(mesh);
   }
@@ -2123,6 +2140,7 @@ class Water extends Mesh {
     bounds:{minX:-(settings.flightHalf||h)+90,maxX:(settings.flightHalf||h)-90+(region==='crater'?520:0),minZ:-(settings.flightHalf||h)+90,maxZ:lightStations?9780:reineWall?5500:(settings.flightHalf||h)-90},waterLevel:settings.water,lakeLevel:settings.water,
     skyTexture:skyMap,cloudDensityMap:!acadia&&twilight&&twilight.sky+'-cloud.webp',sunDirection:sun,sunMask,trees,firTrees,forestLightSpan:2*h,longForest:newEngland||region==='yosemite'||region==='labrador',useFirForest:firTrees.length>0,altitudeOffset:0,
     update(dt,t,player){clock.value=t;campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
+  if(worldOtterMetadata)world.otterTerrain=worldOtterMetadata;
   if(lightStations){world.acadiaLights=lightStations;world.islandMeshes=offshore.map(area=>area.add(THREE,scene,terrain,(x,z)=>regionalElevation(x,z,false),texture));}
   if(!survey.shore?.length&&shoreDetail)world.fieldBankAt=shoreDetail.closestBank;
   if(dam){world.riverSurfaceAt=dam.riverHeight;world.surryArmorPerch=dam.armorPerch;}
@@ -2197,6 +2215,13 @@ class Water extends Mesh {
       window.shadePlaikniBanks(material);
       window.addPlaikniMeadow(THREE,scene,elevation);
     }
+  }
+  if(mountMajorTile){
+    scene.add(mountMajorFocus.finish(terrain,mountMajorTile));
+    world.mountMajorFocus={state:'ready',startup:true};
+  }else if(mountMajorFocus){
+    mountMajorFocus.dispose();
+    delete scene.userData.mountMajorFocus;
   }
   if(tableHeight)buildTable();
   if(region==='labrador')window.lightBerteNarrows(THREE,scene,world.berteCanopyAir);
