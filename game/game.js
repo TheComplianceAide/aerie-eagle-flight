@@ -23,8 +23,10 @@
   window.addEventListener("worldchange",()=>{if(renderer||launchPending){disposeCanopy();location.reload();}});
   const keys = new Set(), found = new Set();
   let renderer, scene, camera, world, eagle, player, gaze, cameraTarget;
+  let yosemiteGranite;
   let gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
+    yosemiteGranite?.dispose();yosemiteGranite=null;
     if(world?.castleSurface){
       world.castleSurface.dispose();
       world.castleSurface=null;
@@ -639,6 +641,12 @@
       }
       loadPromise=Promise.all([assets,world.ready,eagle.ready,geology?.ready,fieldScenery?.ready]);
       await loadPromise;
+      if(region==='yosemite'){
+        try{
+          const {installYosemiteGranite}=await import('./private-yosemite-granite/granite.js');
+          yosemiteGranite=world.yosemiteGranite=installYosemiteGranite(THREE,renderer,scene,world);
+        }catch(error){console.warn('Lower Yosemite Fall uses its default granite.',error);}
+      }
       if(region==='alaska'&&window.installNuggetOutwash){
         try{world.nuggetOutwash=await window.installNuggetOutwash(THREE,renderer,scene,world);}
         catch(error){console.warn('Nugget Falls uses its default outwash material.',error);}
@@ -656,6 +664,7 @@
         catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
       }
       terrainShadows=window.makeTerrainShadows(THREE,renderer,scene,world);
+      if(yosemiteGranite)await yosemiteGranite.prime(world.launches[departure]||world.spawn);
       window.addShoreContact?.(THREE,renderer,scene,world,camera);
       window.skipUnseenDraws?.(THREE,renderer,scene,world,eagle.object);
       window.skipIdleTerrainReads?.(scene);
@@ -1182,6 +1191,7 @@
     previousOffset.copy(camera.position).sub(player);previousRotation.copy(camera.quaternion);
     updateTalus?.(player,elapsed);updateForest?.(player,elapsed);updateHabitat?.(player,elapsed);
     updateUnderstory(player,elapsed);
+    yosemiteGranite?.update(player);
     windSoarer.update(dt,s);
     if(fieldAudio&&soundOn)fieldAudio.update(s,world,dt,camera,perching.stage,perching.selected);
     updateWeather(elapsed);
