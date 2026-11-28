@@ -206,7 +206,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
     }
     // The walls can fill almost the entire reflection at river level. Trace a
     // reflected ray through the registered survey, then refine the first crossing.
-    vec3 canyonReflection(vec3 origin,vec3 ray){
+    vec3 canyonReflection(vec3 origin,vec3 ray,float footprint){
       vec3 sky=skyColor(ray);
       float walk=3.5, previous=0.;
       for(int i=0;i<24;i++){
@@ -220,7 +220,10 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
             if(groundHeight(v.xz)>v.y)hi=mid;else lo=mid;
           }
           vec2 hit=origin.xz+ray.xz*hi;
-          vec3 wall=texture2D(bankRadiance,vec2(hit.x,-hit.y)/6400.+.5).rgb;
+          // A grazing pixel covers more reflected wall as the ray travels farther.
+          vec2 hitUv=vec2(hit.x,-hit.y)/6400.+.5;
+          float mip=clamp(log2(1.+footprint*(1.+hi*.009))-.45,0.,4.);
+          vec3 wall=textureLod(bankRadiance,hitUv,mip).rgb;
           return mix(wall,sky,1.-exp(-hi*.00012));
         }
         previous=walk;walk=walk*1.29+3.5;
@@ -239,6 +242,15 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       vec2 flowUv=vec2(.5+wp.x/6400.,.5-wp.z/6400.);
       vec3 hyd=texture2D(flow,clamp(flowUv,0.,1.)).rgb;
       float wet=hyd.r*(1.-smoothstep(3130.,3200.,max(abs(wp.x),abs(wp.z))));
+      #ifdef AERIE_HORSESHOE_DRY_BANK
+        // The broad channel mask reaches above the surveyed inner sandbar.
+        // Use the local stage only within the source window, feathering its edge.
+        vec2 bankBorder=min(wp.xz-vec2(-1110.,70.),vec2(-775.,215.)-wp.xz);
+        float bankStage=2.60+.0006*(wp.x+920.);
+        float stageCoverage=smoothstep(0.,12.,min(bankBorder.x,bankBorder.y));
+        float visibleWater=1.-stageCoverage*smoothstep(.18,.58,wp.y-bankStage);
+        wet*=visibleWater;
+      #endif
       // Some orthophoto seams carry a cyan cast even on the dry plateau. The
       // surveyed channel determines where water coloration belongs.
       float cyan=smoothstep(.055,.19,aerial.g-aerial.r)*smoothstep(.013,.095,aerial.b-aerial.r)*(1.-wet);
@@ -269,7 +281,19 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       float shorePhase=dot(wp.xz,vec2(.15,-.083))+riverGrain(wp.xz*.13)*2.8;
       float wash=.28*sin(shorePhase-clock*1.32)+.13*sin(shorePhase*1.93-clock*.87);
       float waterline=1.-smoothstep(wash-.29,wash+.31,signedBank);
+      #ifdef AERIE_HORSESHOE_DRY_BANK
+        waterline*=visibleWater;
+      #endif
       wet=mix(wet,waterline,closeGround*(1.-smoothstep(1.,3.,abs(signedBank))));
+      #ifdef AERIE_HORSESHOE_DRY_BANK
+        // The wet margin approaches the dry contour given by the same level
+        // and terrain slope. Its old distance otherwise darkens exposed ground.
+        float aboveBank=wp.y-bankStage;
+        float bankGrade=length(normal.xz)/max(.28,normal.y);
+        float dryDistance=clamp((aboveBank-.08)/max(.055,bankGrade),0.,32.);
+        signedBank=mix(signedBank,max(signedBank,dryDistance),
+                       stageCoverage*smoothstep(.12,.52,aboveBank));
+      #endif
       if(closeGround>.001){
         vec2 p=wp.xz;float sandy=smoothstep(.58,.88,normal.y);
         float gravelBar=(1.-smoothstep(4.,43.,signedBank))*sandy;
@@ -482,9 +506,14 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           smoothstep(.03,.20,tracking)*(1.-smoothstep(.63,.99,tracking));
         wn=normalize(wn+vec3(across.x,0.,across.y)*separated*.29);
         `:''}
+        float waterFootprint=max(length(dFdx(here)),length(dFdy(here)));
+        // Hold resolved ripples near the bird and filter capillary slopes at distance.
+        float unresolvedSlope=smoothstep(1.5,7.5,waterFootprint);
+        vec3 resolvedNormal=normalize(vec3(a.r*.24,1.,a.g*.24));
+        wn=normalize(mix(wn,resolvedNormal,unresolvedSlope));
         vec3 refl=reflect(-eye,wn);refl.y=max(.015,refl.y);
         float fres=.026+.974*pow(1.-max(0.,dot(wn,eye)),4.3);
-        vec3 reflected=canyonReflection(wp+vec3(0.,1.85,0.),refl);
+        vec3 reflected=canyonReflection(wp+vec3(0.,1.85,0.),refl,waterFootprint);
         vec3 riverBody=mix(vec3(.105,.213,.185),vec3(.21,.31,.232),sunVisibility);
         riverBody*=.7+.58*lum(aerial);
         vec3 river=mix(riverBody,reflected,fres);
@@ -802,6 +831,12 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       return vertical||horizontal?rockSurface(x,z):nativeElevation(x,z);
     }
     landformMesh=landmarkTerrain.add(THREE,scene,reference,adjacentGround,texture);
+    // Only the registered local landform owns the corrected dry bank.
+    landformMesh.traverse(mesh=>{
+      const material=mesh.isMesh&&mesh.material;
+      if(!material?.isShaderMaterial||!material.fragmentShader.includes('AERIE_HORSESHOE_DRY_BANK'))return;
+      material.defines={...material.defines,AERIE_HORSESHOE_DRY_BANK:1};
+    });
     // A ten-centimetre underlap covers multisampled edge fragments.
     for(const source of landmarkGroundMaterials)landmarkTerrain.maskOriginal(source,.10);
   }
