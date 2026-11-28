@@ -21,6 +21,13 @@ Aerial photography from USDA's National Agriculture Imagery Program, delivered b
 https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
 https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
 
+Pumice Castle, Crater Lake:
+Terrain from USGS 3DEP, USDA NAIP and NOAA's archive of 2010 Oregon DOGAMI classified airborne lidar. Rock color uses portions of Heather Wright's public-domain USGS Pumice Castle field photograph, sampled in local world coordinates. The source photograph identifies the orange tephra exposure. The mapped orange lens is interpreted and the single-height mesh cannot show hidden overhang undersides.
+https://www.usgs.gov/media/images/crater-lake-caldera-rim-view-north-pumice-castle-orange-spire
+https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/laz/geoid18/1428/index.html
+https://pubs.usgs.gov/ds/716/
+https://doi.org/10.1002/esp.70285
+
 Reinefjorden, Lofoten:
 Elevation data © Kartverket, Norwegian national height model (NHM DTM 1). Licensed under CC BY 4.0. The local surface was resampled and relief shading combined with modified Copernicus Sentinel-2 summer photographs (2022–2024). Regional terrain uses Copernicus DEM GLO-30.
 https://www.kartverket.no/api-og-data/terrengdata

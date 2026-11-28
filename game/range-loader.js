@@ -8,7 +8,11 @@
     canyon: ['canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
-  const releaseScripts=new Set(['atlas-worlds.js','winnipesaukee-waterfront.js','yellowstone-features.js','yellowstone-world.js','canyon.js']);
+  const releaseScripts={
+    'atlas-worlds.js':'0.38.1','regional-landforms.js':'0.38.1','castle-seams.js':'0.38.1',
+    'winnipesaukee-waterfront.js':'0.38.0','yellowstone-features.js':'0.38.0',
+    'yellowstone-world.js':'0.38.0','canyon.js':'0.38.0'
+  };
   const loaded=new Map();
   function open(name){
     if(!loaded.has(name)){
@@ -17,7 +21,7 @@
         tag.onload=resolve;
         tag.onerror=()=>reject(new Error('Unable to open '+name));
         const url=window.aerieAssetURL?.(name)||name;
-        tag.src=url===name&&location.protocol!=='file:'?url+'?v='+(releaseScripts.has(name)?'0.38.0':'0.33.0'):url;
+        tag.src=url===name&&location.protocol!=='file:'?url+'?v='+(releaseScripts[name]||'0.33.0'):url;
         document.head.appendChild(tag);
       });
       loaded.set(name,request.catch(error=>{loaded.delete(name);throw error;}));
@@ -40,6 +44,8 @@
     }[region]||[];
     if(lakes||region==='crater')surveyDetail.push('terrain-indices.js');
     if(['surry','dixville','yosemite','lofoten'].includes(region))surveyDetail.push('regional-field-fixtures.js');
+    const pumiceMode=region==='crater'?new URLSearchParams(location.search).get('pumiceCastle'):'0';
+    const pumiceSeams=pumiceMode!=='0'&&pumiceMode!=='control'?open('castle-seams.js').catch(()=>{}):null;
     const geodata={
       acadia:['geodata-coast.js'],
       alaska:['geodata-mendenhall.js','geodata-canopy.js'],
@@ -62,6 +68,10 @@
       ? Promise.all([open('close-tree-detail.js'),open('close-bark-material.js').catch(()=>{}),open('veteran-trees.js').catch(()=>{})]).then(()=>open(name)) : open(name))]);
     const lakeBays=window.aerieLakeBankSites?.[region]||[];
     const extraSurveys=region==='acadia'?['eggrock','bakerisland']:region==='yosemite'?['yosemitefalls']:region==='crater'?['watchman','cleetwood']:region==='swiss'?[...lakeBays,'frunden']:region==='lofoten'?[...lakeBays,'korten','reine','reinebringen']:lakeBays;
+    if(pumiceSeams){
+      await pumiceSeams;
+      if(typeof window.aeriePumiceBoundary==='function')extraSurveys.push('pumicecastle');
+    }
     const secondarySurvey={canyon:'canyonshelves',lofoten:'hamnoy',swiss:'swisswest',labrador:'cabert',yosemite:'yosemitesummits'}[region];
     await Promise.all([...extraSurveys.map(name=>window.aerieRegionalLandforms.prepare(name)),region==='acadia'?Promise.all([window.prepareAcadiaStationCrowns(),window.prepareBakerSlabs(),window.prepareAcadiaLedgeField()]):region==='yellowstone'?null:window.prepareRangeRelief(region),window.aerieRegionalLandforms.prepare(region),(lakes||['alaska','yosemite','crater'].includes(region))?window.aerieTerrainIndices.prepare(region):null,secondarySurvey?window.aerieRegionalLandforms.prepare(secondarySurvey):null,region==='moosehead'?window.prepareMooseheadUplands():null]);
   };
