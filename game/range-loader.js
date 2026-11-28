@@ -8,7 +8,11 @@
     canyon: ['canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
-  const releaseScripts=new Set(['atlas-worlds.js','winnipesaukee-waterfront.js','yellowstone-features.js','yellowstone-world.js','canyon.js']);
+  const releaseScripts={
+    'atlas-worlds.js':'0.38.1','regional-landforms.js':'0.38.1','castle-seams.js':'0.38.1',
+    'winnipesaukee-waterfront.js':'0.38.0','yellowstone-features.js':'0.38.0',
+    'yellowstone-world.js':'0.38.0','canyon.js':'0.38.0'
+  };
   const loaded=new Map();
   function open(name){
     if(!loaded.has(name)){
@@ -17,7 +21,7 @@
         tag.onload=resolve;
         tag.onerror=()=>reject(new Error('Unable to open '+name));
         const url=window.aerieAssetURL?.(name)||name;
-        tag.src=url===name&&location.protocol!=='file:'?url+'?v='+(releaseScripts.has(name)?'0.38.0':'0.33.0'):url;
+        tag.src=url===name&&location.protocol!=='file:'?url+'?v='+(releaseScripts[name]||'0.33.0'):url;
         document.head.appendChild(tag);
       });
       loaded.set(name,request.catch(error=>{loaded.delete(name);throw error;}));
