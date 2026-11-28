@@ -400,7 +400,15 @@
       ['Grand Geyser',[-727,-573]],['Giant Geyser',[-970,-1097]],['Sawmill Geyser',[-752,-511]],
       ['Lone Star Geyser',[2467,3827]]
     ])pts[name]??=loc;
-    const meshes=await Promise.all(scans.map(([stem,key])=>surveyedSurface(T,scene,loader,elevation,pts,stem,key)));
+    const meshes=await Promise.all(scans.map(async ([stem,key])=>{
+      if(stem==='castle'&&window.prepareCastleSurface){
+        try{
+          const surface=await window.prepareCastleSurface(T,scene,loader,river.terrainAt);
+          return {key,geo:true,mesh:surface.mesh,range:surface.range,surface};
+        }catch(error){console.warn('Castle Geyser uses its original scan.',error);}
+      }
+      return surveyedSurface(T,scene,loader,elevation,pts,stem,key);
+    }));
     const castle=meshes.find(q=>q.key==='Castle Geyser');
     if(castle.geo){
       const {min,max}=castle.range;
@@ -408,6 +416,6 @@
     }
     const buildings=architecture(T,scene,meta,elevation,loader);
     const steam=condensate(T,scene,elevation,pts,sun,fog);
-    return {...buildings,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
+    return {...buildings,castleSurface:castle.surface??null,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
   };
 })();

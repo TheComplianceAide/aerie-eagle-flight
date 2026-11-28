@@ -8,6 +8,14 @@ https://esa-worldcover.org/en
 https://www.openstreetmap.org/copyright
 https://github.com/microsoft/USBuildingFootprints
 
+Alton Bay Railroad Station and Railroad Square shore:
+Original modeled geometry follows the Town of Alton parcel 34/36 sketch and the National Register description. Roof placement is registered to NH GRANIT USGS 2021/2022 six-inch orthophotos and its 2020 lidar-derived digital surface model. The west bank contour comes from USGS 3DEP bare-earth elevation. Thanks to NH GRANIT and the University of New Hampshire. The reference photographs, historic records and survey rasters remain with their original publishers.
+https://www.alton.nh.gov/parcel_cards/34-36.pdf
+https://npgallery.nps.gov/NRHP/GetAsset/NRHP/83001124_text
+https://www.arcgis.com/sharing/rest/content/items/00733f77f3244d7b8c057b77f879701e/info/metadata/metadata.xml?format=default&output=html
+https://nhgeodata.unh.edu/image/rest/services/ImageServices/DSM_NW_HS_NH/ImageServer
+https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+
 Yosemite Valley and Crater Lake National Park:
 Aerial photography from USDA's National Agriculture Imagery Program, delivered by USGS The National Map. Heights are resampled USGS 3D Elevation Program (3DEP) terrain. Trees and waterfalls are simulated.
 https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer

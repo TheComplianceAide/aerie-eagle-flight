@@ -1,0 +1,17 @@
+Mount Major measured ground and local surface photography
+
+Bare-earth terrain comes from the US Geological Survey 3D Elevation Program (3DEP), reprojected to UTM 19N and quantized at 1 m spacing.
+https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+https://www.usgs.gov/3d-elevation-program/about-3dep-products-services
+
+Registered 2021–2022 six-inch orthophotography is credited to NH GRANIT at the University of New Hampshire Earth Systems Research Center, USGS and NV5 Geospatial. The catalog lists no access or use constraints and appreciates acknowledgement of NH GRANIT.
+https://nhgeodata.unh.edu/image/rest/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer
+https://www.arcgis.com/sharing/rest/content/items/00733f77f3244d7b8c057b77f879701e/info/metadata/metadata.xml?format=default&output=html
+
+The local rock and woodland analogue captures are ambientCG Rock063 and Poly Haven Leaf Scattered Gravel, both CC0. Rock063 supplies the stone color and relief, and the measured ortho supplies the position of exposed areas. Other retained atlas cells are from the Aerie field-ground atlas and credited in field-ground-credits.txt.
+https://ambientcg.com/a/Rock063
+https://ambientcg.com/index.php?target=license
+https://polyhaven.com/a/leaf_scattered_gravel
+https://polyhaven.com/license
+
+Terrain triangulation uses Mapbox Martini, Copyright (c) 2019, Mapbox, under the ISC License. The full notice is included in martini.js.

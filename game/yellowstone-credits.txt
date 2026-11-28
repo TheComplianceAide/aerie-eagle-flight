@@ -65,3 +65,8 @@ The landscape shows a July 2022 surface snapshot, including Biscuit Basin before
 hydrothermal explosion. The artwork and flight timings depict an interpretation of a late
 summer afternoon. Individual tree species are assigned from regional vegetation. Pool depth
 and bank gravel are reconstructed. No live observation is implied.
+
+Castle Geyser joined upper surface — based on the registered NPS / Yellowstone
+Volcano Observatory scan and the same USDA NAIP imagery credited above. Ten-centimetre
+surface samples reconnect gaps of up to thirty centimetres. The interpolated surface
+approximates places the scan did not cover. The original scan remains the fallback.

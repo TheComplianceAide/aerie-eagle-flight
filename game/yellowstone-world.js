@@ -565,11 +565,12 @@
       steam,
       wildlife:launchAt(elevation,[hill[0]+187,hill[1]-178],castle,20,10)
     };
-    const height=(x,z)=>Math.max(river.terrainAt(x,z),river.at(x,z)??-Infinity);
+    const surfaceElevation=features.castleSurface?.elevation??river.terrainAt;
+    const height=(x,z)=>Math.max(surfaceElevation(x,z),river.at(x,z)??-Infinity);
     const world={
       region:'yellowstone',altitudeOffset:DATUM,waterfalls,
       bounds:{minX:-5400,maxX:5450,minZ:-11350,maxZ:5730},
-      spawn,launches,landmarks,height,elevation:river.terrainAt,
+      spawn,launches,landmarks,height,elevation:surfaceElevation,castleSurface:features.castleSurface,
       clearance:(x,z)=>Math.max(height(x,z),features.clearance(x,z)),riverSurfaceAt:river.at,channelWater:river.at,
       trees:forest.trees,treeGrid:forest.treeGrid,skyTexture,sunDirection:sun,forestLightSpan:16000,
       atmosphericOptics:{phenomenon:'Steam glory at Grand Prismatic Spring',setEnabled:features.setGlory},

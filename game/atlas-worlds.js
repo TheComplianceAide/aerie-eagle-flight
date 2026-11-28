@@ -479,7 +479,12 @@ class Water extends Mesh {
 
   const coastGeodata=scene.userData.geodata?.coast;
   const originalSurvey=window.ATLAS_SURVEYS[region];
-  const survey=region==='crater'?{...originalSurvey,shore:window.craterRimShore(originalSurvey.shore)}:originalSurvey;
+  const altonModel=region==='winnipesaukee'?window.aerieAltonDepot:null;
+  const depotBuildings=altonModel?window.WINNIPESAUKEE_WATERFRONT?.settlement?.buildings:null;
+  const altonBank=altonModel&&depotBuildings?.filter(([outline])=>altonModel.exactBox(outline)).length===1
+    ?altonModel.shoreline(originalSurvey.shore):null;
+  const survey=region==='crater'?{...originalSurvey,shore:window.craterRimShore(originalSurvey.shore)}:
+    altonBank?{...originalSurvey,shore:altonBank,shoreHoles:originalSurvey.shoreHoles?.slice()}:originalSurvey;
   if(region==='moosehead')window.refineMooseheadShore(survey);
   if(region==='moosehead'||region==='winnipesaukee')window.refineLakeBays(region,survey);
   if(region==='winnipesaukee')window.makeWinnipesaukeeWaterfront?.refineShoreline(survey.shoreHoles);
@@ -495,7 +500,8 @@ class Water extends Mesh {
   const surry=region==='surry';
   const dixville=region==='dixville';
   const newEngland=acadia||dixville||region==='moosehead'||region==='winnipesaukee'||surry;
-  const waterfront=region==='winnipesaukee'?window.makeWinnipesaukeeWaterfront?.(THREE,scene,texture):null;
+  const waterfront=region==='winnipesaukee'?window.makeWinnipesaukeeWaterfront?.(THREE,scene,texture,
+    altonBank?altonModel:null,altonBank?altonModel.landmark:null):null;
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const unpack=s=>new Int16Array(bytes(s).buffer), near=unpack(survey.terrain),far=unpack(survey.outer),tight=survey.inner?unpack(survey.inner):null,cover=bytes(survey.canopy);
   const h=survey.half,farH=survey.farHalf,{clamp,smoothstep,lerp}=THREE.MathUtils;
@@ -577,7 +583,11 @@ class Water extends Mesh {
     }
   }
   const campSurface=region==='labrador'&&survey.cabin?landmarkTerrain?.surfacePatch(survey.cabin.x,survey.cabin.z,72,(x,z)=>regionalElevation(x,z,false)):null;
+  const mountMajorFocus=region==='winnipesaukee'?scene.userData.mountMajorFocus:null;
+  let mountMajorTile;
   function elevation(x,z,includeIslet=true){
+    const mountHeight=mountMajorTile?.height(x,z);
+    if(mountHeight!==undefined)return mountHeight;
     const value=stockElevation(x,z,includeIslet);
     const surveyed=coastGeodata?.terrain?.(x,z,value)??value;
     return otterPatch?otterPatch.elevation(x,z,surveyed):surveyed;
@@ -1575,7 +1585,9 @@ class Water extends Mesh {
     const otterCut=otterPatch?.refineTile(THREE,grid,nx,nz,elevation);
     fallsBoundary?.observe(left,top,width,depth,nx,nz,grid);
     shoreDetail?.terrainEdges(grid,localBed);
-    if(window.aerieTerrainIndices&&!localBed&&!otterCut){
+    const mountCut=!mountMajorTile&&mountMajorFocus?.refine(grid,left,top,width,depth,nx,nz);
+    if(mountCut)mountMajorTile=mountCut;
+    if(window.aerieTerrainIndices&&!localBed&&!otterCut&&!mountCut){
       const reduced=window.aerieTerrainIndices?.forGrid(region,left,top,nx,nz,grid);
       if(reduced)distantTiles.push({left,top,right:left+width,bottom:top+depth,grid,native:grid.index,reduced});
     }
@@ -2203,6 +2215,13 @@ class Water extends Mesh {
       window.shadePlaikniBanks(material);
       window.addPlaikniMeadow(THREE,scene,elevation);
     }
+  }
+  if(mountMajorTile){
+    scene.add(mountMajorFocus.finish(terrain,mountMajorTile));
+    world.mountMajorFocus={state:'ready',startup:true};
+  }else if(mountMajorFocus){
+    mountMajorFocus.dispose();
+    delete scene.userData.mountMajorFocus;
   }
   if(tableHeight)buildTable();
   if(region==='labrador')window.lightBerteNarrows(THREE,scene,world.berteCanopyAir);

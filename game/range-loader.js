@@ -8,6 +8,7 @@
     canyon: ['canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
+  const releaseScripts=new Set(['atlas-worlds.js','winnipesaukee-waterfront.js','yellowstone-features.js','yellowstone-world.js','canyon.js']);
   const loaded=new Map();
   function open(name){
     if(!loaded.has(name)){
@@ -16,14 +17,14 @@
         tag.onload=resolve;
         tag.onerror=()=>reject(new Error('Unable to open '+name));
         const url=window.aerieAssetURL?.(name)||name;
-        tag.src=url===name&&location.protocol!=='file:'?url+'?v=0.33.0':url;
+        tag.src=url===name&&location.protocol!=='file:'?url+'?v='+(releaseScripts.has(name)?'0.38.0':'0.33.0'):url;
         document.head.appendChild(tag);
       });
       loaded.set(name,request.catch(error=>{loaded.delete(name);throw error;}));
     }
     return loaded.get(name);
   }
-  window.loadFlightRange=async region=>{
+  window.loadFlightRange=async (region,departure)=>{
     const lakes=region==='winnipesaukee'||region==='moosehead';
     const files=scripts[region]||['atlas-'+region+'-survey.js','atlas-worlds.js','rain-trace.js','shore-bank.js','hardwood.js','scanned-hardwood.js',...(lakes?['lakeside.js','lake-bay-data.js','lake-bay-contours.js','lake-habitat.js','lake-habitat-'+region+'.js']:[]),...trees];
     const surveyDetail={
@@ -49,9 +50,14 @@
     const streams=region==='yosemite'?['river-'+region+'.js']:[];
     const assets=[...streams,...base,'water-opacity.js','close-rock-material.js','wildlife-tracks.js','regional-landforms.js',...(region==='yellowstone'?[]:['habitat-data/'+region+'.js']),...files,...surveyDetail];
     const observationCode=geodata.map(name=>open(name).catch(()=>{}));
+    if(region==='yellowstone')observationCode.push(open('castle-surface.js').catch(()=>{}));
     if(region==='acadia')observationCode.push(open('acadia-otter-survey.js').catch(()=>{}));
     if(region==='alaska')observationCode.push(open('nugget-outwash.js').catch(()=>{}));
     if(region==='surry')observationCode.push(open('surry-rockfill.js').catch(()=>{}));
+    if(region==='winnipesaukee')observationCode.push(
+      open('alton-depot/model.js').catch(()=>{}),open('alton-depot/waterline.js').catch(()=>{}));
+    if(region==='winnipesaukee'&&departure==='mount-major')observationCode.push(
+      Promise.all([open('mount-major-focus/martini.js'),open('mount-major-focus.js')]).catch(()=>{}));
     await Promise.all([...observationCode,...assets.map(name=>name==='canopy-stream.js'
       ? Promise.all([open('close-tree-detail.js'),open('close-bark-material.js').catch(()=>{}),open('veteran-trees.js').catch(()=>{})]).then(()=>open(name)) : open(name))]);
     const lakeBays=window.aerieLakeBankSites?.[region]||[];

@@ -246,7 +246,7 @@
     }, true);
 
     const load = window.loadFlightRange;
-    window.loadFlightRange = async region => {
+    window.loadFlightRange = async (region, ...args) => {
       if (region !== freeWorld) await status;
       if (!canFly(region)) throw new Error('Flight access is required for '+region);
       if (required && region !== freeWorld) {
@@ -256,13 +256,17 @@
         window.aerieAssetURL = file => {
           if (file !== entry) return prior?.(file) || file;
           const url = new URL('asset', endpoint);
-          const versioned = region === 'yellowstone' && document.querySelector('meta[name="aerie-yellowstone-entry"]')?.content;
-          const path = /^yellowstone-world-v[0-9]{4,8}\.js$/.test(versioned || '') ? versioned : entry;
+          const stagedEntry = {
+            canyon:['aerie-canyon-entry', /^canyon-v[0-9]{4,8}\.js$/],
+            yellowstone:['aerie-yellowstone-entry', /^yellowstone-world-v[0-9]{4,8}\.js$/]
+          }[region];
+          const versioned = stagedEntry && document.querySelector('meta[name="'+stagedEntry[0]+'"]')?.content;
+          const path = stagedEntry?.[1].test(versioned || '') ? versioned : entry;
           url.search = new URLSearchParams({world:region, path, redirect:'1'});
           return url.href;
         };
       }
-      return load(region);
+      return load(region, ...args);
     };
   }
 })();
