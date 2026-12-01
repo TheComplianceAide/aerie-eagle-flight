@@ -131,12 +131,12 @@
   },
   "delivery": {
     "desktop": {
-      "bytes": 948346,
-      "sha256": "14e927116cb5893e7edfcd280bccab88dfaf2f98be7d69f9c389f04b229e30ae"
+      "bytes": 906548,
+      "sha256": "cbbbb4725a8d9716161219ae9a6b06ea2c148c97ada1d38542e15a641e12a2dc"
     },
     "touch": {
-      "bytes": 321456,
-      "sha256": "aa219ae0b7b215762a05b605e013f544b7c8b1b1af5511fafbbbacbc79c10947"
+      "bytes": 309988,
+      "sha256": "4f14fde4bfe99a302731609c68c597d5114ea01fe2cf44e6e900bba044cbc027"
     }
   }
 }

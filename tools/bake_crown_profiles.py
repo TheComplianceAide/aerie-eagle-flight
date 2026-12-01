@@ -73,11 +73,11 @@ def crown_footprint(cache,world):
     return tops,record
 
 
-def foliage_cut(image, fraction):
+def tree_profile(image):
     im=image.convert('RGBA')
     box=im.getchannel('A').point(lambda x:255 if x>45 else 0).getbbox()
     if not box:raise ValueError('Empty crown photograph')
-    im=im.crop(box);return im.crop((0,0,im.width,max(1,round(im.height*fraction))))
+    return im.crop(box)
 
 
 def pack(cache):
@@ -85,11 +85,11 @@ def pack(cache):
     with zipfile.ZipFile(cache/PORTRAITS[0][0]) as archive:
         pine=Image.open(BytesIO(archive.read('tree_collection_1K.png'))).convert('RGBA')
     edges=[0,494,933,1471,1980,2439,2730,pine.width]
-    needles=[foliage_cut(pine.crop((a,0,b,pine.height)),.92) for a,b in zip(edges,edges[1:])]
+    needles=[tree_profile(pine.crop((a,0,b,pine.height))) for a,b in zip(edges,edges[1:])]
     needles.append(needles[0].transpose(Image.Transpose.FLIP_LEFT_RIGHT))
     originals=Image.open(GAME/'hardwood-profiles.webp').convert('RGBA')
-    hardwood=[foliage_cut(Image.open(cache/PORTRAITS[1][0]),.82),foliage_cut(Image.open(cache/PORTRAITS[2][0]),.82)]
-    hardwood.extend(foliage_cut(originals.crop((i*512,j*512,(i+1)*512,(j+1)*512)),.80)
+    hardwood=[tree_profile(Image.open(cache/PORTRAITS[1][0])),tree_profile(Image.open(cache/PORTRAITS[2][0]))]
+    hardwood.extend(tree_profile(originals.crop((i*512,j*512,(i+1)*512,(j+1)*512)))
                     for j in range(2) for i in range(2))
     hardwood.extend([hardwood[0].transpose(Image.Transpose.FLIP_LEFT_RIGHT),hardwood[1].transpose(Image.Transpose.FLIP_LEFT_RIGHT)])
     deciduous,first=crown_footprint(cache,'dixville');evergreen,second=crown_footprint(cache,'yosemite')

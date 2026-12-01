@@ -15,6 +15,8 @@ window.makeForestSurvey = function(world, image, bounds, site) {
   if(close)panels.push(panel(close,1));
   const coniferShare={acadia:.71,alaska:.88,canyon:.20,crater:.97,dixville:.27,labrador:.88,
     lofoten:.13,moosehead:.60,surry:.32,swiss:.89,winnipesaukee:.37,yellowstone:.98,yosemite:.96};
+  const habitat=window.aerieCanopyProfile?.(world);
+  const elevation=world.elevation||world.height;
   function panel(rect,row) {
     const [x,z,right,bottom]=rect,dx=(right-x)/side,dz=(bottom-z)/side;
     return {x,z,right,bottom,dx,dz,offset:row*side*side};
@@ -61,12 +63,18 @@ window.makeForestSurvey = function(world, image, bounds, site) {
         const z=p.z+(peakJ+.5)*p.dz+(other-.5)*Math.max(0,p.dz-3)*.9;
         if(x<left||x>=right||z<top||z>=bottom)continue;
         if(p.offset===0&&close&&x>=close[0]&&x<close[2]&&z>=close[1]&&z<close[3])continue;
+        // A positive height return alone can also be a bank, building or ice
+        // edge. Cross-check with the game's independent WorldCover map.
+        const land=habitat?.landAt(x,z)||0;
+        if(land&&land!==1&&land!==10)continue;
+        if(world.region==='canyon'&&land!==1)continue;
         const fir=other<coniferShare[world.region],width=h*(fir?.24+.23*seed:.48+.31*seed);
         if(containsNative(x,z,Math.max(3.2,width*.66)))continue;
-        const y=world.height(x,z);
-        if(!Number.isFinite(y)||y<(world.waterLevel??-100000)+.7||world.blockVegetationAt?.(x,z,y))continue;
+        const y=elevation(x,z);
+        if(!Number.isFinite(y)||y<(world.waterLevel??-100000)+.7||world.habitat?.wet?.(x,z,y)||
+          world.glacierDistance?.(x,z)>0||Number.isFinite(world.channelWater?.(x,z))||world.blockVegetationAt?.(x,z,y))continue;
         const check=8;
-        if(Math.hypot(world.height(x+check,z)-y,world.height(x,z+check)-y)>check*1.12)continue;
+        if(Math.hypot(elevation(x+check,z)-y,elevation(x,z+check)-y)>check*.98)continue;
         append(x,y,z,h,width,fir,true);
       }
     }

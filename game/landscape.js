@@ -349,7 +349,7 @@
     const file='landscape/'+(touch?'touch/':'')+region+'.webp';
     async function openImage(name){
       const image=new Image(),resolved=window.aerieAssetURL?.(name)||name;
-      image.src=resolved===name?name+'?v=0.40.1':resolved;
+      image.src=resolved===name?name+'?v=0.40.1.1':resolved;
       await image.decode();return image;
     }
     const [image,approach,profiles,forest]=await Promise.all([openImage(file),approaches[region]?

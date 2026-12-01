@@ -3,6 +3,7 @@
 window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profiles,survey) {
   const grid=world.treeGrid;
   if(!profiles||(!grid?.cell&&!survey))return null;
+  const firs=world.firTrees?new WeakSet(world.firTrees):null;
   const reach=touch?780:1380, span=320, extent=Math.ceil(reach/span);
   const material=new T.ShaderMaterial({
     alphaToCoverage:true,
@@ -16,14 +17,15 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
       varying float crownRange,ridgeLight,exposure;
       void main(){
         float h=crownSize.x,r=crownSize.y*.56,needle=crownSize.z;
-        vec3 center=treeRoot.xyz+vec3(0.,h*mix(.66,.56,needle),0.);
+        vec3 center=treeRoot.xyz+vec3(0.,.5*h,0.);
         crownRange=length(cameraPosition-center);
         if(crownRange>${reach}.){
           gl_Position=vec4(2.,2.,2.,1.);return;
         }
         toEye=normalize(cameraPosition-center);
         rightEye=normalize(vec3(toEye.z+.00001,0.,-toEye.x));upEye=cross(toEye,rightEye);
-        float high=toEye.y*toEye.y,height=h*mix(.36,.455,needle);
+        float high=toEye.y*toEye.y,height=.5*h;
+        center.y+=h*.23*max(0.,toEye.y)*max(0.,toEye.y);
         float projected=sqrt(height*height*(1.-high)+r*r*high);
         float nearFade=mix(smoothstep(max(26.,r*2.5),max(60.,r*4.7),crownRange),
           smoothstep(50.,135.,crownRange),step(1.5,crownSize.w));
@@ -43,12 +45,12 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
         vec3 pigment=mix(vec3(.98,1.035,.85),vec3(.91,1.015,.90),needle);
         ${world.region==='dixville'?'pigment=mix(mix(vec3(1.56,1.03,.55),vec3(1.23,.78,.36),treeRoot.w),pigment,needle);':''}
         pigment=mix(pigment,observed,${world.region==='dixville'?'.29':'.55'});
-        crownPigment=pow(clamp(.53*l+.022,.065,.27)*pigment,vec3(2.2));
+        crownPigment=pow(clamp(.56*l+.054,.14,.32)*pigment,vec3(2.2));
         exposure=clamp((field.a-.40)/.59,0.,1.);
         ridgeLight=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(center.x,-center.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'exposure'};
         float canopyLight=fract(crownSize.w);
         ridgeLight*=smoothstep(.17,.83,canopyLight);
-        crownPigment*=.56+.52*canopyLight;
+        crownPigment*=.72+.35*canopyLight;
         gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`
@@ -80,7 +82,13 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
         float back=pow(max(0.,dot(-toEye,landscapeSun)),3.)*(1.-cap);
         vec3 light=landscapeSky*(.30+.16*normal.y+.11*cap+.28*exposure)+
           landscapeBeam*(.045+.80*direct+.18*back)*(.14+.86*ridgeLight);
-        vec3 foliage=crownPigment*pow(cluster,1.50)*light;
+        // The parts facing away from the sun still see the sky. A small
+        // diffuse term keeps shaded needles and fine branches distinguishable.
+        vec3 foliage=crownPigment*(pow(cluster,1.34)*light+
+          landscapeSky*(.20+.16*cap)*sqrt(cluster));
+        vec3 bounceHue=crownPigment/max(.001,dot(crownPigment,vec3(.24,.61,.15)));
+        foliage+=mix(vec3(1.),bounceHue,.74)*landscapeSky*(.019+.012*cap)*
+          (.43+.57*min(1.65,cluster))*(.68+.32*exposure);
         float air=.29*(1.-exp(-max(0.,crownRange-160.)*.000075));
         gl_FragColor=vec4(mix(foliage,landscapeAir,air),opacity);
         #include <tonemapping_fragment>
@@ -133,7 +141,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
     }
     cells(left,top,right,bottom,t=>{
       if(t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&eligible(t)){
-        const fir=t.conifer??(world.region==='swiss'||world.region==='alaska');
+        const fir=t.conifer??(firs?firs.has(t):world.region==='swiss'||world.region==='alaska');
         append(t.x,t.y,t.z,t.height,t.width,fir,false);
       }
       return false;
