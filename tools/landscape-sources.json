@@ -361,7 +361,7 @@
         "sourceWidthForWindow": 1250
       }
     },
-    "packSha256": "ac2da4b87c0be7c00615f5df13494fe8a6fe136fe0f03372464c0ae8b4ecd298",
+    "packSha256": "5cce3a9b10181a6fe357a19d7ea9bfbed7409661cdf85d8f01707eb33b6b276e",
     "existingImagery": {
       "game/atlas-lofoten-photo.webp": "5708a054ff72527676ba2d6b8d027f6df6a7bffbb0ebd190133ce52797972cea",
       "game/atlas-lofoten-ranges.webp": "2f1470285266650d5fbba185ea7ad4289390f7eb9b2a77a1df93b21c0255e4bf"
@@ -381,12 +381,12 @@
     },
     "delivery": {
       "desktop": {
-        "bytes": 3019818,
-        "sha256": "ac2da4b87c0be7c00615f5df13494fe8a6fe136fe0f03372464c0ae8b4ecd298"
+        "bytes": 3123284,
+        "sha256": "5cce3a9b10181a6fe357a19d7ea9bfbed7409661cdf85d8f01707eb33b6b276e"
       },
       "touch": {
-        "bytes": 861142,
-        "sha256": "e1ab3ddf2bfe558922dd86fe28812594021f869d7596ba89087ea8c55f4a813e"
+        "bytes": 886078,
+        "sha256": "4e4ceccd80f487fefee3718fe09244975b077372b616631c11b1946d3649ee49"
       }
     }
   },
@@ -686,9 +686,16 @@
       "projectionSize": [
         2048,
         768
-      ]
+      ],
+      "sourcePixelWindow": [
+        0,
+        65,
+        900,
+        337.5
+      ],
+      "sourceWidthForWindow": 900
     },
-    "packSha256": "3d1bff26f6c0471d229a30c7b4be295a248954ddc5c53bc9fc2ac5231879db27",
+    "packSha256": "ae4a3cffb5f136167486c5fdca0cc4017123585f40b8c40067ae2b027d1d5b70",
     "ridgeGrid": {
       "world": "yosemite",
       "previousGrid": 641,
@@ -719,12 +726,12 @@
     },
     "delivery": {
       "desktop": {
-        "bytes": 4487096,
-        "sha256": "3d1bff26f6c0471d229a30c7b4be295a248954ddc5c53bc9fc2ac5231879db27"
+        "bytes": 4508646,
+        "sha256": "ae4a3cffb5f136167486c5fdca0cc4017123585f40b8c40067ae2b027d1d5b70"
       },
       "touch": {
-        "bytes": 1140220,
-        "sha256": "ede2e6350ddc280f225b905467ba1ccefc12930731345f7617f774a27f4e11cc"
+        "bytes": 1153908,
+        "sha256": "6a07379be6d6b22b5e2e82a1483a33f224ee820484b5cdbbac7481647475c853"
       }
     }
   }

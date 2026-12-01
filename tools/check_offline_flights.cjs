@@ -44,7 +44,7 @@ async function check(context, player, world, output) {
       const state = window.aerieDiag?.();
       return window.aerieLaunchFailure || (state && state.t >= start + 3 && state.fps > 0);
     }, start, {timeout:160000});
-    const assets = ['landscape/' + world + '.webp'];
+    const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp', 'landscape/crowns.webp'];
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');
     Object.assign(flight, await page.evaluate(assets => ({

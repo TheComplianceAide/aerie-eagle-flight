@@ -1,0 +1,142 @@
+{
+  "photographs": [
+    {
+      "file": "https://opengameart.org/sites/default/files/trees_1K.zip",
+      "sha256": "3f1a10807206df537ec8bdddb42f724dbd42a560ca36c0ca1f9f466d2d6df2fe"
+    },
+    {
+      "file": "https://opengameart.org/sites/default/files/horse-chestnut-tree.png",
+      "sha256": "9b5596e9ea5781e4877520be5d5b3576a49ebe50f1e0e14ee8eeb45a5788bc8a"
+    },
+    {
+      "file": "https://opengameart.org/sites/default/files/purple-leaf-plum.png",
+      "sha256": "882919b4efa798de52bf052113ddb575dde889b4bbef92008c3f764f50890e97"
+    }
+  ],
+  "profileAuthors": {
+    "conifers": "rubberduck, High-res tree textures, CC0",
+    "broadleaf": "Onsemeliot, Horse Chestnut Tree and Purple Leaf Plum Tree, CC0 option"
+  },
+  "aerialCrowns": {
+    "dixville": {
+      "bounds": [
+        470,
+        848,
+        830,
+        1208
+      ],
+      "epsg": 32619,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=318500%2C4969571%2C318860%2C4969931&bboxSR=32619&imageSR=32619&size=1536%2C1536&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=98&adjustAspectRatio=false",
+        "sha256": "ecbe8c60711eb864d71aa1aa934739ba2d1bc93c9d1b5061784af0c7a8fcc065"
+      },
+      "heightSources": [
+        {
+          "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330101.tif",
+          "etag": "897f8d6ea15fce3aa0ac65c864542c53-43",
+          "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330101.geojson"
+        }
+      ],
+      "imageWidth": 1536,
+      "centresEastSouthMetres": [
+        [
+          795.546875,
+          1035.265625
+        ],
+        [
+          495.546875,
+          1184.328125
+        ],
+        [
+          595.390625,
+          1149.171875
+        ],
+        [
+          765.078125,
+          953.234375
+        ],
+        [
+          588.359375,
+          1099.484375
+        ],
+        [
+          532.578125,
+          1154.796875
+        ],
+        [
+          803.046875,
+          1134.171875
+        ],
+        [
+          604.765625,
+          989.328125
+        ]
+      ]
+    },
+    "yosemite": {
+      "bounds": [
+        -2815,
+        1811,
+        -2455,
+        2171
+      ],
+      "epsg": 32611,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=265863%2C4177265%2C266223%2C4177625&bboxSR=32611&imageSR=32611&size=1536%2C1536&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=98&adjustAspectRatio=false",
+        "sha256": "af6449555d58b42c1f9d119e2ea4412a60981e630cc84b5b3e9a6e1c34eea4e4"
+      },
+      "heightSources": [
+        {
+          "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103211.tif",
+          "etag": "da84233cf1d35b9f09885735b45c82ef-55",
+          "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103211.geojson"
+        }
+      ],
+      "imageWidth": 1536,
+      "centresEastSouthMetres": [
+        [
+          -2550.859375,
+          2072.796875
+        ],
+        [
+          -2483.359375,
+          2076.078125
+        ],
+        [
+          -2790.859375,
+          2054.984375
+        ],
+        [
+          -2525.078125,
+          1997.796875
+        ],
+        [
+          -2785.703125,
+          1859.984375
+        ],
+        [
+          -2761.328125,
+          1860.921875
+        ],
+        [
+          -2568.203125,
+          2040.453125
+        ],
+        [
+          -2692.421875,
+          1892.328125
+        ]
+      ]
+    }
+  },
+  "delivery": {
+    "desktop": {
+      "bytes": 948346,
+      "sha256": "14e927116cb5893e7edfcd280bccab88dfaf2f98be7d69f9c389f04b229e30ae"
+    },
+    "touch": {
+      "bytes": 321456,
+      "sha256": "aa219ae0b7b215762a05b605e013f544b7c8b1b1af5511fafbbbacbc79c10947"
+    }
+  }
+}

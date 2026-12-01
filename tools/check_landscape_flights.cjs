@@ -1,5 +1,5 @@
 // Compare two real game builds at the same time, eagle pose and camera.
-// node tools/check_landscape_flights.cjs --baseline=PATH --profile=PATH --output=PATH [--touch] [world ...]
+// node tools/check_landscape_flights.cjs --baseline=PATH --profile=PATH --output=PATH [--touch] [--film=PATH] [world ...]
 // Set AERIE_CHROME and optionally AERIE_PLAYWRIGHT for a local browser installation.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{once}=require('node:events');
 const {chromium}=require(process.env.AERIE_PLAYWRIGHT||'playwright');
@@ -11,6 +11,7 @@ function required(key) {
 }
 const touch=args.includes('--touch'),alt=args.includes('--alt'),perf=true,failureTest=args.includes('--missing');
 const out=required('output'),profile=required('profile');
+const film=args.some(item=>item.startsWith('--film='))?required('film'):null;
 const roots={before:required('baseline'),after:path.resolve(__dirname,'../game')};
 fs.mkdirSync(out,{recursive:true});
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.ogg':'audio/ogg','.bin':'application/octet-stream'};
@@ -23,7 +24,7 @@ async function start(root) {
   res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
   if(key==='/game.js'){
    const source=fs.readFileSync(file,'utf8')
-    .replaceAll('dynamics=makeFlight(launch,world);','dynamics=makeFlight(launch,world);window.landQA={world,scene,renderer,camera,eagle,dynamics};')
+    .replaceAll('dynamics=makeFlight(launch,world);','dynamics=makeFlight(launch,world);window.landQA={world,scene,renderer,camera,eagle,dynamics,step:n=>{for(let i=0;i<n;i++)advance(1/30);}};')
     .replace('advance(Math.min(realDt,.18));','if((window.qaTicks||0)>=75)return;window.qaTicks=(window.qaTicks||0)+1;advance(1/30);');
    res.end(source);
   }else{const stream=fs.createReadStream(file);res.on('close',()=>stream.destroy());stream.pipe(res);}
@@ -31,6 +32,32 @@ async function start(root) {
 }
 const launches={winnipesaukee:'mount-major',alaska:'lake',canyon:'lake',dixville:'dawn',labrador:'rainbow',yellowstone:'faithful'};
 const alternates={lofoten:'ridge',winnipesaukee:'lake',canyon:'wall',yosemite:'ridge',alaska:'spray',labrador:'ridge',swiss:'shore',crater:'ridge',dixville:'ridge',acadia:'shore',moosehead:'ridge',surry:'ridge',yellowstone:'biscuit'};
+async function captureFilm(page,id,side){
+ const directory=path.join(film,id,side),track=path.join(film,id,'camera.json');
+ fs.mkdirSync(directory,{recursive:true});
+ const poses=side==='before'?[]:JSON.parse(fs.readFileSync(track));
+ for(let i=0;i<96;i++){
+  const frame=await page.evaluate(reference=>{
+   const {step,camera,eagle,renderer,scene}=window.landQA;step(2);
+   const bird=eagle.object;
+   if(reference){
+    camera.position.fromArray(reference[0]);camera.quaternion.fromArray(reference[1]);camera.fov=reference[2];
+    camera.updateProjectionMatrix();bird.position.fromArray(reference[3]);bird.quaternion.fromArray(reference[4]);
+   }
+   camera.updateMatrixWorld(true);bird.updateMatrixWorld(true);
+   const previous=window.aerieSkipReflection;
+   try{window.aerieSkipReflection=()=>false;renderer.render(scene,camera);}
+   finally{window.aerieSkipReflection=previous;}
+   return {pose:[camera.position.toArray(),camera.quaternion.toArray(),camera.fov,bird.position.toArray(),bird.quaternion.toArray()],
+     image:renderer.domElement.toDataURL('image/jpeg',.90).split(',')[1]};
+  },side==='after'?poses[i]:null);
+  if(side==='before')poses.push(frame.pose);
+  else if(JSON.stringify(frame.pose)!==JSON.stringify(poses[i]))throw Error('Unmatched movie camera at '+id+' frame '+i);
+  fs.writeFileSync(path.join(directory,String(i).padStart(4,'0')+'.jpg'),Buffer.from(frame.image,'base64'));
+ }
+ if(side==='before')fs.writeFileSync(track,JSON.stringify(poses));
+ return {frames:poses.length,fps:15,matchedCameraSha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(track)).digest('hex')};
+}
 async function main(){
  const urls={before:await start(roots.before),after:await start(roots.after)};
  const ctx=await chromium.launchPersistentContext(profile,{
@@ -46,7 +73,7 @@ async function main(){
    if(args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
    for(const side of (failureTest||args.includes('--only-after')?['after']:['before','after'])){
     const hash=require('node:crypto').createHash('sha256');
-    for(const file of ['game.js','landscape.js','landscape-canopy.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
+    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
      if(fs.existsSync(path.join(roots[side],file)))hash.update(fs.readFileSync(path.join(roots[side],file)));
     }
     const page=await ctx.newPage(),record={region,side,touch,engineHash:hash.digest('hex'),errors:[],warnings:[],missing:[],landscapeRequests:[]};
@@ -78,8 +105,8 @@ async function main(){
       try{draw();draw();fence();if(perf)for(let i=0;i<12;i++){const t=performance.now();draw();fence();times.push(Math.round((performance.now()-t)*100)/100);}}
       finally{window.aerieSkipReflection=prior;}
       const png=renderer.domElement.toDataURL('image/png').split(',')[1];
-      let standRoots=0,standBlocks=0;scene.traverse(o=>{if(o.name==='Photographed forest crowns'){standBlocks++;standRoots+=o.geometry.instanceCount;}});
-      return {pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,
+      let standRoots=0,standBlocks=0,surveyCrowns=0;scene.traverse(o=>{if(o.name==='Photographed forest crowns'){standBlocks++;standRoots+=o.geometry.instanceCount;surveyCrowns+=o.userData.surveyCrowns||0;}});
+      return {pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,surveyCrowns,
        terrain:world.landscape?.materials||0,crowns:world.landscape?.crowns||0,ridges:typeof scene.userData.flightRidges==='function',
        raster:renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),times,gl:gl.getError(),lost:gl.isContextLost(),
        renderer:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:document.querySelector('meta[name=application-version]').content,
@@ -89,6 +116,13 @@ async function main(){
      if(!pose)pose=sample.pose;
      Object.assign(record,sample);
      if(record.gl||record.lost||record.errors.length||(!failureTest&&side==='after'&&!record.terrain))throw Error(JSON.stringify({gl:record.gl,errors:record.errors.map(x=>x.slice(0,900)),terrain:record.terrain}));
+     if(side==='after'&&!failureTest){
+      const prefix='/landscape/'+(touch?'touch/':'');
+      for(const file of [region+'.webp',region+'-forest.webp','crowns.webp']){
+       if(!record.landscapeRequests.some(([name,status])=>name===prefix+file&&status===200))throw Error('Missing in-flight asset: '+prefix+file);
+      }
+     }
+     if(film)record.movie=await captureFilm(page,id,side);
      console.log('FLEW',id,side,record.version,record.terrain,record.crowns,record.ridges,record.times.join(','));
     }catch(e){record.failure=e.message;errors.push(id+' '+side);console.error('FLIGHT ERROR',id,side,e.message.slice(0,2400));}
     finally{fs.writeFileSync(filename+'.json',JSON.stringify(record,null,2));await page.close();}

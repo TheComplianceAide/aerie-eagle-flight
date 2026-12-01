@@ -88,9 +88,8 @@ def capture(cache,region,x,z,h,width,focused=False):
     gain=np.clip((.76*broad+.24*np.sqrt(broad))/(broad+.006),.85,1.38)
     rgb=np.clip(rgb*gain[:,:,None],0,1)
     alpha=np.ones_like(light);alpha[valid]=.24+.70*np.sqrt(depth[valid]/16000)
-    # Transfer broad reflectance in world coordinates. Per-fragment projection
-    # only contributes high-frequency detail. This avoids patches at depth
-    # discontinuities on surfaces seen at a grazing angle from the source.
+    # The broad transfer covers surfaces seen obliquely. The same photograph
+    # is projected in the renderer only where its first surface depth agrees.
     coords=np.stack(((v-top)*scale-.5,(u-left)*scale-.5))
     def sample(array):
         return map_coordinates(array,coords,order=1,prefilter=False,mode="constant",cval=0)
@@ -100,13 +99,11 @@ def capture(cache,region,x,z,h,width,focused=False):
     weight=(edge*close*(distance>310)).astype("f4")
     weight=gaussian_filter(weight,1.0)*np.sqrt(weight)
     geography=np.stack([sample(rgb[:,:,i]) for i in range(3)],axis=-1)
-    # A source pixel may mix water and rock at the strandline. Discard the
-    # unsurveyed fraction before applying both visible texture bands.
-    log=np.log(rgb+.042)
-    bands=log-gaussian_filter(log,(8.,8.,0))
-    detail=.5+np.clip(bands,-.95,.95)*.48
-    detail=np.where(valid[:,:,None],detail,.5)
-    result=Image.fromarray(np.uint8(np.dstack((detail,alpha))*255+.5))
+    # Pad the valid colour into the border so mip filters cannot mix a bright
+    # strip of sky into the rock at the skyline. Alpha still rejects that sky.
+    nearest=distance_transform_edt(~valid,return_distances=False,return_indices=True)
+    film=rgb[tuple(nearest)]
+    result=Image.fromarray(np.uint8(np.dstack((film,alpha))*255+.5))
     record={"photo":url,"sha256":digest,"visibleLandPixels":int(valid.sum()),
         "geographicTexelsWithMajorityFieldWeight":int(np.sum(weight>.5)),"projectionSize":[width,height],
         "sourcePixelWindow":[left,top,span,height/scale],"sourceWidthForWindow":reference_width}

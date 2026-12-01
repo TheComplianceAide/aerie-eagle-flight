@@ -52,7 +52,7 @@
     uniform vec2 landscapeScale;
     uniform vec3 landscapeSky,landscapeBeam,landscapeAir;
     uniform vec3 landscapeStation;
-    uniform vec4 landscapeInset;
+    uniform vec4 landscapeInset,landscapeForest;
     uniform float landscapeLevel;
     vec2 landscapeUV(vec2 xz) {return (xz-landscapeBounds.xy)*landscapeBounds.zw;}
     vec4 landscapeSurvey(vec2 uv) {
@@ -61,6 +61,17 @@
     vec2 approachUV(vec2 xz){return .5+(xz-landscapeStation.xy)*landscapeStation.z;}
     float approachWeight(vec2 uv){vec2 edge=min(uv,1.-uv);return smoothstep(.0,.062,min(edge.x,edge.y));}
     vec4 approachPhoto(vec2 uv){return texture2D(landscapeSheet,landscapeInset.xy+clamp(uv,.001,.999)*landscapeInset.zw);}
+    vec4 canopyObservation(vec2 xz){
+      if(landscapeForest.z<=0.)return vec4(0.,0.,0.,1.);
+      vec2 uv=clamp(landscapeUV(xz),.001,.999);
+      vec4 h=texture2D(landscapeSheet,landscapeForest.xy+uv*landscapeForest.zw);
+      if(landscapeStation.z>0.){
+        vec2 local=approachUV(xz);float amount=approachWeight(local);
+        if(amount>0.)h=mix(h,texture2D(landscapeSheet,landscapeForest.xy+
+          (vec2(1.,0.)+clamp(local,.001,.999))*landscapeForest.zw),amount);
+      }
+      return h;
+    }
   `;
 
   // Both projections return coordinates within the field photograph and the
@@ -82,17 +93,24 @@
     }`
   };
   const fieldSample=`
-    vec3 fieldStone(vec3 ground,vec3 p,float strength){
+    vec3 fieldStone(vec3 ground,vec3 p,vec3 daylight,float strength){
       vec3 position=fieldPosition(p);
       vec2 edge=min(position.xy,1.-position.xy);
       if(min(edge.x,edge.y)<=0.||position.z<=0.)return ground;
-      vec4 capture=texture2D(landscapeSheet,vec2(position.x,1.25+.375*position.y)*landscapeScale);
+      vec2 uv=vec2(position.x,1.25+.375*position.y)*landscapeScale;
+      vec4 capture=texture2D(landscapeSheet,uv);
       float d=(capture.a-.24)/.70;float metres=16000.*d*d;
       float tolerance=23.+.018*position.z;
       float visible=(1.-smoothstep(tolerance,2.8*tolerance,abs(metres-position.z)))*
         (1.-smoothstep(.94,.975,capture.a))*smoothstep(0.,.028,min(edge.x,edge.y));
-      vec3 relief=clamp((capture.rgb-.5)*2.5,-.49,.63);
-      return ground*(1.+relief*visible*strength);
+      // Keep the flight's broad illumination across the source camera's
+      // disocclusions. Only registered structure has full local contrast.
+      vec3 broad=texture2D(landscapeSheet,uv,4.2).rgb;
+      vec3 coarse=pow(max(broad,vec3(.001)),vec3(2.2))*daylight;
+      vec3 luma=vec3(.24,.61,.15);
+      float gain=clamp((dot(coarse,luma)+.018)/(dot(ground,luma)+.018),.84,1.17);
+      vec3 fine=clamp((capture.rgb+.045)/(broad+.045),vec3(.57),vec3(1.61));
+      return mix(ground,ground*gain*pow(fine,vec3(1.35)),visible*strength);
     }`;
 
   const surface = `
@@ -115,18 +133,21 @@
       float cliff=(1.-smoothstep(.43,.84,n.y))*(1.-.82*woody);
       float shore=1.-smoothstep(1.2,11.,abs(p.y-landscapeLevel));
       float eyeFade=1.-smoothstep(4900.,18700.,d);
+      vec4 treeField=canopyObservation(p.xz);
+      float heightMetres=treeField.r*255.;
+      float closure=smoothstep(.18,.72,treeField.g)*smoothstep(2.5,11.,heightMetres)*smoothstep(.36,.64,n.y);
       float approach=0.;
       #ifdef LANDSCAPE_APPROACH
       vec2 station=approachUV(p.xz);
       approach=approachWeight(station);
       if(approach>0.){
         vec4 local=approachPhoto(station);
-        float canopyHeight=clamp((local.a-.42)/.56,0.,1.);
-        // The larger crown tops occlude lower branches by several metres when
-        // seen obliquely. This offset tends to zero on open rock and overhead.
-        vec2 shift=ray.xz/max(.36,abs(ray.y))*(canopyHeight-.45)*10.*woody;
-        vec3 canopied=approachPhoto(station+landscapeStation.z*shift).rgb;
-        local.rgb=mix(local.rgb,canopied,woody*.63);
+        if(closure>.08){
+          float normalAngle=max(.29,dot(n,-ray)/max(.3,n.y));
+          vec2 apparent=-ray.xz*min(60.,heightMetres/normalAngle);
+          vec3 canopy=approachPhoto(station+landscapeStation.z*apparent).rgb;
+          local.rgb=mix(local.rgb,canopy,closure*.69*smoothstep(28.,180.,d));
+        }
         float water=smoothstep(.035,.19,local.b-local.r)*smoothstep(.008,.11,local.b-local.g);
         observation.rgb=mix(observation.rgb,local.rgb,approach*(1.-shore*water));
       }
@@ -167,6 +188,16 @@
       // materials. Cavity, crowns and lithology remain visible at ridge distance.
       float detailWeight=(.12+.58*smoothstep(18.,110.,d))*eyeFade;
       ground*=1.+textureContrast*detailWeight*(.70+.42*cliff)*protection;
+      // Surveyed canopy blocks skylight at the forest floor. Exposed rock,
+      // roads, water and openings retain their own light.
+      float stand=coverage*protection*closure*(1.-.68*shore);
+      vec3 leafLight=landscapeSky*(.38+.52*treeField.b)+landscapeBeam*incidence*(.12+.36*exposed);
+      vec3 forestFloor=pow(max(raw,vec3(.001)),vec3(2.2))*leafLight;
+      forestFloor*=.78+.32*clamp(.8*leaves.r+.42*leaves.b,-.65,.8);
+      ground=mix(ground,forestFloor,stand*(.46+.45*smoothstep(34.,250.,d)));
+      float crownShadow=1.-clamp((treeField.a*255.-150.)/105.,0.,1.);
+      float beamShare=(.18+.55*incidence)*(.28+.72*exposed);
+      ground*=mix(vec3(1.),vec3(.31,.37,.48),coverage*protection*crownShadow*beamShare);
       float bankHeight=p.y-landscapeLevel;
       float damp=(1.-smoothstep(.12,1.6+.95*grain.g,bankHeight))*smoothstep(-.38,.0,bankHeight);
       float grazing=pow(1.-max(.0,dot(n,-ray)),4.);
@@ -177,7 +208,7 @@
       float shelter=1.-exposed;
       ground+=coverage*protection*landscapeSky*vec3(.010,.013,.017)*shelter*(.32+.68*cliff);
       #ifdef LANDSCAPE_FIELD_PHOTO
-      ground=fieldStone(ground,p,coverage*protection*(.76+.21*cliff));
+      ground=fieldStone(ground,p,light,coverage*protection*(.83+.15*cliff));
       #endif
       // Additional optical depth between overlapping ridges. The photographed
       // sky and the mirror see the same landscape from their own eye position.
@@ -205,9 +236,16 @@
     const output=mat.fragmentShader.lastIndexOf('gl_FragColor=');
     if(projection<0||output<0)return false;
     const end=mat.fragmentShader.indexOf(';',output)+1;
+    const reach=mat.userData.pairedCrownReach;
+    const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
     const vary='varying vec4 crownObservation,crownFrame;varying vec2 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
+      ${reach?`float distToRoot=length(view);
+      float stagger=fract(dot(treeBase.xz,vec2(.0713,.0449)));
+      if(pairedCrown>.5&&distToRoot>65.+42.*stagger&&distToRoot<${reach.toFixed(1)}*(.76+.10*stagger)){
+        gl_Position=vec4(2.,2.,2.,1.);return;
+      }`:''}
       vec2 geo=landscapeUV(treeBase.xz);
       vec4 survey=landscapeSurvey(geo);
       ${params.landscapeStation.value.z>0?'vec2 station=approachUV(treeBase.xz);survey.rgb=mix(survey.rgb,approachPhoto(station).rgb,approachWeight(station));':''}
@@ -219,7 +257,7 @@
       crownPhase=fract(treeBase.xz*vec2(.0171,.0239));
       crownFrame=vec4(${card?'uv*2.-1.':'vec2(0.)'},length(view),dot(right,landscapeSun.xz));}
     `;
-    mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+vary+
+    mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+(reach?'attribute float pairedCrown;\n':'')+vary+
       mat.vertexShader.slice(0,projection)+vertex+mat.vertexShader.slice(projection);
     const fragment=`
       {vec3 native=${linear?'gl_FragColor.rgb':'pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2))'};
@@ -231,6 +269,13 @@
       vec3 foliage=mix(native,y*hue,${autumn?'.10':'.37'}*weight);
       float fieldY=mix(y,clamp(oy,.012,.29)*(.52+.61*clamp(y/(oy+.018),.3,1.7)),(.13+.38*dist)*weight);
       foliage*=fieldY/max(.003,y);
+      ${leafyBranches?`float shell=clamp(.40*lighting.x+.60*lighting.y,0.,1.);
+      float sunward=max(0.,dot(n,landscapeSun))*lit;
+      float through=pow(max(0.,dot(normalize(wp-cameraPosition),landscapeSun)),4.)*lit;
+      float opening=clamp(.62*shell+.48*sunward+.17*through,0.,1.);
+      vec3 leaf=mix(vec3(dot(foliage,vec3(.24,.61,.15))),foliage,${autumn?'.92':'.76'});
+      leaf*=mix(vec3(.49,.56,.65),vec3(1.07,1.01,.94),opening);
+      foliage=mix(foliage,leaf,clamp(barkUV.w,0.,1.));`:''}
       ${card?`float rim=sqrt(max(.0,1.-dot(crownFrame.xy*vec2(.96,.80),crownFrame.xy*vec2(.96,.80))));
       float shape=.76+.22*rim+.17*crownFrame.x*crownFrame.w+.13*crownFrame.y;
       vec2 sourceUV=.01+.98*(1.-abs(2.*fract(.5*(crownPhase*1.17+crownFrame.xy*.19))-1.));
@@ -240,12 +285,12 @@
       foliage=mix(foliage,landscapeAir,air);
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
-    mat.fragmentShader=vary+'uniform vec3 landscapeAir;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
+    mat.fragmentShader=vary+'uniform vec3 landscapeAir,landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
     Object.assign(mat.uniforms,params);mat.userData.landscapeLit=true;mat.needsUpdate=true;
     return true;
   }
 
-  function sheetTexture(T,renderer,image,light,approach) {
+  function sheetTexture(T,renderer,image,light,approach,forest) {
     const source=light?.image;
     const max=renderer.capabilities.maxTextureSize;
     const oldScale=source?Math.min(1,(max*.5)/source.width,(max*.58)/source.height):1;
@@ -256,11 +301,18 @@
     const canvas=document.createElement('canvas');
     const insetWidth=approach?Math.max(0,Math.min(approach.width,max-width-8,max-oldHeight-8)):0;
     const gap=source||insetWidth?Math.min(8,max-width-Math.max(insetWidth,oldWidth)):0;
-    canvas.width=width+gap+Math.max(insetWidth,oldWidth);canvas.height=Math.max(height,oldHeight+(insetWidth?8+insetWidth:0));
+    canvas.width=width+gap+Math.max(insetWidth,oldWidth);
+    const photoHeight=Math.max(height,oldHeight+(insetWidth?8+insetWidth:0));
+    const panels=forest?forest.height/forest.width:0;
+    const forestWidth=panels?Math.max(0,Math.min(forest.width,Math.round(width*.38),
+      Math.floor(canvas.width/panels),max-photoHeight-8)):0;
+    canvas.height=photoHeight+(forestWidth?8+forestWidth:0);
     const ctx=canvas.getContext('2d');
     ctx.drawImage(image,0,0,width,height);
     if(source)ctx.drawImage(source,width+gap,0,oldWidth,oldHeight);
     if(insetWidth)ctx.drawImage(approach,width+gap,oldHeight+8,insetWidth,insetWidth);
+    for(let i=0;i<panels&&forestWidth;i++)ctx.drawImage(forest,0,i*forest.width,forest.width,forest.width,
+      i*forestWidth,photoHeight+8,forestWidth,forestWidth);
     const tex=new T.CanvasTexture(canvas);
     tex.name='Regional landscape photograph and survey light';
     tex.flipY=false;tex.colorSpace=T.NoColorSpace;
@@ -277,7 +329,8 @@
         number(width+gap)+',0.))/vec2('+number(canvas.width)+','+number(canvas.height)+'));}\n';
     }
     const inset=new T.Vector4((width+gap)/canvas.width,(oldHeight+8)/canvas.height,insetWidth/canvas.width,insetWidth/canvas.height);
-    return {tex,scale,lightReader,inset};
+    const forestRect=new T.Vector4(0,(photoHeight+8)/canvas.height,forestWidth/canvas.width,forestWidth/canvas.height);
+    return {tex,scale,lightReader,inset,forestRect};
   }
 
   window.installFlightLandscape=async function(T,renderer,scene,world) {
@@ -295,20 +348,23 @@
     const touch=matchMedia('(pointer: coarse)').matches||renderer.capabilities.maxTextureSize<4096;
     const file='landscape/'+(touch?'touch/':'')+region+'.webp';
     async function openImage(name){
-      const image=new Image();image.src=window.aerieAssetURL?.(name)||name;await image.decode();return image;
+      const image=new Image(),resolved=window.aerieAssetURL?.(name)||name;
+      image.src=resolved===name?name+'?v=0.40.1':resolved;
+      await image.decode();return image;
     }
-    const [image,approach,profiles]=await Promise.all([openImage(file),approaches[region]?
+    const [image,approach,profiles,forest]=await Promise.all([openImage(file),approaches[region]?
       openImage(file.replace('.webp','-approach.webp')).catch(error=>{console.warn('Using regional imagery at this approach.',error);return null;}):null,
-      world.treeGrid?.cells?.size?openImage('landscape/crowns.webp').catch(error=>{console.warn('Using the original forest silhouettes.',error);return null;}):null]);
+      openImage('landscape/'+(touch?'touch/':'')+'crowns.webp').catch(error=>{console.warn('Using the original forest silhouettes.',error);return null;}),
+      openImage(file.replace('.webp','-forest.webp')).catch(error=>{console.warn('Using individual trees without the regional canopy height field.',error);return null;})]);
     const field=fieldCameras[region];
     if(image.height!==image.width*(field?1.625:1.25))throw Error('Invalid landscape photograph for '+region);
     const slot=Object.hasOwn(lightSlot,region)?lightSlot[region]:'terrainLight';
     const original=slot&&Array.from(mats.keys()).find(m=>m.uniforms[slot]?.value?.image)?.uniforms[slot].value;
-    const pack=sheetTexture(T,renderer,image,original,approach);
+    const pack=sheetTexture(T,renderer,image,original,approach,forest);
     const night=region==='acadia',fjord=region==='lofoten';
     const v=(day,dusk,dark)=>new T.Vector3(...(night?dark:fjord?dusk:day));
     const params={
-      landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},
+      landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},landscapeForest:{value:pack.forestRect},
       landscapeBounds:{value:new T.Vector4(box[0],box[1],1/(box[2]-box[0]),1/(box[3]-box[1]))},
       landscapeSky:{value:v([.64,.75,.88],[.57,.56,.69],[.11,.15,.22])},
       landscapeBeam:{value:v([.85,.64,.42],[1.06,.62,.39],[.18,.24,.36])},
@@ -330,9 +386,11 @@
       mat.needsUpdate=true;
     }
     const branches=profiles?new T.Texture(profiles):null;
-    if(branches){branches.name='Photographic crown profiles';branches.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());branches.needsUpdate=true;}
-    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,branches);
-    const result={materials:mats.size,crowns:0,texture:pack.tex,update:stands?.update,
+    if(branches){branches.name='Photographic crown profiles';branches.flipY=false;branches.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());branches.needsUpdate=true;}
+    const survey=window.makeForestSurvey(world,forest,box,approaches[region]);
+    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,branches,survey);
+    const result={materials:mats.size,crowns:0,texture:pack.tex,
+      update:stands?.update,
       dispose(){stands?.dispose();branches?.dispose();pack.tex.dispose();},
       crown(mat,root,card=false){
         const linear=mat.fragmentShader?.includes('#include <colorspace_fragment>');

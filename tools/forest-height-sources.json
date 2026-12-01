@@ -2,7 +2,7 @@
   "source": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
   "license": "https://creativecommons.org/licenses/by/4.0/",
   "attribution": "Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps. Source imagery for CHM \u00a9 2016 Vantor.",
-  "method": "Modeled canopy heights in metres, reprojected into the native Aerie east/south frame. Green stores neighborhood canopy closure and blue stores modeled crown exposure.",
+  "method": "Modeled canopy heights in metres, reprojected into Aerie east/south coordinates. Green stores neighborhood closure. Blue stores modeled crown exposure. Alpha records light reaching the terrain through the canopy, tracing rays up to 200 metres along the local sun or moon direction using the regional elevation survey.",
   "worlds": {
     "acadia": {
       "world": "acadia",
@@ -77,12 +77,16 @@
         }
       ],
       "desktop": {
-        "sha256": "f7b12a7c1023bd043c831d0fd55f5d38a6529173b0862bd4b3401fcbad9b8a99",
-        "bytes": 1293592
+        "sha256": "3489f7a425df260c7b610ef8bcbb0814b8188bd392b8bd3f8967bb18001cbe38",
+        "bytes": 1596408
       },
       "touch": {
-        "sha256": "77318a833eb1539142ea81cc3678c7d30f2273b81fed4cd19910fcc36a62fca0",
-        "bytes": 376224
+        "sha256": "10dd80a9ffab8859f59fe1364bed81209b86eaafca2d5ca9e977ada4b0d028d3",
+        "bytes": 483648
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "740c1e00d30144a6f188bba82efa4585485c795bc8d03a04f7fccb864c791f6c"
       }
     },
     "alaska": {
@@ -130,12 +134,16 @@
         }
       ],
       "desktop": {
-        "sha256": "d8c95e36c1a9d08e217537f09a4e66db4065ad5aef250916ddaea8566ea16927",
-        "bytes": 984346
+        "sha256": "7aaea88481f992ba9a545fbfc0edc3c22092b8fa470f4a854718aebc5bf56825",
+        "bytes": 1283458
       },
       "touch": {
-        "sha256": "60db573783f89c3949d670de0d3993096c494e9489f5639be8a87014ce38fa72",
-        "bytes": 270592
+        "sha256": "7ceb9a24f054c5a97e5715a3a4b740116276a295e8befc3ae7c54a2a3e0b8b63",
+        "bytes": 377402
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=519311.000%2C6469809.000%2C533711.000%2C6484209.000&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "ffc9b39bbb02f427f11737bd7944bc4fab144bce0ca8e9d541e5b893b23f4fc7"
       }
     },
     "canyon": {
@@ -201,12 +209,16 @@
         }
       ],
       "desktop": {
-        "sha256": "02ae716f548871d7e3abe7aa00cbe4489b39c908ca410c7d8ea4d277ffe6281d",
-        "bytes": 68724
+        "sha256": "9b3ea5c85504286501f5278ec25ac2b58b71469865631847e9455214ddf8cfe3",
+        "bytes": 547212
       },
       "touch": {
-        "sha256": "1b2ebf46385ee95d38c0799325bd4eb7e5eddabb58c775594a3e47e0b6ff1185",
-        "bytes": 25356
+        "sha256": "4aa8c353e58090ee177a80af5e322dc24dc8259319b6773af2f044f2714a487d",
+        "bytes": 191650
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "677212cd94e1b4f26619ce260fcbdd695c93a0af596fad7021fbd59c538823fb"
       }
     },
     "crater": {
@@ -262,12 +274,16 @@
         }
       ],
       "desktop": {
-        "sha256": "bd0d4a144e1d460b9417d515002bb021b81244554479747d95d9b644ec4fbcc2",
-        "bytes": 2039834
+        "sha256": "5e676bd6fde58c7b6d48c66546b2849f18dbc93f61a0f7b1dbc4fb58a6878d0e",
+        "bytes": 2628694
       },
       "touch": {
-        "sha256": "42cf25a9e07c707cce186028d14690c94bb036a85e3203f967bc56023cf0cbe4",
-        "bytes": 574484
+        "sha256": "b4b674abd9e968cfcd825cd0bc330e659fc313c8a2231708b57b456894d504e3",
+        "bytes": 765466
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "a55da7452e408ecc3cf37f45b839ca80cc4295e2d506376f6270330b4747d584"
       }
     },
     "dixville": {
@@ -328,12 +344,16 @@
         }
       ],
       "desktop": {
-        "sha256": "c10f107a0a57272142520439a350af7ccaabca30d19438128eaa7f12777f2a89",
-        "bytes": 2844078
+        "sha256": "6a46a90c5b929aff86a3a329269de3904002fb6e35554c96b69bafbd78ec840a",
+        "bytes": 2761768
       },
       "touch": {
-        "sha256": "7c3909f6e4fe137fd5ca6fc51ec45910ec0ba213613e3e833599ebbe31a37184",
-        "bytes": 814590
+        "sha256": "877fc9cbc244494082ec1feb6b39149619af7a1edf1a3caa7ae0b8d1dcad0783",
+        "bytes": 853642
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=313630.000%2C4966379.000%2C322430.000%2C4975179.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "dc9f66a019c7aa1d87d03fb449e8e05eff4e75f4dfdad165ea3cc7456fa123d2"
       }
     },
     "labrador": {
@@ -381,12 +401,21 @@
         }
       ],
       "desktop": {
-        "sha256": "44c33f4e9fba5eb6fd8c8d904f2bd421062fe6d1b2dae4d0d9cf4322ee30474f",
-        "bytes": 1016172
+        "sha256": "a238ac6150eb364fdcc6790e6d32c7b7ed22a838532b17ae3deba4487554b48c",
+        "bytes": 1350992
       },
       "touch": {
-        "sha256": "fdaa12342d2d773c19fa9f596cacba6c59c40a0d496e333ad6f1e255dfc22fd2",
-        "bytes": 272632
+        "sha256": "b6d101210df27f270f82eb0d0334c6c4586efb838820a366845ebaf7d865476e",
+        "bytes": 380512
+      },
+      "groundSurvey": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif",
+            "sha256": "aeba1594420a03ab8098fb3c19685edd2f625f40435039548bce9fc679cd0d27"
+          }
+        ],
+        "sha256": "8108ac56ea5d1eebec5975a59293cd26c974f3b364fd32feaa267d41fc734af6"
       }
     },
     "lofoten": {
@@ -434,12 +463,16 @@
         }
       ],
       "desktop": {
-        "sha256": "7dd31a12bd72abf33f6f1e26291ea197cf46a732a06edbae5dd654e4c92f2adb",
-        "bytes": 244744
+        "sha256": "9f9a79b98e574edfafb64a0f4034ae06e10292f944d4074f8d544072cfe2f708",
+        "bytes": 420376
       },
       "touch": {
-        "sha256": "69ef7c24fe21f0c07cedc26e43e181f40d5ce6dbd09b155ec42bdaebe4341e7a",
-        "bytes": 77746
+        "sha256": "5d65ea04c01b9c8ca5b5ee5e0319a4f535a892404d935682cbd2c2c49067b56a",
+        "bytes": 132116
+      },
+      "groundSurvey": {
+        "url": "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=411391.409%2C7534545.927%2C424391.409%2C7547545.927&bboxSR=25833&imageSR=25833&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation",
+        "sha256": "632427838b315f7cf831eec86b505b631ae0a745906ce55eb812e0f9cef49fb7"
       }
     },
     "moosehead": {
@@ -510,12 +543,16 @@
         }
       ],
       "desktop": {
-        "sha256": "d16d2bcbdcdb979f92a9e6171c174e5f0028874803587b295f02eadf3b8cbcba",
-        "bytes": 1772954
+        "sha256": "b84cebdfe34c9eac3e5c069ec692b25989a3861a666365258ec52c746e84441b",
+        "bytes": 2151854
       },
       "touch": {
-        "sha256": "b6ae28f0646e7e4d3cf5c490442fbd39804ab616578c5a194a7c4ac5e9da435c",
-        "bytes": 522582
+        "sha256": "a29bd60d78dbbd554cc8c1d8aa88bc87c9cf4bd88337e7e5c2d0ac1b2afc06b5",
+        "bytes": 661714
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "730708ea35991005e7fb8aea9f656dac945ac13ce6dfa74c646b0d4ed341ea9d"
       }
     },
     "surry": {
@@ -571,12 +608,16 @@
         }
       ],
       "desktop": {
-        "sha256": "408754103123edd5df3b1bd0c6035de9f0ebfc620e3ccbad69cd9ba0caf62d7e",
-        "bytes": 2582218
+        "sha256": "be0fc74cd59a8b8e9ab7ef3b59e66d644d7995e201f63c133d7ce1c0572d3aad",
+        "bytes": 2951560
       },
       "touch": {
-        "sha256": "9f33c19c9af8ac05100f6142b896509f0f3782814438bcdde4a063aa964f6adc",
-        "bytes": 779622
+        "sha256": "9208a2c2fa777ca843415799b811e78cdeb7af1d026c22488918ac8e7ccec30b",
+        "bytes": 929678
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "7efb16db1b9364414beb2e7fbe436845225f3c2352f557019af2619335b5ad2f"
       }
     },
     "swiss": {
@@ -642,12 +683,21 @@
         }
       ],
       "desktop": {
-        "sha256": "c24780a1f7da0b4342f8498fb821048962fb8db72516d7ee77f05441697efe60",
-        "bytes": 850274
+        "sha256": "899d0a20ea77e551cbecff1ebceb73e2baaca5498df9a832ffbe14acda928f05",
+        "bytes": 1198130
       },
       "touch": {
-        "sha256": "59f215c56f44703f2ef83b718252f9990bfd00dbdc7e73693fe43a541e217cf8",
-        "bytes": 272754
+        "sha256": "154cf311a555560744713f8d2ad967cf3cf055e7e1e550033f9d87b4cca678af",
+        "bytes": 411796
+      },
+      "groundSurvey": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif",
+            "sha256": "426e3d1492d94e4f23d444843f852ff5be675da5c4c14e661b5642006864047d"
+          }
+        ],
+        "sha256": "fc43b7bc93e75102fe445d92e2d950802ca1c8789d19831667025e24bed9b366"
       }
     },
     "winnipesaukee": {
@@ -718,12 +768,16 @@
         }
       ],
       "desktop": {
-        "sha256": "f7396a0fa0ace1d57ff24593fb9c2c310838667f0eb437b4963252dd96cacd10",
-        "bytes": 2490276
+        "sha256": "58afbd298c01a6437e8613662b9a323cefc960757c7021d98bb75e1ffc5fb920",
+        "bytes": 2664358
       },
       "touch": {
-        "sha256": "17271d5fb1420726aedb91febbfa8fab042be1f1cfccd0ffc6b98314105de977",
-        "bytes": 727548
+        "sha256": "da5bf1a362228fbd153fed9191dd574ad5a541e2aca83a95338ff5332507e94d",
+        "bytes": 835058
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1edd9b0b5dcac4ce1a39ffd9b713139d849cc41172cdbc4fe664df5441a3dc2e"
       }
     },
     "yellowstone": {
@@ -779,12 +833,16 @@
         }
       ],
       "desktop": {
-        "sha256": "974ee60bc99d570c590e8f0a66934bf352a188702a246648d026404bf2afccd3",
-        "bytes": 2711804
+        "sha256": "b42a0512cf3f543d9c81ad826492e70106326e8b54d7f5bcbae5b39693f2581e",
+        "bytes": 3711692
       },
       "touch": {
-        "sha256": "37805a15e82d340832897598d047f3e2ba2041ed17ef3e27f045bc541c74d7f7",
-        "bytes": 776388
+        "sha256": "2c7bdd8b5471dfaac7a7faf81216811b3c4c060e2376596530814e8d77915114",
+        "bytes": 1083616
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1fcfc69a0fc724a004ce4c9e69c6e727841da314bd97e9ddeed0d38d32644e82"
       }
     },
     "yosemite": {
@@ -850,12 +908,16 @@
         }
       ],
       "desktop": {
-        "sha256": "3675edf758400b316d2e99b08e3d9301a7f0dfe40f5c5e4fc2b92715996adae6",
-        "bytes": 3594856
+        "sha256": "c165fcf4cc5ff7fa24cb09265fece711092cb01e1a5613a42dc49d2bfb97277f",
+        "bytes": 4152250
       },
       "touch": {
-        "sha256": "2956745f8a180dd712da413a3fbf7fd34c76e672dc12af5dd7166053332ba3f0",
-        "bytes": 1021640
+        "sha256": "42f03cbb622b78ef12e940132b3aad5bdf7c9605c90868c17429303ab2970bde",
+        "bytes": 1228870
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
       }
     }
   }

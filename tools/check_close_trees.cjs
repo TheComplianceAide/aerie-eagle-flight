@@ -8,6 +8,9 @@ const catalog = require('../game/canopy-data/regional-vegetation.json');
 const game = path.join(__dirname, '../game');
 
 global.window = globalThis;
+// This filesystem-backed test exercises the same original mesh packs as the
+// standalone player. The browser benchmark separately covers the HTTP route.
+window.location = new URL('file:///aerie-test/index.html');
 window.matchMedia = () => ({ matches: false });
 window.getCanopyWind = () => ({ glsl: '', uniforms: {} });
 window.aerieCanopyProfile = () => ({});

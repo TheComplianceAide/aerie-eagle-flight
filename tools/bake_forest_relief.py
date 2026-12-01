@@ -14,7 +14,7 @@ from rasterio.enums import Resampling
 from rasterio.transform import from_bounds
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform_bounds
-from scipy.ndimage import gaussian_filter, shift
+from scipy.ndimage import distance_transform_edt, gaussian_filter, shift
 
 from bake_approach import SITES
 from bake_landscape import LIGHT
@@ -60,7 +60,23 @@ def read_panel(region, bounds, size, cache):
     return field, files
 
 
-def encode(region, height, bounds):
+def ground_panel(region, bounds, size, terrain_cache):
+    crs,east,north,_=FRAMES[region]
+    left,top,right,bottom=bounds
+    transform=from_bounds(east+left,north-bottom,east+right,north-top,size,size)
+    file=terrain_cache/(region+'-dem.tif')
+    with rasterio.open(file) as source, WarpedVRT(source,crs=f'EPSG:{crs}',transform=transform,
+            width=size,height=size,resampling=Resampling.bilinear) as window:
+        ground=window.read(1,masked=True).astype('f4').filled(np.nan)
+    valid=np.isfinite(ground)&(ground>-600)&(ground<9000)
+    if not valid.any():raise ValueError('Missing ground survey for '+region)
+    if not valid.all():
+        nearest=distance_transform_edt(~valid,return_distances=False,return_indices=True)
+        ground=ground[tuple(nearest)]
+    return ground
+
+
+def encode(region, height, bounds, ground):
     left, top, right, bottom = bounds
     size = height.shape[0]
     dx, dz = (right-left)/size, (bottom-top)/size
@@ -70,35 +86,44 @@ def encode(region, height, bounds):
     closure = gaussian_filter(crowns, (max(.60, 11/dz), max(.60, 11/dx)))
     az, el = np.radians(LIGHT[region])
     horizon = np.zeros_like(h)
-    for metres in (5, 11, 23, 43):
-        neighbour = shift(h, (-metres*np.sin(az)/dz, -metres*np.cos(az)/dx),
+    shade = np.zeros_like(h)
+    for metres in (4, 8, 14, 22, 32, 46, 64, 88, 119, 157, 200):
+        offset = (-metres*np.sin(az)/dz,-metres*np.cos(az)/dx)
+        neighbour = shift(h, offset,
                           order=1, mode='nearest', prefilter=False)
-        horizon = np.maximum(horizon, (neighbour-h)/metres)
+        rise=shift(ground,offset,order=1,mode='nearest',prefilter=False)-ground
+        horizon=np.maximum(horizon,(rise+neighbour-h)/metres)
+        # Follow the light ray from the floor. A crown can shade an open
+        # clearing downhill; bare terrain gets its own existing shadow model.
+        clearance=neighbour+rise-metres*np.tan(el)
+        shade=np.maximum(shade,np.clip((neighbour-2)/6,0,1)*np.clip((clearance+1.5)/(4.+.025*metres),0,1))
     sky = np.clip(.80 + .025*(h-gaussian_filter(h, (max(.8,14/dz), max(.8,14/dx)))), .14, 1)
     sunlight = np.clip((np.tan(el) - horizon + .10) / .32, 0, 1)
     exposure = .58*sky + .42*sunlight
-    pixels = np.stack((h, 255*closure, 255*exposure), axis=-1)
-    pixels[~valid] = 0
+    transmission=1.-np.maximum(gaussian_filter(shade,.58),.82*crowns)
+    pixels = np.stack((h, 255*closure, 255*exposure, 150+105*transmission), axis=-1)
+    pixels[~valid] = (0,0,0,255)
     return Image.fromarray(np.rint(pixels).astype(np.uint8)), {
         'size':size, 'bounds':list(bounds), 'metresPerPixel':[dx,dz],
         'validPixels':int(valid.sum()), 'pixelsOverFourMetres':int((valid & (height>4)).sum()),
         'maximumHeightM':int(h.max())}
 
 
-def bake(cache, region):
+def bake(cache, terrain_cache, region):
     bounds = FRAMES[region][3]
     size = 1024
     rows = [bounds]
     if region in SITES:
         x,z,r = SITES[region]
         rows.append((x-r,z-r,x+r,z+r))
-    sheet = Image.new('RGB', (size, size*len(rows)))
+    sheet = Image.new('RGBA', (size, size*len(rows)))
     result = {'world':region, 'catalog':SOURCE, 'accessed':str(date.today()), 'panels':[]}
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_TIMEOUT=30,
                       GDAL_HTTP_MAX_RETRY=3, GDAL_HTTP_RETRY_DELAY=1):
         for i, rect in enumerate(rows):
             heights, sources = read_panel(region, rect, size, cache)
-            image, info = encode(region, heights, rect)
+            ground=ground_panel(region,rect,size,terrain_cache)
+            image, info = encode(region, heights, rect, ground)
             sheet.paste(image, (0, i*size))
             info['files'] = sources
             result['panels'].append(info)
@@ -107,6 +132,7 @@ def bake(cache, region):
         file = folder/(region+'-forest.webp')
         sheet.resize((side, side*len(rows)), Image.Resampling.BOX).save(file, 'WEBP', lossless=True, method=4)
         result[tier] = {'sha256':hashlib.sha256(file.read_bytes()).hexdigest(), 'bytes':file.stat().st_size}
+    result['groundSurvey']=json.loads((terrain_cache/(region+'-dem.tif.json')).read_text())
     (cache/(region+'-forest.json')).write_text(json.dumps(result, indent=2))
     print(region, 'forest', [(p['validPixels'],p['pixelsOverFourMetres']) for p in result['panels']],flush=True)
 
@@ -115,12 +141,14 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cache', type=Path)
     parser.add_argument('worlds', nargs='*')
+    parser.add_argument('--terrain-cache',type=Path,help='DEM cache from landscape_sources.py, required for baking')
     parser.add_argument('--record-only',action='store_true',help='Write the combined provenance from the completed regional bakes')
     args=parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     if not args.record_only:
+        if not args.terrain_cache:parser.error('--terrain-cache is required when baking the canopy shadows')
         with ThreadPoolExecutor(max_workers=3) as pool:
-            list(pool.map(lambda name:bake(args.cache,name), args.worlds or sorted(FRAMES)))
+            list(pool.map(lambda name:bake(args.cache,args.terrain_cache,name), args.worlds or sorted(FRAMES)))
     if not args.worlds or set(args.worlds)==set(FRAMES):
         records={region:json.loads((args.cache/(region+'-forest.json')).read_text()) for region in sorted(FRAMES)}
         for region,item in records.items():
@@ -130,6 +158,6 @@ if __name__ == '__main__':
                     raise ValueError('Mismatched canopy field for '+region+' '+tier)
         record={'source':SOURCE, 'license':'https://creativecommons.org/licenses/by/4.0/',
                 'attribution':'Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps. Source imagery for CHM © 2016 Vantor.',
-                'method':'Modeled canopy heights in metres, reprojected into the native Aerie east/south frame. Green stores neighborhood canopy closure and blue stores modeled crown exposure.',
+                'method':'Modeled canopy heights in metres, reprojected into Aerie east/south coordinates. Green stores neighborhood closure. Blue stores modeled crown exposure. Alpha records light reaching the terrain through the canopy, tracing rays up to 200 metres along the local sun or moon direction using the regional elevation survey.',
                 'worlds':records}
         (GAME.parent/'tools/forest-height-sources.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf8')

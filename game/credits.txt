@@ -18,7 +18,7 @@ https://commons.wikimedia.org/wiki/File:Blick_vom_Reinebringen.jpg
 https://creativecommons.org/licenses/by-sa/2.0/
 Yosemite Valley field photograph from Tunnel View: National Park Service / C. Jacoby. Projected and relit on the surveyed visible slopes. Granite detail from the existing Yosemite west-face capture, canopy detail from the Mount Kineo aerial mosaic, and CC0 surface photographs from field-ground-credits.txt are incorporated in the landscape material.
 https://www.nps.gov/places/000/tunnel-view.htm
-Woodland crown profiles use multiple side and high-angle captures from Aerie’s credited tree collection, including Poly Haven Fir Tree 01 and Island Tree 01 (CC0). The fine canopy relief uses the Mount Kineo aerial photograph. Upper foliage volumes follow the existing tree locations and dimensions.
+The original woodland collection includes Poly Haven Fir Tree 01 and Island Tree 01 (CC0). Fine forest-floor detail uses the Mount Kineo aerial photograph. See “Trees seen from the air” below for the current upright profiles and overhead crown photographs.
 https://polyhaven.com/a/fir_tree_01
 https://polyhaven.com/a/island_tree_01
 
@@ -949,3 +949,10 @@ Regional canopy relief in flight
 Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps (CHMv2). Source imagery for CHM © 2016 Vantor. CC BY 4.0. Accessed December 1, 2026. Aerie reprojects modeled crown heights into each flight region and derives canopy closure and local light. The regional aerial photographs supply the forest colour.
 https://registry.opendata.aws/dataforgood-fb-forestsv2/
 https://creativecommons.org/licenses/by/4.0/
+
+Trees seen from the air
+Seven conifer photographs by rubberduck and Horse Chestnut Tree and Purple Leaf Plum Tree by Onsemeliot, used under CC0. The photographed profiles represent conifer and broadleaf shapes. Aerie also crops sixteen overhead crowns from USDA National Agriculture Imagery Program photographs of Yosemite Valley and Dixville Notch, accessed through the USGS National Map. The game combines these views with regional light, season and mapped canopy height. Source locations, authors and file hashes are in tools/forest-crown-sources.json.
+https://opengameart.org/content/high-res-tree-textures
+https://opengameart.org/content/horse-chestnut-tree
+https://opengameart.org/content/purple-leaf-plum-tree
+https://creativecommons.org/publicdomain/zero/1.0/
