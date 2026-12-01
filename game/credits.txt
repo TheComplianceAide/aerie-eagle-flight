@@ -956,3 +956,13 @@ https://opengameart.org/content/high-res-tree-textures
 https://opengameart.org/content/horse-chestnut-tree
 https://opengameart.org/content/purple-leaf-plum-tree
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Close-flight rock and forest geometry
+The four rock scans are CC0 assets from Poly Haven. Rob Tuytel made Coastal Cliff 02. Dario Barresi and Rico Cilliers made Namaqualand Cliff 02. Rico Cilliers made Boulder 01. Greg Zaal and Rico Cilliers made Namaqualand Boulder 02. Aerie fits these representative shapes to local slopes and uses the scans' colour and normal maps. The placements are inferred. The original terrain survey defines each landmark.
+https://polyhaven.com/a/coastal_cliff_02
+https://polyhaven.com/a/namaqualand_cliff_02
+https://polyhaven.com/a/boulder_01
+https://polyhaven.com/a/namaqualand_boulder_02
+https://polyhaven.com/license
+
+The new forest meshes infer branch structure from the side and aerial crown profiles credited above. Branch sprays use Aerie’s existing hardwood artwork and Sitka foliage atlas. Individual stem positions inferred from canopy height are representative. Existing surveyed trees retain their local species and sizes.

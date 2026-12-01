@@ -388,10 +388,28 @@
     const branches=profiles?new T.Texture(profiles):null;
     if(branches){branches.name='Photographic crown profiles';branches.flipY=false;branches.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());branches.needsUpdate=true;}
     const survey=window.makeForestSurvey(world,forest,box,approaches[region]);
-    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,branches,survey);
+    const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});
+    const [forms,outcrops]=await Promise.all([
+      branches?optional('tree shapes',(async()=>{
+        const model=await window.aerieFlightForms.read(T,'forest-forms','crown');
+        try{
+          const sprays=new T.Texture(await openImage('flight-objects/branch-sprays.webp'));
+          sprays.flipY=false;sprays.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());sprays.needsUpdate=true;
+          model.sprays=sprays;return model;
+        }catch(error){for(const g of model)g.dispose();throw error;}
+      })()):null,
+      optional('rock geometry',window.makeFlightOutcrops(T,scene,world,params,touch))
+    ]);
+    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,branches,survey,forms);
+    const raster=new T.Vector2();
     const result={materials:mats.size,crowns:0,texture:pack.tex,
-      update:stands?.update,
-      dispose(){stands?.dispose();branches?.dispose();pack.tex.dispose();},
+      outcrops,
+      update(player,camera){
+        const height=renderer.getDrawingBufferSize(raster).y;
+        const focal=.5*height/Math.tan(camera.fov*Math.PI/360);
+        stands?.update(player,camera,focal);outcrops?.update(camera.position,focal);
+      },
+      dispose(){forms?.sprays.dispose();outcrops?.dispose();stands?.dispose();branches?.dispose();pack.tex.dispose();},
       crown(mat,root,card=false){
         const linear=mat.fragmentShader?.includes('#include <colorspace_fragment>');
         if(lightCrown(mat,params,root,card,linear,region==='dixville'))result.crowns++;

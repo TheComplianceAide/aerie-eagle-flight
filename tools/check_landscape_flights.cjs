@@ -71,9 +71,9 @@ async function main(){
   for(const region of worlds){
    const id=region+(alt?'-alt':'')+(touch?'-touch':'')+(failureTest?'-missing':'');let pose;
    if(args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
-   for(const side of (failureTest||args.includes('--only-after')?['after']:['before','after'])){
+   for(const side of (failureTest||args.includes('--only-after')?['after']:args.includes('--only-before')?['before']:['before','after'])){
     const hash=require('node:crypto').createHash('sha256');
-    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
+    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
      if(fs.existsSync(path.join(roots[side],file)))hash.update(fs.readFileSync(path.join(roots[side],file)));
     }
     const page=await ctx.newPage(),record={region,side,touch,engineHash:hash.digest('hex'),errors:[],warnings:[],missing:[],landscapeRequests:[]};
@@ -82,9 +82,9 @@ async function main(){
      await page.addInitScript(()=>{let rng=191023;Math.random=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);});
      page.on('pageerror',e=>record.errors.push(e.message));page.on('console',m=>{
       if(m.type()==='error'&&!m.text().includes('Failed to load resource'))record.errors.push(m.text());
-      if(m.type()==='warning'&&/original land|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
+      if(m.type()==='warning'&&/original land|previous tree shapes|previous rock geometry|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
      });
-     page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
+     page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/flight-objects/'))(record.objectRequests??=[]).push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
      if(failureTest)await page.route('**/landscape/**',r=>r.fulfill({status:404,body:'QA missing optional survey'}));
      const launch=(alt?alternates:launches)[region]||'lake';
      await page.goto(urls[side]+'/?play=1#world='+region+'&launch='+launch,{waitUntil:'domcontentloaded'});
@@ -106,7 +106,23 @@ async function main(){
       finally{window.aerieSkipReflection=prior;}
       const png=renderer.domElement.toDataURL('image/png').split(',')[1];
       let standRoots=0,standBlocks=0,surveyCrowns=0;scene.traverse(o=>{if(o.name==='Photographed forest crowns'){standBlocks++;standRoots+=o.geometry.instanceCount;surveyCrowns+=o.userData.surveyCrowns||0;}});
-      return {pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,surveyCrowns,
+      const objects={crownInstances:0,rockInstances:0,nearCrownFaces:0,farCrownFaces:0,rockFaces:0,visibleRocks:0,visibleCrowns:0};
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const matrix=new THREE.Matrix4(),sphere=new THREE.Sphere(),pt=new THREE.Vector3();
+      scene.traverseVisible(o=>{
+        const g=o.geometry;if(!g?.index)return;
+        if(o.name==='Photographed forest crowns')objects.farCrownFaces=g.index.count/3;
+        if(o.parent?.name==='Scanned rock exposures'){
+          objects.rockInstances+=o.count;objects.rockFaces+=o.count*g.index.count/3;
+          for(let i=0;i<o.count;i++){o.getMatrixAt(i,matrix);sphere.copy(g.boundingSphere).applyMatrix4(matrix);if(frustum.intersectsSphere(sphere))objects.visibleRocks++;}
+        }
+        if(o.parent?.name==='Resolved tree crowns'){
+          objects.crownInstances+=g.instanceCount;objects.nearCrownFaces+=g.instanceCount*g.index.count/3;
+          const root=g.attributes.stem,size=g.attributes.sizeLight;
+          for(let i=0;i<g.instanceCount;i++){sphere.center.set(root.getX(i),root.getY(i)+size.getX(i)*.5,root.getZ(i));sphere.radius=Math.hypot(size.getX(i)*.5,size.getY(i));if(frustum.intersectsSphere(sphere))objects.visibleCrowns++;}
+        }
+      });
+      return {objects,pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,surveyCrowns,
        terrain:world.landscape?.materials||0,crowns:world.landscape?.crowns||0,ridges:typeof scene.userData.flightRidges==='function',
        raster:renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),times,gl:gl.getError(),lost:gl.isContextLost(),
        renderer:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:document.querySelector('meta[name=application-version]').content,
@@ -122,6 +138,10 @@ async function main(){
        if(!record.landscapeRequests.some(([name,status])=>name===prefix+file&&status===200))throw Error('Missing in-flight asset: '+prefix+file);
       }
      }
+     if(side==='after'&&!failureTest&&record.version==='0.41.0'){
+      if(record.warnings.some(w=>/previous tree shapes|previous rock geometry/.test(w))||record.objectRequests?.filter(([,status])=>status===200).length!==8)throw Error('Incomplete scanned rock or crown assets: '+JSON.stringify(record.objectRequests));
+     }
+     if(args.includes('--inspect'))record.inspection=await require('./inspect_flight_objects.cjs')(page,out,id,side);
      if(film)record.movie=await captureFilm(page,id,side);
      console.log('FLEW',id,side,record.version,record.terrain,record.crowns,record.ridges,record.times.join(','));
     }catch(e){record.failure=e.message;errors.push(id+' '+side);console.error('FLIGHT ERROR',id,side,e.message.slice(0,2400));}
