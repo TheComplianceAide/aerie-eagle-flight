@@ -1,51 +1,48 @@
-# Aerie landscape flight review
+# Aerie 0.40.1 private flight review
 
-Aerie 0.40.0 changes the land visible from ordinary flight across all thirteen destinations. Reinefjorden and Yosemite Valley use photographs registered to visible mountain faces. Ten principal approaches resolve the local aerial survey at approximately 1.7–2.2 metres per desktop pixel. Foliage uses the existing tree locations, with shaded crowns and close survey colour. The recorded water reflections remain in the flight renderer.
+At Moosehead Lake, openings in the forest now run between groups of trees of different heights. In Yosemite, the valley canopy climbs the shaded slope and gives way to exposed granite. The eagle still flies over the same water and reflections. The clearest comparison with the first private landscape build is the two-flight sheet below.
 
-Randy’s original feedback concerned the whole frame. The shaded wall on the right in Reinefjorden now shows rock and gullies. At Mount Major and Yosemite, some nearby trees still show repeated silhouettes. Whole-scene photorealism remains a visual judgment.
+[Moosehead Lake and Yosemite Valley before and after the forest update](frames/forest-flights.webp)
 
-## Matched flights
+## Fly and compare
 
-Open the sheets at full size to compare the same camera across every destination. The previous build is on the left. The review build is on the right.
+- [Compare all 13 destinations](compare.html). Download the HTML and open it locally. Choose **Compare with** to switch between the original 0.39.0 flight and the first private 0.40.0 landscape pass. Each comparison uses the same camera and eagle position.
+- [Watch 19 seconds of matched flight](flight-comparison.mp4). Lofoten, Yosemite and Horseshoe Bend replay the same 288 camera positions in both builds. The labels sit outside the game pictures.
+- [Mountain flights](frames/mountains.webp), [lake and basin flights](frames/water.webp), [forest and coastal flights](frames/forest.webp). The earlier 0.39.0 flight is on the left of each sheet.
+- Each destination in the gallery includes a north-up aerial or satellite photograph with the camera position and direction marked. Twelve also include a field photograph. Lac Berté links to the local outfitter’s on-site photographs beside the registered satellite view. The photographers used different stations, seasons and weather from the flights. [Photographers, survey sources and licences](photograph-sources.json)
 
-- [Reinefjorden, Yosemite, Horseshoe Bend and Mount Major](frames/mountains.webp)
-- [Oeschinen Lake, Yellowstone, Mendenhall, Crater Lake and Dixville Notch](frames/water.webp)
-- [Lac Berté, Moosehead, Surry and Acadia](frames/forest.webp)
-- [19-second matched flyover of Reinefjorden, Yosemite Valley and Horseshoe Bend](flight-comparison.mp4)
-- [All thirteen flights with a comparison slider and the two field photographs](compare.html). Download the HTML and open it in a browser. It works offline.
+## What changed in the flight
 
-The Reinefjorden field photograph was made at Reinebringen by Siegfried Rabanser. The Yosemite field photograph was made from Tunnel View by NPS photographer C. Jacoby. Their time of day and weather differ from the flights. [Reinebringen photograph and licence](https://commons.wikimedia.org/wiki/File:Blick_vom_Reinebringen.jpg) · [NPS Tunnel View photograph](https://www.nps.gov/places/000/tunnel-view.htm)
+All 13 landscapes use geographically registered imagery. Ten popular approaches have finer aerial detail. Three mountainous regions have more detailed ridge geometry. Field photographs supply visible rock structure at Reinefjorden and Tunnel View. Their projected contrast follows the game’s lighting across the edges of the photographed area.
 
-## Flight and rendering checks
+The revised forest combines full-length photographed trees with aerial views of individual crowns. As the eagle looks down, the branch profile gives way to the crown top. Regional canopy-height estimates drive the height, spacing and gaps in the larger stands. The existing WorldCover classification checks inferred placements, along with the game’s ice, water and shoreline geometry. At Horseshoe Bend this removes false tree returns from the river overlook. Where a tree already exists in the flight, its detailed near model retains its position and interactive branches. The land receives shade traced from tree heights and terrain toward the local light. The tree heights are modeled estimates. Individual tree and species placements are representative. [Regional height measurements](../../tools/forest-height-sources.json) · [Crown photographs and locations](../../tools/forest-crown-sources.json) · [Regional imagery and elevations](../../tools/landscape-sources.json) · [Placement regression checks](../../tools/check_forest_placement.cjs)
 
-The previous build was main at 03264ff, the merge of #151. The landscape rendering is at 3b29e8c and the complete playable source is at 5d59a5b. The runtime game files in the previous capture match that main revision. Both builds launched through their menu. The comparison replayed 75 fixed 1/30-second steps, then copied the previous camera, field of view, and eagle pose into the updated shot. Comparison frames are the WebGL canvas as rendered by each build. The gallery adds labels outside the pictures.
+The photographs expose differences that are still visible. At Moosehead the nearest tree outlines can repeat. The close low-poly rock shapes at Dixville and the visible layers of terrain in some distant views still read as game geometry. The gallery includes the night flight at Acadia and the exposed desert at Horseshoe Bend alongside the wooded destinations.
 
-The desktop run used 1280 × 720. The touch run used 844 × 390 with Chrome mobile and coarse-pointer emulation on the same RTX 4060 Ti. Twelve synchronized redraws, with reflections enabled, were timed per build and world after warm-up. These are render times in milliseconds. They exclude simulation, network and first-load work. Across worlds the median of desktop world medians was 4.2 ms before and 4.8 ms after. Physical phone frame rates and memory limits require device testing.
+## Flight and performance measurements
 
-| Destination | Desktop, previous → updated (ms) | Touch emulation, previous → updated (ms) |
+The previous build was the 0.39.0 merge of the high-cirrus sky (#151), at 03264ff. The first private landscape build was f30df4e. The playable source of 0.40.1 is [0733e004](https://github.com/TheComplianceAide/aerie-eagle-flight/tree/0733e004ffcb14c918aea54d135558b10df9adce). All captures started through the normal world and departure menus. The benchmark then held simulation time, replayed 75 fixed steps of 1/30 second, and restored the earlier camera and eagle pose for both frames. The moving comparison also restores each frame’s recorded camera and eagle pose.
+
+Desktop captures ran at 1280 × 720. Touch emulation ran at 844 × 390 on the same RTX 4060 Ti. Each build rendered 12 synchronized frames per destination with water reflections enabled. The median desktop world took 4.8 ms in 0.39.0 and 5.2 ms in 0.40.1. The touch-emulation comparison was 3.7 ms and 4.8 ms. These measurements exclude simulation, loading, network transfer and physical phone GPU limits.
+
+| Destination | Desktop, 0.39.0 → 0.40.1 (ms) | Touch emulation, 0.39.0 → 0.40.1 (ms) |
 | --- | ---: | ---: |
-| Reinefjorden, Lofoten | 3.0 → 4.8 | 2.8 → 2.5 |
-| Yosemite Valley | 4.2 → 4.7 | 2.9 → 3.5 |
-| Horseshoe Bend | 4.5 → 5.5 | 3.2 → 3.5 |
-| Lake Winnipesaukee | 7.7 → 7.6 | 6.2 → 6.0 |
-| Oeschinen Lake | 4.2 → 4.6 | 6.8 → 3.7 |
-| Yellowstone | 2.5 → 4.1 | 2.2 → 2.2 |
-| Mendenhall Glacier | 5.4 → 6.0 | 4.3 → 4.2 |
-| Crater Lake | 3.4 → 3.7 | 4.6 → 3.2 |
-| Dixville Notch | 4.8 → 5.4 | 3.7 → 3.6 |
-| Lac Berté | 3.6 → 3.8 | 3.5 → 3.2 |
-| Moosehead Lake | 5.5 → 6.2 | 3.8 → 4.3 |
-| Surry Mountain Lake | 5.4 → 5.8 | 4.3 → 4.5 |
-| Acadia National Park | 3.2 → 3.3 | 2.4 → 2.7 |
+| Reinefjorden, Lofoten | 4.7 → 5.2 | 2.8 → 11.9 |
+| Yosemite Valley | 8.2 → 5.0 | 2.9 → 3.6 |
+| Horseshoe Bend | 8.2 → 6.1 | 3.2 → 4.8 |
+| Lake Winnipesaukee | 7.7 → 8.8 | 6.2 → 13.8 |
+| Oeschinen Lake | 4.2 → 4.8 | 6.8 → 6.0 |
+| Yellowstone | 2.5 → 4.6 | 2.2 → 3.3 |
+| Mendenhall Glacier | 5.4 → 6.7 | 4.3 → 7.2 |
+| Crater Lake | 3.4 → 3.8 | 4.6 → 2.7 |
+| Dixville Notch | 4.8 → 5.4 | 3.7 → 4.0 |
+| Lac Berté | 3.6 → 4.0 | 3.5 → 5.2 |
+| Moosehead Lake | 5.5 → 6.1 | 3.8 → 4.2 |
+| Surry Mountain Lake | 5.4 → 6.2 | 4.3 → 8.5 |
+| Acadia National Park | 3.2 → 4.0 | 2.4 → 3.2 |
 
-All 26 principal candidate flights entered play and reported a valid WebGL context. Reinefjorden, Oeschinen Lake and Yellowstone also completed alternate departures. Both the private player and the standalone HTML flew Lofoten without test instrumentation. The standalone player also flew each of the 13 worlds with HTTP blocked, consumed the expected survey assets and reported no failed requests. Both players loaded the surveyed rock at Lower Yosemite Fall when the eagle flew to the footbridge. The interactive gallery was tested with all 26 gameplay frames, both field photographs and its keyboard-operated comparison slider. [Diagnostics, timings and frame digests](checks.json)
+All 26 principal candidate flights entered play with a working WebGL context and loaded their regional imagery, canopy heights and tree portraits. Lofoten, Oeschinensee and Yellowstone completed alternate departures. The private HTTP player and standalone player launched and flew without the capture harness. The standalone player also entered all 13 worlds with HTTP blocked and consumed the expected embedded assets. Both players loaded the surveyed granite at the Lower Yosemite Fall footbridge. The gallery decoded 39 matched game frames, 13 aerial surveys and 12 field photographs. Both comparison baselines and the keyboard divider worked. [Per-flight diagnostics, camera checksums and gallery checks](checks.json)
 
-The public player returned version 0.38.0 when probed on December 1. Removing the candidate’s optional landscape pack exercised its original-survey fallback. The previous source build lacked some tree portraits referenced in Acadia and Oeschinen Lake. The private build includes the twelve original plates recovered from the shipped game. Driver shader information messages appeared in the previous and updated flights and are retained in the diagnostics. [Original tree portraits and checksums](hosted-tree-plates.json)
+The browser retained driver shader notices in the diagnostics. Stock tree portraits were missing from the earlier source checkout in Acadia and Oeschinensee. The private player includes the original twelve shipped plates. Removing the optional landscape pack exercised the original terrain fallback. The automated close-tree check decoded 704 detailed trees and shrubs across the eleven regions that supply those meshes. Physical phone hardware was not tested. [Original tree portrait sources](hosted-tree-plates.json) · [Capture tool](../../tools/check_landscape_flights.cjs) · [Standalone flight checker](../../tools/check_offline_flights.cjs)
 
-The cross-build capture and benchmark can be repeated with the previous checkout’s game directory, a persistent QA browser profile and an output directory. The offline checker opens the standalone player and enters the same launch menu with network access blocked. [Capture and benchmark tool](../../tools/check_landscape_flights.cjs) · [Standalone flight checker](../../tools/check_offline_flights.cjs)
-
-## Source and scope
-
-The Aerie review build and its portable player are the affected surfaces. Public Aerie production is gated. ComplianceAide commercial, staging, Government, MSP and MCP services are outside this game change. No paid assets or metered generation services were used.
-
-The input record contains the data URLs, hashes, bounds, resolutions and derived output hashes by destination. The credits set out the individual image licences. [Survey source record](../../tools/landscape-sources.json) · [Game credits](../../game/credits.txt)
+The public player returned 0.38.0 on December 1. This work is on the Aerie draft branch and in the private playable file. Public Aerie production remains gated. The change is confined to Aerie’s local desktop, touch and portable game builds. ComplianceAide commercial, staging, Government, MSP and MCP services are outside its scope. No paid assets or metered generation were used.
