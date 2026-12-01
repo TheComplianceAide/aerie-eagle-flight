@@ -1,0 +1,110 @@
+{
+  "winnipesaukee": {
+    "source": "https://playaerie.com/canopy-data/veterans/winnipesaukee.webp",
+    "bytes": 23654,
+    "imageDimensions": [
+      180,
+      224
+    ],
+    "sha256": "46a3ba65bb6c9e47d00a1adf2033af2fd80263a4c8961e492cc9a4b735d6a192"
+  },
+  "surry": {
+    "source": "https://playaerie.com/canopy-data/veterans/surry.webp",
+    "bytes": 26652,
+    "imageDimensions": [
+      222,
+      224
+    ],
+    "sha256": "7abfdd82ec3fa550d5a42237e8c1f96ea6f1e85b001e8df2e368af0e22e16214"
+  },
+  "dixville": {
+    "source": "https://playaerie.com/canopy-data/veterans/dixville.webp",
+    "bytes": 28496,
+    "imageDimensions": [
+      215,
+      224
+    ],
+    "sha256": "fa3faafe544bd575e2ea262122ec08669ac756edce410ecab3593631ba292757"
+  },
+  "moosehead": {
+    "source": "https://playaerie.com/canopy-data/veterans/moosehead.webp",
+    "bytes": 22422,
+    "imageDimensions": [
+      179,
+      224
+    ],
+    "sha256": "b40fe80cb7f6b8ee1cfe17f407d8ae8a5c0a295f9de5c45bb27633b88579a140"
+  },
+  "alaska": {
+    "source": "https://playaerie.com/canopy-data/veterans/alaska.webp",
+    "bytes": 16290,
+    "imageDimensions": [
+      206,
+      224
+    ],
+    "sha256": "af3e45b16a6ae95f438bb74f247300bd1d68dccbb752e2cb52c8e8f5e0d8ec17"
+  },
+  "canyon": {
+    "source": "https://playaerie.com/canopy-data/veterans/canyon.webp",
+    "bytes": 17398,
+    "imageDimensions": [
+      224,
+      146
+    ],
+    "sha256": "0c960230675f7adbbc5841085427e3261d0c34103d27a5f02520fb53800d38e4"
+  },
+  "yosemite": {
+    "source": "https://playaerie.com/canopy-data/veterans/yosemite.webp",
+    "bytes": 18540,
+    "imageDimensions": [
+      212,
+      224
+    ],
+    "sha256": "fdd0cb012d5d83d4f9f28398f167e6bec7da0f5e2592f45bec024fed0c25fd07"
+  },
+  "crater": {
+    "source": "https://playaerie.com/canopy-data/veterans/crater.webp",
+    "bytes": 12710,
+    "imageDimensions": [
+      149,
+      224
+    ],
+    "sha256": "c5ed3eeef0dafa2554c4821b2e9f3262f972595cdc677b473c70dd8f91b1ba5e"
+  },
+  "swiss": {
+    "source": "https://playaerie.com/canopy-data/veterans/swiss.webp",
+    "bytes": 15576,
+    "imageDimensions": [
+      163,
+      224
+    ],
+    "sha256": "87fe9c9a9588eb72a6a4ecf84ae57b669a0f328ef64911f569ce72d450f89e86"
+  },
+  "labrador": {
+    "source": "https://playaerie.com/canopy-data/veterans/labrador.webp",
+    "bytes": 12866,
+    "imageDimensions": [
+      125,
+      224
+    ],
+    "sha256": "d8982dac126fc2cb9e0dde3db392b550e4261903f5caa71695d7defb57b3b3cd"
+  },
+  "lofoten": {
+    "source": "https://playaerie.com/canopy-data/veterans/lofoten.webp",
+    "bytes": 20776,
+    "imageDimensions": [
+      224,
+      162
+    ],
+    "sha256": "fe25f3711946e37b9bb16d9c4f4b0aae6c79fbd32c5480ca009f8f0ce61bd4c4"
+  },
+  "acadia": {
+    "source": "https://playaerie.com/canopy-data/veterans/acadia.webp",
+    "bytes": 24046,
+    "imageDimensions": [
+      220,
+      224
+    ],
+    "sha256": "9630f088dd714f500a76bef12add1cb6bd14fd916ff90b1aa03b963aac3c2690"
+  }
+}
