@@ -4,6 +4,13 @@ These events are original artistic simulations of naturally occurring optical
 phenomena. They are placed in each world's selected weather and time of day.
 They do not recreate a dated meteorological observation in any of the parks.
 
+High cirrus in all flight worlds
+The ice filaments use a density map extracted from “Cirrus clouds on a sunny day”
+by Shocksingularity, photographed in Indiana on October 26, 2024 and released
+under CC0 1.0. Each world supplies its own wind, light direction and sky color.
+https://commons.wikimedia.org/wiki/File:Cirrus_clouds_on_a_sunny_day.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+
 Alaska, Oeschinensee, Lofoten and Winnipesaukee
 High cirrus can contain hexagonal plates and crystals. Rays refracted through
 them can make a solar halo with a roughly 22° inner radius, or bright

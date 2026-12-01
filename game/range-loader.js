@@ -9,6 +9,7 @@
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
   const releaseScripts={
+    'moving-weather.js':'0.39.0',
     'atlas-worlds.js':'0.38.1','regional-landforms.js':'0.38.1','castle-seams.js':'0.38.1',
     'winnipesaukee-waterfront.js':'0.38.0','yellowstone-features.js':'0.38.0',
     'yellowstone-world.js':'0.38.0','canyon.js':'0.38.0'
