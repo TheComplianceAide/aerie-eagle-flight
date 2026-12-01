@@ -1,0 +1,100 @@
+// Compare two real game builds at the same time, eagle pose and camera.
+// node tools/check_landscape_flights.cjs --baseline=PATH --profile=PATH --output=PATH [--touch] [world ...]
+// Set AERIE_CHROME and optionally AERIE_PLAYWRIGHT for a local browser installation.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{once}=require('node:events');
+const {chromium}=require(process.env.AERIE_PLAYWRIGHT||'playwright');
+const args=process.argv.slice(2);
+function required(key) {
+  const argument=args.find(item=>item.startsWith('--'+key+'='));
+  if(!argument)throw Error('Missing --'+key+'=PATH');
+  return path.resolve(argument.slice(key.length+3));
+}
+const touch=args.includes('--touch'),alt=args.includes('--alt'),perf=true,failureTest=args.includes('--missing');
+const out=required('output'),profile=required('profile');
+const roots={before:required('baseline'),after:path.resolve(__dirname,'../game')};
+fs.mkdirSync(out,{recursive:true});
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.ogg':'audio/ogg','.bin':'application/octet-stream'};
+const servers=[];
+async function start(root) {
+ const s=http.createServer((req,res)=>{
+  const key=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+  const file=path.resolve(root,'.'+(key==='/'?'/index.html':key));
+  if(!file.startsWith(root+path.sep)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile()){res.writeHead(404).end();return;}
+  res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
+  if(key==='/game.js'){
+   const source=fs.readFileSync(file,'utf8')
+    .replaceAll('dynamics=makeFlight(launch,world);','dynamics=makeFlight(launch,world);window.landQA={world,scene,renderer,camera,eagle,dynamics};')
+    .replace('advance(Math.min(realDt,.18));','if((window.qaTicks||0)>=75)return;window.qaTicks=(window.qaTicks||0)+1;advance(1/30);');
+   res.end(source);
+  }else{const stream=fs.createReadStream(file);res.on('close',()=>stream.destroy());stream.pipe(res);}
+ });servers.push(s);s.listen(0,'127.0.0.1');await once(s,'listening');return 'http://127.0.0.1:'+s.address().port;
+}
+const launches={winnipesaukee:'mount-major',alaska:'lake',canyon:'lake',dixville:'dawn',labrador:'rainbow',yellowstone:'faithful'};
+const alternates={lofoten:'ridge',winnipesaukee:'lake',canyon:'wall',yosemite:'ridge',alaska:'spray',labrador:'ridge',swiss:'shore',crater:'ridge',dixville:'ridge',acadia:'shore',moosehead:'ridge',surry:'ridge',yellowstone:'biscuit'};
+async function main(){
+ const urls={before:await start(roots.before),after:await start(roots.after)};
+ const ctx=await chromium.launchPersistentContext(profile,{
+  executablePath:process.env.AERIE_CHROME,headless:true,viewport:touch?{width:844,height:390}:{width:1280,height:720},deviceScaleFactor:1,
+  hasTouch:touch,isMobile:touch,ignoreDefaultArgs:['--disable-gpu'],args:['--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=d3d11','--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
+ const errors=[];
+ try{
+  const home=ctx.pages()[0];await home.goto(urls.after+'/?play=1',{waitUntil:'domcontentloaded'});
+  const named=args.filter(x=>!x.startsWith('--'));
+  const worlds=named.length?named:await home.locator('#worldPicker option').evaluateAll(es=>es.map(e=>e.value));
+  for(const region of worlds){
+   const id=region+(alt?'-alt':'')+(touch?'-touch':'')+(failureTest?'-missing':'');let pose;
+   if(args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
+   for(const side of (failureTest||args.includes('--only-after')?['after']:['before','after'])){
+    const hash=require('node:crypto').createHash('sha256');
+    for(const file of ['game.js','landscape.js','landscape-canopy.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
+     if(fs.existsSync(path.join(roots[side],file)))hash.update(fs.readFileSync(path.join(roots[side],file)));
+    }
+    const page=await ctx.newPage(),record={region,side,touch,engineHash:hash.digest('hex'),errors:[],warnings:[],missing:[],landscapeRequests:[]};
+    const filename=path.join(out,id+'-'+side);
+    try{
+     await page.addInitScript(()=>{let rng=191023;Math.random=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);});
+     page.on('pageerror',e=>record.errors.push(e.message));page.on('console',m=>{
+      if(m.type()==='error'&&!m.text().includes('Failed to load resource'))record.errors.push(m.text());
+      if(m.type()==='warning'&&/original land|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
+     });
+     page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
+     if(failureTest)await page.route('**/landscape/**',r=>r.fulfill({status:404,body:'QA missing optional survey'}));
+     const launch=(alt?alternates:launches)[region]||'lake';
+     await page.goto(urls[side]+'/?play=1#world='+region+'&launch='+launch,{waitUntil:'domcontentloaded'});
+     await page.locator('#fly').waitFor();record.launch=await page.locator('#launchPoint').inputValue();
+     await page.locator('#fly').click();
+     await page.waitForFunction(()=>window.qaTicks>=75||window.aerieLaunchFailure,null,{timeout:220000,polling:220});
+     if(await page.evaluate(()=>window.aerieLaunchFailure))throw Error('Cannot launch: '+await page.locator('#summary').innerText());
+     const sample=await page.evaluate(({pose,perf})=>{
+      const {world,scene,camera,renderer,eagle,dynamics}=window.landQA;
+      const actual=camera.position.toArray();const model=eagle.object;
+      if(pose){camera.position.fromArray(pose.eye);camera.quaternion.fromArray(pose.q);camera.fov=pose.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+       model.position.fromArray(pose.bird);model.quaternion.fromArray(pose.bq);model.updateMatrixWorld(true);}
+      const packet={eye:camera.position.toArray(),q:camera.quaternion.toArray(),fov:camera.fov,bird:model.position.toArray(),bq:model.quaternion.toArray()};
+      const gl=renderer.getContext(),dbg=gl.getExtension('WEBGL_debug_renderer_info'),pixel=new Uint8Array(4),times=[];
+      const fence=()=>gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      const draw=()=>renderer.render(scene,camera);
+      const prior=window.aerieSkipReflection;window.aerieSkipReflection=()=>false;
+      try{draw();draw();fence();if(perf)for(let i=0;i<12;i++){const t=performance.now();draw();fence();times.push(Math.round((performance.now()-t)*100)/100);}}
+      finally{window.aerieSkipReflection=prior;}
+      const png=renderer.domElement.toDataURL('image/png').split(',')[1];
+      let standRoots=0,standBlocks=0;scene.traverse(o=>{if(o.name==='Photographed forest crowns'){standBlocks++;standRoots+=o.geometry.instanceCount;}});
+      return {pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,
+       terrain:world.landscape?.materials||0,crowns:world.landscape?.crowns||0,ridges:typeof scene.userData.flightRidges==='function',
+       raster:renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),times,gl:gl.getError(),lost:gl.isContextLost(),
+       renderer:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:document.querySelector('meta[name=application-version]').content,
+       png};
+     },{pose,perf});
+     fs.writeFileSync(filename+'.png',Buffer.from(sample.png,'base64'));delete sample.png;
+     if(!pose)pose=sample.pose;
+     Object.assign(record,sample);
+     if(record.gl||record.lost||record.errors.length||(!failureTest&&side==='after'&&!record.terrain))throw Error(JSON.stringify({gl:record.gl,errors:record.errors.map(x=>x.slice(0,900)),terrain:record.terrain}));
+     console.log('FLEW',id,side,record.version,record.terrain,record.crowns,record.ridges,record.times.join(','));
+    }catch(e){record.failure=e.message;errors.push(id+' '+side);console.error('FLIGHT ERROR',id,side,e.message.slice(0,2400));}
+    finally{fs.writeFileSync(filename+'.json',JSON.stringify(record,null,2));await page.close();}
+   }
+  }
+ }finally{await ctx.close();for(const s of servers)await new Promise(r=>s.close(r));}
+ if(errors.length)throw Error(errors.join('; '));
+}
+main().catch(e=>{console.error(e);process.exitCode=1;for(const s of servers)s.close();});
