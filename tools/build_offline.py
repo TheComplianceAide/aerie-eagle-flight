@@ -1,7 +1,7 @@
 """Build the local file-mode game. Only the selected flight region is decoded into memory."""
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-import re,base64,mimetypes,gzip,sys
+import re,base64,mimetypes,gzip,sys,json
 root=Path(__file__).resolve().parent.parent
 dist=root/'game'
 output=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'Aerie.html'
@@ -29,6 +29,12 @@ attached.update(title_images)
 def safe(text):return re.sub('</script',r'<\\/script',text,flags=re.I)
 def embed(m):
     name=m[1];source=read(dist/name)
+    def local_import(match):
+        target=((dist/name).parent/match[2]).resolve()
+        if not target.is_file():raise FileNotFoundError(target)
+        key=json.dumps(target.relative_to(dist).as_posix())
+        return 'import(window.aerieAssetURL('+key+'))'
+    source=re.sub(r"""\bimport\(\s*(['"])(\./[^'"]+)\1\s*\)""",local_import,source)
     if name=='three.min.js':source+='\n/* '+read(dist/'three-LICENSE.txt')+' */'
     return '<script>'+safe(source)+'</script>'
 before,after=html.split('<script src="three.min.js"></script>',1)
@@ -74,9 +80,9 @@ with NamedTemporaryFile('w',dir=output.parent,prefix='.Aerie-',delete=False,enco
             mime='text/javascript';encoding='gzip'
         elif p.suffix=='.json':
             content=base64.b64encode(p.read_bytes()).decode('ascii');mime='application/json';encoding='base64'
-        elif p.suffix in {'.js','.txt'}:
+        elif p.suffix in {'.js','.txt','.md'}:
             content=safe(read(p));mime='text/javascript' if p.suffix=='.js' else 'text/plain;charset=utf-8';encoding='text'
-        elif p.suffix in {'.jpg','.jpeg','.png','.webp','.mp3','.m4a','.ogg','.wav','.opus','.bin','.glb','.mesh'}:
+        elif p.suffix in {'.jpg','.jpeg','.png','.webp','.mp3','.m4a','.ogg','.wav','.opus','.bin','.glb','.mesh','.gz'}:
             content=base64.b64encode(p.read_bytes()).decode();mime=mimetypes.guess_type(name)[0] or 'application/octet-stream';encoding='base64'
         else:continue
         f.write(f'<script type="application/octet-stream" id="offline:{name}" data-mime="{mime}" data-encoding="{encoding}">{content}</script>\n')

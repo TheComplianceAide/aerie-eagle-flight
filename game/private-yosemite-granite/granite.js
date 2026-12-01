@@ -1,6 +1,10 @@
 /* Surveyed Lower Yosemite Fall surfaces. Licensing and field methods are in CREDITS.md. */
 export function installYosemiteGranite(T,renderer,scene,world){
-  const base=new URL('.',import.meta.url),records=[],materials=[],maps=[];
+  const records=[],materials=[],maps=[];
+  // In the standalone player the module and its sibling assets each have their own blob URL.
+  const asset=name=>import.meta.url.startsWith('blob:')
+    ? window.aerieAssetURL('private-yosemite-granite/'+name)
+    : new URL(name,import.meta.url).href;
   let detailCount=0;
   let enabled=true,requested=false,ready=false,active=false,dead=false,last=null,error=null;
   const distance=(x,z)=>Math.hypot(Math.max(2460-x,x-2700,0),Math.max(-2020-z,z+1750,0));
@@ -33,7 +37,7 @@ export function installYosemiteGranite(T,renderer,scene,world){
   }
   world.clearance=groundContact;
   async function bytes(name){
-    const r=await fetch(new URL(name,base));if(!r.ok)throw Error('Yosemite field '+r.status);
+    const r=await fetch(asset(name));if(!r.ok)throw Error('Yosemite field '+r.status);
     return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   }
   async function photograph(){
@@ -46,7 +50,7 @@ export function installYosemiteGranite(T,renderer,scene,world){
       if(offset!==buf.byteLength)throw Error('Incomplete Yosemite levels');
       map=new T.CompressedTexture(levels,w,h,T.RGBA_ASTC_6x6_Format,T.UnsignedByteType);map.flipY=false;map.generateMipmaps=false;
       map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
-    }else map=await new T.TextureLoader().loadAsync(new URL('granite.webp',base).href);
+    }else map=await new T.TextureLoader().loadAsync(asset('granite.webp'));
     map.colorSpace=T.NoColorSpace;map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(dead)map.dispose();else maps.push(map);return map;
   }
   const localHelper=`
