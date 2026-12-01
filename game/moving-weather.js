@@ -1,9 +1,16 @@
 // Distances are survey metres. Each cloud that crosses the sun has a matching
 // footprint on the landscape, water and eagle, including in the lake mirror.
 window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world) {
+  const precipitation = '/* before local precipitation */';
+  const loader = new THREE.TextureLoader();
+  const cirrusImage = loader.loadAsync('high-cirrus.webp').catch(error => {
+    console.warn('Aerie is using the original sky because the cirrus photograph could not load.', error);
+    return null;
+  });
+  const night = world.region === 'acadia';
+  if (night) return installCirrus(await cirrusImage);
   // Layer height in survey coordinates, pattern span, cloud threshold, shadow
   // strength, upper-wind multiplier, and elongation across the prevailing wind.
-  if(world.region==='acadia')return ()=>{}; // A clear summer night with visible stars.
   const profiles = {
     yellowstone:   [2230, 4740, .55, .27, 2.35, .92],
     dixville:      [1710, 4070, .63, .36, 2.1, .86],
@@ -24,10 +31,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
   const field = world.windField;
   const lakePanorama = world.region === 'moosehead';
   const photographedDeck = lakePanorama || !!world.cloudDensityMap;
-  const texture = lakePanorama ? world.skyTexture : await new THREE.TextureLoader().loadAsync(world.cloudDensityMap || 'cloud-field.png');
   // The low Yosemite sun crosses a long column through the cloud deck.
   // Its surface shadow samples the integrated density from that same field.
-  const penumbra=world.region==='yosemite'?{value:await new THREE.TextureLoader().loadAsync('yosemite-cloud-penumbra.webp')}:null;
+  const [ice, texture, penumbraImage] = await Promise.all([
+    cirrusImage, lakePanorama ? world.skyTexture : loader.loadAsync(world.cloudDensityMap || 'cloud-field.png'),
+    world.region === 'yosemite' ? loader.loadAsync('yosemite-cloud-penumbra.webp') : null
+  ]);
+  const moveCirrus = installCirrus(ice);
+  const penumbra = penumbraImage ? {value:penumbraImage} : null;
   if(penumbra)penumbra.value.wrapS=penumbra.value.wrapT=THREE.RepeatWrapping;
   if (!lakePanorama) texture.wrapS = THREE.RepeatWrapping;
   if (!photographedDeck) texture.wrapT = THREE.RepeatWrapping;
@@ -111,6 +122,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
       vec2 q=cameraPosition.xz+t*cloudRay.xz;
       float body=cloudDensity(q);
       float opacity=cloudCover(body)*smoothstep(.012,.12,cloudRay.y);
+      // At a grazing angle, kilometres of air separate successive cloud banks.
+      // Their silhouettes fade into the photographed horizon through that air.
+      opacity*=exp(-t/16500.)*(.40+.60*smoothstep(cloudThreshold,cloudThreshold+.27,body));
       float sunward=cloudDensity(q+110.*cloudSun.xz);
       float rim=clamp(.40+2.3*(body-sunward),0.,1.);
       float silver=pow(max(0.,dot(cloudRay,cloudSun)),5.);
@@ -143,8 +157,68 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
     }
     return source.slice(0,i-1)+'\n'+addition+'\n'+source.slice(i-1);
   }
+  // Project photographed ice filaments onto a high layer in survey coordinates.
+  // Shore reflections use their own camera position and see the same cloud bank.
+  function installCirrus(image) {
+    if (!image) return () => {};
+    image.wrapS = image.wrapT = THREE.RepeatWrapping;
+    const sky = scene.children.find(object => object.renderOrder === -1000).material;
+    const wind = world.windField;
+    const span = 43000; // metres along wind per repeat of the photographed field
+    const offset = new THREE.Vector2(.37 * wind.phase, .61 * wind.phase);
+    const sun = scene.children.find(object => object.isDirectionalLight);
+    Object.assign(sky.uniforms, {
+      cirrusMap: {value:image}, cirrusOffset: {value:offset},
+      cirrusWind: {value:new THREE.Vector2(wind.direction.x, wind.direction.z)},
+      cirrusHeight: {value:9000 - (world.altitudeOffset || 0)},
+      cirrusSun: {value:world.sunDirection}, cirrusLight: {value:sun.color},
+      cirrusDensity: {value:night ? .58 : .95}
+    });
+    const source = sky.fragmentShader;
+    const output = '#include <colorspace_fragment>';
+    const linear = source.includes(output);
+    const apply = 'gl_FragColor.rgb = scatterCirrus(gl_FragColor.rgb, normalize(ray));';
+    // Local weather inserts the rainbow, fog and storm shelf at this marker.
+    // Composite the high layer behind them and before the sky's output transform.
+    const marker = source.includes(precipitation) ? precipitation : output;
+    const composed = source.includes(marker) ? source.replace(marker, apply + '\n' + marker) : appendMain(source, apply);
+    sky.fragmentShader = `
+      uniform sampler2D cirrusMap;
+      uniform vec2 cirrusWind, cirrusOffset;
+      uniform vec3 cirrusSun, cirrusLight;
+      uniform float cirrusHeight, cirrusDensity;
+      vec3 scatterCirrus(vec3 background, vec3 sight) {
+        float height = cirrusHeight - cameraPosition.y;
+        if (sight.y <= .025 || height <= 0.) return background;
+        // Intersection with a thin spherical layer above a locally flat map.
+        // The curvature term keeps the projected distance finite at the horizon.
+        float path = 2. * height / (sight.y + sqrt(sight.y * sight.y + 2. * height / 6371000.));
+        vec2 point = cameraPosition.xz + sight.xz * path;
+        vec2 crosswind = vec2(-cirrusWind.y, cirrusWind.x);
+        vec2 uv = vec2(dot(point, cirrusWind) / ${span}.0, dot(point, crosswind) / 31500.) + cirrusOffset;
+        float ice = texture2D(cirrusMap, uv).r;
+        float horizon = smoothstep(.025, .16, sight.y);
+        float column = ice * horizon * cirrusDensity / (.58 + .42 * sight.y);
+        float forwardLight = pow(max(0., dot(sight, cirrusSun)), 4.);
+        vec3 skyLight = ${linear ? 'background' : 'pow(max(background, vec3(0.)), vec3(2.2))'};
+        ${night ? `
+        // Sparse moonlit ice veils bright stars and scatters the most light near the moon.
+        vec3 scattered = vec3(.020, .029, .047) * (.72 + 1.6 * forwardLight);
+        ` : `
+        // Pale, already-clouded parts of the source panorama obscure the high layer.
+        float blue = (skyLight.b - min(skyLight.r, skyLight.g)) / max(.035, skyLight.b);
+        column *= .28 + .72 * smoothstep(-.04, .43, blue);
+        vec3 scattered = mix(vec3(.72, .80, .96), cirrusLight, .48 + .48 * forwardLight);
+        scattered *= .85 + .35 * forwardLight;
+        `}
+        vec3 lit = mix(scattered, skyLight, exp(-column));
+        return ${linear ? 'lit' : 'pow(max(lit, vec3(0.)), vec3(1./2.2))'};
+      }
+    ` + composed;
+    sky.needsUpdate = true;
+    return elapsed => { offset.x = .37 * wind.phase - (elapsed * wind.advection * 2.8 / span) % 1; };
+  }
   // Near-field rain and its rainbow scatter light in front of the cloud deck.
-  const precipitation='/* before local precipitation */';
   function lightSurface(fragment, lighting){
     return fragment.includes(precipitation) ? fragment.replace(precipitation,lighting) : appendMain(fragment,lighting);
   }
@@ -208,6 +282,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
   });
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);
   return function updateWeather(elapsed){
+    moveCirrus(elapsed);
     uniforms.cloudTravel.value=elapsed*field.advection*upperWind;
     if(spray)spray.value=elapsed;
   };
