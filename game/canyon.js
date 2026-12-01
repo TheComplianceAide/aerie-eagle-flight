@@ -627,6 +627,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         `:''}
         color=mix(color,river,wet);
       }
+      /* landscape canyon */
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));
       float dusty=.000030+.000041*exp(-max(0.,wp.y+cameraPosition.y-50.)/380.);
       color=mix(color,haze,1.-exp(-dist*dusty));gl_FragColor=vec4(color,1.);

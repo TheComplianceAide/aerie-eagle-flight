@@ -23,7 +23,32 @@
         "sha256": "84fb4d0d37cd7630e8aea2466e44a8ab21cc3ef00c3ca5a4dccc7136d26ee02f"
       }
     },
-    "packSha256": "285afc35d576ef6fe6a5d536c44fec050d2aa6373e90c57e657fd336960cef67"
+    "packSha256": "285afc35d576ef6fe6a5d536c44fec050d2aa6373e90c57e657fd336960cef67",
+    "approach": {
+      "station": [
+        120,
+        380
+      ],
+      "halfWidthM": 1350,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=563421%2C4906038%2C566121%2C4908738&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "226eab8a62029bb77de051a2fb31f515818308bbc6b5d0566c863af12f738e36"
+      },
+      "delivery": {
+        "desktop": "ee06ad8d927704fa20cf2f1a1f7684a5ae2f78e528dec1a7f1423a3381a23b49",
+        "touch": "d0e0de54ae0450341876e63ae909d83b6287a4228164397caed74510cb19a962"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 2418258,
+        "sha256": "285afc35d576ef6fe6a5d536c44fec050d2aa6373e90c57e657fd336960cef67"
+      },
+      "touch": {
+        "bytes": 544830,
+        "sha256": "f2796d769e1afcab03f0e23f4f49273fd0b74657f0a8daa5109a702a9cccfca2"
+      }
+    }
   },
   "alaska": {
     "world": "alaska",
@@ -63,6 +88,16 @@
       "game/alaska-ridge-3-1.webp": "0e77827249809b7153a504c5cdcf4afe616e7536515a27c78753e1b83b5937a9",
       "game/alaska-ridge-3-2.webp": "5ab9a4259ac7803bf1e265f4d09593dbf6ac2a061a655c3592665fbdbbad839d",
       "game/alaska-ridge-3-3.webp": "7e7e0d0c5ac4bd8ed1f10f430c12f167bcc3521c3e3539bdfbf3a2c2802d863f"
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3333032,
+        "sha256": "619770dd5aabae392f45eb829b1ef712dac4036b8810f4b7c13dba18aa03ae13"
+      },
+      "touch": {
+        "bytes": 958204,
+        "sha256": "b02a71f850b5275be1c3d8e8d5ed1e022a8b279f4af45f95bf041a3e08df3e9e"
+      }
     }
   },
   "canyon": {
@@ -89,7 +124,32 @@
         "sha256": "23617f6892a043732a35ce096a23fed355c5b40ece4f309d4193059acba7a844"
       }
     },
-    "packSha256": "c4a8f726148a3ccb07351beeb7c1b845401fede959155aa4cbb54c8b77cb7c13"
+    "packSha256": "c4a8f726148a3ccb07351beeb7c1b845401fede959155aa4cbb54c8b77cb7c13",
+    "approach": {
+      "station": [
+        -360,
+        -20
+      ],
+      "halfWidthM": 1425,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=452732%2C4080173%2C455582%2C4083023&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "4859e5c47abbdef9aa2c273a5a364fc0d572273620c40261394888e7655eb1f7"
+      },
+      "delivery": {
+        "desktop": "a71b451f44fa4f1dc7740c5db0d1589f08bcca8025968aa64cb51b1e07220893",
+        "touch": "ca190a251052a23047816699c5d9fc5ec7ff4994e4209ff84418645a304933a1"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 2882918,
+        "sha256": "c4a8f726148a3ccb07351beeb7c1b845401fede959155aa4cbb54c8b77cb7c13"
+      },
+      "touch": {
+        "bytes": 714076,
+        "sha256": "3574c52a91a2df6b54900fdaa5ae3df08c5e0215e9d028ba07714bbe4f80e2c3"
+      }
+    }
   },
   "crater": {
     "world": "crater",
@@ -128,6 +188,31 @@
         1.49951171875
       ],
       "bytes": 559336
+    },
+    "approach": {
+      "station": [
+        -2910,
+        1140
+      ],
+      "halfWidthM": 1675,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=566879%2C4752375%2C570229%2C4755725&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "3e2fecd5bc7689b661ce1842b0f68a776df790ed692d76635dbf6cd69d5d490c"
+      },
+      "delivery": {
+        "desktop": "acf9b5546ae593d8cfbcf739b8d2708b346d59471c2febb8f1989cf5563098e0",
+        "touch": "901f5a57e2571a9f7c83349e2eb5753d5fb74ad4a397438d28ce66675ee5e127"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3291832,
+        "sha256": "f8802b75ca317c47f27986256a8d1d26caaa8d9475d6fa246df09b8cfebf176e"
+      },
+      "touch": {
+        "bytes": 821396,
+        "sha256": "41896987ef53ef12bfec0a2091b948c015890997709e343ba30cfee107198175"
+      }
     }
   },
   "dixville": {
@@ -154,7 +239,32 @@
         "sha256": "cc91361569af829d04f9e31518ec3ba8cbf6971261c5256ee3ba25ad53af2f27"
       }
     },
-    "packSha256": "c26a71430a16f44a684e59a8e6666f43ce276e5bf43209d16f8c3923a12d6006"
+    "packSha256": "c26a71430a16f44a684e59a8e6666f43ce276e5bf43209d16f8c3923a12d6006",
+    "approach": {
+      "station": [
+        -230,
+        125
+      ],
+      "halfWidthM": 1300,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=316500%2C4969354%2C319100%2C4971954&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "a482242d4aac796404b4220665096d020fdc55792b451c7dd17a26f286f06f9f"
+      },
+      "delivery": {
+        "desktop": "66456ea516a3bbd745ddfc11c3d21a0f571870a9f08aff1e5a9a0e18b7a593bc",
+        "touch": "07f94ae22b6df6c4436397b593409e3dee0963e89b3160a753d5e90526051293"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 4477402,
+        "sha256": "c26a71430a16f44a684e59a8e6666f43ce276e5bf43209d16f8c3923a12d6006"
+      },
+      "touch": {
+        "bytes": 1028870,
+        "sha256": "9b733279c080d75f419ed888a7c207b3eb4d2cb36981ff0de99a4d4bc47a4719"
+      }
+    }
   },
   "labrador": {
     "world": "labrador",
@@ -185,6 +295,16 @@
     "existingImagery": {
       "game/atlas-labrador-photo.webp": "b9d1395c2ccfdf6ecb1e77f09c4fbed98ee0c97ef9e7088c0e5dcc95938e04f0",
       "game/atlas-labrador-ranges.webp": "349703a5c900a47c1b4caaadcd2df4ab1a64b1099fd9675d71a02328040db24c"
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 1315506,
+        "sha256": "50f25b477741e30dc2ebdd50e7bc3f3b69552eeb7bd64a3cd47daa2899572ab0"
+      },
+      "touch": {
+        "bytes": 396222,
+        "sha256": "ff5f05a29d0e908aac9a727c0328e5f6fbc938812b3d45d053c035b36c9c380b"
+      }
     }
   },
   "lofoten": {
@@ -210,13 +330,38 @@
     "fieldPhotograph": {
       "photo": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Blick_vom_Reinebringen.jpg",
       "sha256": "c54dde042cde7c069d27656c909e42684bdc656ed04f1e615c27e046f36aa8a4",
-      "visibleLandPixels": 273444,
+      "visibleLandPixels": 716332,
+      "geographicTexelsWithMajorityFieldWeight": 87753,
       "projectionSize": [
         2048,
         768
-      ]
+      ],
+      "sourcePixelWindow": [
+        0,
+        20,
+        860,
+        322.5
+      ],
+      "sourceWidthForWindow": 1250,
+      "flightWallDetail": {
+        "photo": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Blick_vom_Reinebringen.jpg",
+        "sha256": "c54dde042cde7c069d27656c909e42684bdc656ed04f1e615c27e046f36aa8a4",
+        "visibleLandPixels": 814717,
+        "geographicTexelsWithMajorityFieldWeight": 105085,
+        "projectionSize": [
+          2048,
+          768
+        ],
+        "sourcePixelWindow": [
+          274,
+          76,
+          420,
+          157.5
+        ],
+        "sourceWidthForWindow": 1250
+      }
     },
-    "packSha256": "ba9fbb62301b6eb7ab07109191b2e7ea3b9c636c56e528a1f00adf445a672ccd",
+    "packSha256": "ac2da4b87c0be7c00615f5df13494fe8a6fe136fe0f03372464c0ae8b4ecd298",
     "existingImagery": {
       "game/atlas-lofoten-photo.webp": "5708a054ff72527676ba2d6b8d027f6df6a7bffbb0ebd190133ce52797972cea",
       "game/atlas-lofoten-ranges.webp": "2f1470285266650d5fbba185ea7ad4289390f7eb9b2a77a1df93b21c0255e4bf"
@@ -233,6 +378,16 @@
         2.263763427734375
       ],
       "bytes": 701317
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3019818,
+        "sha256": "ac2da4b87c0be7c00615f5df13494fe8a6fe136fe0f03372464c0ae8b4ecd298"
+      },
+      "touch": {
+        "bytes": 861142,
+        "sha256": "e1ab3ddf2bfe558922dd86fe28812594021f869d7596ba89087ea8c55f4a813e"
+      }
     }
   },
   "moosehead": {
@@ -259,7 +414,32 @@
         "sha256": "0e106d2e53f632ef0e0b38a80a1dbbed4ae3a9bff44df8fa06fdefe457672909"
       }
     },
-    "packSha256": "e007b16845cb13f7c0ccb2c03292b9bed4adfe190a17471da4a884df2da6f6c8"
+    "packSha256": "e007b16845cb13f7c0ccb2c03292b9bed4adfe190a17471da4a884df2da6f6c8",
+    "approach": {
+      "station": [
+        760,
+        -260
+      ],
+      "halfWidthM": 1400,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=442132%2C5058950%2C444932%2C5061750&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "de388e5949204f72c5d1567c8f1e168c630cbae11e86455b6c92f35aaecb46b3"
+      },
+      "delivery": {
+        "desktop": "e0ecd52ccf7adc91715460b6599b8404be3a7304866485d6cee1cec6f699042a",
+        "touch": "7829c6fc9e7787b7ec684599b857630d8abef823b04da2d4594fe06dc83d7b21"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 2693082,
+        "sha256": "e007b16845cb13f7c0ccb2c03292b9bed4adfe190a17471da4a884df2da6f6c8"
+      },
+      "touch": {
+        "bytes": 660456,
+        "sha256": "46ab44a1deca513b36b00f594164b3334919e25b8ac5fdafa4dad10352f5f2b5"
+      }
+    }
   },
   "surry": {
     "world": "surry",
@@ -285,7 +465,32 @@
         "sha256": "f1157111ac1bc7e99b0d37ee7b701b2f75376ccf126be8451c136c3cbd4af111"
       }
     },
-    "packSha256": "e51b43e576d8b404c67d53a5c2998e6c02cedf5a9b30e747598f6073b89df6c6"
+    "packSha256": "e51b43e576d8b404c67d53a5c2998e6c02cedf5a9b30e747598f6073b89df6c6",
+    "approach": {
+      "station": [
+        -400,
+        -2240
+      ],
+      "halfWidthM": 1350,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=718421%2C4762355%2C721121%2C4765055&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "30f5c3f19aa77654ab040fc612a73df623d1fa7dbbe2cb33c4ff03e1d1104e3b"
+      },
+      "delivery": {
+        "desktop": "8a299e695d2cddd84c13b9afd9380cde55833774c0d4d6700c58645ab35507e1",
+        "touch": "83f151f6a4e6d596a414f27221047a1c089434934744b353bc9db875d329b994"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 4105556,
+        "sha256": "e51b43e576d8b404c67d53a5c2998e6c02cedf5a9b30e747598f6073b89df6c6"
+      },
+      "touch": {
+        "bytes": 984584,
+        "sha256": "d115cb2543f9308beaf3db0f5be193e881e05935ddedcdd4ca4b65d22b30ce9f"
+      }
+    }
   },
   "swiss": {
     "world": "swiss",
@@ -316,7 +521,32 @@
         "sha256": "bc9166f104bec8d8635fcc23481e6a93f0dff8067f914c893528e6e429608e5c"
       }
     },
-    "packSha256": "e004a9f7075dc63dd3520f2c145c014c9d6e844ce6e0a62d42ada6a6d932fe13"
+    "packSha256": "e004a9f7075dc63dd3520f2c145c014c9d6e844ce6e0a62d42ada6a6d932fe13",
+    "approach": {
+      "station": [
+        360,
+        120
+      ],
+      "halfWidthM": 1280,
+      "source": {
+        "url": "https://wms.geo.admin.ch/?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=ch.swisstopo.swissimage&STYLES=&SRS=EPSG%3A2056&BBOX=2621080%2C1148600%2C2623640%2C1151160&WIDTH=2048&HEIGHT=2048&FORMAT=image%2Fjpeg",
+        "sha256": "008ac931bec8c3ea48a3b2ff6426621de7d7244083f3d067b908105ee75574f6"
+      },
+      "delivery": {
+        "desktop": "fb146133a6a6a8d843840a977e82627ab568317f48474b668143ac867bc42553",
+        "touch": "a27cb38b9a9e0277e64709a412f1f0522c5ab093379dadbcac93542c47a6be6c"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3129178,
+        "sha256": "e004a9f7075dc63dd3520f2c145c014c9d6e844ce6e0a62d42ada6a6d932fe13"
+      },
+      "touch": {
+        "bytes": 886084,
+        "sha256": "bb69f1b7a8a2012fecfc6f8b687521b15bb34fd6db5272799762834c0d4c8637"
+      }
+    }
   },
   "winnipesaukee": {
     "world": "winnipesaukee",
@@ -342,7 +572,32 @@
         "sha256": "2741ff2a88dd946382285072dfdcf7638331041db24a7a54843b68079de495c5"
       }
     },
-    "packSha256": "875a60f4daee079a9f97077dd0e84736d2a20a9b84784cd1298f92db83abcb58"
+    "packSha256": "875a60f4daee079a9f97077dd0e84736d2a20a9b84784cd1298f92db83abcb58",
+    "approach": {
+      "station": [
+        1110,
+        7060
+      ],
+      "halfWidthM": 1420,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=313733%2C4819323%2C316573%2C4822163&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "5ea459b7e17001ffdcb30fec163623dca6cd579974847f4c939fd3d7796d6fa6"
+      },
+      "delivery": {
+        "desktop": "05b77af8fdb1c5fe52061f1a6b715efb7be5b5405f8a406b13e291413a5b54a7",
+        "touch": "633a18bb5cbf356345880379592ed802425207a9a4a5e67ca587d880f0a833f0"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3070024,
+        "sha256": "875a60f4daee079a9f97077dd0e84736d2a20a9b84784cd1298f92db83abcb58"
+      },
+      "touch": {
+        "bytes": 765834,
+        "sha256": "7fe104d1a3cba7e400e8af06000f36cdccaee703c584467e452286fd0e88bb3d"
+      }
+    }
   },
   "yellowstone": {
     "world": "yellowstone",
@@ -368,7 +623,32 @@
         "sha256": "7161cb66a91cfb243ae77e4896df0d2447f6914fc845e30e12f4f0353bb6866f"
       }
     },
-    "packSha256": "60b59d0884a5b451e34abb6d5f7be108c3701adbf7b51eb1153e1278c75b3761"
+    "packSha256": "60b59d0884a5b451e34abb6d5f7be108c3701adbf7b51eb1153e1278c75b3761",
+    "approach": {
+      "station": [
+        -350,
+        -260
+      ],
+      "halfWidthM": 1350,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=512300%2C4921910%2C515000%2C4924610&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "033ac5b4bc6141ffec70aba56c9db26352147e9807ca30a91975dad91d7a3c72"
+      },
+      "delivery": {
+        "desktop": "04291116e2bc251bdcde24c2a1b2bd825cae576e9f73f3d3da66cb69c5f21f7e",
+        "touch": "a50df7d9763791e594077b652c78cb36f0ef0d68ae8e78da7e554fac72c84a66"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 3844530,
+        "sha256": "60b59d0884a5b451e34abb6d5f7be108c3701adbf7b51eb1153e1278c75b3761"
+      },
+      "touch": {
+        "bytes": 972960,
+        "sha256": "d23c3cda999307932280a2efd1a9b779356765e4763e03385375636015afdc57"
+      }
+    }
   },
   "yosemite": {
     "world": "yosemite",
@@ -385,6 +665,10 @@
     ],
     "validElevationPercent": 100.0,
     "sources": {
+      "yosemite-approach.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=263458%2C4176436%2C266898%2C4179876&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "02d6774131ba511a636e0c8a6695b50b4c3ed20145f23953429a2621b0ae9ba3"
+      },
       "yosemite-dem.tif.json": {
         "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
         "sha256": "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
@@ -398,12 +682,13 @@
       "photo": "https://www.nps.gov/common/uploads/cropped_image/primary/0CFC2E25-B7B1-A12D-8621A2F88303D8EF.jpg?width=1600&quality=90&mode=crop",
       "sha256": "5b7c6484b20a6cfdcb1e712985a17313296e1282ef6ad485afd1a6fb1056bd08",
       "visibleLandPixels": 729525,
+      "geographicTexelsWithMajorityFieldWeight": 69000,
       "projectionSize": [
         2048,
         768
       ]
     },
-    "packSha256": "17c416c469a7120d536a9b020c89afb2e9b86f3060db03d428d83c792465e9f5",
+    "packSha256": "3d1bff26f6c0471d229a30c7b4be295a248954ddc5c53bc9fc2ac5231879db27",
     "ridgeGrid": {
       "world": "yosemite",
       "previousGrid": 641,
@@ -416,6 +701,31 @@
         2.6707763671875
       ],
       "bytes": 841634
+    },
+    "approach": {
+      "station": [
+        -3500,
+        1280
+      ],
+      "halfWidthM": 1720,
+      "source": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=263458%2C4176436%2C266898%2C4179876&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "02d6774131ba511a636e0c8a6695b50b4c3ed20145f23953429a2621b0ae9ba3"
+      },
+      "delivery": {
+        "desktop": "c2312c18e4ad7d1e18e1d9dd45c2138081b34b30c1d490724a72dc074db5a92b",
+        "touch": "c10f956baadf380c5272b48027ff4a84ff89501289cc6b3d9b369dc65027e99f"
+      }
+    },
+    "delivery": {
+      "desktop": {
+        "bytes": 4487096,
+        "sha256": "3d1bff26f6c0471d229a30c7b4be295a248954ddc5c53bc9fc2ac5231879db27"
+      },
+      "touch": {
+        "bytes": 1140220,
+        "sha256": "ede2e6350ddc280f225b905467ba1ccefc12930731345f7617f774a27f4e11cc"
+      }
     }
   }
 }

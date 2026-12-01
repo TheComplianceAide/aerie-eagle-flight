@@ -831,6 +831,7 @@ class Water extends Mesh {
       vec3 V=normalize(cameraPosition-p),H=normalize(sun+V);
       float sheen=pow(max(0.,dot(H,faceN)),30.)*(1.-.85*forest);
       base+=vec3(.125,.124,.108)*beam*sheen*(.38*rocky+sheet);
+      /* landscape alaska */
       float nearAir=exp(-max(0.,cameraPosition.y+p.y)/1250.);
       float againstSun=pow(max(0.,dot(-V,sun)),3.);
       float haze=1.-exp(-d*(.000025+.000054*nearAir)*(1.+.45*againstSun));

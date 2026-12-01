@@ -632,6 +632,7 @@ class Water extends Mesh {
     const r=Math.max(Math.abs(x),Math.abs(z));
     if(r>=h&&!fjordSurveys.some(a=>Math.abs(x-a.x)<a.half&&Math.abs(z-a.z)<a.half))return waterfront?waterfront.elevation((g,span,xx,zz)=>g===far?farHeight(xx,zz):sample(g,span,xx,zz),far,farH,x,z):farHeight(x,z);
     let val=sample(near,h,x,z);
+    if(scene.userData.flightRidges)val=scene.userData.flightRidges(x,z,h,val,settings.water);
     const focusDistance=Math.max(Math.abs(x-focusX),Math.abs(z-focusZ));
     if(tight&&focusDistance<1450)val=lerp(sample(tight,1450,x-focusX,z-focusZ),val,smoothstep(focusDistance,1395,1450));
     const cityDistance=Math.max(Math.abs(x-cityX),Math.abs(z-cityZ));
@@ -792,6 +793,7 @@ class Water extends Mesh {
         vec3 direct=vec3(${twilight?twilight.beam.join(','):'1.25,.98,.69'})${acadia?'*incidence*(1. /* direct terrain visibility */)':'*(.14+1.02*incidence)*sunlit'};
         ambient*=mix(vec3(1.),vec3(.74,.87,1.02),desert*(1.-.63*skyView));
         c=pow(max(c,vec3(0.)),vec3(2.2))*(ambient+direct)*(1.+(.32+.42*desert)*relief);
+        /* landscape atlas */
         /* lake bank surface */
         /* canopy transmission */
         float dep=1.-exp(-d*(.000032-.000007*temperate));
