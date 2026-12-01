@@ -82,7 +82,7 @@ async function main(){
      await page.addInitScript(()=>{let rng=191023;Math.random=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);});
      page.on('pageerror',e=>record.errors.push(e.message));page.on('console',m=>{
       if(m.type()==='error'&&!m.text().includes('Failed to load resource'))record.errors.push(m.text());
-      if(m.type()==='warning'&&/original land|previous tree shapes|previous rock geometry|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
+      if(m.type()==='warning'&&/original land|previous tree shapes|previous rock geometry|previous exposed rock surface|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
      });
      page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/flight-objects/'))(record.objectRequests??=[]).push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
      if(failureTest)await page.route('**/landscape/**',r=>r.fulfill({status:404,body:'QA missing optional survey'}));
@@ -111,7 +111,10 @@ async function main(){
       const matrix=new THREE.Matrix4(),sphere=new THREE.Sphere(),pt=new THREE.Vector3();
       scene.traverseVisible(o=>{
         const g=o.geometry;if(!g?.index)return;
-        if(o.name==='Photographed forest crowns')objects.farCrownFaces=g.index.count/3;
+        if(o.name==='Photographed forest crowns'){
+          const faces=g.index.count/3;objects.farCrownFaces=Math.max(faces,objects.farCrownFaces);
+          (objects.farBands??={})[faces]=(objects.farBands[faces]||0)+1;
+        }
         if(o.parent?.name==='Scanned rock exposures'){
           objects.rockInstances+=o.count;objects.rockFaces+=o.count*g.index.count/3;
           for(let i=0;i<o.count;i++){o.getMatrixAt(i,matrix);sphere.copy(g.boundingSphere).applyMatrix4(matrix);if(frustum.intersectsSphere(sphere))objects.visibleRocks++;}
@@ -139,7 +142,7 @@ async function main(){
       }
      }
      if(side==='after'&&!failureTest&&record.version==='0.41.0'){
-      if(record.warnings.some(w=>/previous tree shapes|previous rock geometry/.test(w))||record.objectRequests?.filter(([,status])=>status===200).length!==8)throw Error('Incomplete scanned rock or crown assets: '+JSON.stringify(record.objectRequests));
+      if(record.warnings.some(w=>/previous tree shapes|previous rock geometry|previous exposed rock surface/.test(w))||record.objectRequests?.filter(([,status])=>status===200).length!==9)throw Error('Incomplete scanned rock or crown assets: '+JSON.stringify(record.objectRequests));
      }
      if(args.includes('--inspect'))record.inspection=await require('./inspect_flight_objects.cjs')(page,out,id,side);
      if(film)record.movie=await captureFilm(page,id,side);

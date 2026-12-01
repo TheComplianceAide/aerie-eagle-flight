@@ -32,7 +32,7 @@ async function check(context, player, world, output) {
     page.on('console', message => {
       const value = message.text();
       if (message.type() === 'error') flight.errors.push(value);
-      if (message.type() === 'warning' && /original land|original forest|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
+      if (message.type() === 'warning' && /original land|original forest|previous tree shapes|previous rock geometry|previous exposed rock surface|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
     });
     const url = pathToFileURL(player);
     url.hash = new URLSearchParams({world, launch: launches[world] || 'lake'}).toString();
@@ -45,6 +45,12 @@ async function check(context, player, world, output) {
       return window.aerieLaunchFailure || (state && state.t >= start + 3 && state.fps > 0);
     }, start, {timeout:160000});
     const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp', 'landscape/crowns.webp'];
+    if(await page.locator('meta[name=application-version]').getAttribute('content')==='0.41.0'){
+      const ids=['canyon','crater','yellowstone','yosemite'].includes(world)?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
+      const models=['forest-forms.bin','branch-sprays.webp',(world==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp'];
+      for(const id of ids)for(const suffix of ['.bin','.webp','-normal.webp'])models.push(id+suffix);
+      assets.push(...models.map(name=>'flight-objects/'+name));
+    }
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');
     Object.assign(flight, await page.evaluate(assets => ({

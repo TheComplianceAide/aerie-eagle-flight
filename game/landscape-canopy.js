@@ -81,16 +81,27 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
-  const base=new T.BufferGeometry(),pts=[],coords=[],indices=[];
+  const base=new T.BufferGeometry(),pts=[],coords=[];
   const rings=[.012,.16,.32,.48,.64,.80,.925,.988];
   for(let j=0;j<rings.length;j++)for(let i=0;i<8;i++){
-    const a=i*Math.PI/4,k=j*8+i,next=j*8+(i+1)%8;
-    pts.push(Math.cos(a),rings[j],Math.sin(a));coords.push(i,j);
-    if(j<rings.length-1)indices.push(k,k+8,next,next,k+8,next+8);
+    const angle=i*Math.PI/4;
+    pts.push(Math.cos(angle),rings[j],Math.sin(angle));coords.push(i,j);
   }
-  for(let i=1;i<7;i++)indices.push(0,i,i+1,56,56+i+1,56+i);
   base.setAttribute('position',new T.Float32BufferAttribute(pts,3));
-  base.setAttribute('uv',new T.Float32BufferAttribute(coords,2));base.setIndex(indices);
+  base.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+  function ringIndex(rows,columns){
+    const faces=[],n=columns.length;
+    for(let j=1;j<rows.length;j++)for(let i=0;i<n;i++){
+      const u=columns[i],v=columns[(i+1)%n],a=rows[j-1]*8,b=rows[j]*8;
+      faces.push(a+u,b+u,a+v,a+v,b+u,b+v);
+    }
+    const top=8*rows[rows.length-1];
+    for(let i=1;i<n-1;i++)faces.push(columns[0],columns[i],columns[i+1],top+columns[0],top+columns[i+1],top+columns[i]);
+    return new T.Uint16BufferAttribute(faces,1);
+  }
+  const shapeIndices=[ringIndex([0,1,2,3,4,5,6,7],[0,1,2,3,4,5,6,7]),
+    ringIndex([0,1,3,5,6,7],[0,1,3,4,5,7]),ringIndex([0,2,4,6,7],[0,2,4,6])];
+  base.setIndex(shapeIndices[0]);
   const blocks=new Map();let lastX=Infinity,lastZ=Infinity;
   function eligible(t){return Number.isFinite(t.y)&&t.height>=5&&t.width>=2;}
   // Some persistent sprites belong to the same measured trees as the new
@@ -113,12 +124,12 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
 
   function block(bx,bz){
     const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
-    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0;
+    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0,totalWidth=0;
     function append(x,y,z,height,width,needle,fromSurvey){
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       roots.push(x,y,z,phase-Math.floor(phase));
       forms.push(height,width,needle?1:0,(fromSurvey?2:0)+.999*(survey?.lightAt(x,z)??.8));
-      low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;
+      totalWidth+=width;low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;
     }
     function cells(x0,z0,x1,z1,visit){
       if(!grid?.cell)return false;
@@ -149,14 +160,30 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
     geo.setAttribute('volumeCover',new T.InstancedBufferAttribute(new Float32Array(geo.instanceCount),1).setUsage(T.DynamicDrawUsage));
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
+    geo.userData.crownSpan=totalWidth/geo.instanceCount;geo.userData.altitudes=[low,high];
     const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;scene.add(mesh);
     return mesh;
+  }
+  const lodEye=new T.Vector3(Infinity,Infinity,Infinity);let lodFocal=0;
+  function setDetail(eye,focal,force){
+    if(!force&&lodEye.distanceToSquared(eye)<625&&Math.abs(lodFocal-focal)<.04*focal)return;
+    lodEye.copy(eye);lodFocal=focal;
+    for(const block of blocks.values()){
+      if(!block)continue;
+      const g=block.geometry,c=g.boundingSphere.center,[low,high]=g.userData.altitudes;
+      const range=Math.max(1,Math.hypot(Math.max(0,Math.abs(eye.x-c.x)-span*.5),
+        Math.max(0,Math.abs(eye.z-c.z)-span*.5),Math.max(low-eye.y,eye.y-high,0)));
+      const size=g.userData.crownSpan*focal/range;
+      const current=g.index===shapeIndices[0]?0:g.index===shapeIndices[1]?1:2;
+      const next=size>(current===0?12:16)?0:size>(current===1?4.5:6)?1:2;
+      if(current!==next)g.setIndex(shapeIndices[next]);
+    }
   }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
   return {
     update(p,camera,focal){
       const x=Math.floor(p.x/span),z=Math.floor(p.z/span);
-      if(x===lastX&&z===lastZ){volume?.update(blocks,camera,focal,false);return;}
+      if(x===lastX&&z===lastZ){setDetail(camera.position,focal,false);volume?.update(blocks,camera,focal,false);return;}
       lastX=x;lastZ=z;const keep=new Set();
       for(let j=z-extent;j<=z+extent;j++)for(let i=x-extent;i<=x+extent;i++){
         if(Math.hypot(Math.max(0,Math.abs(i-x)-1)*span,Math.max(0,Math.abs(j-z)-1)*span)>reach)continue;
@@ -164,7 +191,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,profil
         if(!blocks.has(key))blocks.set(key,block(i,j));
       }
       for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}
-      volume?.update(blocks,camera,focal,true);
+      setDetail(camera.position,focal,true);volume?.update(blocks,camera,focal,true);
     },
     dispose(){volume?.dispose();for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();shape.dispose();material.dispose();}
   };

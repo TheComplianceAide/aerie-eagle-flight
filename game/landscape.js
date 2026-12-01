@@ -52,7 +52,7 @@
     uniform vec2 landscapeScale;
     uniform vec3 landscapeSky,landscapeBeam,landscapeAir;
     uniform vec3 landscapeStation;
-    uniform vec4 landscapeInset,landscapeForest;
+    uniform vec4 landscapeInset,landscapeForest,landscapeMineral;
     uniform float landscapeLevel;
     vec2 landscapeUV(vec2 xz) {return (xz-landscapeBounds.xy)*landscapeBounds.zw;}
     vec4 landscapeSurvey(vec2 uv) {
@@ -119,6 +119,32 @@
       // Mirror real photo intervals rather than restarting a stripe at the tile border.
       vec2 uv=.007+.986*(1.-abs(2.*fract(p*.5)-1.));
       return texture2D(landscapeSheet,landscapeScale*vec2((material+uv.x)*.25,1.+uv.y*.25)).rgb*2.-1.;
+    }
+    vec4 rockScan(vec2 uv) {
+      vec2 tile=1.-abs(2.*fract(uv*.5)-1.);
+      return texture2D(landscapeSheet,landscapeMineral.xy+(.004+.992*tile)*landscapeMineral.zw);
+    }
+    vec3 exposedStone(vec3 ground,vec3 p,vec3 n,vec3 sun,vec3 ray,float exposed,float d) {
+      float side=smoothstep(.20,.80,abs(n.x)/(abs(n.x)+abs(n.z)+.001));
+      vec2 v0=vec2(-p.x,p.y+.09*p.x),v1=vec2(p.z,p.y-.075*p.z);
+      // The joints run up each face in world metres. A broad fracture pattern
+      // meets a finer mineral surface as the eagle approaches the wall.
+      vec2 view0=vec2(-ray.x,ray.y),view1=vec2(ray.z,ray.y);
+      float drift=.105*(1.-smoothstep(110.,390.,d));
+      vec2 a=v0/19.6+vec2(.39,.15),b=v1/22.4+vec2(.18,.57);
+      vec4 major=mix(rockScan(a),rockScan(b),side);
+      float h=2.*major.a-1.;
+      vec4 cut=mix(rockScan(a+view0*(h-.5)*drift),rockScan(b+view1*(h-.5)*drift),side);
+      vec2 shear=vec2(.11*p.y,-.04*(p.x+p.z));
+      vec4 grain=mix(rockScan((v0+shear)/3.43),rockScan((v1+shear)/4.07),side);
+      float fine=1.-smoothstep(140.,920.,d);
+      vec2 normalXY=(cut.gb*2.-1.)*.76+(grain.gb*2.-1.)*.35*fine;
+      vec3 tangent=normalize(mix(vec3(-1.,0.,0.),vec3(0.,0.,1.),side));
+      vec3 resolved=normalize(n+tangent*normalXY.x+vec3(0.,normalXY.y,0.));
+      float relight=.83*(max(0.,dot(resolved,sun))-max(0.,dot(n,sun)))*(.32+.68*exposed);
+      float recess=mix(.74,1.05,smoothstep(.16,.74,2.*cut.a-1.));
+      float mineral=.52+1.07*cut.r+(grain.r-.5)*.55*fine;
+      return max(ground,vec3(.009))*(mineral+relight)*recess;
     }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {
       float d=distance(p,cameraPosition);
@@ -205,6 +231,10 @@
       #ifdef LANDSCAPE_SANDSTONE
       ground=mix(native,ground,.28+.57*smoothstep(.31,.90,n.y));
       #endif
+      float stoneMask=coverage*protection*(1.-smoothstep(.55,.85,n.y))*(1.-.80*woody)*(1.-.78*closure)*
+        smoothstep(-.20,1.6,p.y-landscapeLevel)*(1.-smoothstep(1600.,4500.,d));
+      if(landscapeMineral.z>0.&&stoneMask>.025)
+        ground=mix(ground,exposedStone(ground,p,n,sun,ray,exposed,d),min(.96,stoneMask));
       float shelter=1.-exposed;
       ground+=coverage*protection*landscapeSky*vec3(.010,.013,.017)*shelter*(.32+.68*cliff);
       #ifdef LANDSCAPE_FIELD_PHOTO
@@ -290,7 +320,7 @@
     return true;
   }
 
-  function sheetTexture(T,renderer,image,light,approach,forest) {
+  function sheetTexture(T,renderer,image,light,approach,forest,mineral) {
     const source=light?.image;
     const max=renderer.capabilities.maxTextureSize;
     const oldScale=source?Math.min(1,(max*.5)/source.width,(max*.58)/source.height):1;
@@ -306,13 +336,17 @@
     const panels=forest?forest.height/forest.width:0;
     const forestWidth=panels?Math.max(0,Math.min(forest.width,Math.round(width*.38),
       Math.floor(canvas.width/panels),max-photoHeight-8)):0;
-    canvas.height=photoHeight+(forestWidth?8+forestWidth:0);
+    const mineralX=panels*forestWidth+(forestWidth?8:0);
+    const mineralSize=mineral?Math.max(0,Math.min(mineral.width,canvas.width-mineralX-4,max-photoHeight-12)):0;
+    const stripHeight=Math.max(forestWidth,mineralSize);
+    canvas.height=photoHeight+(stripHeight?8+stripHeight:0);
     const ctx=canvas.getContext('2d');
     ctx.drawImage(image,0,0,width,height);
     if(source)ctx.drawImage(source,width+gap,0,oldWidth,oldHeight);
     if(insetWidth)ctx.drawImage(approach,width+gap,oldHeight+8,insetWidth,insetWidth);
     for(let i=0;i<panels&&forestWidth;i++)ctx.drawImage(forest,0,i*forest.width,forest.width,forest.width,
       i*forestWidth,photoHeight+8,forestWidth,forestWidth);
+    if(mineralSize)ctx.drawImage(mineral,mineralX,photoHeight+8,mineralSize,mineralSize);
     const tex=new T.CanvasTexture(canvas);
     tex.name='Regional landscape photograph and survey light';
     tex.flipY=false;tex.colorSpace=T.NoColorSpace;
@@ -330,7 +364,8 @@
     }
     const inset=new T.Vector4((width+gap)/canvas.width,(oldHeight+8)/canvas.height,insetWidth/canvas.width,insetWidth/canvas.height);
     const forestRect=new T.Vector4(0,(photoHeight+8)/canvas.height,forestWidth/canvas.width,forestWidth/canvas.height);
-    return {tex,scale,lightReader,inset,forestRect};
+    const mineralRect=new T.Vector4(mineralX/canvas.width,(photoHeight+8)/canvas.height,mineralSize/canvas.width,mineralSize/canvas.height);
+    return {tex,scale,lightReader,inset,forestRect,mineralRect};
   }
 
   window.installFlightLandscape=async function(T,renderer,scene,world) {
@@ -352,19 +387,21 @@
       image.src=resolved===name?name+'?v=0.40.1.1':resolved;
       await image.decode();return image;
     }
-    const [image,approach,profiles,forest]=await Promise.all([openImage(file),approaches[region]?
+    const [image,approach,profiles,forest,mineral]=await Promise.all([openImage(file),approaches[region]?
       openImage(file.replace('.webp','-approach.webp')).catch(error=>{console.warn('Using regional imagery at this approach.',error);return null;}):null,
       openImage('landscape/'+(touch?'touch/':'')+'crowns.webp').catch(error=>{console.warn('Using the original forest silhouettes.',error);return null;}),
-      openImage(file.replace('.webp','-forest.webp')).catch(error=>{console.warn('Using individual trees without the regional canopy height field.',error);return null;})]);
+      openImage(file.replace('.webp','-forest.webp')).catch(error=>{console.warn('Using individual trees without the regional canopy height field.',error);return null;}),
+      openImage('flight-objects/'+(touch?'touch/':'')+(region==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp')
+        .catch(error=>{console.warn('Using the previous exposed rock surface.',error);return null;})]);
     const field=fieldCameras[region];
     if(image.height!==image.width*(field?1.625:1.25))throw Error('Invalid landscape photograph for '+region);
     const slot=Object.hasOwn(lightSlot,region)?lightSlot[region]:'terrainLight';
     const original=slot&&Array.from(mats.keys()).find(m=>m.uniforms[slot]?.value?.image)?.uniforms[slot].value;
-    const pack=sheetTexture(T,renderer,image,original,approach,forest);
+    const pack=sheetTexture(T,renderer,image,original,approach,forest,mineral);
     const night=region==='acadia',fjord=region==='lofoten';
     const v=(day,dusk,dark)=>new T.Vector3(...(night?dark:fjord?dusk:day));
     const params={
-      landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},landscapeForest:{value:pack.forestRect},
+      landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},landscapeForest:{value:pack.forestRect},landscapeMineral:{value:pack.mineralRect},
       landscapeBounds:{value:new T.Vector4(box[0],box[1],1/(box[2]-box[0]),1/(box[3]-box[1]))},
       landscapeSky:{value:v([.64,.75,.88],[.57,.56,.69],[.11,.15,.22])},
       landscapeBeam:{value:v([.85,.64,.42],[1.06,.62,.39],[.18,.24,.36])},

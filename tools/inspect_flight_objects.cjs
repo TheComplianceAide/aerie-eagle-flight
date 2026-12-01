@@ -76,5 +76,5 @@ module.exports=async function capture(page,output,region,side){
   },{object:route.object,pose:route.poses[17]});
   fs.writeFileSync(path.join(output,tag+'-'+side+'-wire.png'),Buffer.from(wire,'base64'));
   if(failures.length)throw Error('WebGL errors in inspection frames '+failures);
-  return {object:route.object.kind,frames:route.poses.length,route:tag+'-route.json'};
+  return {object:route.object.kind,frames:route.poses.length,route:tag+'-route.json',routeSHA256:require('node:crypto').createHash('sha256').update(JSON.stringify(route)).digest('hex')};
 };

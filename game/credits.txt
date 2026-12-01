@@ -966,3 +966,7 @@ https://polyhaven.com/a/namaqualand_boulder_02
 https://polyhaven.com/license
 
 The new forest meshes infer branch structure from the side and aerial crown profiles credited above. Branch sprays use Aerie’s existing hardwood artwork and Sitka foliage atlas. Individual stem positions inferred from canopy height are representative. Existing surveyed trees retain their local species and sizes.
+
+Exposed rock surfaces use the CC0 Sandstone Cracks capture by Rob Tuytel and Rock Boulder Cracked by Dario Barresi and Dimitrios Savva. Colour, measured surface normals and relative depth share one regional texture sheet.
+https://polyhaven.com/a/sandstone_cracks
+https://polyhaven.com/a/rock_boulder_cracked
