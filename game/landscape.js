@@ -120,11 +120,11 @@
       vec2 uv=.007+.986*(1.-abs(2.*fract(p*.5)-1.));
       return texture2D(landscapeSheet,landscapeScale*vec2((material+uv.x)*.25,1.+uv.y*.25)).rgb*2.-1.;
     }
-    vec4 rockScan(vec2 uv) {
+    vec4 aerieMineralSample(vec2 uv) {
       vec2 tile=1.-abs(2.*fract(uv*.5)-1.);
       return texture2D(landscapeSheet,landscapeMineral.xy+(.004+.992*tile)*landscapeMineral.zw);
     }
-    vec3 exposedStone(vec3 ground,vec3 p,vec3 n,vec3 sun,vec3 ray,float exposed,float d) {
+    vec3 aerieSurfaceFractures(vec3 ground,vec3 p,vec3 n,vec3 sun,vec3 ray,float exposed,float d) {
       float side=smoothstep(.20,.80,abs(n.x)/(abs(n.x)+abs(n.z)+.001));
       vec2 v0=vec2(-p.x,p.y+.09*p.x),v1=vec2(p.z,p.y-.075*p.z);
       // The joints run up each face in world metres. A broad fracture pattern
@@ -132,11 +132,11 @@
       vec2 view0=vec2(-ray.x,ray.y),view1=vec2(ray.z,ray.y);
       float drift=.105*(1.-smoothstep(110.,390.,d));
       vec2 a=v0/19.6+vec2(.39,.15),b=v1/22.4+vec2(.18,.57);
-      vec4 major=mix(rockScan(a),rockScan(b),side);
+      vec4 major=mix(aerieMineralSample(a),aerieMineralSample(b),side);
       float h=2.*major.a-1.;
-      vec4 cut=mix(rockScan(a+view0*(h-.5)*drift),rockScan(b+view1*(h-.5)*drift),side);
+      vec4 cut=mix(aerieMineralSample(a+view0*(h-.5)*drift),aerieMineralSample(b+view1*(h-.5)*drift),side);
       vec2 shear=vec2(.11*p.y,-.04*(p.x+p.z));
-      vec4 grain=mix(rockScan((v0+shear)/3.43),rockScan((v1+shear)/4.07),side);
+      vec4 grain=mix(aerieMineralSample((v0+shear)/3.43),aerieMineralSample((v1+shear)/4.07),side);
       float fine=1.-smoothstep(140.,920.,d);
       vec2 normalXY=(cut.gb*2.-1.)*.76+(grain.gb*2.-1.)*.35*fine;
       vec3 tangent=normalize(mix(vec3(-1.,0.,0.),vec3(0.,0.,1.),side));
@@ -234,7 +234,7 @@
       float stoneMask=coverage*protection*(1.-smoothstep(.55,.85,n.y))*(1.-.80*woody)*(1.-.78*closure)*
         smoothstep(-.20,1.6,p.y-landscapeLevel)*(1.-smoothstep(1600.,4500.,d));
       if(landscapeMineral.z>0.&&stoneMask>.025)
-        ground=mix(ground,exposedStone(ground,p,n,sun,ray,exposed,d),min(.96,stoneMask));
+        ground=mix(ground,aerieSurfaceFractures(ground,p,n,sun,ray,exposed,d),min(.96,stoneMask));
       float shelter=1.-exposed;
       ground+=coverage*protection*landscapeSky*vec3(.010,.013,.017)*shelter*(.32+.68*cliff);
       #ifdef LANDSCAPE_FIELD_PHOTO
