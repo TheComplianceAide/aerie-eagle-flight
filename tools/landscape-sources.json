@@ -1,0 +1,421 @@
+{
+  "acadia": {
+    "world": "acadia",
+    "epsg": 32619,
+    "origin": [
+      564651,
+      4907768
+    ],
+    "bounds": [
+      -4800,
+      -4800,
+      4800,
+      4800
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "acadia-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "740c1e00d30144a6f188bba82efa4585485c795bc8d03a04f7fccb864c791f6c"
+      },
+      "acadia-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "84fb4d0d37cd7630e8aea2466e44a8ab21cc3ef00c3ca5a4dccc7136d26ee02f"
+      }
+    },
+    "packSha256": "285afc35d576ef6fe6a5d536c44fec050d2aa6373e90c57e657fd336960cef67"
+  },
+  "alaska": {
+    "world": "alaska",
+    "epsg": 32608,
+    "origin": [
+      526511,
+      6477009
+    ],
+    "bounds": [
+      -7200,
+      -7200,
+      7200,
+      7200
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "alaska-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=519311.000%2C6469809.000%2C533711.000%2C6484209.000&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "ffc9b39bbb02f427f11737bd7944bc4fab144bce0ca8e9d541e5b893b23f4fc7"
+      }
+    },
+    "packSha256": "619770dd5aabae392f45eb829b1ef712dac4036b8810f4b7c13dba18aa03ae13",
+    "existingImagery": {
+      "game/alaska-ridge-0-0.webp": "4662c2f3fb1fc045781349a948b2db682fbe2fad4490845d79b0f4dc415d35da",
+      "game/alaska-ridge-0-1.webp": "37ac38952f052e34731d909a21dd4cbbfd50feb90e34ebb68fe1dda60ee28bf8",
+      "game/alaska-ridge-0-2.webp": "157a130e4fdadfecbc4a59e7159a91fb9005248c33d26e18f389882470ae91d7",
+      "game/alaska-ridge-0-3.webp": "b2c36958fea24f785c165819426387baee94f6b8fea35315ceedce5a715d41d2",
+      "game/alaska-ridge-1-0.webp": "a5a21fa5fd0a4152cff2550c9981433f2106b9d033c3bd239ef6d21323e900a0",
+      "game/alaska-ridge-1-1.webp": "32594c2105228571f539384228c37f96272e590501571b1fe38e5dd6645620a6",
+      "game/alaska-ridge-1-2.webp": "6a87ccbe8361caf082fcb7edbf06b60202ca6db12d180d85b0f93dcd05a41aa8",
+      "game/alaska-ridge-1-3.webp": "169287302ad8d21cfe142bde426da6e3b3fda43356c266fb45af3cd9a4790ce0",
+      "game/alaska-ridge-2-0.webp": "57f055af32c63b2469058893d832f10a8ee68cf22b033d3175d804fca6824f97",
+      "game/alaska-ridge-2-1.webp": "a88d48adf195a1c7fa0d9b84cafa709393fb5df9130fe1a5da4cb4d91e665832",
+      "game/alaska-ridge-2-2.webp": "2c1e31c14a81ad26507e921f75144fce8b5eb7dd0b29dbbee4b011cb45e75aa4",
+      "game/alaska-ridge-2-3.webp": "82a3161628417a651d8fef8f7d4feb9be8a667bcbb255c09c9d5e96b42244536",
+      "game/alaska-ridge-3-0.webp": "bd0e54b11fb4e584bfe5aa80446bbee703321f90878bc82c316df5054d54288e",
+      "game/alaska-ridge-3-1.webp": "0e77827249809b7153a504c5cdcf4afe616e7536515a27c78753e1b83b5937a9",
+      "game/alaska-ridge-3-2.webp": "5ab9a4259ac7803bf1e265f4d09593dbf6ac2a061a655c3592665fbdbbad839d",
+      "game/alaska-ridge-3-3.webp": "7e7e0d0c5ac4bd8ed1f10f430c12f167bcc3521c3e3539bdfbf3a2c2802d863f"
+    }
+  },
+  "canyon": {
+    "world": "canyon",
+    "epsg": 32612,
+    "origin": [
+      454517,
+      4081578
+    ],
+    "bounds": [
+      -3500,
+      -3500,
+      3500,
+      3500
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "canyon-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "677212cd94e1b4f26619ce260fcbdd695c93a0af596fad7021fbd59c538823fb"
+      },
+      "canyon-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "23617f6892a043732a35ce096a23fed355c5b40ece4f309d4193059acba7a844"
+      }
+    },
+    "packSha256": "c4a8f726148a3ccb07351beeb7c1b845401fede959155aa4cbb54c8b77cb7c13"
+  },
+  "crater": {
+    "world": "crater",
+    "epsg": 32610,
+    "origin": [
+      571464,
+      4755190
+    ],
+    "bounds": [
+      -7400,
+      -7100,
+      7500,
+      7150
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "crater-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "a55da7452e408ecc3cf37f45b839ca80cc4295e2d506376f6270330b4747d584"
+      },
+      "crater-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "cac6b8f5f0c0231ff3e566c51db3ab8f84f131d5dd744307e522c3513c4d3637"
+      }
+    },
+    "packSha256": "f8802b75ca317c47f27986256a8d1d26caaa8d9475d6fa246df09b8cfebf176e",
+    "ridgeGrid": {
+      "world": "crater",
+      "previousGrid": 641,
+      "newGrid": 1025,
+      "halfSpanM": 6300.0,
+      "spacingM": 12.3046875,
+      "differencePercentilesM": [
+        -1.64410400390625,
+        -0.0399169921875,
+        1.49951171875
+      ],
+      "bytes": 559336
+    }
+  },
+  "dixville": {
+    "world": "dixville",
+    "epsg": 32619,
+    "origin": [
+      318030,
+      4970779
+    ],
+    "bounds": [
+      -4400,
+      -4400,
+      4400,
+      4400
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "dixville-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=313630.000%2C4966379.000%2C322430.000%2C4975179.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "dc9f66a019c7aa1d87d03fb449e8e05eff4e75f4dfdad165ea3cc7456fa123d2"
+      },
+      "dixville-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=313630.000%2C4966379.000%2C322430.000%2C4975179.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "cc91361569af829d04f9e31518ec3ba8cbf6971261c5256ee3ba25ad53af2f27"
+      }
+    },
+    "packSha256": "c26a71430a16f44a684e59a8e6666f43ce276e5bf43209d16f8c3923a12d6006"
+  },
+  "labrador": {
+    "world": "labrador",
+    "epsg": 32619,
+    "origin": [
+      535259,
+      5621856
+    ],
+    "bounds": [
+      -4800,
+      -4800,
+      4800,
+      4800
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "labrador-dem.tif.json": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif",
+            "sha256": "aeba1594420a03ab8098fb3c19685edd2f625f40435039548bce9fc679cd0d27"
+          }
+        ],
+        "sha256": "8108ac56ea5d1eebec5975a59293cd26c974f3b364fd32feaa267d41fc734af6"
+      }
+    },
+    "packSha256": "50f25b477741e30dc2ebdd50e7bc3f3b69552eeb7bd64a3cd47daa2899572ab0",
+    "existingImagery": {
+      "game/atlas-labrador-photo.webp": "b9d1395c2ccfdf6ecb1e77f09c4fbed98ee0c97ef9e7088c0e5dcc95938e04f0",
+      "game/atlas-labrador-ranges.webp": "349703a5c900a47c1b4caaadcd2df4ab1a64b1099fd9675d71a02328040db24c"
+    }
+  },
+  "lofoten": {
+    "world": "lofoten",
+    "epsg": 25833,
+    "origin": [
+      417891.40852244536,
+      7541045.9268330615
+    ],
+    "bounds": [
+      -6500,
+      -6500,
+      6500,
+      6500
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "lofoten-dem.tif.json": {
+        "url": "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=411391.409%2C7534545.927%2C424391.409%2C7547545.927&bboxSR=25833&imageSR=25833&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation",
+        "sha256": "632427838b315f7cf831eec86b505b631ae0a745906ce55eb812e0f9cef49fb7"
+      }
+    },
+    "fieldPhotograph": {
+      "photo": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Blick_vom_Reinebringen.jpg",
+      "sha256": "c54dde042cde7c069d27656c909e42684bdc656ed04f1e615c27e046f36aa8a4",
+      "visibleLandPixels": 273444,
+      "projectionSize": [
+        2048,
+        768
+      ]
+    },
+    "packSha256": "ba9fbb62301b6eb7ab07109191b2e7ea3b9c636c56e528a1f00adf445a672ccd",
+    "existingImagery": {
+      "game/atlas-lofoten-photo.webp": "5708a054ff72527676ba2d6b8d027f6df6a7bffbb0ebd190133ce52797972cea",
+      "game/atlas-lofoten-ranges.webp": "2f1470285266650d5fbba185ea7ad4289390f7eb9b2a77a1df93b21c0255e4bf"
+    },
+    "ridgeGrid": {
+      "world": "lofoten",
+      "previousGrid": 641,
+      "newGrid": 1025,
+      "halfSpanM": 4600.0,
+      "spacingM": 8.984375,
+      "differencePercentilesM": [
+        -2.055511474609375,
+        -0.06671905517578125,
+        2.263763427734375
+      ],
+      "bytes": 701317
+    }
+  },
+  "moosehead": {
+    "world": "moosehead",
+    "epsg": 32619,
+    "origin": [
+      442772,
+      5060090
+    ],
+    "bounds": [
+      -9300,
+      -8800,
+      18200,
+      12400
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "moosehead-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "730708ea35991005e7fb8aea9f656dac945ac13ce6dfa74c646b0d4ed341ea9d"
+      },
+      "moosehead-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "0e106d2e53f632ef0e0b38a80a1dbbed4ae3a9bff44df8fa06fdefe457672909"
+      }
+    },
+    "packSha256": "e007b16845cb13f7c0ccb2c03292b9bed4adfe190a17471da4a884df2da6f6c8"
+  },
+  "surry": {
+    "world": "surry",
+    "epsg": 32618,
+    "origin": [
+      720171,
+      4761465
+    ],
+    "bounds": [
+      -9200,
+      -6600,
+      6600,
+      9400
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "surry-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "7efb16db1b9364414beb2e7fbe436845225f3c2352f557019af2619335b5ad2f"
+      },
+      "surry-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "f1157111ac1bc7e99b0d37ee7b701b2f75376ccf126be8451c136c3cbd4af111"
+      }
+    },
+    "packSha256": "e51b43e576d8b404c67d53a5c2998e6c02cedf5a9b30e747598f6073b89df6c6"
+  },
+  "swiss": {
+    "world": "swiss",
+    "epsg": 2056,
+    "origin": [
+      2622000,
+      1150000
+    ],
+    "bounds": [
+      -5000,
+      -5000,
+      5000,
+      5000
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "swiss-dem.tif.json": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif",
+            "sha256": "426e3d1492d94e4f23d444843f852ff5be675da5c4c14e661b5642006864047d"
+          }
+        ],
+        "sha256": "fc43b7bc93e75102fe445d92e2d950802ca1c8789d19831667025e24bed9b366"
+      },
+      "swiss-photo.jpg.json": {
+        "url": "https://wms.geo.admin.ch/?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=ch.swisstopo.swissimage&STYLES=&SRS=EPSG%3A2056&BBOX=2617000.000%2C1145000.000%2C2627000.000%2C1155000.000&WIDTH=2048&HEIGHT=2048&FORMAT=image%2Fjpeg",
+        "sha256": "bc9166f104bec8d8635fcc23481e6a93f0dff8067f914c893528e6e429608e5c"
+      }
+    },
+    "packSha256": "e004a9f7075dc63dd3520f2c145c014c9d6e844ce6e0a62d42ada6a6d932fe13"
+  },
+  "winnipesaukee": {
+    "world": "winnipesaukee",
+    "epsg": 32619,
+    "origin": [
+      314043,
+      4827803
+    ],
+    "bounds": [
+      -17700,
+      -10400,
+      12200,
+      8400
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "winnipesaukee-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1edd9b0b5dcac4ce1a39ffd9b713139d849cc41172cdbc4fe664df5441a3dc2e"
+      },
+      "winnipesaukee-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "2741ff2a88dd946382285072dfdcf7638331041db24a7a54843b68079de495c5"
+      }
+    },
+    "packSha256": "875a60f4daee079a9f97077dd0e84736d2a20a9b84784cd1298f92db83abcb58"
+  },
+  "yellowstone": {
+    "world": "yellowstone",
+    "epsg": 32612,
+    "origin": [
+      514000,
+      4923000
+    ],
+    "bounds": [
+      -6200,
+      -12200,
+      6200,
+      6300
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "yellowstone-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1fcfc69a0fc724a004ce4c9e69c6e727841da314bd97e9ddeed0d38d32644e82"
+      },
+      "yellowstone-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "7161cb66a91cfb243ae77e4896df0d2447f6914fc845e30e12f4f0353bb6866f"
+      }
+    },
+    "packSha256": "60b59d0884a5b451e34abb6d5f7be108c3701adbf7b51eb1153e1278c75b3761"
+  },
+  "yosemite": {
+    "world": "yosemite",
+    "epsg": 32611,
+    "origin": [
+      268678,
+      4179436
+    ],
+    "bounds": [
+      -6100,
+      -5900,
+      6100,
+      5900
+    ],
+    "validElevationPercent": 100.0,
+    "sources": {
+      "yosemite-dem.tif.json": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
+      },
+      "yosemite-photo.jpg.json": {
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&bandIds=0%2C1%2C2&compressionQuality=96&interpolation=RSP_BilinearInterpolation",
+        "sha256": "edc37b828ebe2239056e39402d23bc6eb27cb8a9dba3a7f85d7c216e3d76e350"
+      }
+    },
+    "fieldPhotograph": {
+      "photo": "https://www.nps.gov/common/uploads/cropped_image/primary/0CFC2E25-B7B1-A12D-8621A2F88303D8EF.jpg?width=1600&quality=90&mode=crop",
+      "sha256": "5b7c6484b20a6cfdcb1e712985a17313296e1282ef6ad485afd1a6fb1056bd08",
+      "visibleLandPixels": 729525,
+      "projectionSize": [
+        2048,
+        768
+      ]
+    },
+    "packSha256": "17c416c469a7120d536a9b020c89afb2e9b86f3060db03d428d83c792465e9f5",
+    "ridgeGrid": {
+      "world": "yosemite",
+      "previousGrid": 641,
+      "newGrid": 1025,
+      "halfSpanM": 5500.0,
+      "spacingM": 10.7421875,
+      "differencePercentilesM": [
+        -3.5010986328125,
+        -0.057861328125,
+        2.6707763671875
+      ],
+      "bytes": 841634
+    }
+  }
+}

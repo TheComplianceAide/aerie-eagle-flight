@@ -6,6 +6,19 @@ Original game code and tools: https://polyformproject.org/licenses/noncommercial
 Original artwork and writing: https://creativecommons.org/licenses/by-nc/4.0/
 The source notices below and in the regional credits govern the respective third-party materials.
 
+Regional flight landscape photographs and elevation
+United States aerial imagery: USDA National Agriculture Imagery Program via USGS The National Map. Elevations: USGS 3D Elevation Program. Alaska uses the existing Juneau mosaic. Swiss aerial imagery: Federal Office of Topography swisstopo, SWISSIMAGE. Reinefjorden elevations: Kartverket, DTM, CC BY 4.0. Lac Berté and Reinefjorden regional colour contains modified Copernicus Sentinel data. Lac Berté and Oeschinensee regional relief contains modified Copernicus DEM data. Source footprints, input hashes and delivery sizes are recorded in tools/landscape-sources.json.
+https://www.usgs.gov/the-national-map-data-delivery
+https://www.swisstopo.admin.ch/en/orthoimage-swissimage
+https://www.kartverket.no/en/api-and-data/terms-of-use
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+“Blick vom Reinebringen” by Siegfried Rabanser. Cropped, registered to Kartverket terrain, colour-adjusted and depth-masked for the Reinefjorden mountain surfaces. The derived Lofoten landscape texture, including its touch version, is available under CC BY-SA 2.0. The other destinations use their respective source notices.
+https://commons.wikimedia.org/wiki/File:Blick_vom_Reinebringen.jpg
+https://creativecommons.org/licenses/by-sa/2.0/
+Yosemite Valley field photograph from Tunnel View: National Park Service / C. Jacoby. Projected and relit on the surveyed visible slopes. Granite detail from the existing Yosemite west-face capture, canopy detail from the Mount Kineo aerial mosaic, and CC0 surface photographs from field-ground-credits.txt are incorporated in the landscape material.
+https://www.nps.gov/places/000/tunnel-view.htm
+
 Oeschinensee and the Bernese Alps, Switzerland.
 Swiss federal survey sources: Federal Office of Topography swisstopo.
 SWISSIMAGE orthophotography is registered to swissALTI3D terrain in the LV95 coordinate system.
