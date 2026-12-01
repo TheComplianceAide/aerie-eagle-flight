@@ -1,5 +1,5 @@
 // Compare two real game builds at the same time, eagle pose and camera.
-// node tools/check_landscape_flights.cjs --baseline=PATH --profile=PATH --output=PATH [--touch] [--film=PATH] [world ...]
+// node tools/check_landscape_flights.cjs --baseline=PATH --profile=PATH --output=PATH [--touch] [--poses=PATH] [--film=PATH] [world ...]
 // Set AERIE_CHROME and optionally AERIE_PLAYWRIGHT for a local browser installation.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{once}=require('node:events');
 const {chromium}=require(process.env.AERIE_PLAYWRIGHT||'playwright');
@@ -11,6 +11,7 @@ function required(key) {
 }
 const touch=args.includes('--touch'),alt=args.includes('--alt'),perf=true,failureTest=args.includes('--missing');
 const out=required('output'),profile=required('profile');
+const poseSource=args.some(item=>item.startsWith('--poses='))?required('poses'):null;
 const film=args.some(item=>item.startsWith('--film='))?required('film'):null;
 const roots={before:required('baseline'),after:path.resolve(__dirname,'../game')};
 fs.mkdirSync(out,{recursive:true});
@@ -69,8 +70,9 @@ async function main(){
   const named=args.filter(x=>!x.startsWith('--'));
   const worlds=named.length?named:await home.locator('#worldPicker option').evaluateAll(es=>es.map(e=>e.value));
   for(const region of worlds){
-   const id=region+(alt?'-alt':'')+(touch?'-touch':'')+(failureTest?'-missing':'');let pose;
-   if(args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
+   const id=region+(alt?'-alt':'')+(touch?'-touch':'')+(failureTest?'-missing':'');
+   let pose=poseSource?JSON.parse(fs.readFileSync(path.join(poseSource,id+'-before.json'))).pose:null;
+   if(!pose&&args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
    for(const side of (failureTest||args.includes('--only-after')?['after']:args.includes('--only-before')?['before']:['before','after'])){
     const hash=require('node:crypto').createHash('sha256');
     for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js']){
