@@ -944,3 +944,8 @@ National Park Service / C. Jacoby, Lower Yosemite Fall, and National Park Servic
 National Center for Airborne Laser Mapping, Greg Stock / NPS (2006), and Valerie Zimmer / University of California Berkeley (2010), distributed by OpenTopography under CC BY 4.0. Derived rock-plane measurements and fragments. https://doi.org/10.5069/G9GQ6VP3 and https://doi.org/10.5069/G9D798B8
 https://creativecommons.org/licenses/by/4.0/
 See private-yosemite-granite/CREDITS.md for source records and modifications.
+
+Regional canopy relief in flight
+Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps (CHMv2). Source imagery for CHM © 2016 Vantor. CC BY 4.0. Accessed December 1, 2026. Aerie reprojects modeled crown heights into each flight region and derives canopy closure and local light. The regional aerial photographs supply the forest colour.
+https://registry.opendata.aws/dataforgood-fb-forestsv2/
+https://creativecommons.org/licenses/by/4.0/
