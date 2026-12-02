@@ -56,12 +56,14 @@ async function check(context, player, world, output) {
     Object.assign(flight, await page.evaluate(assets => ({
       version: document.querySelector('meta[name=application-version]').content,
       mode: document.getElementById('app').dataset.mode,
+      networkOnline: navigator.onLine,
       region: document.getElementById('worldPicker').value,
       diag: window.aerieDiag?.(),
       unconsumed: assets.filter(name => document.getElementById('offline:' + name)),
       launchError: window.aerieLaunchFailure
     }), assets));
     assert.equal(flight.mode, 'flight');
+    assert.equal(flight.networkOnline, false);
     assert.equal(flight.region, world);
     assert.ok(flight.diag?.fps > 0 && !flight.diag.lost && !flight.launchError);
     for (const key of ['errors', 'warnings', 'external', 'requestsFailed', 'unconsumed']) assert.deepEqual(flight[key], [], key);
@@ -89,6 +91,7 @@ async function main() {
   });
   const failures = [];
   try {
+    await context.setOffline(true);
     for (const world of worlds) if (!await check(context, player, world, output)) failures.push(world);
   } finally {await context.close();}
   if (failures.length) throw Error('Failed flights: ' + failures.join(', '));
