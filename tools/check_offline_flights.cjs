@@ -32,7 +32,7 @@ async function check(context, player, world, output) {
     page.on('console', message => {
       const value = message.text();
       if (message.type() === 'error') flight.errors.push(value);
-      if (message.type() === 'warning' && /original land|original forest|previous tree shapes|previous rock geometry|previous exposed rock surface|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
+      if (message.type() === 'warning' && /original land|original forest|previous native forest|previous tree shapes|previous rock geometry|previous exposed rock surface|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
     });
     const url = pathToFileURL(player);
     url.hash = new URLSearchParams({world, launch: launches[world] || 'lake'}).toString();
