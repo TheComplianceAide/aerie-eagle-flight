@@ -7,8 +7,8 @@ window.makeForestSurvey = function(world, image, bounds, site) {
   const canvas=document.createElement('canvas');canvas.width=side;canvas.height=image.height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
   const rgba=ctx.getImageData(0,0,side,image.height).data;
-  const heights=new Uint8Array(side*image.height),exposure=new Uint8Array(heights.length);
-  for(let i=0;i<heights.length;i++){heights[i]=rgba[4*i];exposure[i]=rgba[4*i+2];}
+  const heights=new Uint8Array(side*image.height),exposure=new Uint8Array(heights.length),closure=new Uint8Array(heights.length);
+  for(let i=0;i<heights.length;i++){heights[i]=rgba[4*i];exposure[i]=rgba[4*i+2];closure[i]=rgba[4*i+1];}
   canvas.width=canvas.height=1;
   const panels=[panel(bounds,0)];
   const close=site&&rows===2?[site[0]-site[2],site[1]-site[2],site[0]+site[2],site[1]+site[2]]:null;
@@ -79,11 +79,13 @@ window.makeForestSurvey = function(world, image, bounds, site) {
       }
     }
   }
-  function lightAt(x,z){
+  function fieldIndex(x,z){
     const p=close&&x>=close[0]&&x<close[2]&&z>=close[1]&&z<close[3]?panels[1]:panels[0];
-    if(x<p.x||x>=p.right||z<p.z||z>=p.bottom)return .7;
-    const index=p.offset+Math.floor((z-p.z)/p.dz)*side+Math.floor((x-p.x)/p.dx);
-    return exposure[index]/255;
+    if(x<p.x||x>=p.right||z<p.z||z>=p.bottom)return -1;
+    return p.offset+Math.floor((z-p.z)/p.dz)*side+Math.floor((x-p.x)/p.dx);
   }
-  return {addInBlock,lightAt};
+  return {addInBlock,
+    lightAt(x,z){const i=fieldIndex(x,z);return i<0 ? .7 : exposure[i]/255;},
+    closureAt(x,z){const i=fieldIndex(x,z);return i<0?0:closure[i]/255;}
+  };
 };

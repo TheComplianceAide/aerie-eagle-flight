@@ -44,12 +44,15 @@ async function check(context, player, world, output) {
       const state = window.aerieDiag?.();
       return window.aerieLaunchFailure || (state && state.t >= start + 3 && state.fps > 0);
     }, start, {timeout:160000});
-    const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp', 'landscape/crowns.webp'];
-    if(await page.locator('meta[name=application-version]').getAttribute('content')==='0.41.0'){
+    const version=await page.locator('meta[name=application-version]').getAttribute('content');
+    const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp'];
+    if(version==='0.41.1')assets.push('flight-objects/woodland-colour.webp','flight-objects/woodland-normals.webp');
+    else assets.push('landscape/crowns.webp');
+    if(version==='0.41.0'||version==='0.41.1'){
       const ids=['canyon','crater','yellowstone','yosemite'].includes(world)?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
       const models=['forest-forms.bin','branch-sprays.webp',(world==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp'];
       for(const id of ids)for(const suffix of ['.bin','.webp','-normal.webp'])models.push(id+suffix);
-      assets.push(...models.map(name=>'flight-objects/'+name));
+      assets.push(...models.filter(name=>version==='0.41.0'||!['forest-forms.bin','branch-sprays.webp'].includes(name)).map(name=>'flight-objects/'+name));
     }
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');

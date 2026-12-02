@@ -970,3 +970,16 @@ The new forest meshes infer branch structure from the side and aerial crown prof
 Exposed rock surfaces use the CC0 Sandstone Cracks capture by Rob Tuytel and Rock Boulder Cracked by Dario Barresi and Dimitrios Savva. Colour, measured surface normals and relative depth share one regional texture sheet.
 https://polyhaven.com/a/sandstone_cracks
 https://polyhaven.com/a/rock_boulder_cracked
+
+Woodland in flight
+Sugar maple, European beech, silver birch, aspen, Norway spruce, young spruce and Scots pine are adapted from tevy's CC0 v1 specimens. Fir Tree 01 was photographed by Rob Tuytel and modelled by Rico Cilliers for Poly Haven, CC0. Each model was rendered into fixed, intersecting depth layers. Existing regional canopy surveys determine its setting and dimensions. Specimens represent crown forms in each range. They are not identifications of individual trees. The original region-specific near and perch trees retain their own credits.
+https://tevy.dev/models/sugar-maple
+https://tevy.dev/models/european-beech
+https://tevy.dev/models/silver-birch
+https://tevy.dev/models/aspen
+https://tevy.dev/models/norway-spruce
+https://tevy.dev/models/young-spruce
+https://tevy.dev/models/scots-pine
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/

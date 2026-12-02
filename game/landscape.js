@@ -268,14 +268,11 @@
     const end=mat.fragmentShader.indexOf(';',output)+1;
     const reach=mat.userData.pairedCrownReach;
     const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
-    const vary='varying vec4 crownObservation,crownFrame;varying vec2 crownPhase;\n';
+    const vary=(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec2 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
-      ${reach?`float distToRoot=length(view);
-      float stagger=fract(dot(treeBase.xz,vec2(.0713,.0449)));
-      if(pairedCrown>.5&&distToRoot>65.+42.*stagger&&distToRoot<${reach.toFixed(1)}*(.76+.10*stagger)){
-        gl_Position=vec4(2.,2.,2.,1.);return;
-      }`:''}
+      ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},1.);
+      if(woodlandReplacement>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}`:''}
       vec2 geo=landscapeUV(treeBase.xz);
       vec4 survey=landscapeSurvey(geo);
       ${params.landscapeStation.value.z>0?'vec2 station=approachUV(treeBase.xz);survey.rgb=mix(survey.rgb,approachPhoto(station).rgb,approachWeight(station));':''}
@@ -287,10 +284,11 @@
       crownPhase=fract(treeBase.xz*vec2(.0171,.0239));
       crownFrame=vec4(${card?'uv*2.-1.':'vec2(0.)'},length(view),dot(right,landscapeSun.xz));}
     `;
-    mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+(reach?'attribute float pairedCrown;\n':'')+vary+
+    mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+(reach?window.aerieWoodland.rangeGLSL+'attribute float pairedCrown;\n':'')+vary+
       mat.vertexShader.slice(0,projection)+vertex+mat.vertexShader.slice(projection);
     const fragment=`
-      {vec3 native=${linear?'gl_FragColor.rgb':'pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2))'};
+      {${reach?`if(woodlandReplacement>0.&&woodlandReplacement>fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))))discard;`:''}
+      vec3 native=${linear?'gl_FragColor.rgb':'pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2))'};
       vec3 obs=crownObservation.rgb;
       float y=dot(native,vec3(.24,.61,.15)),oy=dot(obs,vec3(.24,.61,.15));
       vec3 hue=clamp((obs+.010)/(oy+.010),vec3(.48),vec3(1.55));
@@ -387,9 +385,8 @@
       image.src=resolved===name?name+'?v=0.40.1.1':resolved;
       await image.decode();return image;
     }
-    const [image,approach,profiles,forest,mineral]=await Promise.all([openImage(file),approaches[region]?
+    const [image,approach,forest,mineral]=await Promise.all([openImage(file),approaches[region]?
       openImage(file.replace('.webp','-approach.webp')).catch(error=>{console.warn('Using regional imagery at this approach.',error);return null;}):null,
-      openImage('landscape/'+(touch?'touch/':'')+'crowns.webp').catch(error=>{console.warn('Using the original forest silhouettes.',error);return null;}),
       openImage(file.replace('.webp','-forest.webp')).catch(error=>{console.warn('Using individual trees without the regional canopy height field.',error);return null;}),
       openImage('flight-objects/'+(touch?'touch/':'')+(region==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp')
         .catch(error=>{console.warn('Using the previous exposed rock surface.',error);return null;})]);
@@ -422,31 +419,29 @@
       mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
-    const branches=profiles?new T.Texture(profiles):null;
-    if(branches){branches.name='Photographic crown profiles';branches.flipY=false;branches.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());branches.needsUpdate=true;}
     const survey=window.makeForestSurvey(world,forest,box,approaches[region]);
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});
-    const [forms,outcrops]=await Promise.all([
-      branches?optional('tree shapes',(async()=>{
-        const model=await window.aerieFlightForms.read(T,'forest-forms','crown');
-        try{
-          const sprays=new T.Texture(await openImage('flight-objects/branch-sprays.webp'));
-          sprays.flipY=false;sprays.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());sprays.needsUpdate=true;
-          model.sprays=sprays;return model;
-        }catch(error){for(const g of model)g.dispose();throw error;}
-      })()):null,
-      optional('rock geometry',window.makeFlightOutcrops(T,scene,world,params,touch))
-    ]);
-    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,branches,survey,forms);
+    const woodland=async()=>{
+      const path='flight-objects/'+(touch?'touch/':'');
+      const images=await Promise.all([openImage(path+'woodland-colour.webp'),openImage(path+'woodland-normals.webp')]);
+      if(images.some(img=>img.width!==img.height||img.width!==(touch?1152:2304)))throw Error('Invalid woodland specimen atlas');
+      return images.map(img=>{
+        const tex=new T.Texture(img);tex.flipY=false;tex.premultiplyAlpha=true;
+        tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;return tex;
+      });
+    };
+    const [textures,outcrops]=await Promise.all([optional('native forest',woodland()),
+      optional('rock geometry',window.makeFlightOutcrops(T,scene,world,params,touch))]);
+    const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,textures,survey);
     const raster=new T.Vector2();
     const result={materials:mats.size,crowns:0,texture:pack.tex,
-      outcrops,
+      outcrops,woodland:stands,
       update(player,camera){
         const height=renderer.getDrawingBufferSize(raster).y;
         const focal=.5*height/Math.tan(camera.fov*Math.PI/360);
-        stands?.update(player,camera,focal);outcrops?.update(camera.position,focal);
+        stands?.update(camera);outcrops?.update(camera.position,focal);
       },
-      dispose(){forms?.sprays.dispose();outcrops?.dispose();stands?.dispose();branches?.dispose();pack.tex.dispose();},
+      dispose(){outcrops?.dispose();stands?.dispose();textures?.forEach(tex=>tex.dispose());pack.tex.dispose();},
       crown(mat,root,card=false){
         const linear=mat.fragmentShader?.includes('#include <colorspace_fragment>');
         if(lightCrown(mat,params,root,card,linear,region==='dixville'))result.crowns++;

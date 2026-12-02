@@ -65,7 +65,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
   async function loadModel(id,k){
     const loader=new T.TextureLoader(new T.LoadingManager());
     // Record ownership on resolution so a partial or failed load is disposable.
-    const jobs=await Promise.allSettled([window.aerieFlightForms.read(T,id,'stone').then(g=>forms[k]=g),
+    const jobs=await Promise.allSettled([window.aerieFlightForms.read(T,id).then(g=>forms[k]=g),
       ...['','-normal'].map(suffix=>loader.loadAsync(assetURL('flight-objects/'+id+suffix+'.webp')).then(t=>{textures.push(t);return t;}))]);
     const failed=jobs.find(r=>r.status==='rejected');if(failed)throw failed.reason;
     const geo=forms[k],map=jobs[1].value,norm=jobs[2].value,contact=contacts[k]=collision(geo[0]);
