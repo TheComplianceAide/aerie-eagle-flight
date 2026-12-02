@@ -392,7 +392,8 @@ class Water extends Mesh {
     if(forefield?.edge(x,z))return forefield.height(x,z,base);
     if(strandSurvey?.edge(x,z))return strandSurvey.height(x,z,base);
     if(landmarkTerrain?.edge(x,z))return landmarkTerrain.height(x,z,base);
-    return lidar?.replace(x,z,base)??base;
+    const registered=scene.userData.flightGround?.height(x,z,base)??base;
+    return lidar?.replace(x,z,registered)??registered;
   }
   const fitLandingBank=window.makeOeschinenLanding.fitBank();
   function nativeElevation(x,z){return fitLandingBank(x,z,coarseElevation(x,z));}
@@ -648,7 +649,8 @@ class Water extends Mesh {
     g.setAttribute('position',new THREE.BufferAttribute(positions,3));
     g.setAttribute('normal',new THREE.BufferAttribute(normals,3));
     g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
-    g.setIndex(new THREE.BufferAttribute(indices.subarray(0,indexCount),1));g.computeBoundingSphere();
+    g.setIndex(new THREE.BufferAttribute(indices.subarray(0,indexCount),1));
+    scene.userData.flightGround?.refine(THREE,g,elevation,steps,steps);g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);
     mesh.userData.terrainCaster=true;
     scene.add(mesh);

@@ -25,7 +25,8 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
   const landmarkGroundMaterials=new Set();
   const shelfSurvey=window.aerieRegionalLandforms?.get('canyonshelves');
   function surroundingGround(x,z){
-    const base=nativeElevation(x,z);
+    const previous=nativeElevation(x,z);
+    const base=scene.userData.flightGround?.height(x,z,previous)??previous;
     return landmarkTerrain?landmarkTerrain.height(x,z,base):base;
   }
   function elevation(x,z){
@@ -685,6 +686,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       [depthAt(north+width,left,left+width,'z'),steps*(steps+1),1]
     ];
     for(const [depth,first,stride] of edges)if(depth)joinEdge(mat,pos,normal,uv,first,stride,steps,depth);
+    scene.userData.flightGround?.refine(THREE,geo,elevation,steps,steps);
     geo.computeBoundingSphere();const tile=new THREE.Mesh(geo,mat);
     tile.userData.terrainCaster=true;
     scene.add(tile);

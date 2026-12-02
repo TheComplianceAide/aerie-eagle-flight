@@ -1,0 +1,716 @@
+{
+  "acadia": {
+    "region": "acadia",
+    "windows": {
+      "near": [
+        -1732,
+        -842,
+        1852,
+        2742
+      ],
+      "far": [
+        -4800,
+        -4800,
+        4800,
+        4800
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "2140e426004c3b7b6d6cc4535ac24ca9fad545941deac4f7bb4d9402f737b84a",
+      "740c1e00d30144a6f188bba82efa4585485c795bc8d03a04f7fccb864c791f6c"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=562919.0%2C4905026.0%2C566503.0%2C4908610.0&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "2140e426004c3b7b6d6cc4535ac24ca9fad545941deac4f7bb4d9402f737b84a"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "740c1e00d30144a6f188bba82efa4585485c795bc8d03a04f7fccb864c791f6c"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      0.01573944091796875,
+      -0.016204833984375
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.08080077916383743,
+        "max": 5.490001678466797,
+        "samplesOver25cm": 10475
+      },
+      {
+        "rms": 0.833349883556366,
+        "max": 17.222318649291992,
+        "samplesOver25cm": 46674
+      }
+    ]
+  },
+  "alaska": {
+    "region": "alaska",
+    "windows": {
+      "near": [
+        -2490,
+        -4770,
+        2630,
+        350
+      ],
+      "far": [
+        -7200,
+        -7200,
+        7200,
+        7200
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "f706f89a473b95b5e26fd28891093af7bce53bc230ac14fd40925e2722abee8f",
+      "ffc9b39bbb02f427f11737bd7944bc4fab144bce0ca8e9d541e5b893b23f4fc7"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=524021.0%2C6476659.0%2C529141.0%2C6481779.0&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "f706f89a473b95b5e26fd28891093af7bce53bc230ac14fd40925e2722abee8f"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=519311.000%2C6469809.000%2C533711.000%2C6484209.000&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "ffc9b39bbb02f427f11737bd7944bc4fab144bce0ca8e9d541e5b893b23f4fc7"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      18.46392822265625,
+      18.16815185546875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 4.359705924987793,
+        "max": 38.4807014465332,
+        "samplesOver25cm": 727592
+      },
+      {
+        "rms": 4.130527973175049,
+        "max": 34.99740982055664,
+        "samplesOver25cm": 181524
+      }
+    ]
+  },
+  "canyon": {
+    "region": "canyon",
+    "windows": {
+      "near": [
+        -2642,
+        -1812,
+        942,
+        1772
+      ],
+      "far": [
+        -3500,
+        -3500,
+        3500,
+        3500
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "c14ffe2c5bfc606616f3f724e3fb6c6b16e8394d8ca360fbe847fcfe6e58e8dc",
+      "677212cd94e1b4f26619ce260fcbdd695c93a0af596fad7021fbd59c538823fb"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451875.0%2C4079806.0%2C455459.0%2C4083390.0&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "c14ffe2c5bfc606616f3f724e3fb6c6b16e8394d8ca360fbe847fcfe6e58e8dc"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "677212cd94e1b4f26619ce260fcbdd695c93a0af596fad7021fbd59c538823fb"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      950.0036010742188,
+      950.0084228515625
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 1.0583012104034424,
+        "max": 42.24641036987305,
+        "samplesOver25cm": 147280
+      },
+      {
+        "rms": 1.7091299295425415,
+        "max": 32.52296829223633,
+        "samplesOver25cm": 68055
+      }
+    ]
+  },
+  "crater": {
+    "region": "crater",
+    "windows": {
+      "near": [
+        -4644,
+        -1694,
+        -36,
+        2914
+      ],
+      "far": [
+        -7400,
+        -7100,
+        7500,
+        7150
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "4658d5d2418f9499cb0573937caccaa082703a85ece0fb0edb102dafd5a3eae8",
+      "a55da7452e408ecc3cf37f45b839ca80cc4295e2d506376f6270330b4747d584"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=566820.0%2C4752276.0%2C571428.0%2C4756884.0&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "4658d5d2418f9499cb0573937caccaa082703a85ece0fb0edb102dafd5a3eae8"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "a55da7452e408ecc3cf37f45b839ca80cc4295e2d506376f6270330b4747d584"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.045654296875,
+      -0.0067138671875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.19298812747001648,
+        "max": 19.566326141357422,
+        "samplesOver25cm": 20079
+      },
+      {
+        "rms": 1.0721577405929565,
+        "max": 23.96419334411621,
+        "samplesOver25cm": 50527
+      }
+    ]
+  },
+  "dixville": {
+    "region": "dixville",
+    "windows": {
+      "near": [
+        -1332,
+        -1402,
+        2252,
+        2182
+      ],
+      "far": [
+        -4400,
+        -4400,
+        4400,
+        4400
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "2ade58573067814872f023f1960e24647c00bfbd5533dd4a833cb28a0679bff5",
+      "dc9f66a019c7aa1d87d03fb449e8e05eff4e75f4dfdad165ea3cc7456fa123d2"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=316698.0%2C4968597.0%2C320282.0%2C4972181.0&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "2ade58573067814872f023f1960e24647c00bfbd5533dd4a833cb28a0679bff5"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=313630.000%2C4966379.000%2C322430.000%2C4975179.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "dc9f66a019c7aa1d87d03fb449e8e05eff4e75f4dfdad165ea3cc7456fa123d2"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      0.007171630859375,
+      0.01239013671875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.3399665653705597,
+        "max": 7.995429039001465,
+        "samplesOver25cm": 191540
+      },
+      {
+        "rms": 0.6107140183448792,
+        "max": 8.877606391906738,
+        "samplesOver25cm": 88623
+      }
+    ]
+  },
+  "labrador": {
+    "region": "labrador",
+    "windows": {
+      "near": [
+        -1898,
+        -3668,
+        2198,
+        428
+      ],
+      "far": [
+        -4800,
+        -4800,
+        4800,
+        4800
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "ad9cdd49924c60804ebef08587a57b2073a7fa9f9ae2d540c04fe9b325ca078d",
+      "8108ac56ea5d1eebec5975a59293cd26c974f3b364fd32feaa267d41fc734af6"
+    ],
+    "sourceReceipts": [
+      {
+        "urls": [
+          "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/9_4-mosaic-1m-dtm.tif"
+        ],
+        "sha256": "ad9cdd49924c60804ebef08587a57b2073a7fa9f9ae2d540c04fe9b325ca078d"
+      },
+      {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif",
+            "sha256": "aeba1594420a03ab8098fb3c19685edd2f625f40435039548bce9fc679cd0d27"
+          }
+        ],
+        "sha256": "8108ac56ea5d1eebec5975a59293cd26c974f3b364fd32feaa267d41fc734af6"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -2.6234130859375,
+      0.032958984375
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.7752673029899597,
+        "max": 16.89519500732422,
+        "samplesOver25cm": 152610
+      },
+      {
+        "rms": 0.25198617577552795,
+        "max": 4.8628339767456055,
+        "samplesOver25cm": 37103
+      }
+    ]
+  },
+  "lofoten": {
+    "region": "lofoten",
+    "windows": {
+      "near": [
+        -1524,
+        -2964,
+        3084,
+        1644
+      ],
+      "far": [
+        -6500,
+        -6500,
+        6500,
+        6500
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "1891ea89d6ce32dd8b776d19287f99ff6e14f37d139544c704e65bb59dd6a9be",
+      "632427838b315f7cf831eec86b505b631ae0a745906ce55eb812e0f9cef49fb7"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=416367.40852244536%2C7539401.9268330615%2C420975.40852244536%2C7544009.9268330615&bboxSR=25833&imageSR=25833&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation",
+        "sha256": "1891ea89d6ce32dd8b776d19287f99ff6e14f37d139544c704e65bb59dd6a9be"
+      },
+      {
+        "url": "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=411391.409%2C7534545.927%2C424391.409%2C7547545.927&bboxSR=25833&imageSR=25833&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation",
+        "sha256": "632427838b315f7cf831eec86b505b631ae0a745906ce55eb812e0f9cef49fb7"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.0334320068359375,
+      0.00616455078125
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.9152268767356873,
+        "max": 41.65629959106445,
+        "samplesOver25cm": 369965
+      },
+      {
+        "rms": 4.451239109039307,
+        "max": 34.96987533569336,
+        "samplesOver25cm": 88501
+      }
+    ]
+  },
+  "moosehead": {
+    "region": "moosehead",
+    "windows": {
+      "near": [
+        -2424,
+        -3054,
+        2184,
+        1554
+      ],
+      "far": [
+        -9300,
+        -8800,
+        18200,
+        12400
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "0e4c44c99a2857fa564d14d2261eda67633440e0b8251eeca35363cedaf3e11a",
+      "730708ea35991005e7fb8aea9f656dac945ac13ce6dfa74c646b0d4ed341ea9d"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=440348.0%2C5058536.0%2C444956.0%2C5063144.0&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "0e4c44c99a2857fa564d14d2261eda67633440e0b8251eeca35363cedaf3e11a"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "730708ea35991005e7fb8aea9f656dac945ac13ce6dfa74c646b0d4ed341ea9d"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.02044677734375,
+      -0.000701904296875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.18075771629810333,
+        "max": 8.162463188171387,
+        "samplesOver25cm": 45272
+      },
+      {
+        "rms": 0.4527851939201355,
+        "max": 8.474692344665527,
+        "samplesOver25cm": 77061
+      }
+    ]
+  },
+  "surry": {
+    "region": "surry",
+    "windows": {
+      "near": [
+        -2942,
+        -4242,
+        642,
+        -658
+      ],
+      "far": [
+        -9200,
+        -6600,
+        6600,
+        9400
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "09e87f79245df668342f21f6072de598059e501319a6415c2c1c0e687e813842",
+      "7efb16db1b9364414beb2e7fbe436845225f3c2352f557019af2619335b5ad2f"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=717229.0%2C4762123.0%2C720813.0%2C4765707.0&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "09e87f79245df668342f21f6072de598059e501319a6415c2c1c0e687e813842"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "7efb16db1b9364414beb2e7fbe436845225f3c2352f557019af2619335b5ad2f"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.0021514892578125,
+      -0.00164794921875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.1326013207435608,
+        "max": 3.4272990226745605,
+        "samplesOver25cm": 65336
+      },
+      {
+        "rms": 0.9003190398216248,
+        "max": 12.29642105102539,
+        "samplesOver25cm": 79001
+      }
+    ]
+  },
+  "swiss": {
+    "region": "swiss",
+    "windows": {
+      "near": [
+        -2118,
+        -1798,
+        1978,
+        2298
+      ],
+      "far": [
+        -5000,
+        -5000,
+        5000,
+        5000
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "cfea1d214df2a223957683d1083a33495998cc15216fc6c54128f31f888ef72e",
+      "fc43b7bc93e75102fe445d92e2d950802ca1c8789d19831667025e24bed9b366"
+    ],
+    "sourceReceipts": [
+      {
+        "urls": [
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2619-1147/swissalti3d_2025_2619-1147_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2619-1148/swissalti3d_2025_2619-1148_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2619-1149/swissalti3d_2025_2619-1149_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2619-1150/swissalti3d_2025_2619-1150_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2619-1151/swissalti3d_2025_2619-1151_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2620-1147/swissalti3d_2025_2620-1147_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2620-1148/swissalti3d_2025_2620-1148_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2620-1149/swissalti3d_2025_2620-1149_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2620-1150/swissalti3d_2025_2620-1150_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2620-1151/swissalti3d_2025_2620-1151_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2621-1147/swissalti3d_2025_2621-1147_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2621-1148/swissalti3d_2025_2621-1148_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2621-1149/swissalti3d_2025_2621-1149_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2621-1150/swissalti3d_2025_2621-1150_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2621-1151/swissalti3d_2025_2621-1151_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2622-1147/swissalti3d_2025_2622-1147_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2622-1148/swissalti3d_2025_2622-1148_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2622-1149/swissalti3d_2025_2622-1149_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2622-1150/swissalti3d_2025_2622-1150_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2622-1151/swissalti3d_2025_2622-1151_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2623-1147/swissalti3d_2025_2623-1147_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2623-1148/swissalti3d_2025_2623-1148_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2623-1149/swissalti3d_2025_2623-1149_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2623-1150/swissalti3d_2025_2623-1150_2_2056_5728.tif",
+          "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2025_2623-1151/swissalti3d_2025_2623-1151_2_2056_5728.tif"
+        ],
+        "sha256": "cfea1d214df2a223957683d1083a33495998cc15216fc6c54128f31f888ef72e"
+      },
+      {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif",
+            "sha256": "426e3d1492d94e4f23d444843f852ff5be675da5c4c14e661b5642006864047d"
+          }
+        ],
+        "sha256": "fc43b7bc93e75102fe445d92e2d950802ca1c8789d19831667025e24bed9b366"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      1575.0361328125,
+      1575.07666015625
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 1.8276116847991943,
+        "max": 37.02941131591797,
+        "samplesOver25cm": 571068
+      },
+      {
+        "rms": 6.133124828338623,
+        "max": 22.749893188476562,
+        "samplesOver25cm": 186581
+      }
+    ]
+  },
+  "winnipesaukee": {
+    "region": "winnipesaukee",
+    "windows": {
+      "near": [
+        -1254,
+        3926,
+        3354,
+        8534
+      ],
+      "far": [
+        -17700,
+        -10400,
+        12200,
+        8400
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "9528f4e9af405cc2e62b2cfb5962e7956bf52161c095152b52221c2379f8f7bb",
+      "1edd9b0b5dcac4ce1a39ffd9b713139d849cc41172cdbc4fe664df5441a3dc2e"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=312789.0%2C4819269.0%2C317397.0%2C4823877.0&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "9528f4e9af405cc2e62b2cfb5962e7956bf52161c095152b52221c2379f8f7bb"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1edd9b0b5dcac4ce1a39ffd9b713139d849cc41172cdbc4fe664df5441a3dc2e"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.007720947265625,
+      -0.0079803466796875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.9122805595397949,
+        "max": 19.696455001831055,
+        "samplesOver25cm": 475744
+      },
+      {
+        "rms": 0.716740071773529,
+        "max": 17.055057525634766,
+        "samplesOver25cm": 91981
+      }
+    ]
+  },
+  "yellowstone": {
+    "region": "yellowstone",
+    "windows": {
+      "near": [
+        -2322,
+        -2462,
+        1262,
+        1122
+      ],
+      "far": [
+        -6200,
+        -12200,
+        6200,
+        6300
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "6d76ba5095ad2700b32ef410fe8813bfca7cca4edb0d6e997db2c6e38656f690",
+      "1fcfc69a0fc724a004ce4c9e69c6e727841da314bd97e9ddeed0d38d32644e82"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=511678.0%2C4921878.0%2C515262.0%2C4925462.0&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "6d76ba5095ad2700b32ef410fe8813bfca7cca4edb0d6e997db2c6e38656f690"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1fcfc69a0fc724a004ce4c9e69c6e727841da314bd97e9ddeed0d38d32644e82"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      2100.020263671875,
+      2100.014404296875
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 0.1770712286233902,
+        "max": 7.805721282958984,
+        "samplesOver25cm": 93410
+      },
+      {
+        "rms": 1.1301534175872803,
+        "max": 25.002317428588867,
+        "samplesOver25cm": 104812
+      }
+    ]
+  },
+  "yosemite": {
+    "region": "yosemite",
+    "windows": {
+      "near": [
+        -5590,
+        -1220,
+        -470,
+        3900
+      ],
+      "far": [
+        -6100,
+        -5900,
+        6100,
+        5900
+      ]
+    },
+    "sourceCoverage": [
+      1.0,
+      1.0
+    ],
+    "sourceHashes": [
+      "7c3d2091f8fc20c4f66ec0573aff5e64ae9a009fcf653ccb1ecc7b6b600728ce",
+      "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
+    ],
+    "sourceReceipts": [
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=263088.0%2C4175536.0%2C268208.0%2C4180656.0&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "7c3d2091f8fc20c4f66ec0573aff5e64ae9a009fcf653ccb1ecc7b6b600728ce"
+      },
+      {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
+      }
+    ],
+    "nativeRegistration": "0.41.1",
+    "dryDatumOffsetsMetres": [
+      -0.001220703125,
+      0.0003662109375
+    ],
+    "groundChangeMetres": [
+      {
+        "rms": 1.4792715311050415,
+        "max": 44.80949783325195,
+        "samplesOver25cm": 306874
+      },
+      {
+        "rms": 2.1730258464813232,
+        "max": 34.99315643310547,
+        "samplesOver25cm": 88378
+      }
+    ]
+  }
+}

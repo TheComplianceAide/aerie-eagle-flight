@@ -9,6 +9,7 @@
     winnipesaukee: [-17700,-10400,12200,8400], yellowstone: [-6200,-12200,6200,6300],
     yosemite: [-6100,-5900,6100,5900]
   };
+  window.aerieLandscapeBounds=bounds;
   const approaches={
     acadia:[120,380,1350],canyon:[-360,-20,1425],crater:[-2910,1140,1675],
     dixville:[-230,125,1300],moosehead:[760,-260,1400],surry:[-400,-2240,1350],
@@ -235,6 +236,7 @@
         smoothstep(-.20,1.6,p.y-landscapeLevel)*(1.-smoothstep(1600.,4500.,d));
       if(landscapeMineral.z>0.&&stoneMask>.025)
         ground=mix(ground,aerieSurfaceFractures(ground,p,n,sun,ray,exposed,d),min(.96,stoneMask));
+      ground=aerieRelightGround(ground,p,n,sun,light,raw,coverage,protection,woody,closure,shore,d);
       float shelter=1.-exposed;
       ground+=coverage*protection*landscapeSky*vec3(.010,.013,.017)*shelter*(.32+.68*cliff);
       #ifdef LANDSCAPE_FIELD_PHOTO
@@ -318,54 +320,6 @@
     return true;
   }
 
-  function sheetTexture(T,renderer,image,light,approach,forest,mineral) {
-    const source=light?.image;
-    const max=renderer.capabilities.maxTextureSize;
-    const oldScale=source?Math.min(1,(max*.5)/source.width,(max*.58)/source.height):1;
-    const oldWidth=Math.round((source?.width||0)*oldScale),oldHeight=Math.round((source?.height||0)*oldScale);
-    const width=Math.min(image.width,max-oldWidth,Math.floor(max*image.width/image.height));
-    if(width<256)throw Error('Insufficient room for the regional landscape photograph');
-    const height=Math.round(image.height*width/image.width);
-    const canvas=document.createElement('canvas');
-    const insetWidth=approach?Math.max(0,Math.min(approach.width,max-width-8,max-oldHeight-8)):0;
-    const gap=source||insetWidth?Math.min(8,max-width-Math.max(insetWidth,oldWidth)):0;
-    canvas.width=width+gap+Math.max(insetWidth,oldWidth);
-    const photoHeight=Math.max(height,oldHeight+(insetWidth?8+insetWidth:0));
-    const panels=forest?forest.height/forest.width:0;
-    const forestWidth=panels?Math.max(0,Math.min(forest.width,Math.round(width*.38),
-      Math.floor(canvas.width/panels),max-photoHeight-8)):0;
-    const mineralX=panels*forestWidth+(forestWidth?8:0);
-    const mineralSize=mineral?Math.max(0,Math.min(mineral.width,canvas.width-mineralX-4,max-photoHeight-12)):0;
-    const stripHeight=Math.max(forestWidth,mineralSize);
-    canvas.height=photoHeight+(stripHeight?8+stripHeight:0);
-    const ctx=canvas.getContext('2d');
-    ctx.drawImage(image,0,0,width,height);
-    if(source)ctx.drawImage(source,width+gap,0,oldWidth,oldHeight);
-    if(insetWidth)ctx.drawImage(approach,width+gap,oldHeight+8,insetWidth,insetWidth);
-    for(let i=0;i<panels&&forestWidth;i++)ctx.drawImage(forest,0,i*forest.width,forest.width,forest.width,
-      i*forestWidth,photoHeight+8,forestWidth,forestWidth);
-    if(mineralSize)ctx.drawImage(mineral,mineralX,photoHeight+8,mineralSize,mineralSize);
-    const tex=new T.CanvasTexture(canvas);
-    tex.name='Regional landscape photograph and survey light';
-    tex.flipY=false;tex.colorSpace=T.NoColorSpace;
-    tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    tex.minFilter=T.LinearMipmapLinearFilter;
-    const scale=new T.Vector2(width/canvas.width,width/canvas.height);
-    // The original light map is opaque linear data. Preserve its orientation
-    // and native pixel dimensions on hardware with sixteen fragment units.
-    let lightReader='';
-    if(source) {
-      const number=n=>Number(n).toFixed(9);
-      lightReader='vec4 previousSurveyLight(vec2 uv){ vec2 pixel=clamp(vec2(uv.x,1.-uv.y)*vec2('+
-        number(oldWidth)+','+number(oldHeight)+'),vec2(.5),vec2('+number(oldWidth-.5)+','+number(oldHeight-.5)+')); return texture2D(landscapeSheet,(pixel+vec2('+
-        number(width+gap)+',0.))/vec2('+number(canvas.width)+','+number(canvas.height)+'));}\n';
-    }
-    const inset=new T.Vector4((width+gap)/canvas.width,(oldHeight+8)/canvas.height,insetWidth/canvas.width,insetWidth/canvas.height);
-    const forestRect=new T.Vector4(0,(photoHeight+8)/canvas.height,forestWidth/canvas.width,forestWidth/canvas.height);
-    const mineralRect=new T.Vector4(mineralX/canvas.width,(photoHeight+8)/canvas.height,mineralSize/canvas.width,mineralSize/canvas.height);
-    return {tex,scale,lightReader,inset,forestRect,mineralRect};
-  }
-
   window.installFlightLandscape=async function(T,renderer,scene,world) {
     const region=world.region,box=bounds[region];
     if(!box)return null;
@@ -394,10 +348,14 @@
     if(image.height!==image.width*(field?1.625:1.25))throw Error('Invalid landscape photograph for '+region);
     const slot=Object.hasOwn(lightSlot,region)?lightSlot[region]:'terrainLight';
     const original=slot&&Array.from(mats.keys()).find(m=>m.uniforms[slot]?.value?.image)?.uniforms[slot].value;
-    const pack=sheetTexture(T,renderer,image,original,approach,forest,mineral);
+    const ground=scene.userData.flightGround;
+    const pack=window.makeLandscapeSheet(T,renderer,image,original,approach,forest,mineral,ground);
     const night=region==='acadia',fjord=region==='lofoten';
     const v=(day,dusk,dark)=>new T.Vector3(...(night?dark:fjord?dusk:day));
     const params={
+      groundNearRect:{value:pack.near},groundFarRect:{value:pack.far},groundScanRect:{value:pack.scans},
+      groundScanMetres:{value:new T.Vector3(...(ground?.spans||[1,1,1]))},
+      groundNearWindow:{value:ground?new T.Vector4(ground.near[0],ground.near[1],1/(ground.near[2]-ground.near[0]),1/(ground.near[3]-ground.near[1])):new T.Vector4()},
       landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},landscapeForest:{value:pack.forestRect},landscapeMineral:{value:pack.mineralRect},
       landscapeBounds:{value:new T.Vector4(box[0],box[1],1/(box[2]-box[0]),1/(box[3]-box[1]))},
       landscapeSky:{value:v([.64,.75,.88],[.57,.56,.69],[.11,.15,.22])},
@@ -416,7 +374,7 @@
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const geology=(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
-      mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+surface+fragment.replace(marker[0],calls[marker[1]]);
+      mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieGroundLight+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
     const survey=window.makeForestSurvey(world,forest,box,approaches[region]);

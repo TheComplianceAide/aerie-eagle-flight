@@ -597,7 +597,8 @@ class Water extends Mesh {
     const mountHeight=mountMajorTile?.height(x,z);
     if(mountHeight!==undefined)return mountHeight;
     const value=stockElevation(x,z,includeIslet);
-    const surveyed=coastGeodata?.terrain?.(x,z,value)??value;
+    const registered=scene.userData.flightGround?.height(x,z,value)??value;
+    const surveyed=coastGeodata?.terrain?.(x,z,registered)??registered;
     return otterPatch?otterPatch.elevation(x,z,surveyed):surveyed;
   }
   function stockElevation(x,z,includeIslet=true){
@@ -1602,7 +1603,8 @@ class Water extends Mesh {
     if(!localBed)castleBoundary?.collect(grid,left,top,width,depth,nx,nz);
     const mountCut=!mountMajorTile&&mountMajorFocus?.refine(grid,left,top,width,depth,nx,nz);
     if(mountCut)mountMajorTile=mountCut;
-    if(window.aerieTerrainIndices&&!localBed&&!otterCut&&!mountCut){
+    const refined=!localBed&&!otterCut&&!mountCut&&scene.userData.flightGround?.refine(THREE,grid,elevation,nx,nz);
+    if(!refined&&window.aerieTerrainIndices&&!localBed&&!otterCut&&!mountCut){
       const reduced=window.aerieTerrainIndices?.forGrid(region,left,top,nx,nz,grid);
       if(reduced)distantTiles.push({left,top,right:left+width,bottom:top+depth,grid,native:grid.index,reduced});
     }

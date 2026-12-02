@@ -426,7 +426,9 @@
       scene.userData.geodata.landCover=habitat;
     }
     const heights=await loadElevations(meta);
-    const elevation=elevationReader(meta,heights);
+    const nativeElevation=elevationReader(meta,heights);
+    const ground=scene.userData.flightGround;
+    const elevation=ground?(x,z)=>ground.height(x,z,nativeElevation(x,z)):nativeElevation;
     const fog=new T.Color(0xaab9c2);
     const sun=new T.Vector3(-.931,.183,-.315).normalize();
     const sunLight=new T.DirectionalLight(0xffd7a4,2.26);
@@ -515,6 +517,7 @@
         const seams=[n%chunks===0?25:seam(n-1),n%chunks===chunks-1?25:seam(n+1),
           n<chunks?25:seam(n-chunks),n>=grid.length-chunks?25:seam(n+chunks)];
         const mesh=terrainPatch(T,river.terrainAt,west,north,size,cells,mat,close?'geyser terrace':'Firehole relief',seams);
+        ground?.refine(T,mesh.geometry,river.terrainAt,cells,cells);
         scene.add(mesh);
       }
     }

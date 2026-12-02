@@ -597,10 +597,13 @@
     };
     manager.onError=url=>{failedAsset||=String(url).split("?")[0].split("/").pop()||"image";priorError?.(url);};
     try {
-      [scene.userData.geodata,scene.userData.flightRidges]=await Promise.all([
+      [scene.userData.geodata,scene.userData.flightRidges,scene.userData.flightGround]=await Promise.all([
         window.prepareAerieGeodata(THREE,region,renderer.capabilities.maxTextureSize),
         window.prepareLandscapeRidges(region).catch(error=>{
           console.warn('Using the existing regional elevation survey.',error);return null;
+        }),
+        window.prepareFlightGround(region,matchMedia('(pointer: coarse)').matches||renderer.capabilities.maxTextureSize<4096).catch(error=>{
+          console.warn('Using the previous terrain relief in '+region+'.',error);return null;
         })
       ]);
       const factory={swiss:window.makeWorld,alaska:window.makeAlaska,canyon:window.makeCanyon,yellowstone:window.makeYellowstone}[region];
