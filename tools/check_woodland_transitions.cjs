@@ -102,6 +102,8 @@ module.exports=async function checkWoodland(page,directory,id,side,long,nearStan
   const report={matchedFrames:poses.length,previewSize:[384,216],posesSha256:crypto.createHash('sha256').update(fs.readFileSync(track)).digest('hex'),
     cellCount:new Set(poses.map(([p])=>Math.floor(p[0]/320)+','+Math.floor(p[2]/320))).size,records};
   fs.writeFileSync(path.join(root,side+'.json'),JSON.stringify(report,null,2));
-  return {frames:poses.length,cells:report.cellCount,visibleTreeMembershipChanges:records.reduce((a,r)=>a+r.keyChanges,0),
+  const visibleTreeMembershipChanges=records.reduce((total,frame)=>total+frame.keyChanges,0);
+  if(side==='after'&&visibleTreeMembershipChanges>0)throw Error(id+' changed '+visibleTreeMembershipChanges+' nearby tree models on scenery refresh; see '+path.join(root,side+'.json'));
+  return {frames:poses.length,cells:report.cellCount,visibleTreeMembershipChanges,
     worstChangedPixelsAbove32:Math.max(...records.map(r=>r.changed.over32)),worstStillAbove32:Math.max(...records.map(r=>r.still.over32))};
 };

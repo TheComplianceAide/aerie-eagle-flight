@@ -104,7 +104,7 @@ async function main(){
      });
      page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/flight-objects/'))(record.objectRequests??=[]).push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
      if(failureTest)await page.route('**/landscape/**',r=>r.fulfill({status:404,body:'QA missing optional survey'}));
-     if(missingWoodland)await page.route('**/woodland-'+missingWoodland+'.webp',r=>r.fulfill({status:404,body:'QA missing optional tree texture'}));
+     if(missingWoodland)await page.route(url=>url.pathname.endsWith('/woodland-'+missingWoodland+'.webp'),r=>r.fulfill({status:404,body:'QA missing optional tree texture'}));
      const launch=(alt?alternates:launches)[region]||'lake';
      await page.goto(urls[side]+'/?play=1#world='+region+'&launch='+launch,{waitUntil:'domcontentloaded'});
      await page.locator('#fly').waitFor();record.launch=await page.locator('#launchPoint').inputValue();
