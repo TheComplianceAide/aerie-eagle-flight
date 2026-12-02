@@ -57,6 +57,7 @@ window.aerieWoodland=(()=>{
           if(axisWeight<.075){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec4 field=landscapeSurvey(landscapeUV(treeRoot.xz));
           ${params.landscapeStation.value.z>0?'vec2 st=approachUV(treeRoot.xz);field.rgb=mix(field.rgb,approachPhoto(st).rgb,approachWeight(st));':''}
+          field.rgb=photographedCrown(treeRoot.xz,field.rgb);
           float l=dot(field.rgb,vec3(.24,.61,.15));
           vec3 regional=clamp((field.rgb+.03)/(l+.03),vec3(.57),vec3(1.51));
           pigment=mix(vec3(.98,1.015,.88),regional,.62);

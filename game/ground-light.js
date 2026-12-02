@@ -15,7 +15,7 @@ window.aerieGroundLight=`
     float close=smoothstep(0.,85.,min(edge.x,edge.y));
     if(close>0.){
       vec4 fine=texture2D(landscapeSheet,groundNearRect.xy+clamp(local,.001,.999)*groundNearRect.zw);
-      return mix(far,fine,close);
+      far=mix(far,fine,close);
     }
     return far;
   }
@@ -75,7 +75,11 @@ window.aerieGroundLight=`
     vec3 relative=clamp((observed+vec3(.12))/(previousLight+vec3(.12)),vec3(.50),vec3(1.78));
     float l=dot(colour,vec3(.24,.61,.15));
     vec3 mineral=vec3(l)*mix(vec3(1.),colour/max(.05,l),.30);
-    vec3 physical=old*relative*pow(max(vec3(.035),mineral),vec3(1.40));
+    vec3 albedo=pow(max(raw,vec3(.003)),vec3(2.2));
+    vec3 photographic=albedo*observed;
+    float sideWall=smoothstep(.21,.68,slope);
+    vec3 substrate=mix(old*relative,photographic,(.55+.17*forest)*(1.-.73*sideWall));
+    vec3 physical=substrate*pow(max(vec3(.035),mineral),vec3(1.52));
     // Ground already carries registered aerial colour. A small diffuse component
     // preserves terrain form in shadow without tinting the lake or the sky.
     vec3 bounce=pow(max(raw,vec3(.001)),vec3(2.2))*landscapeSky*.07*(1.-site.b)*(.35+.65*skyView);

@@ -53,7 +53,28 @@
     uniform vec2 landscapeScale;
     uniform vec3 landscapeSky,landscapeBeam,landscapeAir;
     uniform vec3 landscapeStation;
-    uniform vec4 landscapeInset,landscapeForest,landscapeMineral;
+    uniform vec4 landscapeInset,landscapeForest,landscapeMineral,departurePhotoRect;
+    uniform vec3 departureWindow;
+    vec2 departureUV(vec2 xz){return .5+(xz-departureWindow.xy)*departureWindow.z;}
+    float departureWeight(vec2 uv){
+      vec2 edges=min(uv,1.-uv);return smoothstep(.002,.060,min(edges.x,edges.y));
+    }
+    vec4 departurePhoto(vec2 uv){
+      return texture2D(landscapeSheet,departurePhotoRect.xy+clamp(uv,.001,.999)*departurePhotoRect.zw);
+    }
+    vec3 photographedCrown(vec2 xz,vec3 original){
+      if(departurePhotoRect.z==0.)return original;
+      vec2 uv=departureUV(xz);float weight=departureWeight(uv);
+      if(weight<=0.)return original;
+
+      // Root spacing is inferred in parts of the forest. Average a whole tree top
+      // so that a single shaded twig or soil pixel cannot recolour a full tree.
+      vec3 stand=textureLod(landscapeSheet,departurePhotoRect.xy+clamp(uv,.001,.999)*departurePhotoRect.zw,2.).rgb;
+
+      float vegetation=smoothstep(-.04,.06,stand.g-stand.r)*smoothstep(-.02,.07,stand.g-stand.b);
+      vec3 leafy=mix(original,stand,vegetation*.86);
+      return mix(original,leafy,weight);
+    }
     uniform float landscapeLevel;
     vec2 landscapeUV(vec2 xz) {return (xz-landscapeBounds.xy)*landscapeBounds.zw;}
     vec4 landscapeSurvey(vec2 uv) {
@@ -103,15 +124,16 @@
       float d=(capture.a-.24)/.70;float metres=16000.*d*d;
       float tolerance=23.+.018*position.z;
       float visible=(1.-smoothstep(tolerance,2.8*tolerance,abs(metres-position.z)))*
-        (1.-smoothstep(.94,.975,capture.a))*smoothstep(0.,.028,min(edge.x,edge.y));
-      // Keep the flight's broad illumination across the source camera's
-      // disocclusions. Only registered structure has full local contrast.
-      vec3 broad=texture2D(landscapeSheet,uv,4.2).rgb;
+        (1.-smoothstep(.94,.975,capture.a))*smoothstep(.001,.084,min(edge.x,edge.y));
+      // Match the registered surface's exposure to its surroundings, retaining
+      // the photographed colour of walls, gullies and ledges under local light.
+      vec3 broad=textureLod(landscapeSheet,uv,5.).rgb;
       vec3 coarse=pow(max(broad,vec3(.001)),vec3(2.2))*daylight;
       vec3 luma=vec3(.24,.61,.15);
-      float gain=clamp((dot(coarse,luma)+.018)/(dot(ground,luma)+.018),.84,1.17);
-      vec3 fine=clamp((capture.rgb+.045)/(broad+.045),vec3(.57),vec3(1.61));
-      return mix(ground,ground*gain*pow(fine,vec3(1.35)),visible*strength);
+      float gain=clamp((dot(ground,luma)+.024)/(dot(coarse,luma)+.024),.35,2.6);
+      vec3 film=pow(max(capture.rgb,vec3(.002)),vec3(2.2))*daylight*pow(gain,.76);
+      vec3 fine=clamp((capture.rgb+.05)/(broad+.05),vec3(.42),vec3(1.83));
+      return mix(ground,film*pow(fine,vec3(.22)),visible*strength);
     }`;
 
   const surface = `
@@ -180,6 +202,22 @@
       }
       #endif
 
+      vec2 flightUV=departureUV(p.xz);
+      float nearPhoto=departurePhotoRect.z>0.?departureWeight(flightUV):0.;
+      if(nearPhoto>0.){
+        vec4 local=departurePhoto(flightUV);
+        float bankWater=smoothstep(.035,.19,local.b-local.r)*smoothstep(.008,.11,local.b-local.g);
+        float angle=max(.25,dot(n,-ray)/max(.32,n.y));
+        vec2 onCrown=flightUV-ray.xz*min(52.,heightMetres/angle)*departureWindow.z;
+        if(closure>.08){
+          vec4 above=departurePhoto(onCrown);
+          // Actual crown gaps expose the forest floor behind the crown line.
+          float fullness=clamp((above.a-.52)/.47,0.,1.);
+          local.rgb=mix(local.rgb,above.rgb,closure*(.48+.49*fullness)*smoothstep(20.,115.,d));
+        }
+        observation.rgb=mix(observation.rgb,local.rgb,nearPhoto*(1.-bankWater*shore));
+      }
+
       // Project fractures up the rock face in metres. Mapped canopy and gravel
       // stay on the ground plane. The different source widths match the scale
       // of joints, groups of tree crowns and gravel bars seen in a flight.
@@ -210,6 +248,7 @@
       photo=mix(photo,landscapeLuma(photo)*beds,.72);
       #endif
       float regional=coverage*mix(.14+.71*smoothstep(26.,380.,d),.54+.36*smoothstep(45.,390.,d),approach);
+      regional=mix(regional,.89,nearPhoto*(1.-.55*cliff));
       vec3 ground=mix(native,photo,regional*protection);
       // Features below the map's sampling interval retain their original
       // materials. Cavity, crowns and lithology remain visible at ridge distance.
@@ -257,7 +296,9 @@
     uplands: 'earth=landscapeGround(earth,wp,n,sun,smoothstep(.014,.09,ortho.g-.93*ortho.r),1.);',
     alaska: 'base=pow(max(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));',
     swiss: 'rgb=pow(max(landscapeGround(pow(max(rgb,vec3(0.)),vec3(2.2)),wp,n,sun,vegetation,(1.-.76*snow)*(1.-.78*wallCoverage)),vec3(0.)),vec3(1./2.2));',
-    canyon: 'color=pow(max(landscapeGround(pow(max(color,vec3(0.)),vec3(2.2)),wp,normal,sun,0.,1.-wet),vec3(0.)),vec3(1./2.2));',
+    canyon: `color=pow(max(landscapeGround(pow(max(color,vec3(0.)),vec3(2.2)),wp,normal,sun,0.,1.-wet),vec3(0.)),vec3(1./2.2));
+      vec3 eveningStone=overlook.rgb*pow(max(indirect+sunward,vec3(.01)),vec3(.78));
+      color=mix(color,eveningStone,mappedBed*.34);`,
     yellowstone: 'rgb=landscapeGround(rgb,wp,normal,sun,plant,1.-.63*chalk);'
   };
   const lightSlot = {alaska:'lightMap',swiss:'karstLight',canyon:'terrainField',yellowstone:null};
@@ -278,6 +319,7 @@
       vec2 geo=landscapeUV(treeBase.xz);
       vec4 survey=landscapeSurvey(geo);
       ${params.landscapeStation.value.z>0?'vec2 station=approachUV(treeBase.xz);survey.rgb=mix(survey.rgb,approachPhoto(station).rgb,approachWeight(station));':''}
+      survey.rgb=photographedCrown(treeBase.xz,survey.rgb);
       float beam=clamp((survey.a-.40)/.59,0.,1.);
       vec3 daylight=landscapeSky*(.58+.63*beam)+landscapeBeam*max(0.,(.98*beam-.21)*1.58);
       crownObservation=vec4(pow(max(survey.rgb,vec3(.001)),vec3(2.2))*daylight,
@@ -350,9 +392,12 @@
     const original=slot&&Array.from(mats.keys()).find(m=>m.uniforms[slot]?.value?.image)?.uniforms[slot].value;
     const ground=scene.userData.flightGround;
     const pack=window.makeLandscapeSheet(T,renderer,image,original,approach,forest,mineral,ground);
+    const station=ground?.station;
+    if(ground){ground.light=null;ground.materials=null;ground.photograph=null;ground.wall=null;}
     const night=region==='acadia',fjord=region==='lofoten';
     const v=(day,dusk,dark)=>new T.Vector3(...(night?dark:fjord?dusk:day));
     const params={
+      canyonWallRect:{value:pack.wall},departurePhotoRect:{value:pack.photo},departureWindow:{value:station?new T.Vector3(station[0],station[1],1/station[2]):new T.Vector3()},
       groundNearRect:{value:pack.near},groundFarRect:{value:pack.far},groundScanRect:{value:pack.scans},
       groundScanMetres:{value:new T.Vector3(...(ground?.spans||[1,1,1]))},
       groundNearWindow:{value:ground?new T.Vector4(ground.near[0],ground.near[1],1/(ground.near[2]-ground.near[0]),1/(ground.near[3]-ground.near[1])):new T.Vector4()},
@@ -377,7 +422,6 @@
       mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieGroundLight+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
-    const survey=window.makeForestSurvey(world,forest,box,approaches[region]);
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});
     const woodland=async()=>{
       const path='flight-objects/'+(touch?'touch/':'');
@@ -388,12 +432,14 @@
         tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;return tex;
       });
     };
-    const [textures,outcrops]=await Promise.all([optional('native forest',woodland()),
-      optional('rock geometry',window.makeFlightOutcrops(T,scene,world,params,touch))]);
+    const [textures,outcrops,measured]=await Promise.all([optional('native forest',woodland()),
+      optional('rock geometry',window.makeFlightOutcrops(T,scene,world,params,touch)),
+      optional('departure crown survey',window.readFlightCrownSurvey(world,touch,station))]);
+    const survey=window.makeForestSurvey(world,forest,box,approaches[region],measured);
     const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,textures,survey);
     const raster=new T.Vector2();
     const result={materials:mats.size,crowns:0,texture:pack.tex,
-      outcrops,woodland:stands,
+      outcrops,woodland:stands,measured,
       update(player,camera){
         const height=renderer.getDrawingBufferSize(raster).y;
         const focal=.5*height/Math.tan(camera.fov*Math.PI/360);

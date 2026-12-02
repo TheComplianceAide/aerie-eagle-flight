@@ -983,3 +983,41 @@ https://tevy.dev/models/scots-pine
 https://polyhaven.com/a/fir_tree_01
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
+
+
+Flight-scale land and forest surveys
+Near and regional terrain use USGS 3D Elevation Program data, Kartverket's Norwegian DTM, Natural Resources Canada's High Resolution Digital Elevation Model, swisstopo swissALTI3D and the Copernicus DEM. Aerie registers these to its playable terrain and derives slope normals, the visible sky and terrain shadows. Source URLs, observation hashes and bounds are recorded per destination in docs/terrain-flight-review/survey-receipts.json.
+https://www.usgs.gov/3d-elevation-program
+https://hoydedata.no/
+https://natural-resources.canada.ca/maps-tools-publications/satellite-elevation-air-photos/high-resolution-digital-elevation-model-hrdem
+https://www.swisstopo.admin.ch/en/height-model-swissalti3d
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+Departure photography and tree crowns
+USDA National Agriculture Imagery Program photographs are served by the USGS National Map. The Alaska Region of the U.S. Forest Service supplies the Mendenhall orthophotography through its Geospatial Technology and Applications Center and the Department of the Interior's GeoPlatform. SWISSIMAGE imagery is © Federal Office of Topography swisstopo. The 2022 Côte-Nord forest inventory imagery is © Gouvernement du Québec, MRNF, CC BY 4.0. Aerie crops and reprojects these photographs and relights them for the flight. Meta and World Resources Institute, Version 2 High Resolution Canopy Height Maps, CC BY 4.0, supply modeled treetop heights. Source imagery for the height model © 2016 Vantor. Geographic coverage, input records and image hashes are in docs/terrain-flight-review/photography-sources.json and crown-height-sources.json.
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
+https://imagery.geoplatform.gov/iipp/rest/services/Aerial_Imagery/RGBI_post2000_USFS_R10_Alaska_multiRes_Public/ImageServer
+https://www.swisstopo.admin.ch/en/terms-of-use
+https://www.donneesquebec.ca/recherche/dataset/imagerie-orthorectifiee-du-quebec
+https://registry.opendata.aws/dataforgood-fb-forestsv2/
+https://creativecommons.org/licenses/by/4.0/
+
+Ground materials
+The following Poly Haven photogrammetry is used under CC0. Aerie extracts colour, normal, displacement and ambient-occlusion channels from the scans.
+aerial rocks 02 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_02
+aerial rocks 01 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_01
+aerial grass rock by Rob Tuytel
+https://polyhaven.com/a/aerial_grass_rock
+rocky terrain 03 by Amal Kumar
+https://polyhaven.com/a/rocky_terrain_03
+aerial ground rock by Rob Tuytel
+https://polyhaven.com/a/aerial_ground_rock
+aerial sand by Rob Tuytel
+https://polyhaven.com/a/aerial_sand
+coast sand rocks 02 by Rob Tuytel
+https://polyhaven.com/a/coast_sand_rocks_02
+aerial rocks 04 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_04
+https://polyhaven.com/license

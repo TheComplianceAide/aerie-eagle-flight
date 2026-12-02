@@ -2,7 +2,7 @@
 // includes a low approach, a turn across the trees, and crossings of stream cells.
 // For takeoffs over open water, --near-stand starts a second path at the nearest woodland.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-module.exports=async function checkWoodland(page,directory,id,side,long,nearStand){
+module.exports=async function checkWoodland(page,directory,id,side,long,nearStand,fullForest=false){
   const root=path.join(directory,id);fs.mkdirSync(root,{recursive:true});
   const track=path.join(root,'poses.json'),frames=long?144:40;
   let poses;
@@ -54,10 +54,10 @@ module.exports=async function checkWoodland(page,directory,id,side,long,nearStan
   });
   const records=[];
   for(let i=0;i<poses.length;i++){
-    const r=await page.evaluate(({pose,first,makeFrame})=>{
+    const r=await page.evaluate(({pose,first,makeFrame,fullForest,frame})=>{
       const T=THREE,{world,renderer,scene,camera}=window.landQA;
       camera.position.fromArray(pose[0]);camera.lookAt(new T.Vector3(...pose[1]));camera.updateMatrixWorld(true);
-      const draw=()=>renderer.render(scene,camera),refresh=()=>world.landscape.update(camera.position,camera);
+      const draw=()=>renderer.render(scene,camera),refresh=()=>fullForest?window.landQA.refreshWoods(camera.position,window.landQA.dynamics.state.elapsed+frame/30):world.landscape.update(camera.position,camera);
       if(first)refresh();
       const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       const sphere=new T.Sphere();
@@ -94,12 +94,12 @@ module.exports=async function checkWoodland(page,directory,id,side,long,nearStan
       }
       return {changed:delta(a,b),still:delta(b,c),keyChanges,visibleTrees:after.size,
         image:makeFrame?renderer.domElement.toDataURL('image/jpeg',.90).split(',')[1]:null};
-    },{pose:poses[i],first:i===0,makeFrame:long});
+    },{pose:poses[i],first:i===0,makeFrame:long,fullForest,frame:i});
     if(long)fs.writeFileSync(path.join(framesDir,String(i).padStart(4,'0')+'.jpg'),Buffer.from(r.image,'base64'));
     delete r.image;records.push(r);
   }
   if(nearStand&&!records.some(r=>r.visibleTrees>0))throw Error('No tree appeared in the woodland test frustum for '+id);
-  const report={matchedFrames:poses.length,previewSize:[384,216],posesSha256:crypto.createHash('sha256').update(fs.readFileSync(track)).digest('hex'),
+  const report={fullForest,matchedFrames:poses.length,previewSize:[384,216],posesSha256:crypto.createHash('sha256').update(fs.readFileSync(track)).digest('hex'),
     cellCount:new Set(poses.map(([p])=>Math.floor(p[0]/320)+','+Math.floor(p[2]/320))).size,records};
   fs.writeFileSync(path.join(root,side+'.json'),JSON.stringify(report,null,2));
   const visibleTreeMembershipChanges=records.reduce((total,frame)=>total+frame.keyChanges,0);

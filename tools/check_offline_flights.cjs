@@ -32,7 +32,7 @@ async function check(context, player, world, output) {
     page.on('console', message => {
       const value = message.text();
       if (message.type() === 'error') flight.errors.push(value);
-      if (message.type() === 'warning' && /original land|original forest|native ground|native slope lighting|previous terrain relief|previous native forest|previous tree shapes|previous rock geometry|previous exposed rock surface|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
+      if (message.type() === 'warning' && /original land|original forest|native ground|native slope lighting|wider departure photography|wider regional photography|previous departure crown survey|original sandstone registration|previous terrain relief|previous native forest|previous tree shapes|previous rock geometry|previous exposed rock surface|at this approach|regional elevation|default|unavailable|failed|error/i.test(value) && !value.includes('WebGLProgram: Program Info Log')) flight.warnings.push(value);
     });
     const url = pathToFileURL(player);
     url.hash = new URLSearchParams({world, launch: launches[world] || 'lake'}).toString();
@@ -54,7 +54,12 @@ async function check(context, player, world, output) {
       for(const id of ids)for(const suffix of ['.bin','.webp','-normal.webp'])models.push(id+suffix);
       assets.push(...models.filter(name=>version==='0.41.0'||!['forest-forms.bin','branch-sprays.webp'].includes(name)).map(name=>'flight-objects/'+name));
     }
-    if(version==='0.42.0')assets.push('ground/windows.json','ground/'+world+'-height.png','ground/'+world+'-light.webp','ground/ground-materials.webp');
+    if(version==='0.42.0'){
+      assets.push('ground/windows.json','ground/departure-windows.json','ground/'+world+'-height.png','ground/'+world+'-light.webp','ground/ground-materials.webp');
+      if(world!=='lofoten')assets.push('ground/'+world+'-departure.webp');
+      if(world!=='canyon')assets.push('ground/'+world+'-crowns.png');
+      if(world==='canyon')assets.push('ground/canyon-overlook.webp');
+    }
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');
     Object.assign(flight, await page.evaluate(assets => ({

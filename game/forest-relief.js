@@ -1,6 +1,6 @@
 // Resolve canopy groups from a registered height map. Their coordinates remain
 // fixed as the eagle flies; the existing tree grid owns the close, interactive trees.
-window.makeForestSurvey = function(world, image, bounds, site) {
+window.makeForestSurvey = function(world, image, bounds, site, measured) {
   if (!image) return null;
   const side=image.width, rows=image.height/side;
   if(rows!==1&&rows!==2)throw Error('Invalid regional canopy height map: '+world.region);
@@ -28,6 +28,7 @@ window.makeForestSurvey = function(world, image, bounds, site) {
   // A sample records canopy height, not individual stem positions. Take the
   // tallest observed sample in a crown-sized neighborhood, keeping narrow gaps.
   function addInBlock(left,top,right,bottom,containsNative,append) {
+    measured?.add(left,top,right,bottom,containsNative,append,coniferShare[world.region]);
     for(const p of panels){
       if(right<=p.x||left>=p.right||bottom<=p.z||top>=p.bottom)continue;
       const stepX=Math.max(1,Math.round(10.5/p.dx)),stepZ=Math.max(1,Math.round(10.5/p.dz));
@@ -61,7 +62,7 @@ window.makeForestSurvey = function(world, image, bounds, site) {
         // Vary the inferred position within that same pixel.
         const x=p.x+(peakI+.5)*p.dx+(seed-.5)*Math.max(0,p.dx-3)*.9;
         const z=p.z+(peakJ+.5)*p.dz+(other-.5)*Math.max(0,p.dz-3)*.9;
-        if(x<left||x>=right||z<top||z>=bottom)continue;
+        if(x<left||x>=right||z<top||z>=bottom||measured?.contains(x,z))continue;
         if(p.offset===0&&close&&x>=close[0]&&x<close[2]&&z>=close[1]&&z<close[3])continue;
         // A positive height return alone can also be a bank, building or ice
         // edge. Cross-check with the game's independent WorldCover map.

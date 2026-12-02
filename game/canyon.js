@@ -155,6 +155,9 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
     uniform vec3 sun;uniform float clock;varying vec2 tc;varying vec3 wp,n;
     `+skyColor+localBeds+`
     float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    #ifdef LANDSCAPE_SANDSTONE
+    uniform vec4 canyonWallRect;
+    #endif
     vec4 overlookStone(vec3 p,vec3 N){
       vec3 ray=p-vec3(-71.077,349.703,96.735);
       float depth=dot(ray,vec3(-.851342,-.343441,-.396567));
@@ -176,6 +179,15 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       visible*=smoothstep(.024,.23,dot(N,-normalize(ray)));
       float oxide=(stone.g-.5)/1.25;
       vec3 color=stone.r+oxide*vec3(.49,-.104,-.51);
+      #ifdef LANDSCAPE_SANDSTONE
+      if(canyonWallRect.z>0.){
+        vec4 field=texture2D(landscapeSheet,canyonWallRect.xy+vec2(uv.x,1.-uv.y)*canyonWallRect.zw);
+        float broad=lum(field.rgb);
+        float exposure=clamp((lum(color)+.04)/(broad+.04),.70,1.48);
+        vec3 mineral=mix(vec3(broad),field.rgb,.76)*pow(exposure,.65);
+        color=mix(color,mineral,field.a*.91);
+      }
+      #endif
       return vec4(color,visible*stone.b*step(.006,stone.a));
     }
     float riverGrain(vec2 p){

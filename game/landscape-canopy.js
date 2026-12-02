@@ -44,14 +44,14 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   }
   function block(bx,bz){
     const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
-    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0;
-    function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null){
+    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
+    function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;
       const spread=1.+(needle?.22:.42)*T.MathUtils.smoothstep(closure,.38,.83);
       forms.push(height,width*spread,specimen(needle,height,phase-Math.floor(phase),species),(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
-      low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;
+      low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;if(measured)measuredCount++;
     }
     function cells(x0,z0,x1,z1,visit){
       if(!grid?.cell)return false;
@@ -82,7 +82,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
-    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;scene.add(mesh);
+    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;scene.add(mesh);
     return mesh;
   }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}

@@ -12,9 +12,14 @@
   }
   async function layout(){
     if(!windows){
-      windows=fetch(asset('ground/windows.json')).then(r=>{
-        if(!r.ok)throw Error('Ground survey bounds returned '+r.status);return r.json();
-      }).catch(error=>{windows=null;throw error;});
+      const bounds=async name=>{
+        const response=await fetch(asset('ground/'+name+'.json'));
+        if(!response.ok)throw Error('Ground survey '+name+' returned '+response.status);
+        return response.json();
+      };
+      windows=Promise.all([bounds('windows'),bounds('departure-windows').catch(error=>{
+        console.warn('Using the wider regional photography.',error);return {};
+      })]).catch(error=>{windows=null;throw error;});
     }
     return windows;
   }
@@ -47,13 +52,16 @@
     };
   }
   window.prepareFlightGround=async(region,small)=>{
-    const sites=await layout(),[x,z,span]=sites[region],half=span*.5;
+    const [sites,departures]=await layout(),[x,z,span]=sites[region],half=span*.5;
     const near=[x-half,z-half,x+half,z+half],far=window.aerieLandscapeBounds[region];
     const prefix='ground/'+(small?'touch/':'')+region;
-    const [grid,light,materials]=await Promise.all([
+    const station=departures[region];
+    const [grid,light,materials,photograph,wall]=await Promise.all([
       image(prefix+'-height.png').then(unpack).catch(error=>{console.warn('Using native ground heights in '+region+'.',error);return null;}),
       image(prefix+'-light.webp').catch(error=>{console.warn('Using native slope lighting in '+region+'.',error);return null;}),
-      image('ground/'+(small?'touch/':'')+'ground-materials.webp').catch(error=>{console.warn('Using native ground materials in '+region+'.',error);return null;})
+      image('ground/'+(small?'touch/':'')+'ground-materials.webp').catch(error=>{console.warn('Using native ground materials in '+region+'.',error);return null;}),
+      station?image(prefix+'-departure.webp').catch(error=>{console.warn('Using the wider departure photography in '+region+'.',error);return null;}):null,
+      region==='canyon'?image('ground/canyon-overlook.webp').catch(error=>{console.warn('Using the original sandstone registration.',error);return null;}):null
     ]);
     if(!grid&&!light)throw Error('Missing physical and optical ground surveys for '+region);
     const close=grid&&sampler(grid.near,grid.n,near),outer=grid&&sampler(grid.far,grid.m,far);
@@ -68,7 +76,8 @@
     }
     const stats={tiles:0,addedVertices:0,addedFaces:0,largestSubtriangleRelief:0};
     const selected=surfaces[region];
-    const ground={near,far,light,materials,surfaces:selected,spans:selected.map(i=>spanMetres[i]),height,geometryAvailable:!!grid,stats};
+    const ground={near,far,light,materials,photograph,station,wall,lightWidth:light?.width,materialWidth:materials?.width,photoWidth:photograph?.width,
+      surfaces:selected,spans:selected.map(i=>spanMetres[i]),height,geometryAvailable:!!grid,stats};
     ground.refine=(T,g,surface,nx,nz)=>{
       if(!grid||nx<2||nz<2)return false;
       const position=g.attributes.position,normals=g.attributes.normal,uv=g.attributes.uv;
