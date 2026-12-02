@@ -53,7 +53,7 @@
     uniform vec2 landscapeScale;
     uniform vec3 landscapeSky,landscapeBeam,landscapeAir;
     uniform vec3 landscapeStation;
-    uniform vec4 landscapeInset,landscapeForest,landscapeMineral,departurePhotoRect;
+    uniform vec4 landscapeInset,landscapeForest,landscapeMineral,departurePhotoRect,groundWallRect;
     uniform vec3 departureWindow;
     vec2 departureUV(vec2 xz){return .5+(xz-departureWindow.xy)*departureWindow.z;}
     float departureWeight(vec2 uv){
@@ -136,6 +136,30 @@
       return mix(ground,film*pow(fine,vec3(.22)),visible*strength);
     }`;
 
+  const kineoField=`
+    vec3 kineoWall(vec3 ground,vec3 p,vec3 n,vec3 sun){
+      if(groundWallRect.z<=0.||p.x< -1090.||p.x>750.||p.z< -2300.||p.z> -40.)return ground;
+      vec3 q=p-vec3(-124.37132,315.23,911.90602);
+      vec2 heading=vec2(sin(-.153239734155),-cos(-.153239734155));
+      float depth=dot(q.xz,heading);
+      if(depth<330.||depth>3450.)return ground;
+      float u=320.+715.490878124*dot(q.xz,vec2(-heading.y,heading.x))/depth;
+      float incline=q.y/depth,t=tan(.154812004852);
+      float v=240.-715.490878124*(incline-t)/(1.+incline*t)+(u-320.)*.0198198318765;
+      vec2 uv=vec2(u/640.,(v-214.)/144.);
+      vec2 edge=min(uv,1.-uv);if(min(edge.x,edge.y)<=0.)return ground;
+      vec4 source=texture2D(landscapeSheet,groundWallRect.xy+uv*groundWallRect.zw*vec2(1.,.5));
+      float support=texture2D(landscapeSheet,groundWallRect.xy+vec2(uv.x,.5+.5*uv.y)*groundWallRect.zw).r;
+      float d=(source.a-.24)/.70,front=3600.*d*d;
+      float face=smoothstep(.085,.55,1.-n.y)*smoothstep(.1,.57,dot(n,-normalize(q)));
+      float confidence=support*face*(1.-smoothstep(14.,52.,abs(front-depth)))*smoothstep(.002,.065,min(edge.x,edge.y));
+      if(confidence<=.002)return ground;
+      vec4 survey=aerieTerrainField(p.xz);
+      float sky=.19+.30*clamp((survey.a-.52)/.48,0.,1.);
+      vec3 illumination=landscapeSky*sky+landscapeBeam*survey.b*max(0.,dot(n,sun));
+      vec3 rhyolite=pow(max(source.rgb,vec3(.002)),vec3(2.2))*illumination;
+      return mix(ground,rhyolite,confidence*.93);
+    }`;
   const surface = `
     float landscapeLuma(vec3 rgb) {return dot(rgb,vec3(.24,.61,.15));}
     vec3 landscapeCapture(vec2 p,float material) {
@@ -281,6 +305,9 @@
       #ifdef LANDSCAPE_FIELD_PHOTO
       ground=fieldStone(ground,p,light,coverage*protection*(.83+.15*cliff));
       #endif
+      #ifdef LANDSCAPE_KINEO
+      ground=kineoWall(ground,p,n,sun);
+      #endif
       // Additional optical depth between overlapping ridges. The photographed
       // sky and the mirror see the same landscape from their own eye position.
       float forward=pow(max(0.,dot(ray,sun)),3.);
@@ -397,7 +424,7 @@
     const night=region==='acadia',fjord=region==='lofoten';
     const v=(day,dusk,dark)=>new T.Vector3(...(night?dark:fjord?dusk:day));
     const params={
-      canyonWallRect:{value:pack.wall},departurePhotoRect:{value:pack.photo},departureWindow:{value:station?new T.Vector3(station[0],station[1],1/station[2]):new T.Vector3()},
+      groundWallRect:{value:pack.wall},departurePhotoRect:{value:pack.photo},departureWindow:{value:station?new T.Vector3(station[0],station[1],1/station[2]):new T.Vector3()},
       groundNearRect:{value:pack.near},groundFarRect:{value:pack.far},groundScanRect:{value:pack.scans},
       groundScanMetres:{value:new T.Vector3(...(ground?.spans||[1,1,1]))},
       groundNearWindow:{value:ground?new T.Vector4(ground.near[0],ground.near[1],1/(ground.near[2]-ground.near[0]),1/(ground.near[3]-ground.near[1])):new T.Vector4()},
@@ -418,8 +445,8 @@
       if(packed)fragment=fragment.replaceAll('texture2D('+slot+',','previousSurveyLight(');
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
-      const geology=(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
-      mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieGroundLight+surface+fragment.replace(marker[0],calls[marker[1]]);
+      const geology=(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      mat.fragmentShader=uniforms+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});

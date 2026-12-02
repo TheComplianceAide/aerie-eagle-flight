@@ -201,6 +201,29 @@ async function main(){
       if(region!=='lofoten'&&(record.registered.photoWidth!==(touch?1024:2048)))throw Error('High-resolution departure photograph is missing');
       if(region!=='canyon'&&(!record.registered.peakSpacing||!record.groundRequests?.some(([p,s])=>p.endsWith('-crowns.png')&&s===200)))throw Error('Local crown heights unavailable');
      }
+     if(args.includes('--kineo-field')&&region==='moosehead'){
+       const samples=await page.evaluate(()=>{
+         const {camera,renderer,scene,eagle,world}=window.landQA,T=THREE;
+         const yaw=-.153239734155,pitch=.154812004852,f=715.490878124;
+         const saved={position:camera.position.clone(),rotation:camera.quaternion.clone(),fov:camera.fov,aspect:camera.aspect,size:renderer.getSize(new T.Vector2()),bird:eagle.object.visible,reflection:window.aerieSkipReflection};
+         const draw=()=>{renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png').split(',')[1];};
+         try{
+           window.aerieSkipReflection=()=>false;eagle.object.visible=false;
+           renderer.setSize(960,720,false);camera.aspect=4/3;camera.fov=2*Math.atan(240/f)*180/Math.PI;
+           camera.position.set(-124.37132,315.23,911.90602);
+           camera.lookAt(camera.position.clone().add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))));
+           camera.rotateZ(.0198198318765);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+           world.landscape.update(camera.position,camera);
+           return draw();
+         } finally{
+           window.aerieSkipReflection=saved.reflection;eagle.object.visible=saved.bird;
+           camera.position.copy(saved.position);camera.quaternion.copy(saved.rotation);camera.aspect=saved.aspect;camera.fov=saved.fov;
+           renderer.setSize(saved.size.x,saved.size.y,false);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+           world.landscape.update(camera.position,camera);
+         }
+       });
+       fs.writeFileSync(filename+'-field-camera.png',Buffer.from(samples,'base64'));
+     }
      if(args.includes('--inspect'))record.inspection=await require('./inspect_flight_objects.cjs')(page,out,id,side);
      if(args.some(item=>item.startsWith('--export-terrain=')))record.groundSurvey=await require('./export_flight_terrain.cjs')(page,required('export-terrain'),region);
      if(film)record.movie=await captureFilm(page,id,side);

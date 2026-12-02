@@ -1021,3 +1021,8 @@ https://polyhaven.com/a/coast_sand_rocks_02
 aerial rocks 04 by Rob Tuytel
 https://polyhaven.com/a/aerial_rocks_04
 https://polyhaven.com/license
+
+Mount Kineo photographed rock
+Mt Kineo by Tkessler at English Wikipedia shows the Moosehead Lake cliff from the water. The cropped field texture in game/ground/kineo-wall.webp and its touch edition are adaptations under CC BY-SA 3.0. Aerie registered the photograph to the terrain and canopy skyline, masked the exposed rock and adjusted its lighting.
+https://commons.wikimedia.org/wiki/File:Mt_Kineo.jpg
+https://creativecommons.org/licenses/by-sa/3.0/

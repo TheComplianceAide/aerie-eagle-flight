@@ -59,6 +59,7 @@ async function check(context, player, world, output) {
       if(world!=='lofoten')assets.push('ground/'+world+'-departure.webp');
       if(world!=='canyon')assets.push('ground/'+world+'-crowns.png');
       if(world==='canyon')assets.push('ground/canyon-overlook.webp');
+      if(world==='moosehead')assets.push('ground/kineo-wall.webp');
     }
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');

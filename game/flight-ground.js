@@ -61,7 +61,8 @@
       image(prefix+'-light.webp').catch(error=>{console.warn('Using native slope lighting in '+region+'.',error);return null;}),
       image('ground/'+(small?'touch/':'')+'ground-materials.webp').catch(error=>{console.warn('Using native ground materials in '+region+'.',error);return null;}),
       station?image(prefix+'-departure.webp').catch(error=>{console.warn('Using the wider departure photography in '+region+'.',error);return null;}):null,
-      region==='canyon'?image('ground/canyon-overlook.webp').catch(error=>{console.warn('Using the original sandstone registration.',error);return null;}):null
+      region==='canyon'||region==='moosehead'?image(region==='canyon'?'ground/canyon-overlook.webp':'ground/'+(small?'touch/':'')+'kineo-wall.webp')
+        .catch(error=>{console.warn('Using the original cliff registration in '+region+'.',error);return null;}):null
     ]);
     if(!grid&&!light)throw Error('Missing physical and optical ground surveys for '+region);
     const close=grid&&sampler(grid.near,grid.n,near),outer=grid&&sampler(grid.far,grid.m,far);
