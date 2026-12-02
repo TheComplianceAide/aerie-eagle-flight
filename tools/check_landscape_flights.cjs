@@ -37,9 +37,14 @@ async function captureFilm(page,id,side){
  const directory=path.join(film,id,side),track=path.join(film,id,'camera.json');
  fs.mkdirSync(directory,{recursive:true});
  const poses=side==='before'?[]:JSON.parse(fs.readFileSync(track));
+ const gameplayMilliseconds=[];
  for(let i=0;i<96;i++){
   const frame=await page.evaluate(reference=>{
-   const {step,camera,eagle,renderer,scene}=window.landQA;step(2);
+   const {step,camera,eagle,renderer,scene}=window.landQA;
+   const gl=renderer.getContext(),pixel=new Uint8Array(4);
+   const synchronize=()=>gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+   synchronize();const started=performance.now();step(2);synchronize();
+   const tickCost=(performance.now()-started)/2;
    const bird=eagle.object;
    if(reference){
     camera.position.fromArray(reference[0]);camera.quaternion.fromArray(reference[1]);camera.fov=reference[2];
@@ -49,15 +54,16 @@ async function captureFilm(page,id,side){
    const previous=window.aerieSkipReflection;
    try{window.aerieSkipReflection=()=>false;renderer.render(scene,camera);}
    finally{window.aerieSkipReflection=previous;}
-   return {pose:[camera.position.toArray(),camera.quaternion.toArray(),camera.fov,bird.position.toArray(),bird.quaternion.toArray()],
+   return {gameplayMs:Math.round(tickCost*100)/100,pose:[camera.position.toArray(),camera.quaternion.toArray(),camera.fov,bird.position.toArray(),bird.quaternion.toArray()],
      image:renderer.domElement.toDataURL('image/jpeg',.90).split(',')[1]};
   },side==='after'?poses[i]:null);
+  gameplayMilliseconds.push(frame.gameplayMs);
   if(side==='before')poses.push(frame.pose);
   else if(JSON.stringify(frame.pose)!==JSON.stringify(poses[i]))throw Error('Unmatched movie camera at '+id+' frame '+i);
   fs.writeFileSync(path.join(directory,String(i).padStart(4,'0')+'.jpg'),Buffer.from(frame.image,'base64'));
  }
  if(side==='before')fs.writeFileSync(track,JSON.stringify(poses));
- return {frames:poses.length,fps:15,matchedCameraSha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(track)).digest('hex')};
+ return {frames:poses.length,fps:15,gameplayMilliseconds,matchedCameraSha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(track)).digest('hex')};
 }
 async function main(){
  const urls={before:await start(roots.before),after:await start(roots.after)};

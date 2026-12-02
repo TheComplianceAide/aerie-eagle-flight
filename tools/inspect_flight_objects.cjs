@@ -70,13 +70,37 @@ module.exports=async function capture(page,output,region,side){
         (o.parent?.name==='Scanned rock exposures'||(before&&o.userData.terrainCaster));
       if(keep&&o.material&&!Array.isArray(o.material))targetMaterials.add(o.material);
     });
+    const subjectMeshes=[];
+    scene.traverseVisible(mesh=>{
+      const geo=mesh.geometry;
+      if(!geo?.index)return;
+      const roots=mesh.parent?.name==='Resolved tree crowns'?geo.attributes.stem:
+        (mesh.name==='Photographed forest crowns'?geo.attributes.treeRoot:null);
+      if(object.kind==='tree'&&roots){
+        for(let i=0;i<geo.instanceCount;i++){
+          if(Math.abs(roots.getX(i)-object.x)<.04&&Math.abs(roots.getZ(i)-object.z)<.04){
+            subjectMeshes.push({name:mesh.name,triangles:geo.index.count/3});
+            break;
+          }
+        }
+      }else if(object.kind!=='tree'&&mesh.parent?.name==='Scanned rock exposures'){
+        const matrix=new T.Matrix4();
+        for(let i=0;i<mesh.count;i++){
+          mesh.getMatrixAt(i,matrix);
+          if(Math.abs(matrix.elements[12]-object.x)<.04&&Math.abs(matrix.elements[14]-object.z)<.04){
+            subjectMeshes.push({name:mesh.name,triangles:geo.index.count/3});
+            break;
+          }
+        }
+      }
+    });
     try{window.aerieSkipReflection=()=>false;for(const m of targetMaterials){saved.set(m,m.wireframe);m.wireframe=true;}
-      renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png').split(',')[1];
+      renderer.render(scene,camera);return {png:renderer.domElement.toDataURL('image/png').split(',')[1],subjectMeshes};
     }finally{window.aerieSkipReflection=previous;for(const [m,v] of saved)m.wireframe=v;}
   },{object:route.object,pose:route.poses[17]});
-  fs.writeFileSync(path.join(output,tag+'-'+side+'-wire.png'),Buffer.from(wire,'base64'));
+  fs.writeFileSync(path.join(output,tag+'-'+side+'-wire.png'),Buffer.from(wire.png,'base64'));
   if(failures.length)throw Error('WebGL errors in inspection frames '+failures);
-  const receipt={object:route.object.kind,frames:route.poses.length,route:tag+'-route.json',routeSHA256:require('node:crypto').createHash('sha256').update(JSON.stringify(route)).digest('hex')};
+  const receipt={object:route.object.kind,subjectMeshesAtFrame17:wire.subjectMeshes,frames:route.poses.length,route:tag+'-route.json',routeSHA256:require('node:crypto').createHash('sha256').update(JSON.stringify(route)).digest('hex')};
   fs.writeFileSync(path.join(output,tag+'-'+side+'-capture.json'),JSON.stringify(receipt,null,2));
   return receipt;
 };
