@@ -602,6 +602,7 @@ class Water extends Mesh {
       rgb+=vec3(.012,.019,.029)*(1.-exposure);
       float peak=max(rgb.r,max(rgb.g,rgb.b));
       if(peak>.74)rgb*= (.74+(peak-.74)/(1.+2.4*(peak-.74)))/peak;
+      /* landscape swiss */
       gl_FragColor=vec4(aerial(rgb,d),1.);
     }`;
   function terrainMaterial(photo) {

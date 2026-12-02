@@ -858,6 +858,7 @@
               const config={side:T.DoubleSide,defines:{...defines,REGIONAL_BATCH:1},uniforms,vertexShader:vs};
               b={sheet:regional.sheet,lod:record.l,forms:[],mat:new T.ShaderMaterial({...config,fragmentShader:fragment}),
                 depth:new T.ShaderMaterial({...config,fragmentShader:depthFragment})};batchInputs.set(id,b);
+              b.mat.userData.landscapeCrownRoot='anchor';world.landscape?.crown(b.mat,'anchor');
             }
             const form={...record,cell:regional.cell};
             b.forms.push(form);allocated.push(g);continue;
@@ -867,6 +868,7 @@
           }
           const vs=(squall?'#define CANOPY_CALDERA\n'+squall.glsl:'')+wind.glsl+vertex;
           const material=new T.ShaderMaterial({side:T.DoubleSide,defines,vertexShader:vs,fragmentShader:fragment,uniforms});
+          material.userData.landscapeCrownRoot='anchor';world.landscape?.crown(material,'anchor');
           const depth=new T.ShaderMaterial({side:T.DoubleSide,defines,vertexShader:vs,fragmentShader:depthFragment,uniforms});
           const mesh=new T.Mesh(g,material),caster=new T.Mesh(g,depth);
           if(regional)mesh.userData.aerieRegional={sheet:regional.sheet,cell:regional.cell,lod:['near','mid','far'][record.l]};

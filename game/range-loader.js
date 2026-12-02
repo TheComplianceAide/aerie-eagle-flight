@@ -1,6 +1,6 @@
 // A destination's elevation surveys and textures are opened when the player takes flight.
 (() => {
-  const base = ['geodata.js','geodata-spectral.js','eagle-motion.js','eagle.js','terrain-bounce.js','terrain-textures.js','terrain-shadows.js','flight-light.js','terrain-acoustics.js','field-audio.js','perch-flight.js','perch-habitat.js','plant-models.js','regional-habitat.js','regional-growth.js','regional-geology.js','regional-field-scenery.js','regional-forest.js','canopy-stream.js','understory.js','wildlife-models.js','fauna-shapes.js','land-models.js','land-wildlife.js','fish-schools.js','wildlife.js','game-vision.js','scenic-flights.js','range-relief.js','water-surface.js','shore-contact.js','unseen-draws.js','idle-terrain-reads.js','wind-field.js','wind-water.js','wind-soarer.js','moving-weather.js','sky-optics.js','valley-mist.js','omnitone.min.js','spatial-audio.js','regional-recordings.js','perch-acoustics.js','soundscapes.js'];
+  const base = ['forest-relief.js','flight-object-forms.js','woodland.js','flight-outcrops.js','landscape-canopy.js','landscape.js','geodata.js','geodata-spectral.js','eagle-motion.js','eagle.js','terrain-bounce.js','terrain-textures.js','terrain-shadows.js','flight-light.js','terrain-acoustics.js','field-audio.js','perch-flight.js','perch-habitat.js','plant-models.js','regional-habitat.js','regional-growth.js','regional-geology.js','regional-field-scenery.js','regional-forest.js','canopy-stream.js','understory.js','wildlife-models.js','fauna-shapes.js','land-models.js','land-wildlife.js','fish-schools.js','wildlife.js','game-vision.js','scenic-flights.js','range-relief.js','water-surface.js','shore-contact.js','unseen-draws.js','idle-terrain-reads.js','wind-field.js','wind-water.js','wind-soarer.js','moving-weather.js','sky-optics.js','valley-mist.js','omnitone.min.js','spatial-audio.js','regional-recordings.js','perch-acoustics.js','soundscapes.js'];
   const trees = ['fir-data.js','forest.js'];
   const scripts = {
     yellowstone: ['waterfall-system.js','yellowstone-water.js','yellowstone-features.js','yellowstone-audio.js','yellowstone-world.js'],
@@ -9,10 +9,11 @@
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
   const releaseScripts={
-    'moving-weather.js':'0.39.0',
-    'atlas-worlds.js':'0.38.1','regional-landforms.js':'0.38.1','castle-seams.js':'0.38.1',
+    'forest.js':'0.41.1','moosehead-crowns.js':'0.41.1','regional-forest.js':'0.41.1','forest-relief.js':'0.41.1','flight-object-forms.js':'0.41.1','woodland.js':'0.41.1','flight-outcrops.js':'0.41.0','landscape-canopy.js':'0.41.1','landscape.js':'0.41.1','world.js':'0.40.0','alaska-world.js':'0.40.0','moosehead-uplands.js':'0.40.0',
+    'canopy-stream.js':'0.40.0','moving-weather.js':'0.39.0',
+    'atlas-worlds.js':'0.40.0','regional-landforms.js':'0.38.1','castle-seams.js':'0.38.1',
     'winnipesaukee-waterfront.js':'0.38.0','yellowstone-features.js':'0.38.0',
-    'yellowstone-world.js':'0.38.0','canyon.js':'0.38.0'
+    'yellowstone-world.js':'0.40.0','canyon.js':'0.40.0'
   };
   const loaded=new Map();
   function open(name){

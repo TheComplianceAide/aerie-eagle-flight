@@ -228,6 +228,7 @@
           float gradeLight=clamp(dot(normal,sun)/max(.25,sun.y),.0,1.);
           float visible=1. /* direct terrain visibility */;
           rgb*=vec3(.70,.74,.85)+vec3(.46,.34,.205)*gradeLight*visible;
+          /* landscape yellowstone */
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);
           gl_FragColor=vec4(rgb,1.);
@@ -382,6 +383,7 @@
           #include <colorspace_fragment>
         }`
     });
+    material.userData.landscapeCrownRoot='root.xyz';
     for (const values of batches.values()) {
       const g = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(1,1);
       g.setAttribute('position',plane.attributes.position);g.setAttribute('uv',plane.attributes.uv);g.setIndex(plane.index);

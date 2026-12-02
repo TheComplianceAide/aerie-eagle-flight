@@ -1,0 +1,201 @@
+{
+  "lofoten": {
+    "field": {
+      "photoCredit": "Reinefjorden from Reinebringen. Photograph by Siegfried Rabanser, CC BY-SA 2.0. The camera station and daylight differ from the flight.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Blick_vom_Reinebringen.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/2.0/"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. Contains modified Copernicus Sentinel imagery.",
+      "source": "https://dataspace.copernicus.eu/explore-data/data-collections/sentinel-data/sentinel-2"
+    }
+  },
+  "yosemite": {
+    "field": {
+      "photoCredit": "Yosemite Valley from Tunnel View. National Park Service / C. Jacoby. The field photograph was taken in different weather from the flight.",
+      "photoURL": "https://www.nps.gov/places/000/tunnel-view.htm"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "canyon": {
+    "field": {
+      "photoCredit": "Horseshoe Bend from the overlook. NPS / Brent & Dawn Davis. Public domain. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://npgallery.nps.gov/AssetDetail/aa4e55ce-aa2c-4c77-96da-08872c5e2c6d",
+      "licenceURL": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "page": "https://npgallery.nps.gov/AssetDetail/aa4e55ce-aa2c-4c77-96da-08872c5e2c6d",
+      "image": "https://npgallery.nps.gov/GetAsset/aa4e55ce-aa2c-4c77-96da-08872c5e2c6d/proxylores.jpg",
+      "artist": "NPS / Brent & Dawn Davis",
+      "license": "Public domain",
+      "licenseURL": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "downloadSha256": "eee12aa0ec7431163fbd88e872d71cedc416335af3b3a2b2876a794fcb9e516d"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "winnipesaukee": {
+    "field": {
+      "photoCredit": "Lake Winnipesaukee from the summit of Mount Major. Melikamp. CC BY-SA 3.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Lake_Winnipesaukee_panorama_from_summit_of_Mount_Major.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Lake_Winnipesaukee_panorama_from_summit_of_Mount_Major.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/Lake_Winnipesaukee_panorama_from_summit_of_Mount_Major.jpg/1280px-Lake_Winnipesaukee_panorama_from_summit_of_Mount_Major.jpg",
+      "artist": "Melikamp",
+      "license": "CC BY-SA 3.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "downloadSha256": "bc6bf0653d61ecfbce3ffc62d4bcb3958bf8745acd5e97eeb59be2ff7863750a"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "swiss": {
+    "field": {
+      "photoCredit": "Oeschinensee from above. Bob Tan. CC BY-SA 4.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Oeschinen_Lake_%28Oeschinensee%29_panorama_from_above_140622.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Oeschinen_Lake_%28Oeschinensee%29_panorama_from_above_140622.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Oeschinen_Lake_%28Oeschinensee%29_panorama_from_above_140622.jpg/1280px-Oeschinen_Lake_%28Oeschinensee%29_panorama_from_above_140622.jpg",
+      "artist": "Bob Tan",
+      "license": "CC BY-SA 4.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "downloadSha256": "bbb98cd6a0d12e7a963a61d79e05512827df678aa515552fa0de7b342a87d53c"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. SWISSIMAGE, Federal Office of Topography swisstopo.",
+      "source": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage"
+    }
+  },
+  "yellowstone": {
+    "field": {
+      "photoCredit": "Old Faithful from Observation Point. NPS / Diane Renkin. Public domain. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Old_Faithful_Geyser_from_Observation_Point%2C_Upper_Geyser_Basin_%28c52985e2-694d-4598-ae37-3f92db532df1%29.jpg",
+      "licenceURL": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Old_Faithful_Geyser_from_Observation_Point%2C_Upper_Geyser_Basin_%28c52985e2-694d-4598-ae37-3f92db532df1%29.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7d/Old_Faithful_Geyser_from_Observation_Point%2C_Upper_Geyser_Basin_%28c52985e2-694d-4598-ae37-3f92db532df1%29.jpg/1280px-Old_Faithful_Geyser_from_Observation_Point%2C_Upper_Geyser_Basin_%28c52985e2-694d-4598-ae37-3f92db532df1%29.jpg",
+      "artist": "NPS / Diane Renkin",
+      "license": "Public domain",
+      "licenseURL": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "downloadSha256": "bc4a9506d98bc21065dbfe83d3af356c062775fd3d199e5696781c6e6b55bbe2"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "alaska": {
+    "field": {
+      "photoCredit": "Mendenhall Glacier above the visitor center. David Baron. CC BY-SA 2.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Mendenhall_Glacier_from_above_the_visitor_center.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Mendenhall_Glacier_from_above_the_visitor_center.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/Mendenhall_Glacier_from_above_the_visitor_center.jpg/1280px-Mendenhall_Glacier_from_above_the_visitor_center.jpg",
+      "artist": "David Baron",
+      "license": "CC BY-SA 2.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "downloadSha256": "f31c81f24c11b1e6d1b3c02712422d3ca0cc855b54493ef71c870319878a7fa3"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. City and Borough of Juneau / Watershed Sciences Inc. 2013 aerial photography, blended with 2024 Copernicus Sentinel-2 imagery.",
+      "source": "https://epv.ci.juneau.ak.us/arcgis/rest/services/prod/unc_aerial_layers_2b/MapServer"
+    }
+  },
+  "crater": {
+    "field": {
+      "photoCredit": "Wizard Island and the Crater Lake rim. NPS / Kim Chamales. Public domain. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://www.nps.gov/crla/learn/nature/crater-lake.htm",
+      "licenceURL": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "page": "https://www.nps.gov/crla/learn/nature/crater-lake.htm",
+      "image": "https://www.nps.gov/crla/learn/nature/images/lake-by-Kim-Chamales.jpg?maxwidth=1600",
+      "artist": "NPS / Kim Chamales",
+      "license": "Public domain",
+      "licenseURL": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "downloadSha256": "67205db6622a9842000a9dee1f75eed7ef7311f378c87286154e1b0f28226025"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "dixville": {
+    "field": {
+      "photoCredit": "Route 26 from Table Rock in Dixville Notch. Chris Rycroft. CC BY 2.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Route_26_from_Table_Rock_%2851263104077%29.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by/2.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Route_26_from_Table_Rock_%2851263104077%29.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Route_26_from_Table_Rock_%2851263104077%29.jpg/1280px-Route_26_from_Table_Rock_%2851263104077%29.jpg",
+      "artist": "Chris Rycroft",
+      "license": "CC BY 2.0",
+      "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+      "downloadSha256": "ea72d1224365196814cb9057f1eef3d2d34f166bc3f5ba7ffe29b84ce79e7948"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "labrador": {
+    "field": {},
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. Contains modified Copernicus Sentinel imagery.",
+      "source": "https://dataspace.copernicus.eu/explore-data/data-collections/sentinel-data/sentinel-2"
+    },
+    "sitePhotographs": "https://www.labrador-airsafari.com/fr/lac"
+  },
+  "moosehead": {
+    "field": {
+      "photoCredit": "Mount Kineo on Moosehead Lake. Tkessler. CC BY-SA 3.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Mt_Kineo.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Mt_Kineo.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/Mt_Kineo.jpg/1280px-Mt_Kineo.jpg",
+      "artist": "Tkessler",
+      "license": "CC BY-SA 3.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "downloadSha256": "455bffc7598723f2a8a726fb00621a87a243e1bd8db6e230909e85740affabbd"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "surry": {
+    "field": {
+      "photoCredit": "Surry Mountain dam and reservoir. U.S. Army Corps of Engineers. Public domain. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:USACE_Surry_Mountain_Lake_and_Dam.jpg",
+      "licenceURL": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:USACE_Surry_Mountain_Lake_and_Dam.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/USACE_Surry_Mountain_Lake_and_Dam.jpg/1280px-USACE_Surry_Mountain_Lake_and_Dam.jpg",
+      "artist": "U.S. Army Corps of Engineers",
+      "license": "Public domain",
+      "licenseURL": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "downloadSha256": "d0ad71d756a2b35f9b95df4b1abf398fc03b219c23fc33c97c0b3e0905e6ebb4"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  },
+  "acadia": {
+    "field": {
+      "photoCredit": "Otter Cliffs on Acadia’s Ocean Path. John Manard. CC BY-SA 2.0. Resized for this gallery. The flight and field photograph have different viewpoints or light.",
+      "photoURL": "https://commons.wikimedia.org/wiki/File:Otter_Cliffs%2C_Ocean_Path%2C_Acadia_National_Park.jpg",
+      "licenceURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Otter_Cliffs%2C_Ocean_Path%2C_Acadia_National_Park.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/Otter_Cliffs%2C_Ocean_Path%2C_Acadia_National_Park.jpg/1280px-Otter_Cliffs%2C_Ocean_Path%2C_Acadia_National_Park.jpg",
+      "artist": "John Manard",
+      "license": "CC BY-SA 2.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "downloadSha256": "3e99031689906d7ba8fd55d62e771a8e9519f667b4cfcb5c044010150c31b11e"
+    },
+    "aerial": {
+      "credit": "The arrow marks the flight camera and heading. USDA National Agriculture Imagery Program via the USGS National Map.",
+      "source": "https://www.usgs.gov/the-national-map-data-delivery"
+    }
+  }
+}

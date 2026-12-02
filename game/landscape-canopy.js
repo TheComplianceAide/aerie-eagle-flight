@@ -1,0 +1,104 @@
+// The regional crown field owns one stable, world-fixed specimen per tree.
+window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textures,survey) {
+  const grid=world.treeGrid;
+  if(!textures||(!grid?.cell&&!survey))return null;
+  const firs=world.firTrees?new WeakSet(world.firTrees):null;
+  const reach=touch?1020:1680,span=320,extent=Math.ceil(reach/span)+1;
+  const base=window.aerieWoodland.geometry(T);
+  const material=window.aerieWoodland.material(T,world,params,surveyGLSL,textures,reach);
+  // The close botanically modelled tree controls its own replacement mask.
+  // Its original tree remains present until the close tree is actually drawn.
+  world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
+  const pairedRoots=new WeakSet(),blocks=new Map();let lastX=Infinity,lastZ=Infinity;
+  function eligible(t){return Number.isFinite(t.y)&&t.height>=5&&t.width>=2;}
+  // Match each original card to its surveyed tree so both use one fade range.
+  if(grid?.cell)scene.traverse(mesh=>{
+    if(mesh.name!=='Hardwood canopy'&&mesh.name!=='Surveyed spruce stand')return;
+    const geo=mesh.geometry,root=geo?.attributes.root||geo?.attributes.rootPosition;
+    const mat=mesh.material;
+    if(!root||!mat?.isShaderMaterial||!mat.userData.canopyRoot)return;
+    const paired=new Uint8Array(root.count);
+    for(let i=0;i<root.count;i++){
+      const x=root.getX(i),z=root.getZ(i);
+      const originals=grid.cells.get(grid.cell(x,z));
+      const original=originals?.find(t=>eligible(t)&&Math.abs(t.x-x)<.03&&Math.abs(t.z-z)<.03);
+      if(original){paired[i]=1;pairedRoots.add(original);}
+    }
+    geo.setAttribute('pairedCrown',new T.InstancedBufferAttribute(paired,1));
+    mat.userData.pairedCrownReach=reach;
+  });
+
+  function specimen(needle,height,phase,species){
+    const name=(typeof species==='string'?species:species?.name||'').toLowerCase();
+    if(needle){
+      if(name.includes('pine'))return phase<.36?7:6;
+      if(height<9)return 5;
+      if(name.includes('spruce'))return phase<.84?4:5;
+      if(name.includes('fir')||name.includes('hemlock'))return phase<.58?4:6;
+      return phase<.54?4:phase<.71?5:phase<.91?6:7;
+    }
+    if(name.includes('maple'))return 0;
+    if(name.includes('birch'))return 2;
+    if(name.includes('aspen')||name.includes('poplar'))return 3;
+    return Math.min(3,Math.floor(phase*4));
+  }
+  function block(bx,bz){
+    const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
+    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0;
+    function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null){
+      const phase=Math.sin(x*.0729+z*.0397)*1543.71;
+      roots.push(x,y,z,phase-Math.floor(phase));
+      const closure=survey?.closureAt(x,z)||0;
+      const spread=1.+(needle?.22:.42)*T.MathUtils.smoothstep(closure,.38,.83);
+      forms.push(height,width*spread,specimen(needle,height,phase-Math.floor(phase),species),(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
+      low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;
+    }
+    function cells(x0,z0,x1,z1,visit){
+      if(!grid?.cell)return false;
+      for(let j=Math.floor(z0/grid.size);j<=Math.floor(z1/grid.size);j++)for(let i=Math.floor(x0/grid.size);i<=Math.floor(x1/grid.size);i++){
+        const cell=grid.cells.get(grid.cell((i+.5)*grid.size,(j+.5)*grid.size));
+        if(cell)for(const tree of cell)if(visit(tree))return true;
+      }
+      return false;
+    }
+    function containsNative(x,z,r){
+      return cells(x-r,z-r,x+r,z+r,t=>t.height>=4&&Math.abs(t.x-x)<=r&&Math.abs(t.z-z)<=r&&
+        (t.x-x)*(t.x-x)+(t.z-z)*(t.z-z)<r*r);
+    }
+    cells(left,top,right,bottom,t=>{
+      if(t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&eligible(t)){
+        const fir=t.conifer??(firs?firs.has(t):world.region==='swiss'||world.region==='alaska');
+        append(t.x,t.y,t.z,t.height,t.width,fir,false,pairedRoots.has(t),t.aerieSpecies);
+      }
+      return false;
+    });
+    survey?.addInBlock(left,top,right,bottom,containsNative,append);
+    if(!roots.length)return null;
+    const geo=new T.InstancedBufferGeometry();
+    for(const name of ['position','uv','section'])geo.setAttribute(name,base.attributes[name]);
+    geo.setIndex(base.index);
+    geo.setAttribute('treeRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
+    geo.setAttribute('crownSize',new T.InstancedBufferAttribute(new Float32Array(forms),4));
+    geo.instanceCount=forms.length/4;
+    const mid=(high+low)*.5;
+    geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
+    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;scene.add(mesh);
+    return mesh;
+  }
+  function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
+  return {
+    update(camera){
+      const x=Math.floor(camera.position.x/span),z=Math.floor(camera.position.z/span);
+      if(x===lastX&&z===lastZ)return;
+      lastX=x;lastZ=z;const keep=new Set();
+      for(let j=z-extent;j<=z+extent;j++)for(let i=x-extent;i<=x+extent;i++){
+        if(Math.hypot(Math.max(0,Math.abs(i-x)-1)*span,Math.max(0,Math.abs(j-z)-1)*span)>reach)continue;
+        const key=i+','+j;keep.add(key);
+        if(!blocks.has(key))blocks.set(key,block(i,j));
+      }
+      for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}
+    },
+    reach,
+    dispose(){for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();}
+  };
+};

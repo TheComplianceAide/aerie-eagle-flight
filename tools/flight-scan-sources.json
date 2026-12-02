@@ -1,0 +1,118 @@
+[
+  {
+    "asset": "coastal_cliff_02",
+    "source": "https://polyhaven.com/a/coastal_cliff_02",
+    "license": "CC0-1.0",
+    "inputFaces": 943284,
+    "dimensionsMetres": [
+      40.92761421203613,
+      10.053207948803902,
+      8.647716045379639
+    ],
+    "levels": [
+      {
+        "vertices": 5064,
+        "triangles": 8397,
+        "relativeError": 0.002071309369057417
+      },
+      {
+        "vertices": 1020,
+        "triangles": 1449,
+        "relativeError": 0.005944643169641495
+      },
+      {
+        "vertices": 192,
+        "triangles": 209,
+        "relativeError": 0.017260951921343803
+      }
+    ],
+    "meshBytes": 160774
+  },
+  {
+    "asset": "namaqualand_cliff_02",
+    "source": "https://polyhaven.com/a/namaqualand_cliff_02",
+    "license": "CC0-1.0",
+    "inputFaces": 194080,
+    "dimensionsMetres": [
+      20.227500915527344,
+      7.183820992708206,
+      6.593420505523682
+    ],
+    "levels": [
+      {
+        "vertices": 5761,
+        "triangles": 8400,
+        "relativeError": 0.0016913891304284334
+      },
+      {
+        "vertices": 1206,
+        "triangles": 1449,
+        "relativeError": 0.00549613032490015
+      },
+      {
+        "vertices": 202,
+        "triangles": 210,
+        "relativeError": 0.018848730251193047
+      }
+    ],
+    "meshBytes": 175086
+  },
+  {
+    "asset": "boulder_01",
+    "source": "https://polyhaven.com/a/boulder_01",
+    "license": "CC0-1.0",
+    "inputFaces": 66122,
+    "dimensionsMetres": [
+      1.272135615348816,
+      1.0038301944732666,
+      1.8303342461585999
+    ],
+    "levels": [
+      {
+        "vertices": 2859,
+        "triangles": 3800,
+        "relativeError": 0.005853882059454918
+      },
+      {
+        "vertices": 424,
+        "triangles": 620,
+        "relativeError": 0.01902211271226406
+      },
+      {
+        "vertices": 77,
+        "triangles": 112,
+        "relativeError": 0.050662796944379807
+      }
+    ],
+    "meshBytes": 80980
+  },
+  {
+    "asset": "namaqualand_boulder_02",
+    "source": "https://polyhaven.com/a/namaqualand_boulder_02",
+    "license": "CC0-1.0",
+    "inputFaces": 97964,
+    "dimensionsMetres": [
+      2.5321422815322876,
+      0.8826377838850021,
+      1.2342629432678223
+    ],
+    "levels": [
+      {
+        "vertices": 2670,
+        "triangles": 3799,
+        "relativeError": 0.004780280403792858
+      },
+      {
+        "vertices": 544,
+        "triangles": 618,
+        "relativeError": 0.014604826457798481
+      },
+      {
+        "vertices": 113,
+        "triangles": 111,
+        "relativeError": 0.038064610213041306
+      }
+    ],
+    "meshBytes": 80428
+  }
+]

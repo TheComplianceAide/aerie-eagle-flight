@@ -1,0 +1,66 @@
+[
+  {
+    "species": "broadleaf",
+    "atlasColumn": 0,
+    "triangles": [
+      2386,
+      488
+    ]
+  },
+  {
+    "species": "broadleaf",
+    "atlasColumn": 1,
+    "triangles": [
+      2462,
+      648
+    ]
+  },
+  {
+    "species": "broadleaf",
+    "atlasColumn": 3,
+    "triangles": [
+      2386,
+      488
+    ]
+  },
+  {
+    "species": "broadleaf",
+    "atlasColumn": 4,
+    "triangles": [
+      2462,
+      648
+    ]
+  },
+  {
+    "species": "conifer",
+    "atlasColumn": 0,
+    "triangles": [
+      3754,
+      912
+    ]
+  },
+  {
+    "species": "conifer",
+    "atlasColumn": 2,
+    "triangles": [
+      3830,
+      816
+    ]
+  },
+  {
+    "species": "conifer",
+    "atlasColumn": 4,
+    "triangles": [
+      3754,
+      912
+    ]
+  },
+  {
+    "species": "conifer",
+    "atlasColumn": 6,
+    "triangles": [
+      3830,
+      816
+    ]
+  }
+]

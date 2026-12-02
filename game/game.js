@@ -26,6 +26,7 @@
   let yosemiteGranite;
   let gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
+    world?.landscape?.dispose();
     yosemiteGranite?.dispose();yosemiteGranite=null;
     if(world?.castleSurface){
       world.castleSurface.dispose();
@@ -596,7 +597,12 @@
     };
     manager.onError=url=>{failedAsset||=String(url).split("?")[0].split("/").pop()||"image";priorError?.(url);};
     try {
-      scene.userData.geodata=await window.prepareAerieGeodata(THREE,region,renderer.capabilities.maxTextureSize);
+      [scene.userData.geodata,scene.userData.flightRidges]=await Promise.all([
+        window.prepareAerieGeodata(THREE,region,renderer.capabilities.maxTextureSize),
+        window.prepareLandscapeRidges(region).catch(error=>{
+          console.warn('Using the existing regional elevation survey.',error);return null;
+        })
+      ]);
       const factory={swiss:window.makeWorld,alaska:window.makeAlaska,canyon:window.makeCanyon,yellowstone:window.makeYellowstone}[region];
       world=region==='yellowstone'?await factory(THREE,scene,departure):
         factory?await factory(THREE,scene):await window.makeAtlasWorld(THREE,scene,region);
@@ -611,7 +617,7 @@
       world.habitat=perchHabitat;
       perchRoute=window.makePerchRoute(THREE,world,region);
       world.launches.lookout=perchRoute.approach;
-      world.flightClearance=(x,z,altitude)=>Math.max((world.clearance||world.height)(x,z,altitude),perchHabitat.clearance(x,z),canopy?.clearance?.(x,z,altitude)??-Infinity,geology?.clearance?.(x,z)??-Infinity);
+      world.flightClearance=(x,z,altitude)=>Math.max((world.clearance||world.height)(x,z,altitude),perchHabitat.clearance(x,z),canopy?.clearance?.(x,z,altitude)??-Infinity,geology?.clearance?.(x,z)??-Infinity,world.landscape?.outcrops?.clearance(x,z)??-Infinity);
       world.windField=window.makeWindField(world,region);
       perching=window.makePerchFlight(THREE,world,perchHabitat,perchRoute);
       perchMarker=new THREE.Vector3();
@@ -659,6 +665,8 @@
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);
+      try{world.landscape=await window.installFlightLandscape(THREE,renderer,scene,world);}
+      catch(error){console.warn('Aerie is using the original land survey for '+region+'.',error);}
       if(region==='surry'&&renderer.capabilities.isWebGL2&&window.installSurryRockfill){
         try{scene.userData.surryFill=await window.installSurryRockfill(THREE,scene,world);}
         catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
@@ -1195,7 +1203,7 @@
     windSoarer.update(dt,s);
     if(fieldAudio&&soundOn)fieldAudio.update(s,world,dt,camera,perching.stage,perching.selected);
     updateWeather(elapsed);
-    world.update(dt,elapsed,player);updateLight?.(player,elapsed);updateMist?.(player,elapsed);updateOptics?.(player,elapsed);
+    world.update(dt,elapsed,player);world.landscape?.update?.(player,camera);updateLight?.(player,elapsed);updateMist?.(player,elapsed);updateOptics?.(player,elapsed);
     canopy?.update(player,elapsed,camera.position,camera);
     geology?.update(player,elapsed);
     fieldScenery?.update(player,elapsed);
