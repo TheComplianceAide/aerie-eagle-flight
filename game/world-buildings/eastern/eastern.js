@@ -96,12 +96,13 @@
       });
     }
     const collisionCells=new Map();
-    function indexSolid(r){if(r.solidIndexed||(!r.projected&&!r.scannedTriangles))return;r.solidIndexed=true;
+    function indexSolid(r){if(r.solidIndexed||(!r.projected&&!r.scannedTriangles&&!r.surveyForm))return;r.solidIndexed=true;
       const points=r.p,xs=points.map(q=>q[0]),zs=points.map(q=>q[1]);
       for(let i=Math.floor((Math.min(...xs)-4)/48);i<=Math.floor((Math.max(...xs)+4)/48);i++)for(let j=Math.floor((Math.min(...zs)-4)/48);j<=Math.floor((Math.max(...zs)+4)/48);j++){const k=i+','+j;if(!collisionCells.has(k))collisionCells.set(k,[]);collisionCells.get(k).push(r);}}
     const previousClearance=world.clearance||world.height,clearFn=(x,z,...args)=>{
       let floor=previousClearance.call(world,x,z,...args);if(!enabled||disposed)return floor;
       for(const r of collisionCells.get(Math.floor(x/48)+','+Math.floor(z/48))||[]){const a=r.projected;
+        if(r.surveyForm&&inside(r.surveyForm.roofRing,x,z))floor=Math.max(floor,r.surveyForm.height([x,z])+.06);
         if(a){const dx=x-a.ox,dz=z-a.oz,u=dx*a.dx+dz*a.dz,v=dx*a.nx+dz*a.nz;if(v>=-.12&&v<=a.depth+.06&&Math.abs(u-a.u)<=a.half+.05){const y=a.gable?a.peak-(a.peak-a.edge)*Math.abs(u-a.u)/a.half:a.peak-(a.peak-a.edge)*Math.max(0,v)/a.depth;floor=Math.max(floor,y+.07);}}
         if(r.scannedTriangles&&inside(r.p,x,z))for(const [a,b,c] of r.scannedTriangles){const x1=b[0]-a[0],z1=b[2]-a[2],x2=c[0]-a[0],z2=c[2]-a[2],det=x1*z2-z1*x2;
           if(Math.abs(det)<.003)continue;const px=x-a[0],pz=z-a[2],u=(px*z2-pz*x2)/det,v=(x1*pz-z1*px)/det;if(u>=0&&v>=0&&u+v<=1)floor=Math.max(floor,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])+.055);}
@@ -123,22 +124,88 @@
     }
     const mats={...facadeMaterials,roof:new T.MeshStandardMaterial({roughness:.88,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}),
       solid:new T.MeshStandardMaterial({vertexColors:true,roughness:.80,side:T.DoubleSide}),timber:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.85,side:T.DoubleSide}),stone:new T.MeshStandardMaterial({vertexColors:true,map:masonry,roughness:.95,side:T.DoubleSide})};
-    const roofGrain=wallTexture('roof grain','building-shingles.webp');
+    // The overlay previously hid the native modeled sash behind an opaque print.
+    // Keep the painted ring and hardware in front of the pane. Only the optical
+    // inset uses the world's actual photographed horizon and current sky.
+    const joins=mats.panes;
+    joins.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 bay=fract(vMapUv*4.);
+        bool inner=bay.x>.122 && bay.x<.887 && bay.y>.126 && bay.y<.903;
+        if(inner)discard;`);
+    };
+    joins.customProgramCacheKey=()=>'eastern-open-window-surround';
+    mats.glass=new T.MeshStandardMaterial({roughness:.23,vertexColors:true,side:T.DoubleSide});
+    scene.userData.buildingLight?.glaze(mats.glass,1.16);
+    const roofGrain=wallTexture('roof relief',swatchPath+'eastern-roof-relief.webp');
+    roofGrain.colorSpace=T.NoColorSpace;
     mats.roof.onBeforeCompile=shader=>{
       shader.uniforms.eastRoofGrain={value:roofGrain};
-      shader.vertexShader='varying vec2 eastRoofXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n eastRoofXZ=position.xz;');
-      shader.fragmentShader='varying vec2 eastRoofXZ; uniform sampler2D eastRoofGrain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-        float surface=dot(texture2D(eastRoofGrain,eastRoofXZ/2.72).rgb,vec3(.24,.56,.20));
-        diffuseColor.rgb=(.68*diffuseColor.rgb+vec3(.018,.020,.022))*clamp(.67+surface*.91,.70,1.31);`);
+      shader.vertexShader='attribute vec3 eastCourse; varying vec3 eastFinish;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n eastFinish=eastCourse;');
+      shader.fragmentShader='varying vec3 eastFinish; uniform sampler2D eastRoofGrain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 surface=texture2D(eastRoofGrain,eastFinish.xy).rg;
+        float sheet=step(.5,eastFinish.z), membrane=step(1.5,eastFinish.z);
+        float facet=mix(surface.r,surface.g,sheet);
+        float relief=mix(facet,.5,membrane);
+        diffuseColor.rgb=(diffuseColor.rgb+vec3(.004))*mix(.70,1.34,relief);`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
+        vec3 cx=cross(py,normal),cy=cross(normal,px);
+        float det=dot(px,cx), bumpHeight=mix(.020,.038,sheet)*relief;
+        vec3 gradient=sign(det)*(dFdx(bumpHeight)*cx+dFdy(bumpHeight)*cy);
+        normal=normalize(max(abs(det),.00000001)*normal-gradient);`);
     };
     const assetBase=window.easternBuildingAssetBase||'world-buildings/eastern/assets/';
     let atlas=null,profileData={},enabled=true,finished=false,focus=null,disposed=false;
     const tint=new T.Color(),pal={shadow:0x48453d,soffit:0xc5bfb0,cedar:0xb4a48d,stone:0xbcb8a7,lead:0x747d7a,wood:0xc4b6a4,brick:0xb1856b};
+    function makeSurveyForm(r,model){
+      const [style,orientation,offset,low,rise]=model;
+      const A=axes(r.p),axis0=[A.dx,A.dz],axis1=[-A.dz,A.dx];
+      const along=orientation?axis1:axis0,across=orientation?axis0:axis1;
+      const halfU=(orientation?A.w:A.l)/2,halfV=(orientation?A.l:A.w)/2;
+      const u=q=>((q[0]-A.cx)*along[0]+(q[1]-A.cz)*along[1])/halfU;
+      const v=q=>((q[0]-A.cx)*across[0]+(q[1]-A.cz)*across[1])/halfV;
+      const planes=style===0?[()=>0]:style===3?[q=>(1+v(q))/2]:[q=>(1+v(q))/(1+offset),q=>(1-v(q))/(1-offset)];
+      if(style===2)planes.push(q=>(1+u(q))*halfU/halfV,q=>(1-u(q))*halfU/halfV);
+      const height=q=>r.base+low+rise*Math.min(...planes.map(f=>f(q)));
+      // The original eaves and fascia project up to 0.38 m beyond the wall.
+      // Close the raised band around those solids and carry the new roof to its drip edge.
+      const complete=Boolean(model[5]),sign=area(r.p)>0?1:-1;
+      function expanded(amount){
+        return r.p.map((a,i)=>{
+          const b=r.p[(i+1)%r.p.length],z=r.p[(i+r.p.length-1)%r.p.length],l0=distance(z,a),l1=distance(a,b);
+          const nx0=(a[1]-z[1])*sign/l0,nz0=(z[0]-a[0])*sign/l0,nx1=(b[1]-a[1])*sign/l1,nz1=(a[0]-b[0])*sign/l1;
+          const scale=Math.min(amount*2.3,amount/Math.max(.20,1+nx0*nx1+nz0*nz1));
+          return [a[0]+(nx0+nx1)*scale,a[1]+(nz0+nz1)*scale];
+        });
+      }
+      const wallRing=complete?expanded(.43):r.p,roofRing=complete?expanded(.54):r.p;
+      const footprint=T.ShapeUtils.triangulateShape(roofRing.map(([x,z])=>new T.Vector2(x,z)),[]),faces=[];
+      for(const triangle of footprint){
+        for(let i=0;i<planes.length;i++){
+          let polygon=triangle.map(k=>roofRing[k]);
+          for(let j=0;j<planes.length&&polygon.length;j++){
+            if(i===j)continue;
+            const above=q=>planes[j](q)-planes[i](q),clipped=[];
+            let a=polygon.at(-1),fa=above(a);
+            for(const b of polygon){
+              const fb=above(b);
+              if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb);clipped.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);}
+              if(fb>=0)clipped.push(b);a=b;fa=fb;
+            }
+            polygon=clipped;
+          }
+          for(let j=1;j<polygon.length-1;j++){const face=[polygon[0],polygon[j],polygon[j+1]];if(Math.abs(area(face))>.003)faces.push(face);}
+        }
+      }
+      return {planes,height,faces,complete,wallRing,roofRing};
+    }
+
     function geometryFor(cell,probe=false){
-      const bins={};const add=(m,pts,color,uv)=>{if(probe)return;const B=bins[m]||=( {p:[],c:[],uv:[]} );tint.setHex(color);for(const k of (pts.length===3?[0,1,2]:[0,1,2,0,2,3])){B.p.push(...pts[k]);if(m!=='roof')B.c.push(tint.r,tint.g,tint.b);if(uv)B.uv.push(...uv[k]);else if(m==='timber'||m==='stone')B.uv.push((k===1||k===2)?distance([pts[0][0],pts[0][2]],[pts[1][0],pts[1][2]])/2.2:0,k<2?0:Math.abs(pts[2][1]-pts[0][1])/2.2);}};
+      const bins={};const add=(m,pts,color,uv)=>{if(probe)return;const B=bins[m]||=( {p:[],c:[],uv:[]} );tint.setHex(color);for(const k of (pts.length===3?[0,1,2]:[0,1,2,0,2,3])){B.p.push(...pts[k]);if(m!=='roof')B.c.push(tint.r,tint.g,tint.b);else if(courses)(B.course||=[]).push(...courses[k]);if(uv)B.uv.push(...uv[k]);else if(m==='timber'||m==='stone')B.uv.push((k===1||k===2)?distance([pts[0][0],pts[0][2]],[pts[1][0],pts[1][2]])/2.2:0,k<2?0:Math.abs(pts[2][1]-pts[0][1])/2.2);}};
       const point=(q,y)=>[q[0],y,q[1]];
       const uvRoof=(r,pts)=>{const a=atlas?.entries[r.id];if(!a)return null;const [index,left,top,right,bottom]=a,[cols,rows,size,pad]=atlas.grid,u=(index%cols)*size+pad,v=Math.floor(index/cols)*size+pad;return pts.map(([x,y,z])=>[(u+(size-2*pad)*Math.max(0,Math.min(1,(x-left)/(right-left))))/(cols*size),1-(v+(size-2*pad)*Math.max(0,Math.min(1,(z-top)/(bottom-top))))/(rows*size)]);};
-      const representations=[];
+      const representations=[];let courses=null;
       for(const r of cell.records){
         if(r.shoreArchitecture){const native=r.shoreArchitecture;r.plates=0;r.details=native.draws;r.triangles=native.triangles;r.fullWalls=false;r.windowLights=0;r.porch=false;representations.push([r.id,r.group,r.kind,0,r.details,r.triangles,false,0,false,0]);continue;}
         r.windowLights=0;r.fullWalls=false;r.porch=false;const p=r.p,h=r.eave,base=r.base,ccw=area(p)>0?1:-1,shape=r.shape,photo=atlas?.entries[r.id]&&!atlas.rejected?.[r.id]&&!r.protectRoof;let triangles=0,plates=0,details=0;
@@ -150,7 +217,17 @@
         const plate=pts=>{
           if(!photo&&!regionalRoof)return;
           const lifted=pts.map(q=>[q[0],q[1]+.055,q[2]]);
-          if(photo){add('roof',lifted,0xffffff,uvRoof(r,lifted));plates++;}
+          if(photo){
+            const a=lifted[0],b=lifted[1],c=lifted[2],p1=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]),p2=new T.Vector3(c[0]-a[0],c[1]-a[1],c[2]-a[2]);
+            const normal=p1.cross(p2).normalize();if(normal.y<0)normal.negate();
+            const fallback=r.roofAxes||=(axes(p)),pitch=Math.hypot(normal.x,normal.z);
+            // Courses follow each physical roof plane. Metal panels run downslope.
+            const tx=pitch>.025?normal.z/pitch:fallback.dx,tz=pitch>.025?-normal.x/pitch:fallback.dz;
+            const finish=shape.includes('flat')?2:shape==='lakeside gable'&&r.rand>.81?1:0;
+            const scale=finish===1?2.65:1.62;
+            courses=lifted.map(([x,y,z])=>[((x-r.x)*tx+(z-r.z)*tz)/scale,(-(x-r.x)*tz+(z-r.z)*tx)/(scale*Math.max(.43,normal.y)),finish]);
+            add('roof',lifted,0xffffff,uvRoof(r,lifted));courses=null;plates++;
+          }
           else{
             const A=roofAxis,metal=r.kind==='outbuilding'||shape.includes('flat')||r.rand>.84;
             const scale=metal?3.1:2.15,uv=lifted.map(([x,y,z])=>[((x-A.cx)*A.dx+(z-A.cz)*A.dz)/scale,((z-A.cz)*A.dx-(x-A.cx)*A.dz)/scale]);
@@ -162,6 +239,7 @@
         const land=shape==='survey'?r.roof:null;
         const cross=(x,z)=>land?-(x-land.center[0])*land.axis[1]+(z-land.center[1])*land.axis[0]:0;
         const roofY=(x,z)=>land?(land.measuredHeight?land.measuredHeight(x,z):h+land.rise*Math.max(0,1-Math.abs(cross(x,z))/land.halfWidth)):h;
+        if(!r.surveyForm?.complete){
         if(shape==='lakeside gable'||shape==='lakeside flat'||shape==='hip'){
           const a=r.length/2+(shape==='hip'?.45:.38),b=r.width/2+(shape==='hip'?.45:.33),k=shape==='hip'?Math.max(.05,a-b*.85):a;
           const F=(u,v,y)=>point(r.F(u,v),y),z0=h+(shape==='hip'?0:-.10),top=h+r.rise+(shape==='hip'?0:.06);
@@ -202,11 +280,12 @@
             if(poly.length>2){const tris=T.ShapeUtils.triangulateShape(poly.map(([x,z])=>new T.Vector2(x,z)),[]);for(const t of tris)plate(t.map(i=>point(poly[i],roofY(...poly[i]))));}
           }
         }
+        }
         // Lidar residuals retain only the contiguous pieces that rise above the
         // native roof. Lower returns leave the existing watertight roof in place.
         r.measuredFacets=0;
         const scan=profileData[r.id];
-        if(scan&&(land||shape==='hip')&&!r.protectRoof&&photo){
+        if(scan&&(!r.surveyForm||!r.surveyForm.complete)&&(land||shape==='hip')&&!r.protectRoof&&photo){
           const measured=scan.p,indices=scan.i,offset=scan.o,verts=[],supported=[],edge=new Map();
           let minShape;
           if(land)minShape=roofY;
@@ -229,6 +308,10 @@
             if(r.measuredFacets&&!r.scannedTriangles)r.scannedTriangles=tris;
           }
         }
+        if(r.surveyForm){
+          const form=r.surveyForm;
+          for(const tri of form.faces)plate(tri.map(q=>point(q,form.height(q))));
+        }
         const civic=r.kind==='brick'||r.kind==='theatre',domestic=r.kind==='house'||r.kind==='lakeside'||r.kind==='resort outbuilding'||r.kind==='measured shore';
         // Fascias, soffits and sheet-metal drip edges are separate surfaces. Use
         // measured plan returns, including the re-entrant corners on lakefronts.
@@ -237,7 +320,12 @@
         for(let i=0;i<p.length;i++){
           const a=p[i],b=p[(i+1)%p.length],L=frontRun[i];if(L<.55)continue;
           const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L,nx=ccw*dz,nz=-ccw*dx;
-          const P=(u,y,n)=>[a[0]+dx*u+nx*n,y,a[1]+dz*u+nz*n];
+          let upperBand=null;
+          const P=(u,y,n)=>{
+            if(!upperBand)return [a[0]+dx*u+nx*n,y,a[1]+dz*u+nz*n];
+            const [first,last]=upperBand,t=u/L;
+            return [first[0]+(last[0]-first[0])*t+nx*n,y,first[1]+(last[1]-first[1])*t+nz*n];
+          };
           const face=(m,l,rr,lo,hi,offset,c)=>decorate(m,[P(l,lo,offset),P(rr,lo,offset),P(rr,hi,offset),P(l,hi,offset)],c);
           if(shape==='special')continue;
           const rand=r.rand,H=h-base;
@@ -269,8 +357,43 @@
               for(let j=0;j<=count;j++){const u=.22+(L-.44)*j/count;face('solid',u-.14,u+.14,lo,h-.23,.16,0xaaa99a);}
             }
           }
+          if(r.surveyForm){
+            const form=r.surveyForm;upperBand=[form.wallRing[i],form.wallRing[(i+1)%p.length]];
+            // The virtual form is continuous. Its edge intersections provide true
+            // gable and hip returns along this surveyed exterior wall.
+            const stations=[0,L];
+            for(let f=0;f<form.planes.length;f++)for(let j=f+1;j<form.planes.length;j++){
+              const A=form.planes[f](a)-form.planes[j](a),B=form.planes[f](b)-form.planes[j](b);
+              if(A*B<0)stations.push(L*A/(A-B));
+            }
+            stations.sort((a,b)=>a-b);
+            for(let j=0;j+1<stations.length;j++){
+              const l=stations[j],rr=stations[j+1];if(rr-l<.015)continue;
+              const height=u=>{const v=P(u,0,0);return form.height([v[0],v[2]]);};
+              const low=h-.14,yl=Math.max(low,height(l)),yr=Math.max(low,height(rr));
+              const wall=brickFront?'brick':isShake?'shakes':'boards';
+              const palette=brickFront?(r.rand>.5?0xf0dfc7:0xe1c5b3):isShake?0xe4d9c4:industrial?(r.rand<.33?0xc0bbae:0xd0cebd):bodyColor;
+              if(Math.max(yl,yr)>low+.03)decorate(wall,[P(l,low,.035),P(rr,low,.035),P(rr,yr,.035),P(l,yl,.035)],palette,[[l/2.72,0],[rr/2.72,0],[rr/2.72,(yr-low)/2.72],[l/2.72,(yl-low)/2.72]]);
+              decorate('solid',[P(l,yl-.12,.05),P(rr,yr-.12,.05),P(rr,yr+.03,.05),P(l,yl+.03,.05)],pal.soffit);
+            }
+            // An entire additional storey can continue existing registered bay
+            // stations. Partial slopes and unfenestrated industrial walls stay closed.
+            const central=reg==='surry'&&Math.hypot(r.x-1933,r.z-4530)<560;
+            if(!frontProtected&&!lakeProtected&&L>4.6&&(dwelling||brickFront||industrial&&central)){
+              const count=Math.min(20,Math.max(1,house?(central?Math.round(L/4.25):Math.floor(L/3.8)):industrial?Math.round(L/4.96):Math.floor(L/3.45)));
+              for(let col=0;col<count;col++){
+                const u=(col+.5)*L/count,peak=form.height([a[0]+u*dx,a[1]+u*dz]);
+                if(peak-h<2.60||industrial&&((col+Math.round(rand*12))%9===0))continue;
+                const width=Math.min(industrial?1.75:1.33,L/count*.47),cy=h+1.36;
+                light(u,cy,width,1.47,col+9);
+                face('solid',u-width*.39,u+width*.39,cy-.032,cy+.032,.15,0xb8b5a5);
+                face('solid',u-.029,u+.029,cy-.57,cy+.57,.15,0xc4bdae);
+              }
+            }
+            upperBand=null;
+          }
           const gabled=shape==='gable'||shape==='lakeside gable';
-          if(gabled&&dwelling&&p.length===4&&L<Math.max(...frontRun)*.88&&r.rise>.58&&L>=3.5){
+          if(!r.surveyForm?.complete&&gabled&&dwelling&&p.length===4&&L<Math.max(...frontRun)*.88&&r.rise>.58&&L>=3.5){
             const rise=r.rise,top=h+rise,mid=L*.5,shade=rand>.49?0xc6bba2:bodyColor;
             decorate(isShake?'shakes':'boards',[P(0,h-.08,.041),P(L,h-.08,.041),P(mid,top-.075,.041)],shade,[[0,0],[L/2.72,0],[mid/2.72,rise/2.72]]);
             for(const u of [0,L])decorate('solid',[P(u,h-.16,.115),P(mid,top-.16,.115),P(mid,top+.075,.115),P(u,h+.075,.115)],0xd3cab4);
@@ -281,7 +404,14 @@
             if(w<.65||hh<.61||u-w/2<.05||u+w/2>L-.05)return;
             const v=(Math.floor(rand*16)+num*3+i*5)%16,col=v%4,row=Math.floor(v/4),l=(col+.02)/4,rgt=(col+.98)/4,t=1-(row+.02)/4,bot=1-(row+.98)/4;
             const t0=cy-hh/2,t1=cy+hh/2,hal=w/2;
-            quad('panes',u-hal,u+hal,t0,t1,.225,0xf2efe5,[[l,bot],[rgt,bot],[rgt,t],[l,t]]);
+            // Physical reveal between the exterior casing and the inset reflective glass.
+            // The native sash stays in front of the glazing where its trim is built in 3D.
+            const left=u-hal+w*.106,right=u+hal-w*.108,low=t0+hh*.107,high=t1-hh*.097;
+            const rebate=.082,casing=.204;
+            face('glass',left,right,low,high,rebate,0x465454);
+            for(const side of [left,right])decorate('solid',[P(side,low,rebate),P(side,high,rebate),P(side,high,casing),P(side,low,casing)],0xb7aa91);
+            decorate('solid',[P(left,high,rebate),P(right,high,rebate),P(right,high,casing),P(left,high,casing)],0x888474);
+            quad('panes',u-hal,u+hal,t0,t1,casing,0xf2efe5,[[l,bot],[rgt,bot],[rgt,t],[l,t]]);
             decorate('solid',[P(u-hal-.09,t0-.07,.08),P(u+hal+.09,t0-.07,.08),P(u+hal+.09,t0-.07,.30),P(u-hal-.09,t0-.07,.30)],0xcfbf9e);
             face('solid',u-hal-.09,u+hal+.09,t0-.14,t0-.07,.30,0x9b9685);r.windowLights=(r.windowLights||0)+1;
           }
@@ -334,7 +464,7 @@
 
           const isGable=shape==='gable'||shape==='lakeside gable',actualEdge=isGable?L>=Math.max(...frontRun)*.88:true;
           const rim=(t,off)=>land?roofY(a[0]+dx*t+nx*off,a[1]+dz*t+nz*off):civic?h+.58:h;
-          if(actualEdge){
+          if(actualEdge&&!r.surveyForm?.complete){
             const over=land?.24:shape==='gable'?.24:shape==='hip'?.48:shape.startsWith('lakeside')?.36:.15,upper=shape.startsWith('lakeside')?-.10:0;
             const A=rim(0,over)+upper,B=rim(L,over)+upper;
             decorate('solid',[P(0,A-.22,over),P(L,B-.22,over),P(L,B+.016,over),P(0,A+.016,over)],civic?0x9c9482:pal.soffit);
@@ -386,7 +516,7 @@
       if(probe)return representations;
       const g=new T.Group();g.name='Eastern roofs and receivers '+cell.slot;
       for(const [m,b] of Object.entries(bins)){
-        const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));if(b.uv.length)geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));if(b.c.length)geo.setAttribute('color',new T.Float32BufferAttribute(b.c,3));geo.computeVertexNormals();geo.computeBoundingSphere();const mesh=new T.Mesh(geo,mats[m]);mesh.name='Eastern '+m;mesh.receiveShadow=true;g.add(mesh);
+        const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));if(b.course)geo.setAttribute('eastCourse',new T.Float32BufferAttribute(b.course,3));if(b.uv.length)geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));if(b.c.length)geo.setAttribute('color',new T.Float32BufferAttribute(b.c,3));geo.computeVertexNormals();geo.computeBoundingSphere();const mesh=new T.Mesh(geo,mats[m]);mesh.name='Eastern '+m;mesh.receiveShadow=true;g.add(mesh);
       }return g;
     }
     // Exact roof edges for the small number of individually modelled structures.
@@ -438,7 +568,12 @@
     scene.userData.easternBuildings=api;world.clearance=clearFn;
     api.ready=Promise.all([fetch(window.aerieAssetURL?.(assetBase+reg+'-roofs.json')||assetBase+reg+'-roofs.json').then(r=>{if(!r.ok)throw Error('Eastern roof lookup '+r.status);return r.json()}),new T.TextureLoader().loadAsync(assetBase+reg+'-survey-roofs.webp'),reg==='surry'?Promise.resolve({}):fetch(window.aerieAssetURL?.(assetBase+reg+(reg==='dixville'?'-lidar':'-profiles')+'.json')||assetBase+reg+(reg==='dixville'?'-lidar':'-profiles')+'.json').then(r=>{if(!r.ok)throw Error('Eastern roof profile '+r.status);return r.json()})]).then(([index,texture,profiles])=>{
       if(disposed){texture.dispose();return api;}
-      atlas=index;profileData=profiles;stats.lidarCandidateCount=Object.keys(profiles).length;stats.sourceAtlas=Object.keys(index.entries).length;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer?.capabilities?.getMaxAnisotropy?.()||1);mats.roof.map=texture;mats.roof.needsUpdate=true;
+      atlas=index;profileData=profiles;
+      const forms=index.measuredForms||{};
+      for(const [id,model] of Object.entries(forms)){
+        const r=byId.get(id);if(r&&!r.protectRoof&&!r.keepFront&&r.shape!=='special'){r.surveyForm=makeSurveyForm(r,model);indexSolid(r);}
+      }
+      stats.surveyedRoofForms=Object.keys(forms).length;stats.lidarCandidateCount=Object.keys(profiles).length;stats.sourceAtlas=Object.keys(index.entries).length;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer?.capabilities?.getMaxAnisotropy?.()||1);mats.roof.map=texture;mats.roof.needsUpdate=true;
       findSpecialSurfaces();finished=true;if(focus)update(...focus);return api;
     });
     return api;

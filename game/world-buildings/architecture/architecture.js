@@ -53,6 +53,7 @@ window.installWorldArchitecture=function(T,scene,world,renderer){
  scene.add(group);architectureShadows(T,scene,world,group,facilities);let on=false;
  function setEnabled(v){on=!!v;group.visible=on;for(const x of originals)x.apply(on);}
  const stats={region,features:facilities,triangles,batches:group.children.length,preview:previews[region]||null};setEnabled(true);
+ if(region==='labrador')window.installSouthCampLight(T,scene,world,group,originals);
  return {group,stats,getStats:()=>stats,setEnabled,get enabled(){return on;},dispose(){setEnabled(false);scene.remove(group);group.children.forEach(m=>{m.geometry.dispose();m.material.dispose();m.userData.archTexture?.dispose();});originals.forEach(x=>x.dispose?.());textures.forEach(t=>t.dispose());}};
 };
 window.aerieArchitecturePreviewSites=previews;
@@ -525,17 +526,41 @@ models.dixville=ctx=>{
 models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
  const house=scene.getObjectByName('Lakeside camp cabin');if(!house)return;
  house.updateWorldMatrix(true,false);const p=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(house.matrixWorld).toArray();
- // Estimated standing seams on the cabin’s pale metal roof follow its existing pitch.
+ // Replace the duplicate main roof and seams with a single surface. Keeping both
+ // sets made a dark, double-width stripe on every sheet at flight distance.
  const rb=-2.98,rf=2.99,half=2.33,h=2.38,r=.73;
- for(const side of [-1,1])for(let i=0;i<13;i++){const z0=rb+i*.46,z1=Math.min(rf,z0+.46);if(z0>=rf)continue;
-  const edges=[0,.060,.104,.355,.411,.46].map(x=>Math.min(z0+x,z1)),ds=[.010,.019,.008,.010,.019,.01];
-  for(let j=1;j<edges.length;j++){const plane=(x,e,d)=>p(side*x,h+r*(1-x/half)+d,e);
-   const A=plane(.04,edges[j-1],ds[j-1]),B=plane(half,edges[j-1],ds[j-1]),C=plane(half,edges[j],ds[j]),D=plane(.04,edges[j],ds[j]);
-   const sheetU=z=>side>0?(z-rb)/(rf-rb):1-(z-rb)/(rf-rb);
-   const tint=[0xf8f9f6,0xeef1ee,0xf7f7f0,0xf3f4ee,0xe4e8e4][j-1];
-   face('campZinc',tint,[A,B,C,D],[[sheetU(edges[j-1]),1],[sheetU(edges[j-1]),0],[sheetU(edges[j]),0],[sheetU(edges[j]),1]]);
+ const roofMesh=house.getObjectByName('Cabin roof'),seams=house.getObjectByName('Cabin seam');
+ if(roofMesh){
+  const old=roofMesh.geometry,positions=old.attributes.position,keep=[];
+  for(let i=0;i<positions.count;i+=3){
+   const isMain=[i,i+1,i+2].every(j=>positions.getY(j)>2.27&&positions.getZ(j)>rb-.02);
+   if(!isMain)keep.push(i,i+1,i+2);
   }
-  tag('three-dimensional galvanized roofing sheets');
+  const replacement=old.clone();replacement.setIndex(keep);
+  originals.push({apply:on=>{roofMesh.geometry=on?replacement:old;},dispose:()=>replacement.dispose()});
+ }
+ if(seams){const was=seams.visible;originals.push({apply:on=>{seams.visible=on?false:was;}});}
+ for(const side of [-1,1]){
+  const plane=(x,z,d=0)=>p(side*x,h+r*(1-x/half)+.012+d,z);
+  const sheetCount=13,spacing=(rf-rb)/sheetCount;
+  for(let i=0;i<sheetCount;i++){
+   const z=rb+i*spacing,end=z+spacing;
+   const sections=[[z,0],[z+.016,.019],[z+.026,.021],[z+.037,0],[end,0]];
+   for(let j=1;j<sections.length;j++){
+    const [a,b]=[sections[j-1],sections[j]];
+    const A=plane(.027,a[0],a[1]),B=plane(half,a[0],a[1]),C=plane(half,b[0],b[1]),D=plane(.027,b[0],b[1]);
+    const ua=(a[0]-rb)/(rf-rb),ub=(b[0]-rb)/(rf-rb);
+    face('campZinc',j===3?0xd6d9cf:0xf4f4e8,[A,B,C,D],[[ua,1],[ua,0],[ub,0],[ub,1]]);
+   }
+   // Roofers fold adjacent sheets over one another and close the rake at the ends.
+   const z1=Math.min(end,rf);
+   face('metal',0xacae9f,[plane(half,z),plane(half,z1),plane(half,z1,-.041),plane(half,z,-.041)]);
+   tag('three-dimensional galvanized roofing sheets');
+  }
+  for(let z=rb;z<rf-.005;z+=1.48){
+   const end=Math.min(z+1.51,rf);
+   face('campZinc',0xf1efdf,[plane(0,z,.038),plane(.128,z,.019),plane(.128,end,.019),plane(0,end,.038)],[[.63,1],[.63,.94],[.85,.94],[.85,1]]);
+  }
  }
  for(const side of [-1,1]){for(let u=rb+.20;u<rf;u+=.57){beam(p(side*2.014,2.305,u),p(side*2.32,2.28,u),.082,.11,0x9a8d77,'wood');}beam(p(side*2.37,2.32,rb),p(side*2.37,2.32,rf),.084,.105,0xb7ae93);}
  // The print shows open grade below weather-stained vertical cladding, with
@@ -604,6 +629,27 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
   function groundAt(x,z){for(const [A,B,C] of landFaces){const dx=B.x-A.x,dz=B.z-A.z,ex=C.x-A.x,ez=C.z-A.z,det=dx*ez-dz*ex;if(Math.abs(det)<1e-10)continue;
    const u=((x-A.x)*ez-(z-A.z)*ex)/det,v=(dx*(z-A.z)-dz*(x-A.x))/det;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)return A.y+u*(B.y-A.y)+v*(C.y-A.y);
   }return -.54;}
+  // The siding ends above a raised sill. Short piers carry that sill into
+  // the local terrain on the descending side of the cabin.
+  const pad=house.getObjectByName('Compacted mineral landing under the porch steps').geometry;
+  const padPos=pad.attributes.position,padIdx=pad.index;
+  function padAt(x,z){
+   for(let i=0;i<padIdx.count;i+=3){
+    const [a,b,c]=[0,1,2].map(j=>padIdx.getX(i+j)),ax=padPos.getX(a),az=padPos.getZ(a);
+    const bx=padPos.getX(b)-ax,bz=padPos.getZ(b)-az,cx=padPos.getX(c)-ax,cz=padPos.getZ(c)-az,det=bx*cz-bz*cx;
+    if(Math.abs(det)<1e-8)continue;
+    const u=((x-ax)*cz-(z-az)*cx)/det,v=(bx*(z-az)-bz*(x-ax))/det;
+    if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)return padPos.getY(a)+u*(padPos.getY(b)-padPos.getY(a))+v*(padPos.getY(c)-padPos.getY(a));
+   }
+   return null;
+  }
+  for(const x of [-1.91,1.91])for(const z of [-3.94,-2.31,-.66,.96,2.58]){
+   const bed=padAt(x,z);if(bed===null||bed>=-.20)continue;
+   const cap=Math.min(-.21,bed+.13);
+   box(p,x,z,bed-.12,cap,.40,.43,0xa49c83,'stone');
+   box(p,x,z,cap,-.14,.22,.25,0x99866b,'wood');
+   tag('grade-fitted bearing piers');
+  }
   for(const [x,z] of [[-1.66,3.17],[1.21,3.15]]){const y=groundAt(x,z);beam(p(x,y+.053,3.52),p(x+.018,-.19,2.75),.19,.115,0x766047,'wood');}
   const ps=[],cs=[],ix=[],nx=34,nz=12;
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const x=-2.32+i*4.24/nx,z=2.52+j*1.34/nz;ps.push(...p(x,groundAt(x,z)+.040,z));let opacity=0;

@@ -932,3 +932,17 @@ See private-yosemite-granite/CREDITS.md for source records and modifications.
 Regional building scenery
 OpenStreetMap contributors supply the mapped building footprints under the Open Database License. Surveys and photography are credited by world and building in world-buildings/CREDITS.md.
 https://www.openstreetmap.org/copyright
+
+Sakrisøy rorbuer and Reine village. Sakrisøy footprint, pier, footway and stockfish-rack database © OpenStreetMap contributors (ODbL 1.0), roof elevations © Kartverket (CC BY 4.0). Cropped and tiled material atlas sakris-materials.webp derives from Nelson Minar, “Lofoten rorbuer Sakrisøy,” July 3, 2011, and is distributed under CC BY-SA 2.0. Reine facade samples and inferred openings adapted from Cappo80, “Reine vista dal Reinebringen,” August 2022 (CC BY 4.0). Further model and asset notes in world-buildings/western/NORWAY.md.
+https://www.openstreetmap.org/copyright
+https://www.kartverket.no/en/api-and-data/terms-of-use
+https://commons.wikimedia.org/wiki/File:Lofoten_rorbuer_Sakris%C3%B8y.jpg
+https://creativecommons.org/licenses/by-sa/2.0/
+https://commons.wikimedia.org/wiki/File:Reine_vista_dal_Reinebringen.JPG
+https://creativecommons.org/licenses/by/4.0/
+
+Mendenhall Glacier Visitor Center textures. Joe Mabel, “Mendenhall Glacier Visitor Center 01”, August 2023, CC BY-SA 4.0. Cropped and tiled masonry in mendenhall-foundation.webp. Reywas92, “Mendenhall Visitor Center”, CC BY-SA 3.0. Cropped and tiled siding in mendenhall-gallery-cladding.webp. Each adapted texture retains its source license. Other facility references are recorded in world-buildings/CREDITS.md.
+https://commons.wikimedia.org/wiki/File:Mendenhall_Glacier_Visitor_Center_01.jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+https://commons.wikimedia.org/wiki/File:Mendenhall_Visitor_Center.JPG
+https://creativecommons.org/licenses/by-sa/3.0/

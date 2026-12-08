@@ -1,0 +1,17 @@
+## Eastern roof surveys and windows
+
+The Connecticut River Lot 6 lidar survey supplies the Keene, Lake Winnipesaukee and Dixville roof fits. The NOAA-hosted western Maine survey supplies the Moosehead fits. The bake tested 7,798 ordinary source footprints. The game uses 229 complete roof profiles and 20 partial corrections. A partial correction retains the existing roof wherever it rises above the surveyed surface. The model tests two orientations, gable, hip, shed and flat forms, footprint coverage and returns withheld from fitting. Accepted fits have an 80th-percentile held-out height error at or below 0.65 m. Survey dates, mapped footprint alignment, terrain grade and simplified roof forms limit fidelity. Heights are relative to local ground. [USGS Connecticut River Lot 6](https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017/ept.json) · [NOAA Digital Coast, western Maine point cloud](https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/entwine/geoid18/6264/ept.json)
+
+The 6,991 revised roof swatches derive from the previously registered 2023 New Hampshire and 2018 Maine NAIP photographs. Each swatch estimates the roof pigment inside its mapped footprint and reduces vegetation, acquisition-day shadows and color extended past the physical roof edge. The game lights the resulting roof in its current scene. Shingle courses and standing seams reuse Aerie’s distributed material scans and follow the slope of each modeled roof plane. The native region-specific horizon and sky illuminate the inset glass. The original bay stations guide the window openings. The modeled depth, upper-story bay spacing, surface material, eave extension and painted trim are architectural estimates. Individually projected and bespoke surfaces retain their native representations. [USDA National Agriculture Imagery Program](https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP2023_CONUS/ImageServer) · [Maine GeoLibrary 2018 NAIP](https://gis.maine.gov/image/rest/services/NAIP/orthoNaip2018/ImageServer)
+
+| Region | Registered eastern-layer records | Records with revised roof pigment, panes or profiles | Roof pigments | Fitted profiles | Complete profiles | Window assemblies |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Keene / Surry | 4,055 | 3,952 | 3,553 | 144 | 130 | 37,417 |
+| Winnipesaukee | 3,864 | 3,803 | 3,309 | 101 | 96 | 66,183 |
+| Moosehead | 138 | 136 | 116 | 3 | 3 | 1,550 |
+| Dixville | 17 | 13 | 13 | 1 | 0 | 360 |
+| Total | 8,074 | 7,904 | 6,991 | 249 | 229 | 105,510 |
+
+Moosehead’s two individually modeled Rockwood properties are separate registered source rows in the full game index. Keene’s church, the Surry gatehouse, the two primary Balsams buildings and its garage, specifically protected photographs and other individual models use their existing revisions. An assembly count measures generated openings. It does not certify individual window locations on a real building.
+
+Integrated Chrome/Metal checks used ordinary controls in all four regions, advanced the native flight after a menu landmark arrival and inspected 1,350 measured roof-triangle centroids. Fifteen exposed roof positions also passed below/above collision controls through the normal flight dynamics. The original conservative roof envelope still determines clearance above the one partial Dixville correction. The checks include no physical-phone timing measurement.

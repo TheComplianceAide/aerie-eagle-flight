@@ -27,6 +27,8 @@
     if(western.has(region)) names.push('western/western.js');
     if(featured.has(region)) names.push('architecture/architecture.js');
     if(visitor.has(region)) names.push('visitor-sites-data.js','visitor-sites.js');
+    if(region==='labrador')names.push('architecture/south-camp-light.js');
+    if(region==='canyon')names.push('canyon-entrance.js');
     if(region==='surry') names.push('keene-relations/keene.js');
     if(region==='acadia') names.push('acadia-hotel/hotel.js');
     if(region==='alaska') names.push('mendenhall.js','skaters/skaters.js');
@@ -61,7 +63,7 @@
       moosehead:[['Greenville waterfront',11006,25905]],
       dixville:[['Balsams ski base lodge',-1709,593]],
       alaska:[['Mendenhall Glacier Visitor Center',35,1756],['Civilian Conservation Corps shelter',287,2131],['Skaters Cabin',-2666.98,2071.45]],
-      canyon:[['Horseshoe Bend trailhead',699,277],['Trail shade pavilion',287,3]],
+      canyon:[['Horseshoe Bend fee plaza',706,165],['Horseshoe Bend trailhead',699,277],['Trail shade pavilion',287,3]],
       lofoten:[['Western Reine fishing quay',1487,4396]],
       acadia:[['Bar Harbor waterfront',-1490,-7828],['The Acadia Hotel',-1374.1,-7408.1]],
       crater:[['Crater Lake Lodge',-1343,4030],['Steel Visitor Center',-782,5444]],

@@ -23,10 +23,11 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
   if(scene.userData.buildingLight?.glaze)scene.userData.buildingLight.glaze(glazing,.78);
   const color=new T.Color(),vec=new T.Vector3(),up=new T.Vector3(0,1,0);
   const colors={pine:0x755743,aged:0x796b56,eave:0x7a6351,coal:0x3e4443,white:0xe6dfd0,cream:0xdbd3b9,glass:0x426071,wooden:0x9b7e60,stone:0x82796b,rust:0x945c42};
-  let cluster='';
+  let cluster='',regionalClearance=null,registerFlightFace=null;
   function record(name,kind,x,y,z,size){cluster=Math.floor(x/135)+','+Math.floor(z/135);sites.push({name,kind,x,y,z,size});stats.buildings++;stats.byType[kind]=(stats.byType[kind]||0)+1;}
   function batch(m){const k=cluster+'|'+m.uuid;if(!batches.has(k))batches.set(k,{m,p:[],c:[],uv:[]});return batches.get(k);}
   function face(m,points,tint,uv){
+    if(registerFlightFace)registerFlightFace(points);
     const b=batch(m);color.set(tint);const order=points.length===3?[0,1,2]:[0,1,2,0,2,3];
     for(const i of order){const p=points[i];b.p.push(p[0],p[1],p[2]);b.c.push(color.r,color.g,color.b);b.uv.push(...(uv?.[i]||[0,0]));}
   }
@@ -106,7 +107,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       const utility=B.utility||false,load=B.freight||false, floors=B.floors||Math.max(1,Math.min(3,Math.floor((hf+.42)/2.75)));
       const post=Math.min(.20,Math.max(.11,longest*.009));
       bar(wood,f,.08,B.base+.055,post,Math.max(.7,Math.min(ya-B.base-.11,16)),.026,.085,trim);
-      if(protect||B.skipWalls)continue;
+      if(protect||B.skipWalls||B.observedFaces?.[i]?.[7]?.length)continue;
       const spacing=B.spacing||3.3,count=Math.min(16,Math.max(front?1:0,Math.floor(f.L/spacing)));
       const doorIx=Math.floor(count/2),doorU=(doorIx+.5)*f.L/Math.max(1,count);
       const placeDoor=front&&f.L>2.65;
@@ -136,6 +137,20 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         float roughBand=clamp(dot(materialSample,vec3(.26,.57,.17))-.30,-.24,.44);
         float chartLuma=dot(diffuseColor.rgb,vec3(.24,.60,.16)); diffuseColor.rgb=mix(vec3(chartLuma),diffuseColor.rgb,.40)*(.86+roughBand*.60);
       `);};
+    const cabinRoof=new T.MeshStandardMaterial({map:roofImage,side:T.DoubleSide,roughness:.94});
+    materials.add(cabinRoof);
+    cabinRoof.onBeforeCompile=s=>{
+      s.uniforms.shakeTiles={value:roofMap};
+      s.vertexShader='varying vec3 cabinLocal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncabinLocal=position;');
+      s.fragmentShader='varying vec3 cabinLocal;uniform sampler2D shakeTiles;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec3 n=normalize(cross(dFdx(cabinLocal),dFdy(cabinLocal)));
+        vec2 slope=length(n.xz)>.04?normalize(n.xz):vec2(0.,1.);
+        vec2 grain=vec2(dot(cabinLocal.xz,vec2(-slope.y,slope.x)),dot(cabinLocal.xz,slope)/max(.52,abs(n.y)))*.34;
+        vec3 sampleWood=texture2D(shakeTiles,grain).rgb;
+        float aerial=dot(diffuseColor.rgb,vec3(.23,.62,.15));
+        float board=dot(sampleWood,vec3(.23,.62,.15));
+        diffuseColor.rgb=mix(vec3(.13,.085,.056),vec3(.40,.33,.25),clamp(.22+1.5*board+.32*aerial,0.,1.));`);
+    };
     const timberMats=new Map(),clerestories=[];
     for(let id=1;id<yellow.length;id++){
       const [name,ring,rec]=yellow[id],wall=wallByFirst.get(hash(...ring[0]));
@@ -147,7 +162,10 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       const tank=ring.length>=13&&Math.max(...dist)-Math.min(...dist)<rs*.17;
       let kind=tank?'round utility tank':/Station/.test(name)?(/Service/.test(name)?'service station':/Fire/.test(name)?'fire station':'ranger station'):/Visitor/.test(name)?'visitor center':/Store|Lodge|Dorm|Center|Office/.test(name)?'public building':span<7.7?'outbuilding':span<19?'cabin':'timber building';
       const seed=(id*114007)%31, palette=kind==='cabin'?[0xa88a71,0xb19a7b,0xb3a088,0x9c836a]:kind==='outbuilding'?[0x978c76,0xaa9880,0xaa947b]:[0xb2a593,0xb6a187,0xc2af96];
-      const tint=palette[seed%palette.length],matKey=tank?'tank':String(tint);
+      // Compact, mapped lodging rows in the northern of the two lodge loops.
+      const guestCabin=!name&&cx>-134&&cx< -18&&cz>-106&&cz<31&&span>6.4&&span<18&&ring.length<=6;
+      const cabinTints=[0x884e3a,0x8d503c,0x814a38,0x8b533e];
+      const tint=guestCabin?cabinTints[id%4]:palette[seed%palette.length],matKey=tank?'tank':String(tint);
       if(!timberMats.has(matKey)){const m=cloneMat(wall.material,tank?{map:null,color:new T.Color(0xa4ac9a),roughness:.68,metalness:.15}:{map:woodMap,color:new T.Color(tint),roughness:.89});timberMats.set(matKey,m);}
       const measured=lidar[id],groundOffset=y+.25;let hDisplay=h,edgeLists=null;
       const wallSwitch={mesh:wall,old:wall.material,on:timberMats.get(matKey)};
@@ -174,7 +192,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         g=roof.geometry.clone();const v=g.attributes.position,uv=[];
         for(let k=0;k<v.count;k++)uv.push(...tileUV(rec,v.getX(k),v.getZ(k),2048));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
       }
-      switches.push(wallSwitch,{mesh:roof,old:roof.material,on:measured?[roofMat,timberMats.get(matKey)]:roofMat,oldG:roof.geometry,newG:g});stats.photographedRoofs++;
+      switches.push(wallSwitch,{mesh:roof,old:roof.material,on:measured?[guestCabin?cabinRoof:roofMat,timberMats.get(matKey)]:(guestCabin?cabinRoof:roofMat),oldG:roof.geometry,newG:g});stats.photographedRoofs++;
       const ed=ring.map((p,i)=>{const q=ring[(i+1)%ring.length];return [Math.hypot(p[0]-q[0],p[1]-q[1]),p,q];}).sort((a,b)=>b[0]-a[0])[0],nx=(ed[2][1]-ed[1][1])/ed[0],nz=-(ed[2][0]-ed[1][0])/ed[0],half=Math.max(2,...ring.map(p=>Math.abs((p[0]-cx)*nx+(p[1]-cz)*nz))),rise=Math.min(4.5,Math.max(1.15,span*.07));
       const roofY=(x,z)=>{
         if(edgeLists){let nearest=Infinity,val=y+hDisplay;for(let e=0;e<ring.length;e++){
@@ -189,7 +207,53 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       }
       const civic=['visitor center','public building','ranger station','fire station'].includes(kind),bay=kind==='service station'||kind==='fire station';
       const B={name:name||'Mapped Yellowstone structure '+id,kind,ring,base:y,h:hDisplay,roofY,noEaves:!!measured,trim:civic?0x9a8266:0x806951,beam:0x705742,slate:0x7b7870,portico:civic,freight:bay,utility:kind==='outbuilding',porch:!bay,spacing:civic?3.8:3.15,winW:civic?1.44:1.01,winH:civic?1.43:1.08,glass:civic?0x495e66:0x3d5255,roofOver:civic?.51:.31};
+      if(guestCabin){B.skipWalls=true;B.porch=false;}
       const {fs,main}=support(B),F=fs[main],u=F.L*.5;
+      if(guestCabin){
+        // The lodge's cabin rows have dark red-brown board-and-batten walls,
+        // exposed diagonal braces, shallow concrete steps and cream door slabs.
+        // The OSM wall loops and lidar roof silhouettes are retained.
+        const shortFaces=fs.filter(f=>f.L>2.8).sort((a,b)=>a.L-b.L);
+        const entryFaces=new Set(shortFaces.filter(f=>f.L<=shortFaces[0].L*1.22).slice(0,span>10.8?2:1));
+        const siding=[0x8d4f3b,0x955640,0x804938,0x88513d][id%4],trim=0x5e3e30;
+        for(let e=0;e<fs.length;e++){
+          const f=fs[e],len=f.L;if(len<.8)continue;
+          const wallTop=s=>{const p=f.pt(s,0);return roofY(p[0],p[2])-.15;},ht=Math.min(wallTop(.10),wallTop(len-.10))-y;
+          if(ht<1.3)continue;
+          const entrance=entryFaces.has(f),doorU=len*.58;
+          const bays=entrance?1:Math.max(1,Math.min(4,Math.floor(len/2.3)));
+          const windows=entrance?[len*.23]:Array.from({length:bays},(_,j)=>(j+.50)*len/bays);
+          const blocked=s=>(entrance&&Math.abs(s-doorU)<.58)||windows.some(q=>Math.abs(q-s)<.43);
+          panel(wood,f,len/2,y+.025,len,ht-.03,.034,siding);
+          for(let s=.13;s<len-.09;s+=.43){
+            if(blocked(s))continue;
+            const top=wallTop(s)-.055;
+            if(top>y+.21)bar(wood,f,s,y+.10,.063,top-y-.10,.066,.045,trim);
+          }
+          for(const u of windows){
+            const top=Math.min(y+1.83,y+ht-.18),bottom=y+.79;if(top-bottom<.45)continue;
+            fitting(f,u,bottom,.59,top-bottom,0xbbab91,{offset:.092,glass:0x394540});
+            panel(paint,f,u,bottom+(top-bottom)*.50,.57,.035,.196,0xd4c7ac);
+          }
+          if(entrance){const h=Math.min(2.08,ht-.13);
+            bar(paint,f,doorU,y+.115,.87,h,.10,.061,0xc6bba4);
+            for(let j=1;j<5;j++)panel(wood,f,doorU,y+.12+h*j/5,.73,.025,.17,0x9f917a);
+            for(const sign of [-1,1])bar(wood,f,doorU+sign*.48,y+.09,.10,h+.13,.086,.12,trim);
+            bar(wood,f,doorU,y+h+.12,1.06,.10,.10,.12,trim);
+            bar(stone,f,doorU,y-.09,1.34,.19,.035,.67,0xc1b5a2);stats.doors++;
+          }
+          for(const [s,t] of [[.13,.92],[len-.13,len-.92]]){
+            if(len<4.3||blocked(t)||blocked(s))continue;
+            plank(wood,f.pt(s,y+.19,.125),f.pt(t,y+ht-.15,.125),.09,.071,0x654332);
+          }
+          if(len>3)for(let s=.25;s<len-.14;s+=.74){
+            const h=wallTop(s)-.05;
+            plank(wood,f.pt(s,h-.11,.035),f.pt(s,h-.014,.26),.08,.09,0x70523d);
+          }
+        }
+        stats.lodgeCabins=(stats.lodgeCabins||0)+1;
+      }
+
       if(edgeLists){
         for(let e=0;e<ring.length;e++){
           const row=edgeLists[e],f=fs[e];if(f.L<.6)continue;
@@ -305,9 +369,45 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     const east=window.aerieReineHarbor?.buildings||[],west=window.aerieReineWest?.buildings||[];
     if(east.length+west.length!==239)throw Error('Incomplete Reine building sources');
     const all=east.concat(west);
-    const [slateSample,metalSample]=await Promise.all([image('/world-buildings/hamnoy/hamnoy-eliassen-slate.webp',true),image('/lakeside-metal.webp',true)]);
-    const nativeSlate=mat({map:slateSample,bumpMap:slateSample,bumpScale:.055,roughness:.87}),
-      standingSeam=mat({map:metalSample,roughness:.71,metalness:.08});
+    const [metalSample,wallRecords,wallMap,island,sakrisMap]=await Promise.all([
+      image('/lakeside-metal.webp',true),
+      json('reine-walls.json'),image(url('reine-walls.webp')),json('sakris-buildings.json'),image(url('sakris-materials.webp'))
+    ]);
+    const paintedElevations=mat({map:wallMap,roughness:.92});
+    paintedElevations.onBeforeCompile=shader=>{
+      shader.uniforms.norwayTimber={value:woodMap};
+      shader.vertexShader='varying vec3 norwayTimberP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnorwayTimberP=position;');
+      shader.fragmentShader='varying vec3 norwayTimberP;uniform sampler2D norwayTimber;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          vec3 board=texture2D(norwayTimber,vec2((norwayTimberP.x+norwayTimberP.z)*.22,norwayTimberP.y*.34)).rgb;
+          diffuseColor.rgb*=clamp(.80+dot(board,vec3(.25,.55,.20))*.64,.82,1.15);
+        `);
+    };
+    stats.reineObservedFacades=0;stats.reineTimberGables=0;
+    // Preserve the broad paint/material changes from Cappo80's survey shot. Its individual
+    // roof cutouts resolve only a few dozen pixels, so slate courses and standing seams use a
+    // second metre-scaled material in the directions of each physical roof plane.
+    function roofFinish(section,hasPhoto) {
+      const working=section==='metal';
+      const coating=mat({map:hasPhoto?roofImage:sakrisMap,roughness:working?.72:.87,metalness:working?.085:0});
+      coating.onBeforeCompile=shader=>{
+        shader.uniforms.reineRoofGrain={value:working?metalSample:sakrisMap};
+        shader.vertexShader='varying vec3 reineRoofP;varying vec3 reineRoofN;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nreineRoofP=position;reineRoofN=normal;');
+        shader.fragmentShader='varying vec3 reineRoofP;varying vec3 reineRoofN;uniform sampler2D reineRoofGrain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+          vec2 axis=vec2(reineRoofN.z,-reineRoofN.x);
+          axis=length(axis)>.035?normalize(axis):vec2(1.,0.);
+          vec2 flank=vec2(-axis.y,axis.x);
+          vec2 local=vec2(dot(reineRoofP.xz,axis),dot(reineRoofP.xz,flank)/max(abs(reineRoofN.y),.48));
+          ${working?'vec3 grain=texture2D(reineRoofGrain,local/3.35).rgb;float textureTone=clamp(.63+dot(grain,vec3(.25,.55,.20))*1.38,.65,1.31);':
+            'vec2 repeated=fract(local/vec2(2.65,1.29));vec3 grain=texture2D(reineRoofGrain,vec2(.507+.482*repeated.x,.016+.966*repeated.y)).rgb;float textureTone=clamp(.56+dot(grain,vec3(.25,.55,.20))*1.75,.64,1.42);'}
+          ${hasPhoto?'vec3 broad=texture2D(map,vMapUv).rgb;diffuseColor.rgb*=mix(vec3(1.),clamp(broad/max(vColor,vec3(.018)),vec3(.49),vec3(1.64)),.40);':''}
+          diffuseColor.rgb*=textureTone;
+        `);
+      };
+      coating.customProgramCacheKey=()=>section+(hasPhoto?'Photo':'Local');
+      return coating;
+    }
+    const localRoof={slate:roofFinish('slate',false),metal:roofFinish('metal',false),
+      photoSlate:roofFinish('slate',true),photoMetal:roofFinish('metal',true)};
     for(let i=0;i<all.length;i++){
       const b=all[i],ring=b.ring,[rx,rz,nx,nz,half]=b.ridge;
       const model=(x,z)=>b.base+b.eave+b.rise*Math.max(0,1-Math.abs((x-rx)*nx+(z-rz)*nz)/Math.max(half,.1));
@@ -339,17 +439,18 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       }
       const isGarage=/garage|shed|container|hut/.test(b.kind),load=/garage|warehouse|industrial|boat|barn|auxiliary/.test(b.kind),civic=/hotel|office|retail|civic|commercial|school|kindergarten|sports|apartments/.test(b.kind);
       const name=(i<east.length?'Reine':'Western Reine')+' · '+b.kind+' '+(i+1),trim=b.kind==='container'?0x6b7070:b.kind==='boathouse'?0xcfc5a9:0xe0d9c6;
-      const B={name,kind:b.kind,ring,base:b.base+.48,h:b.eave-.48,roofY:ceiling,trim,slate:0x787b78,roofOnly:b.kind==='roof'||b.kind==='container',freight:load,utility:isGarage||load,portico:civic&&b.eave>6,porch:!isGarage&&!load,spacing:b.kind==='industrial'?5.7:3.1,offset:.77,floorStep:2.65,floors:Math.max(1,Math.floor((b.eave-.60)/2.65)),roofOver:.27,photoFace:b.tab!==undefined?b.front:undefined};
+      const B={name,kind:b.kind,ring,base:b.base+.48,h:b.eave-.48,roofY:ceiling,trim,slate:0x787b78,roofOnly:b.kind==='roof'||b.kind==='container',freight:load,utility:isGarage||load,portico:civic&&b.eave>6,porch:!isGarage&&!load,spacing:b.kind==='industrial'?5.7:3.1,offset:.77,floorStep:2.65,floors:Math.max(1,Math.floor((b.eave-.60)/2.65)),roofOver:.27,photoFace:b.tab!==undefined?b.front:undefined,observedFaces:wallRecords.facades[i]};
       const {fs,main}=support(B);
       {
-        const rec=reinePhotos[i],workshop=i>=east.length||load;
-        const sampleTint=workshop?(b.roof[0]>b.roof[2]*1.32?0xb78675:0xa5a9a6):0xb3b0a3;
+        const rec=reinePhotos[i],workshop=load;
+        const pigment=b.roof.map(channel=>Math.max(42,Math.min(224,Math.round(channel*1.08+8))));
+        const sampleTint=(pigment[0]<<16)|(pigment[1]<<8)|pigment[2];
         function photoFace(t){
           const pts=t.map(p=>[p[0],p[1]+.075,p[2]]);
-          if(rec){face(roofPhoto,pts,0xffffff,t.map(p=>tileUV(rec,p[0],p[2],1536)));return;}
+          if(rec){face(workshop?localRoof.photoMetal:localRoof.photoSlate,pts,sampleTint,t.map(p=>tileUV(rec,p[0],p[2],1536)));return;}
           const scale=workshop?3.45:2.35;
           const uv=t.map(([x,y,z])=>[((x-rx)*(-nz)+(z-rz)*nx)/scale,((x-rx)*nx+(z-rz)*nz)/scale]);
-          face(workshop?standingSeam:nativeSlate,pts,sampleTint,uv);
+          face(workshop?localRoof.metal:localRoof.slate,pts,sampleTint,uv);
         }
         if(tri.length)for(const t of tri)photoFace(t);
         else{
@@ -374,9 +475,35 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           face(wood,[f.pt(u0,h0-.26,width),f.pt(u1,h1-.26,width),apron[2],apron[3]],trim,[[0,0],[(u1-u0)/2,0],[(u1-u0)/2,.25],[0,.25]]);
           face(paint,[f.pt(u0,h0-.24,0),f.pt(u1,h1-.24,0),f.pt(u1,h1-.26,width),f.pt(u0,h0-.26,width)],0x685c4f);
         }
-        if(edge===B.photoFace||f.L<4)continue;
+        // On these individual elevations the calibrated Reinebringen source resolves the
+        // facade's grouping of openings and the siding paint. The unphotographed sides
+        // inherit only that house's observed paint, keeping their modeled windows.
+        const source=B.observedFaces?.[edge];
+        if(source){
+          const [left,top,w,h,r,g,b0,openings]=source,bot=B.base,high=bot+B.h,thickness=openings.length?.105:.034;
+          const L=(left+.5)/wallRecords.width,R=(left+w-.5)/wallRecords.width,T0=1-(top+.5)/wallRecords.height,D0=1-(top+h-.5)/wallRecords.height;
+          const pieces=Math.max(1,Math.ceil(f.L/1.25));
+          for(let k=0;k<pieces;k++){
+            const a=k/pieces,b=(k+1)/pieces,u=a*f.L,v=b*f.L,p=f.pt(u,0),q=f.pt(v,0),ha=ceiling(p[0],p[2])-.12,hb=ceiling(q[0],q[2])-.12;
+            if(Math.min(ha,hb)<=bot)continue;
+            const points=[f.pt(u,bot,thickness),f.pt(v,bot,thickness),f.pt(v,hb,thickness),f.pt(u,ha,thickness)];
+            const U=L+(R-L)*a,V=L+(R-L)*b,UV=(y)=>D0+(T0-D0)*Math.min(1,(y-bot)/(high-bot));
+            face(paintedElevations,points,0xffffff,[[U,D0],[V,D0],[V,UV(hb)],[U,UV(ha)]]);
+          }
+          for(const [u,dy,width,height] of openings)fitting(f,u,bot+dy,width,height,trim,{offset:.13});
+          stats.reineObservedOpenings=(stats.reineObservedOpenings||0)+openings.length;
+          stats.reineObservedFacades++;
+        }else if(B.observedFaces&&edge!==B.photoFace){
+          const [, , , ,r,g,b0]=Object.values(B.observedFaces)[0],shade=(r<<16)|(g<<8)|b0;
+          const n=Math.max(1,Math.ceil(f.L/1.6));
+          for(let j=0;j<n;j++){
+            const u=f.L*j/n,v=f.L*(j+1)/n,a=f.pt(u,0),c=f.pt(v,0),ha=ceiling(a[0],a[2])-.06,hb=ceiling(c[0],c[2])-.06;
+            face(wood,[f.pt(u,B.base,.032),f.pt(v,B.base,.032),f.pt(v,hb,.032),f.pt(u,ha,.032)],shade,[[0,0],[(v-u)*.49,0],[(v-u)*.49,(hb-B.base)*.42],[0,(ha-B.base)*.42]]);
+          }
+        }
+        if(source||edge===B.photoFace||f.L<4)continue;
         // The working quay has broad loading doors and painted gable boarding.
-        if(i>=east.length&&B.h>1.65&&edge===main){
+        if(i>=east.length&&load&&B.h>1.65&&edge===main){
           const width=Math.min(3.4,f.L*.39),u=f.L*.5,H=Math.min(2.5,B.h-.10);
           bar(wood,f,u,B.base+.02,width,H,.18,.12,0xaa6950);
           for(const sign of [-1,1]){
@@ -390,10 +517,189 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       if(!B.roofOnly&&b.rise>1.05){
         const gables=fs.map((f,idx)=>({f,idx,align:Math.abs(f.ux*nx+f.uz*nz)})).filter(q=>q.f.L>2.4&&q.align>.80).sort((a,c)=>c.f.L-a.f.L).slice(0,2);
         for(const {f} of gables){const u=f.L/2,p=f.pt(u,0),top=ceiling(p[0],p[2]);
+          if(top>B.base+B.h+.80 && /house|cabin|hotel|apartments/.test(b.kind)){
+            // Norwegian gable boarding, the wider rake boards and the little divided loft
+            // light read at eagle height. Place only in a measured elevated gable triangle.
+            const left=f.pt(0,0),right=f.pt(f.L,0),lo=ceiling(left[0],left[2]),hi=ceiling(right[0],right[2]);
+            if(Math.min(top-lo,top-hi)>.68){
+              const base=B.base+B.h,m=f.pt(u,top-.18,.23);
+              plank(paint,f.pt(-.17,lo-.27,.23),m,.16,.17,trim);plank(paint,m,f.pt(f.L+.17,hi-.27,.23),.16,.17,trim);
+              const room=top-base-.29;
+              if(room>1.18 && !B.observedFaces?.[fs.indexOf(f)]){
+                fitting(f,u,base+.07,Math.min(.90,f.L*.16),Math.min(1.01,room*.64),trim,{offset:.14});
+                stats.reineTimberGables++;continue;
+              }
+            }
+          }
           if(top>B.base+B.h+.50){const wid=Math.min(.72,f.L*.15),low=top-.74;bar(wood,f,u,low,wid,.35,.08,.05,0x525b58);for(let j=0;j<3;j++)bar(paint,f,u,low+.06+j*.091,wid+.04,.034,.12,.05,trim);}
         }
       }
     }
+    // Sakrisøya is a separate islet between Reine and Hamnøy. The sector was empty in 0.39.
+    // Its footprint and dock database is independent from the 239 native Reine buildings.
+    const islandTiles = mat({map:sakrisMap,roughness:.88});
+    const obstacleCells=new Map();let surfaceCount=0;
+    function registerIslandSurface(a,b,c) {
+      const ax=b[0]-a[0],az=b[2]-a[2],bx=c[0]-a[0],bz=c[2]-a[2],det=ax*bz-az*bx;
+      if(Math.abs(det)<.001)return;
+      const surface={a,ax,az,bx,bz,det,dy1:b[1]-a[1],dy2:c[1]-a[1]};
+      const minX=Math.min(a[0],b[0],c[0]),maxX=Math.max(a[0],b[0],c[0]),minZ=Math.min(a[2],b[2],c[2]),maxZ=Math.max(a[2],b[2],c[2]);
+      for(let u=Math.floor(minX/32);u<=Math.floor(maxX/32);u++)for(let v=Math.floor(minZ/32);v<=Math.floor(maxZ/32);v++){
+        const key=u+','+v;if(!obstacleCells.has(key))obstacleCells.set(key,[]);obstacleCells.get(key).push(surface);
+      }
+      surfaceCount++;
+    }
+    registerFlightFace=points=>{
+      registerIslandSurface(points[0],points[1],points[2]);if(points.length===4)registerIslandSurface(points[0],points[2],points[3]);
+    };
+    regionalClearance=(x,z)=>{
+      let highest=-Infinity;
+      for(const s of obstacleCells.get(Math.floor(x/32)+','+Math.floor(z/32))||[]){
+        const dx=x-s.a[0],dz=z-s.a[2],u=(dx*s.bz-dz*s.bx)/s.det,v=(s.ax*dz-s.az*dx)/s.det;
+        if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)highest=Math.max(highest,s.a[1]+s.dy1*u+s.dy2*v);
+      }
+      return highest;
+    };
+    const cabinPaint=[0xe9dabf,0xf2e7ce,0xdcceba,0xece0ce];
+    const groupCounters={houses:0,cabins:0,piers:0,racks:0,measuredRoofMeshes:0};
+    const woodBoards=mat({map:woodMap,roughness:.90}),chalk=0xe7e2d5;
+    function softRoof(x,z,rec) {
+      const [rx,rz,nx,nz,half]=rec.ridge;
+      return rec.eave+rec.rise*Math.max(0,1-Math.abs((x-rx)*nx+(z-rz)*nz)/Math.max(.15,half));
+    }
+    function splitRing(ring,rx,rz,nx,nz,sign){
+      const row=[];
+      for(let j=0;j<ring.length;j++){
+        const a=ring[j],b=ring[(j+1)%ring.length],s=((a[0]-rx)*nx+(a[1]-rz)*nz)*sign,t=((b[0]-rx)*nx+(b[1]-rz)*nz)*sign;
+        if(s>=0)row.push(a);
+        if((s<0)!==(t<0)){const k=s/(s-t);row.push([a[0]+k*(b[0]-a[0]),a[1]+k*(b[1]-a[1])]);}
+      }
+      return row;
+    }
+    function roofAtEdge(tri,x,z,fallback){
+      for(const [a,b,c] of tri){
+        const ax=b[0]-a[0],az=b[2]-a[2],bx=c[0]-a[0],bz=c[2]-a[2],d=ax*bz-az*bx;
+        if(Math.abs(d)<.001)continue;
+        const u=((x-a[0])*bz-(z-a[2])*bx)/d,v=(ax*(z-a[2])-az*(x-a[0]))/d;
+        if(u>=-.006&&v>=-.006&&u+v<=1.006)return a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);
+      }
+      return fallback(x,z);
+    }
+    function jettySection(pts,shade,uv){
+      face(woodBoards,pts,shade,uv);
+    }
+    for(const [i,b] of island.buildings.entries()){
+      const ring=b.ring,cx=sum(ring,0),cz=sum(ring,1),isCabin=b.kind==='cabin',floor=b.floor;
+      const trim=isCabin?chalk:0xd9d6c8,camber=(x,z)=>softRoof(x,z,b);
+      const triangles=[];
+      const [rx,rz,nx,nz]=b.ridge;
+      if(b.mesh){for(const ids of b.tri)triangles.push(ids.map(j=>b.mesh[j]));groupCounters.measuredRoofMeshes++;}
+      else for(const side of [-1,1]){
+        const p=splitRing(ring,rx,rz,nx,nz,side);if(p.length<3)continue;
+        for(const ix of T.ShapeUtils.triangulateShape(p.map(v=>new T.Vector2(...v)),[]))triangles.push(ix.map(j=>[p[j][0],camber(...p[j]),p[j][1]]));
+      }
+      const ceiling=b.mesh?(x,z)=>roofAtEdge(triangles,x,z,camber):camber;
+      const fs=ring.map((a,j)=>wallFrame(a,ring[(j+1)%ring.length],cx,cz));
+      const work=b.kind==='warehouse'||b.kind==='garage'||(b.kind==='yes'&&i===0);
+      record('Sakrisøy · '+b.kind+' '+b.id,b.kind,cx,b.eave,cz,Math.max(...fs.map(f=>f.L)));
+      if(isCabin)groupCounters.cabins++;else groupCounters.houses++;
+      for(const tri of triangles){
+        const roofTint=isCabin?[0xbcb9ae,0xc4c0b6,0xadaeab,0xb4b0a5][i%4]:work?0x9ea3a0:0xb4b5b0;
+        face(work?localRoof.metal:localRoof.slate,tri,roofTint,tri.map(([x,y,z])=>[((x-rx)*(-nz)+(z-rz)*nx)/2.1,((x-rx)*nx+(z-rz)*nz)/1.9]));
+      }
+      const front=fs.map((f,j)=>[j,isCabin?f.nx*(b.shore?.[0]||0)+f.nz*(b.shore?.[1]||0)+.02*Math.min(12,f.L):f.L]).filter(([j])=>fs[j].L>2.0).sort((a,c)=>c[1]-a[1])[0]?.[0]??0;
+      for(let j=0;j<fs.length;j++){
+        const f=fs[j];if(f.L<.12)continue;
+        const n=Math.max(1,Math.ceil(f.L/1.3)),postShade=0x745943;
+        for(let k=0;k<n;k++){
+          const u=f.L*k/n,v=f.L*(k+1)/n,a=f.pt(u,0),c=f.pt(v,0),ha=ceiling(a[0],a[2]),hb=ceiling(c[0],c[2]);
+          const points=[f.pt(u,floor),f.pt(v,floor),f.pt(v,hb),f.pt(u,ha)];
+          if(isCabin){
+            const tileSlice=(u,v)=>[(.008+.480*u),.012+.972*v];
+            face(islandTiles,points,cabinPaint[i%4],[tileSlice(0,0),tileSlice(1,0),tileSlice(1,1),tileSlice(0,1)]);
+          }else{
+            const woodTint=work?(i%2?0xa76145:0xa9a49a):[0xe1d9c4,0xcbc7b4,0xe5dfce][i%3];
+            face(woodBoards,points,woodTint,[[0,0],[(v-u)*.45,0],[(v-u)*.45,(hb-floor)*.42],[0,(ha-floor)*.42]]);
+          }
+          const a0=f.pt(u,ha-.04,.23),c0=f.pt(v,hb-.04,.23);
+          face(isCabin?paint:metal,[f.pt(u,ha),f.pt(v,hb),c0,a0],isCabin?trim:0x82817a);
+          face(paint,[f.pt(u,ha-.21,.23),f.pt(v,hb-.21,.23),c0,a0],trim);
+          if(!isCabin || b.wet>7){
+            const lo0=Math.min(floor,world.elevation(a[0],a[2])-.18),lo1=Math.min(floor,world.elevation(c[0],c[2])-.18);
+            face(stone,[f.pt(u,lo0),f.pt(v,lo1),points[1],points[0]],0x81796f,[[0,0],[v-u,0],[v-u,1],[0,1]]);
+          }
+        }
+        if(isCabin&&b.wet<=7){
+          const piers=Math.max(1,Math.ceil(f.L/2.9));
+          for(let k=0;k<piers;k++){
+            const u=(k+.12)*f.L/piers,v=(k+.95)*f.L/piers,A=f.pt(u,0,-.12),B=f.pt(v,0,-.12),ground=Math.min(floor-.18,world.elevation(A[0],A[2])-.25);
+            plank(woodBoards,f.pt(u,ground,-.12),f.pt(u,floor,-.12),.21,.23,postShade);
+            if(floor-ground>.77)plank(woodBoards,f.pt(u,ground+.06,-.12),f.pt(v,floor-.13,-.12),.115,.13,0x856e54);
+          }
+          plank(woodBoards,f.pt(0,floor-.11),f.pt(f.L,floor-.11),.23,.26,0x856846);
+        }
+        if(f.L<2.65)continue;
+        const count=Math.max(1,Math.floor(f.L/(work?5.0:2.95))),h=b.eave-floor,W=isCabin?.87:1.04,H=isCabin?.98:1.15;
+        for(let k=0;k<count;k++){
+          const u=(k+.5)*f.L/count;
+          if(j===front&&k===Math.floor(count/2)){door(f,u,floor+.01,work?Math.min(3.3,.58*f.L):.91,Math.min(work?2.78:1.98,h-.1),trim,work);continue;}
+          if(h>1.7)fitting(f,u,floor+.67,W,Math.min(H,h-.83),trim);
+          if(h>4.33)fitting(f,u,floor+2.96,W,Math.min(1.08,h-3.13),trim);
+        }
+        if(isCabin&&j===front){
+          const u=f.L/2,P=f.pt(u,0),gh=ceiling(P[0],P[2])-b.eave;
+          if(gh>1.0)fitting(f,u,b.eave+.04,.56,Math.min(.73,gh-.26),trim);
+          if(b.wet<6.2){
+            const span=Math.min(f.L,9),a=(f.L-span)/2,b0=(f.L+span)/2,depth=1.27;
+            jettySection([f.pt(a,floor-.06,0),f.pt(b0,floor-.06,0),f.pt(b0,floor-.06,depth),f.pt(a,floor-.06,depth)],0xc3a17d,[[0,0],[span*.6,0],[span*.6,1],[0,1]]);
+            for(let k=0;k<=Math.ceil(span/2.4);k++){const u=a+span*k/Math.ceil(span/2.4),p=f.pt(u,0,depth-.07);plank(woodBoards,f.pt(u,Math.min(floor-.10,world.elevation(p[0],p[2])-.19),depth-.07),f.pt(u,floor+.88,depth-.07),.125,.125,0xa68e72);}
+            for(const h of [.38,.84])plank(woodBoards,f.pt(a,floor+h,depth-.07),f.pt(b0,floor+h,depth-.07),.09,.10,0xc1a98a);
+          }
+        }
+      }
+    }
+    for(const [id,type,line] of island.facilities) {
+      if(type==='footway'){
+        // OSM way 172033667 ends on the mapped pier polygon. Its last approach crosses
+        // the strand; the shore-end elevation ties the access into the live terrain.
+        for(let j=1;j<line.length;j++){
+          const a=line[j-1],b=line[j],f=wallFrame(a,b,0,0),za=Math.max(world.elevation(...a)+.11,2.66),zb=Math.max(world.elevation(...b)+.11,2.66),w=.57;
+          jettySection([f.pt(0,za,-w),f.pt(f.L,zb,-w),f.pt(f.L,zb,w),f.pt(0,za,w)],0xb8a183,[[0,0],[f.L*.55,0],[f.L*.55,1],[0,1]]);
+          for(const side of [-1,1])plank(woodBoards,f.pt(0,za-.10,side*w),f.pt(f.L,zb-.10,side*w),.12,.16,0x8e795e);
+        }
+      }else if(type==='pier'){
+        const closed=line.length>3&&line[0][0]===line[line.length-1][0]&&line[0][1]===line[line.length-1][1];
+        const poly=closed?line.slice(0,-1):null,y=closed?2.66:1.30;
+        cluster=Math.floor(line[0][0]/135)+','+Math.floor(line[0][1]/135);
+        if(poly){for(const ix of T.ShapeUtils.triangulateShape(poly.map(p=>new T.Vector2(...p)),[])){const tri=ix.map(j=>[poly[j][0],y,poly[j][1]]);jettySection(tri,0xb49b7a,tri.map(p=>[p[0]*.55,p[2]*.55]));}}
+        for(let j=1;j<line.length;j++){const f=wallFrame(line[j-1],line[j],0,0);
+          const level=k=>closed?y:Math.min(2.66,1.12+.145*Math.max(0,9.8-Math.hypot(line[k][0]-line.at(-1)[0],line[k][1]-line.at(-1)[1])));
+          const ya=level(j-1),yb=level(j);
+          if(!closed){const w=.71;jettySection([f.pt(0,ya,-w),f.pt(f.L,yb,-w),f.pt(f.L,yb,w),f.pt(0,ya,w)],0xc5af8d,[[0,0],[f.L*.52,0],[f.L*.52,1],[0,1]]);}
+          plank(woodBoards,f.pt(0,ya-.13),f.pt(f.L,yb-.13),.2,.24,0xa18767);
+          for(let u=.35;u<f.L;u+=3.8)plank(woodBoards,f.pt(u,-.45),f.pt(u,ya+(yb-ya)*u/f.L-.05),.2,.2,0x786555);
+        }groupCounters.piers++;
+      }else{
+        // Mapped stockfish drying racks. Their centerlines and lengths are surveyed; the traditional
+        // freestanding paired poles, cross-laths and weathered timber are interpreted from local photos.
+        for(let j=1;j<line.length;j++){const f=wallFrame(line[j-1],line[j],0,0),n=Math.ceil(f.L/3.2);
+          cluster=Math.floor(line[j][0]/135)+','+Math.floor(line[j][1]/135);
+          const center=[];for(let k=0;k<=n;k++){
+            const u=f.L*k/n,a=f.pt(u,0,-.80),b=f.pt(u,0,.80),y0=world.elevation(a[0],a[2]),y1=world.elevation(b[0],b[2]),h=Math.max(y0,y1)+2.65;
+            const ridge=f.pt(u,h);center.push(ridge);plank(woodBoards,[a[0],y0-.18,a[2]],ridge,.10,.11,0xa49176);plank(woodBoards,[b[0],y1-.18,b[2]],ridge,.10,.11,0xa49176);
+            if(k)plank(woodBoards,center[k-1],ridge,.13,.14,0x8a765c);
+          }
+        }groupCounters.racks++;
+      }
+    }
+    registerFlightFace=null;
+    const sakrisLandmark={name:'Sakrisøy fishing village',x:3023,z:3526,discoveryRadius:100,approach:[3091,3578,2990,3504,18,-.5,13]};
+    if(world.landmarks&&!world.landmarks.some(p=>p.name===sakrisLandmark.name))auxToggles.push(on=>{
+      const index=world.landmarks.indexOf(sakrisLandmark);
+      if(on&&index<0)world.landmarks.push(sakrisLandmark);
+      if(!on&&index>=0)world.landmarks.splice(index,1);
+    });
+    stats.sakrisoy={...groupCounters,obstacleTriangles:surfaceCount};
   }
   function hull(points){
     const sorted=Array.from(new Map(points.map(p=>[p.join(','),p])).values()).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -563,5 +869,5 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
   function setEnabled(on){on=!!on;if(on===enabled)return;enabled=on;root.visible=on;for(const f of auxToggles)f(on);
     for(const s of switches){s.mesh.material=on?s.on:s.old;if(s.newG)s.mesh.geometry=on?s.newG:s.oldG;}}
   function dispose(){setEnabled(false);scene.remove(root);for(const g of owned)g.dispose();for(const o of root.children)o.geometry.dispose();for(const s of switches)s.newG?.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
-  setEnabled(true);return {setEnabled,dispose,stats,sites};
+  setEnabled(true);return {setEnabled,dispose,stats,sites,...(regionalClearance?{clearance:(x,z)=>enabled?regionalClearance(x,z):-Infinity}:{})};
 };

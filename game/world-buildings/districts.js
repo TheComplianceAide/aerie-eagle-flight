@@ -65,6 +65,159 @@
     return stock;
   };
   window.parkBuildingAt=(reg,x,z)=>Boolean(footprint(reg,x,z));
+  const munsonCottages={222405656:24,222405654:25,581724520:28,222405653:30,222405652:31,222405660:32};
+  function parkForm(reg,site,record,cx,cz){
+    if(reg==='crater')return munsonCottages[record.i]?'stoneCottages':null;
+    if(reg!=='yosemite')return null;
+    if(record.n==='bark teepee')return 'cedarHouses';
+    if(site!=='Curry Village'||record.r.length!==4)return null;
+    if(record.u==='cabin'&&cx<4200&&cz< -655)return 'housekeepingUnits';
+    return record.u==='tent'||(cx>4300&&record.u==='yes'&&!record.n&&record.a<33)?'canvasTents':null;
+  }
+  function buildParkForm(type,rec,floor,L,W,at,toLocal,face,cover){
+    const l=L/2,w=W/2,seed=Number(rec.i)%97;
+    const Q=(mat,c,pts,sx=1,sy=1)=>{
+      const uv=[[0,0],[sx,0],[sx,sy],[0,sy]];
+      face(mat,pts,c,(_x,_z,_y,i)=>uv[i]);
+    };
+    const plane=(pts)=>{Q('canvas',0xece0bf,pts);cover(pts);};
+    const beam=(a,b,width,depth,color,mat='board')=>{
+      const d=b.map((q,i)=>q-a[i]),len=Math.hypot(...d);if(len<.014)return;
+      const n=d.map(v=>v/len),horizontal=Math.hypot(n[0],n[2]);
+      const side=horizontal>.001?[n[2]/horizontal,0,-n[0]/horizontal]:[1,0,0];
+      const up=[n[1]*side[2]-n[2]*side[1],n[2]*side[0]-n[0]*side[2],n[0]*side[1]-n[1]*side[0]];
+      const edge=(p,i,j)=>p.map((v,k)=>v+side[k]*width*i/2+up[k]*depth*j/2);
+      const corners=p=>[edge(p,-1,-1),edge(p,1,-1),edge(p,1,1),edge(p,-1,1)];
+      const A=corners(a),B=corners(b);
+      for(let i=0;i<4;i++){const j=(i+1)%4;Q(mat,color,[A[i],B[i],B[j],A[j]],len*.38,.22);}
+    };
+    const wall=(u0,u1,v0,v1,y0,y1,mat,col)=>Q(mat,col,[at(u0,y0,v0),at(u1,y0,v1),at(u1,y1,v1),at(u0,y1,v0)],Math.hypot(u1-u0,v1-v0)*.44,(y1-y0)*.58);
+    const horizontal=(u0,u1,v0,v1,y,mat,col)=>Q(mat,col,[at(u0,y,v0),at(u0,y,v1),at(u1,y,v1),at(u1,y,v0)],(v1-v0)*.49,(u1-u0)*.49);
+    const foot=at(0,0,0);
+    if(type==='cedarHouses'){
+      // The reconstructed bark house behind the museum has a pole skeleton,
+      // overlapping incense-cedar bark slabs, a smoke vent and a low opening.
+      const H=Math.max(2.65,Math.min(3.65,w*1.48)),r=(a,t)=>[l*(1-.84*t)*Math.cos(a),w*(1-.84*t)*Math.sin(a)];
+      const piece=(a,t,offset=0)=>{const [x,z]=r(a,t);return at(x+offset*Math.cos(a),t*H-(1-t)*.12,z+offset*Math.sin(a));};
+      const N=24,tones=[0x897158,0x745641,0xa28768,0x8d725b,0x695744];
+      for(let i=0;i<N;i++){
+        const a=(i+.04)*Math.PI*2/N,b=(i+1.15)*Math.PI*2/N,threshold=(i<=1||i===N-1)?.36:0,top=.91+.055*Math.sin(i*8.11+seed);
+        Q('bark',tones[(i+seed)%5],[piece(a,threshold,.05),piece(b,threshold,.065),piece(b+.045,top,.025),piece(a+.05,top,.03)],.60,1.9);
+        if(i%4===0)beam(piece(a,0,-.08),piece(a+.06,1.07),.067,.062,0x8d7154);
+      }
+      const doorX=l*.85;Q('paint',0x332a20,[at(doorX,0,-w*.39),at(doorX,0,w*.42),at(doorX,H*.4,w*.22),at(doorX,H*.4,-w*.22)]);
+      return (x,z)=>{const [u,v]=toLocal(x,z);return floor+H*Math.min(1,Math.max(0,(1-Math.hypot(u/l,v/w))/.84));};
+    }
+    if(type==='canvasTents'){
+      const top=1.94+Math.min(w*.72,1.49),low=1.94,over=.19;
+      // The narrow bows occur between the braced end frames. Keep fabric and
+      // valances distinct from the wood deck and the framed gable door.
+      const roofY=(u,v)=>low+(top-low)*(1-Math.min(1,Math.abs(v)/(w+over)))-.105*Math.sin(Math.PI*(u+l+over)/(L+2*over))**2;
+      horizontal(-l,l,-w,w,.13,'board',0x826851);
+      for(const sign of [-1,1]){
+        wall(-l,l,sign*w,sign*w,-.23,.34,'board',0x846e54);
+        wall(-l,l,sign*w,sign*w,.32,low,'canvas',0xcabb98);
+        wall(sign*l,sign*l,-w,w,-.24,.34,'board',0x80684e);
+        wall(sign*l,sign*l,-w,w,.33,low,'canvas',0xdcd0ab);
+        Q('canvas',0xcebe97,[at(sign*l,low,-w),at(sign*l,low,w),at(sign*l,top,0)],1,1);
+        for(let j=0;j<5;j++){
+          const u=-l-over+(L+over*2)*j/5,U=-l-over+(L+over*2)*(j+1)/5;
+          const A=at(u,roofY(u,0),0),B=at(U,roofY(U,0),0),C=at(U,roofY(U,w+over),sign*(w+over)),D=at(u,roofY(u,w+over),sign*(w+over));
+          Q('canvas',[0xece2c2,0xe2d5b0,0xf3e6c0][(seed+j)%3],[A,B,C,D],1.0,1.3);cover([A,B,C,D]);
+          Q('canvas',0xb9ad8d,[D,C,at(U,roofY(U,w+over)-.115,sign*(w+over)),at(u,roofY(u,w+over)-.115,sign*(w+over))]);
+        }
+      }
+      // One entrance per canvas tent, a mesh light in the solid timber door,
+      // with a small timber stoop. Ridge, fly and eaves match the collar.
+      const side=seed%2?1:-1,u=side*l;
+      wall(u+side*.021,u+side*.021,-.48,.48,.12,1.99,'board',0x766e50);
+      wall(u+side*.034,u+side*.034,-.32,.32,.97,1.76,'glass',0x505751);
+      for(const j of [-1,1])beam(at(u+side*.055,.12,j*.49),at(u+side*.055,2.02,j*.49),.09,.095,0x9a8868);
+      beam(at(u+side*.055,2.0,-.53),at(u+side*.055,2.0,.53),.09,.09,0x9a8868);
+      horizontal(u,u+side*.42,-.62,.62,.07,'board',0x907859);
+      return (x,z)=>{const [u,v]=toLocal(x,z);return floor+roofY(u,v);};
+    }
+    if(type==='housekeepingUnits'){
+      // Lodging blocks beside the Merced use concrete partitions, an open
+      // curtain front, a roofed patio and a slatted privacy windbreak.
+      const paired=L>7.25,N=paired?2:1,roofH=2.36,crest=2.69;
+      for(let bay=0;bay<N;bay++){
+        const a=-l+bay*L/N,b=-l+(bay+1)*L/N,dir=seed%2?1:-1,back=-dir*w,front=dir*w,divider=dir*w*.08;
+        horizontal(a,b,-w,w,.06,'stone',0xb0aaa0);
+        wall(a,b,back,back,-.18,roofH,'paint',0xa09b86);
+        for(const u of [a,b])wall(u,u,back,divider,-.18,roofH,'paint',0xa7a18b);
+        const mid=(a+b)/2;
+        for(let side of [-1,1]){
+          const end=side<0?a:b,F=(u,v)=>at(u,crest-(crest-roofH)*Math.abs((u-mid)/(end-mid))-.045*Math.sin((v+w)*Math.PI/W),v);
+          plane([F(mid,back),F(end,back),F(end,divider),F(mid,divider)]);
+          const patio=[at(mid,crest,divider),at(end,roofH,divider),at(end,2.11,front),at(mid,2.42,front)];Q('canvas',0xd4ba7f,patio);cover(patio);
+        }
+        wall(a,mid-.29,divider,divider,.10,roofH-.10,'canvas',0xb4a483);
+        wall(mid+.61,b,divider,divider,.10,roofH-.10,'canvas',0xc4b593);
+        for(const u of [a+.11,b-.11])beam(at(u,.08,front),at(u,2.13,front),.09,.10,0x735f46);
+        const fence=(u0,u1,v0,v1)=>{
+          const span=Math.hypot(u1-u0,v1-v0),n=Math.max(2,Math.round(span/.29));
+          for(let i=0;i<n;i++){const t=i/n,T=(i+.94)/n;wall(u0+(u1-u0)*t,u0+(u1-u0)*T,v0+(v1-v0)*t,v0+(v1-v0)*T,.17,1.62+.016*Math.sin(i*5+seed),'board',[0x8c7861,0x89755e,0x9a8770][(seed+i)%3]);}
+        };
+        fence(a,a,divider,front);fence(a,b-.86,front,front);
+      }
+      return ()=>-Infinity; // Every patio and sleeping-bay roof registers its own cover plane.
+    }
+    // Crater Lake Munson Valley units 24,25,28 and 30–32. The NPS inventories
+    // give a 14:12 roof, masonry first story, wood gables, dormers and chimneys.
+    const number=munsonCottages[rec.i],older=number>=30,eave=2.50,rise=w*14/12;
+    const atSide=(side,u,y,depth)=>at(u,y,side*(w+depth));
+    const vertices=[[-l,-w],[l,-w],[l,w],[-l,w]];
+    for(let i=0;i<4;i++){const a=vertices[i],b=vertices[(i+1)%4];wall(a[0],b[0],a[1],b[1],-.5,eave,'stone',0xb2a698);}
+    for(const side of [-1,1]){
+      Q('board',0x71523c,[at(side*l,eave,-w),at(side*l,eave,w),at(side*l,eave+rise,0)],2,1);
+      const P=[at(-l-.29,eave+rise,0),at(l+.29,eave+rise,0),at(l+.29,eave-.35,side*(w+.30)),at(-l-.29,eave-.35,side*(w+.30))];
+      Q('shake',0x958571,P,L*.6,w*.8);cover(P);
+    }
+    const east=at(0,0,w)[0]>foot[0]?1:-1,south=at(0,0,w)[2]>foot[2]?1:-1;
+    const dormSide=number===25?-east:number===28?south:east;
+    for(const u of older?[-l*.48,l*.48]:[0]){
+      const wd=older?.72:1.02,dep=w*.42,v=dormSide*(w-dep*.50),head=eave+dep*14/12+1.07;
+      wall(u-wd,u+wd,v,v,eave+.25,head,'board',0x776149);
+      const off=dormSide*.04;wall(u-wd*.70,u+wd*.70,v+off,v+off,head-.73,head-.12,'glass',0x64716d);
+      if(number===25){
+        const outer=v+dormSide*.12,inner=v-dormSide*(dep+.70),peak=head+wd*.85;
+        Q('board',0x80664b,[at(u-wd,head,v),at(u+wd,head,v),at(u,peak,v)],1,.6);
+        for(const flank of [-1,1]){
+          const roof=[at(u,peak+.08,outer),at(u+flank*(wd+.12),head,outer),at(u+flank*(wd+.12),head,inner),at(u,peak+.08,inner)];
+          Q('shake',0x91816a,roof,1,1);cover(roof);
+        }
+      }else{
+        const roof=[at(u-wd-.12,head+.09,v+dormSide*.12),at(u+wd+.12,head+.09,v+dormSide*.12),at(u+wd+.12,head+.57,v-dormSide*(dep+.70)),at(u-wd-.12,head+.57,v-dormSide*(dep+.70))];
+        Q('shake',0x91816a,roof,1,1);cover(roof);
+      }
+    }
+    for(const side of [-1,1])for(const U of [-l*.52,l*.49]){
+      const glass=(u,y,v)=>atSide(side,u,y,v);
+      Q('glass',0x475650,[glass(U-.43,.82,.04),glass(U+.43,.82,.04),glass(U+.43,1.73,.04),glass(U-.43,1.73,.04)]);
+      for(const j of [-1,1])beam(glass(U+j*.46,.78,.09),glass(U+j*.46,1.79,.09),.10,.09,0x66523f);
+      beam(glass(U-.57,1.77,.13),glass(U+.57,1.77,.13),.17,.17,0x64523f);
+    }
+    // The employee residences have sheltered stone porches. Understated
+    // flagstone steps and a heavy timber lintel remain distinct from the dormer.
+    const entrySide=number===28?-east:east,entryU=older?l*.15:-l*.22;
+    const E=(u,h,d)=>atSide(entrySide,entryU+u,h,d);
+    Q('board',0x644e3b,[E(-.42,.15,.045),E(.42,.15,.045),E(.42,2.04,.045),E(-.42,2.04,.045)],.65,1.25);
+    for(const side of [-1,1])beam(E(side*.48,.12,.09),E(side*.48,2.06,.09),.13,.13,0x624c36);
+    beam(E(-.62,2.10,.12),E(.62,2.10,.12),.19,.19,0x68513d);
+    for(let k=0;k<2;k++){
+      const z0=.04+k*.33,z1=z0+.34,y=.16-k*.11,step=[E(-.78,y,z0),E(.78,y,z0),E(.78,y,z1),E(-.78,y,z1)];
+      Q('stone',0xa39885,step);Q('stone',0x8b806f,[step[3],step[2],E(.78,y-.16,z1),E(-.78,y-.16,z1)]);cover(step);
+    }
+    const end=(number===28?at(l,0,0)[0]<foot[0]:at(l,0,0)[2]>foot[2])?1:-1;
+    const cu=older?l*.40:end*l,cv=older?-.42:0,half=older?.25:.48,top=eave+rise+.54;
+    for(const d of [-1,1]){
+      wall(cu-half,cu+half,cv+d*half,cv+d*half,older?eave:0,top,'stone',0xada194);
+      wall(cu+d*half,cu+d*half,cv-half,cv+half,older?eave:0,top,'stone',0xa39484);
+    }
+    const cap=[at(cu-half,top,cv-half),at(cu+half,top,cv-half),at(cu+half,top,cv+half),at(cu-half,top,cv+half)];Q('stone',0x75695d,cap);cover(cap);
+    return (x,z)=>{const [,v]=toLocal(x,z);return floor+eave+rise*(1-Math.min(1,Math.abs(v)/w));};
+  }
   window.installParkSettlements=async function(T,scene,world){
     const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
@@ -91,6 +244,13 @@
     }
     const solid={};for(const k of ['board','clapboard','brick','stone','paint','glass']){
       solid[k]=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:k==='glass'?.28:.88,map:maps[k]||null,metalness:k==='glass'?.14:0});
+    }
+    if(reg==='yosemite'||reg==='crater'){
+      const textures=reg==='yosemite'?{canvas:resolve('park-canvas.webp'),bark:window.aerieAssetURL?.('shore-bark.webp')||'shore-bark.webp'}:{shake:window.aerieAssetURL?.('building-shingles.webp')||'building-shingles.webp'};
+      for(const [name,url] of Object.entries(textures)){
+        const m=await new T.TextureLoader().loadAsync(url);m.wrapS=m.wrapT=T.RepeatWrapping;m.colorSpace=T.SRGBColorSpace;m.anisotropy=4;
+        solid[name]=new T.MeshStandardMaterial({map:m,vertexColors:true,side:T.DoubleSide,roughness:.95});
+      }
     }
     const paneMap=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('world-buildings/eastern/assets/eastern-window-lights.webp')||'world-buildings/eastern/assets/eastern-window-lights.webp');
     paneMap.colorSpace=T.SRGBColorSpace;paneMap.anisotropy=4;
@@ -153,6 +313,15 @@
           const dest=bucket(cx,cz,m);color.setHex(c);const order=arr.length===3?[0,1,2]:[0,1,2,0,2,3];
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
           for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
+        }
+        const special=parkForm(reg,site.name,rec,cx,cz);
+        if(special){
+          const center=(hi+lo)/2,at=(u,h,v)=>frame(center+u,floor+h,mid+v);
+          const local=(x,z)=>[x*dx+z*dz-center,-x*dz+z*dx-mid];
+          roofProfiles.set(rec,buildParkForm(special,rec,floor,hi-lo,vs1-vs0,at,local,face,indexCover));
+          stats[special]=(stats[special]||0)+1;stats.buildings++;
+          if(special==='canvasTents')stats.canvasCabins++;
+          continue;
         }
         const useBrick=town&&['retail','commercial','apartments'].includes(rec.u)&&rec.a>170;
         const wallMaterial=isLodge?'stone':useBrick?'brick':town?'clapboard':'board';

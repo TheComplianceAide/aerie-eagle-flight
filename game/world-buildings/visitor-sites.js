@@ -7,13 +7,43 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   group.name = alaska ? 'Mendenhall visitor buildings' : 'Horseshoe Bend trail buildings';
   const surfaces = new Map(), heights = [], receipts = [], shaderChanges = [], hiddenTrees=[];
   const survey=alaska?await window.installMendenhallGround(T,group,world):null;
-  const level = (x,z) => Math.max(world.elevation(x,z),survey?.surface(x,z)??-Infinity);
+  const level = alaska?(x,z)=>Math.max(world.elevation(x,z),survey.surface(x,z)):(x,z)=>world.rockSurface(x,z);
+  let plazaStreet=null;
+  // Small roof planes and landings outside wall rings also need flight clearance.
+  const coverCells=new Map(),cellSize=16;let coverCount=0;
+  function cover(points,allowance=.035){
+    for(let i=1;i<points.length-1;i++){
+      const a=points[0],b=points[i],c=points[i+1],ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-9)continue;
+      const tri={a,b,c,allowance,minX:Math.min(a[0],b[0],c[0])-.001,maxX:Math.max(a[0],b[0],c[0])+.001,
+        minZ:Math.min(a[2],b[2],c[2])-.001,maxZ:Math.max(a[2],b[2],c[2])+.001,ux:vz/det,uz:-vx/det,vx:-uz/det,vz:ux/det};
+      for(let ix=Math.floor(tri.minX/cellSize);ix<=Math.floor(tri.maxX/cellSize);ix++)for(let iz=Math.floor(tri.minZ/cellSize);iz<=Math.floor(tri.maxZ/cellSize);iz++){
+        const key=ix+','+iz;if(!coverCells.has(key))coverCells.set(key,[]);coverCells.get(key).push(tri);
+      }
+      coverCount++;
+    }
+  }
+  function coveredHeight(x,z){
+    let y=-Infinity;
+    const cell=coverCells.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
+    if(!cell)return y;
+    for(const t of cell){
+      if(x<t.minX||x>t.maxX||z<t.minZ||z>t.maxZ)continue;
+      const dx=x-t.a[0],dz=z-t.a[2],u=dx*t.ux+dz*t.uz,v=dx*t.vx+dz*t.vz;
+      if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)y=Math.max(y,t.a[1]+u*(t.b[1]-t.a[1])+v*(t.c[1]-t.a[1])+t.allowance);
+    }
+    return y;
+  }
   const palette={concrete:0x9b9b90, aggregate:0x857c69,stone:0x70675a, coping:0xb6b5a9,
     glass:0x344d53, frame:0x65645c, interior:0x292a26, roof:0x585a56, metal:0x77786c,
     steel:0x684738, rust:0x93684e, bench:0xa98c67, sand:0xcd9d6d, plaster:0xb39274,
     redRoof:0x845c45, dark:0x45423b, wood:0x826344, logEnd:0xaf9876, vent:0x53564f};
   const vec=p=>new T.Vector3(...p);
   function face(key,pts,texCoords){
+    // Use the same floating-point vertices as the GPU for clearance. This also
+    // includes the lips of metal beams, curbs, vents and gallery guard rails.
+    // Vertical faces project to zero area and are skipped by cover().
+    cover(pts.map(p=>p.map(Math.fround)));
     let list=surfaces.get(key);
     if(!list){list={p:[],u:[]};surfaces.set(key,list);}
     const ab=vec(pts[1]).sub(vec(pts[0])),ac=vec(pts[2]).sub(vec(pts[0]));
@@ -43,10 +73,44 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   const metal=load('lakeside-metal.webp');metal.wrapS=metal.wrapT=T.RepeatWrapping;metal.colorSpace=T.SRGBColorSpace;materials.redRoof.map=metal;materials.redRoof.color.setHex(0xc39878);
   const grain=load('building-boards.webp');grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.colorSpace=T.SRGBColorSpace;
   for(const key of ['wood','bench'])materials[key].map=grain;
+  if(!alaska){
+    const tones={darkMetal:0x464744,darkGlass:0x465654,redBlock:0xbd816b,sandFabric:0xdbc9a1,canopyLiner:0x837a68,curb:0xbeb8a8,gravel:0xad9279,seam:0x81868a,laneGreen:0x64a378,laneRed:0xd25748};
+    for(const [key,color] of Object.entries(tones))materials[key]=new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:key==='darkGlass'?.29:.81});
+    // The booths are surrounded by desert sky on four sides. The low metal stops
+    // inside the mullions separate the cashier windows from their glazed transoms.
+    const sky=world.skyTexture;
+    if(sky){
+      const glass=materials.darkGlass;
+      glass.onBeforeCompile=shader=>{
+        shader.uniforms.plazaSky={value:sky};
+        shader.vertexShader='varying vec3 plazaGlassPoint;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nplazaGlassPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader='uniform sampler2D plazaSky;varying vec3 plazaGlassPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 eye=normalize(cameraPosition-plazaGlassPoint), n=inverseTransformDirection(normal,viewMatrix);
+          vec3 ray=reflect(-eye,n);
+          vec2 uv=vec2(.5+atan(ray.z,ray.x)*.15915494,.5+asin(clamp(ray.y,-1.,1.))*.31830989);
+          float horizon=smoothstep(-.10,.12,ray.y);
+          vec3 reflected=mix(vec3(.27,.168,.095),texture2D(plazaSky,uv).rgb,horizon);
+          outgoingLight=mix(outgoingLight,reflected,.29+.52*pow(1.-abs(dot(n,eye)),3.));
+          #include <opaque_fragment>`);
+      };
+      glass.customProgramCacheKey=()=> 'horseshoe-booth-sky';
+    }
+    materials.laneRed.emissive.setHex(0x5c1610);materials.laneGreen.emissive.setHex(0x184825);
+    const courses=load('world-buildings/canyon-sandstone-courses.webp');courses.wrapS=courses.wrapT=T.RepeatWrapping;courses.colorSpace=T.SRGBColorSpace;courses.anisotropy=4;materials.redBlock.map=courses;
+  }
   if(alaska){
     const windows=load('world-buildings/mendenhall-window-band.webp');windows.colorSpace=T.SRGBColorSpace;windows.anisotropy=8;
     materials.photoGlass=new T.MeshBasicMaterial({map:windows,color:0xd1d6d9,side:T.DoubleSide});
-    materials.stone.color.setRGB(.24,.27,.28);
+    const facade=load('world-buildings/mendenhall-gallery-cladding.webp');
+    facade.wrapS=facade.wrapT=T.RepeatWrapping;facade.colorSpace=T.SRGBColorSpace;facade.anisotropy=4;
+    const masonry=load('world-buildings/mendenhall-foundation.webp');
+    masonry.wrapS=masonry.wrapT=T.RepeatWrapping;masonry.colorSpace=T.SRGBColorSpace;masonry.anisotropy=4;
+    materials.stairStone=new T.MeshStandardMaterial({map:masonry,color:0xd5d9dc,roughness:.94,side:T.DoubleSide});
+    materials.tread=new T.MeshStandardMaterial({color:0x909291,roughness:.89,side:T.DoubleSide});
+    materials.rail=new T.MeshStandardMaterial({color:0x576164,roughness:.53,metalness:.26,side:T.DoubleSide});
+    materials.soffit=new T.MeshStandardMaterial({color:0x455259,roughness:.79,side:T.DoubleSide});
+    materials.siding=new T.MeshStandardMaterial({map:facade,color:0xd2d6d8,roughness:.82,side:T.DoubleSide});
+    materials.stone.map=masonry;materials.stone.color.setHex(0xbcc1c3);
     materials.concrete.color.setRGB(.33,.35,.36);
     materials.coping.color.setRGB(.42,.44,.45);
   }
@@ -62,14 +126,46 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     const before=Array.from(surfaces.values()).reduce((v,m)=>v+m.p.length/9,0);
     const principal=b.id===227450525, picnic=b.use==='shelter',rest=b.use==='toilets',booth=b.id===1106432807;
     let top=foundation+3.1;
-    if(principal){
+    const parkingShade=b.id===1106432844||b.id===1106432845;
+    if(booth){
+      const plaza=window.addCanyonFeePlaza({ring:r,level,face,beam,cover});
+      plazaStreet=plaza.street;cap('roof',plaza.annex,plaza.annexTop);
+      for(const tri of T.ShapeUtils.triangulateShape(plaza.annex.map(([x,z])=>new T.Vector2(x,z)),[]))
+        cover(tri.map(j=>[plaza.annex[j][0],plaza.annexTop,plaza.annex[j][1]]));
+      top=plaza.top;
+    }else if(principal){
       const floor=16.55, eave=21.55;
       survey.surveyedRoof(r);cap('aggregate',r,floor);
       for(let k=0;k<r.length;k++){const a=r[k],bb=r[(k+1)%r.length];
-        contour(a,bb,eave,(len,P)=>{
+        contour(a,bb,eave,(len,edgePoint)=>{
           const eave=Math.min(survey.roof(...a),survey.roof(...bb))-.28;
           const lower=Math.min(level(...a),level(...bb))-3.0;
-          face('stone',[P(0,lower),P(len,lower),P(len,floor),P(0,floor)]);
+          const bow=k>=7&&k<=12,under=bow?.89:0;
+          // The meeting point of two offset facade edges lies on their miter.
+          // Both slabs then share exactly the same vertex along the curve.
+          function bisector(prev,at,next){
+            const l0=Math.hypot(at[0]-prev[0],at[1]-prev[1]),l1=Math.hypot(next[0]-at[0],next[1]-at[1]);
+            const nx=-(at[1]-prev[1])/l0,nz=(at[0]-prev[0])/l0,mx=-(next[1]-at[1])/l1,mz=(next[0]-at[0])/l1;
+            const den=Math.max(.25,1+nx*mx+nz*mz);return [(nx+mx)/den,(nz+mz)/den];
+          }
+          const start=bow?bisector(r[(k+r.length-1)%r.length],a,bb):null,end=bow?bisector(a,bb,r[(k+2)%r.length]):null;
+          function P(u,y,n=0){
+            const at=edgePoint(u,y,bow?0:n);
+            if(bow&&n){const f=u/len;at[0]+=n*(start[0]*(1-f)+end[0]*f);at[2]+=n*(start[1]*(1-f)+end[1]*f);}
+            return at;
+          }
+          face('stone',[P(0,lower,under),P(len,lower,under),P(len,floor-.10,under),P(0,floor-.10,under)]);
+          if(bow){
+            // The cantilevered observation gallery has a dark underside and a tall outer apron.
+            face('soffit',[P(0,floor-.10,under),P(len,floor-.10,under),P(len,floor-.10,-.57),P(0,floor-.10,-.57)]);
+            face('siding',[P(0,floor-.10,-.57),P(len,floor-.10,-.57),P(len,floor+.59,-.57),P(0,floor+.59,-.57)]);
+            const sill=[P(0,floor+.59,-.57),P(len,floor+.59,-.57),P(len,floor+.59,-.16),P(0,floor+.59,-.16)];
+            face('coping',sill);cover(sill);
+            const brow=[P(0,eave+.24,-.88),P(len,eave+.24,-.88),P(len,eave+.24,.02),P(0,eave+.24,.02)];
+            face('coping',brow);cover(brow);
+            face('siding',[P(0,eave-.12,-.88),P(len,eave-.12,-.88),brow[1],brow[0]]);
+            face('soffit',[P(0,eave-.12,-.88),P(len,eave-.12,-.88),P(len,eave-.12,-.31),P(0,eave-.12,-.31)]);
+          }
           const glazed=(k>=7&&k<=12)||(k>=15&&k<=19)||k===22||k===24;
           if(glazed){
             face('interior',[P(0,floor),P(len,floor),P(len,eave),P(0,eave)]);
@@ -77,17 +173,18 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
             const bays=Math.max(1,Math.round(len/2.05));
             for(let n=0;n<bays;n++){
               const u0=n*len/bays+.07,u1=(n+1)*len/bays-.07;
-              const pane=[P(u0,floor+.56,-.085),P(u1,floor+.56,-.085),P(u1,eave-.16,-.23),P(u0,eave-.16,-.23)];
+              const baseOffset=bow?-.18:-.085,headOffset=bow?-.53:-.23;
+              const pane=[P(u0,floor+.57,baseOffset),P(u1,floor+.57,baseOffset),P(u1,eave-.16,headOffset),P(u0,eave-.16,headOffset)];
               if(k>=7&&k<=12){
                 const left=(k-7+n/bays)/6,right=(k-7+(n+1)/bays)/6;
                 face('photoGlass',pane,[[left,0],[right,0],[right,1],[left,1]]);
               }else face('glass',pane);
-              beam('coping',P(u0-.06,floor+.52,-.12),P(u0-.06,eave-.05,-.27),.11,.15);
+              beam(bow?'siding':'coping',P(u0-.06,floor+.53,baseOffset-.05),P(u0-.06,eave-.10,headOffset-.05),bow?.145:.11,.16);
             }
-            beam('concrete',P(0,floor+.26,-.09),P(len,floor+.26,-.09),.44,.47);
+            if(!bow)beam('concrete',P(0,floor+.26,-.09),P(len,floor+.26,-.09),.44,.47);
           }else{
-            face('concrete',[P(0,floor),P(len,floor),P(len,eave),P(0,eave)]);
-            for(let u=.6;u<len;u+=1.22)beam('coping',P(u,floor),P(u,eave),.027,.040);
+            face('siding',[P(0,floor),P(len,floor),P(len,eave),P(0,eave)]);
+            beam('siding',P(.08,floor-.06,-.14),P(.08,eave+.01,-.14),.23,.30);
             if(len>4.5){
               const u=len/2;face('glass',[P(u-.92,floor+.22,-.05),P(u+.92,floor+.22,-.05),P(u+.92,floor+2.7,-.05),P(u-.92,floor+2.7,-.05)]);
               beam('frame',P(u,floor+.22,-.11),P(u,floor+2.7,-.11),.10);
@@ -106,7 +203,9 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
       const lo=Math.min(...uv.map(p=>p[0])),hi=Math.max(...uv.map(p=>p[0])),near=Math.min(...uv.map(p=>p[1])),far=Math.max(...uv.map(p=>p[1]));
       const P=(u,h,y)=>[cx+v.x*u-v.z*h,y,cz+v.z*u+v.x*h], floor=foundation+.15;
       const mid=(near+far)/2,h=picnic?3.05:3.0,rise=alaska?1.25:picnic?.61:.68;
-      if(picnic){
+      if(parkingShade){
+        window.addCanyonParkingShade({P,lo,hi,near,far,floor,face,beam,cover});
+      }else if(picnic){
         // Open shade bays, structural corner posts, transverse frames and benches remain legible from overhead.
         const posts=Math.max(2,Math.ceil((hi-lo)/4)+1);
         for(let k=0;k<posts;k++){const u=lo+.25+(hi-lo-.5)*k/(posts-1);
@@ -121,10 +220,10 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
         for(let k=0;k<r.length;k++){const a=r[k],b0=r[(k+1)%r.length];contour(a,b0,top,(L,F)=>{
           face(alaska?'wood':'plaster',[F(0,floor-1.4),F(L,floor-1.4),F(L,floor+h),F(0,floor+h)]);
           if(L>1.5){const c=L*.5;
-            if(booth||(!rest&&k===best)){face('glass',[F(c-.5,floor+1.13,-.022),F(c+.5,floor+1.13,-.022),F(c+.5,floor+2.35,-.022),F(c-.5,floor+2.35,-.022)]);beam('metal',F(c-.56,floor+1.09,-.041),F(c+.56,floor+1.09,-.041),.069);}
+            if(!rest&&k===best){face('glass',[F(c-.5,floor+1.13,-.022),F(c+.5,floor+1.13,-.022),F(c+.5,floor+2.35,-.022),F(c-.5,floor+2.35,-.022)]);beam('metal',F(c-.56,floor+1.09,-.041),F(c+.56,floor+1.09,-.041),.069);}
           }
         });}
-        if(!rest&&!booth&&!alaska){
+        if(!rest&&!alaska){
           const u=(lo+hi)/2,front=near-.07;
           face('stone',[P(lo,front,floor-.12),P(hi,front,floor-.12),P(hi,front,floor+.51),P(lo,front,floor+.51)]);
           face('dark',[P(u-.6,front-.03,floor+.05),P(u+.6,front-.03,floor+.05),P(u+.6,front-.03,floor+2.40),P(u-.6,front-.03,floor+2.40)]);
@@ -132,24 +231,40 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           face('redRoof',[P(u-1.34,front,floor+2.75),P(u+1.34,front,floor+2.75),P(u+1.34,front-.90,floor+2.44),P(u-1.34,front-.90,floor+2.44)]);
           for(const sign of [-1,1])beam('steel',P(u+sign*1.1,front,floor+2.15),P(u+sign*1.1,front-.76,floor+2.46),.09);
         }
-        if(rest){const u=(lo+hi)/2;face('dark',[P(u-.48,near-.035,floor),P(u+.48,near-.035,floor),P(u+.48,near-.035,floor+2.24),P(u-.48,near-.035,floor+2.24)]);
+        if(rest&&!alaska){
+          // Five double-vault buildings. Each pair of entrances faces the access walk.
+          const walk=data.lanes.filter(l=>l.type==='footway').flatMap(l=>l.pts);
+          const closest=walk.reduce((best,p)=>Math.hypot(p[0]-cx,p[1]-cz)<Math.hypot(best[0]-cx,best[1]-cz)?p:best);
+          const east=-(closest[0]-cx)*v.z+(closest[1]-cz)*v.x,front=east<mid?near:far,out=front===near?-1:1;
+          for(const fraction of [.26,.74]){
+            const u=lo+(hi-lo)*fraction,D=front+out*.06;
+            face('darkMetal',[P(u-.47,D,floor+.03),P(u+.47,D,floor+.03),P(u+.47,D,floor+2.18),P(u-.47,D,floor+2.18)]);
+            beam('metal',P(u+.25,D+out*.06,floor+1.06),P(u+.41,D+out*.06,floor+1.06),.045);
+            const back=front===near?far-.37:near+.37,top=floor+h+1.05;
+            beam('vent',P(u,back,floor+h),P(u,back,top),.21);
+            const cap=[P(u-.15,back-.15,top),P(u+.15,back-.15,top),P(u+.15,back+.15,top),P(u-.15,back+.15,top)];
+            face('darkMetal',cap);cover(cap);
+          }
+        }else if(rest){const u=(lo+hi)/2;face('dark',[P(u-.48,near-.035,floor),P(u+.48,near-.035,floor),P(u+.48,near-.035,floor+2.24),P(u-.48,near-.035,floor+2.24)]);
           beam('metal',P(u+.26,near-.060,floor+1.05),P(u+.40,near-.060,floor+1.05),.045);
-          beam('vent',P(hi-.52,far-.40,floor+h+.24),P(hi-.52,far-.40,floor+h+1.36),.22);}
+          const uVent=hi-.52,vVent=far-.40,yVent=floor+h+1.36;
+          beam('vent',P(uVent,vVent,floor+h+.24),P(uVent,vVent,yVent),.22);
+          cover([P(uVent-.11,vVent-.11,yVent),P(uVent+.11,vVent-.11,yVent),P(uVent+.11,vVent+.11,yVent),P(uVent-.11,vVent+.11,yVent)]);}
       }
-      if(booth){cap('roof',r,floor+h+.2);for(let k=0;k<r.length;k++){const a=r[k],bb=r[(k+1)%r.length];beam('coping',[a[0],floor+h+.2,a[1]],[bb[0],floor+h+.2,bb[1]],.24,.24);}}
-      else{
-        for(const e of [near-.35,far+.35]){face(alaska?'roof':'redRoof',[P(lo-.34,e,floor+h),P(hi+.34,e,floor+h),P(hi+.34,mid,floor+h+rise),P(lo-.34,mid,floor+h+rise)]);
+      if(!parkingShade){
+        for(const e of [near-.35,far+.35]){const slope=[P(lo-.34,e,floor+h),P(hi+.34,e,floor+h),P(hi+.34,mid,floor+h+rise),P(lo-.34,mid,floor+h+rise)];face(alaska?'roof':'redRoof',slope);cover(slope,.09);
           beam(alaska?'wood':'steel',P(lo-.38,e,floor+h-.04),P(hi+.38,e,floor+h-.04),.13,.13);}
         for(const u of [lo-.29,hi+.29])for(const e of [near-.34,far+.34])beam(alaska?'wood':'steel',P(u,e,floor+h),P(u,mid,floor+h+rise),.12,.15);
         beam('metal',P(lo-.4,mid,floor+h+rise),P(hi+.4,mid,floor+h+rise),.12,.1);
       }
-      top=floor+h+rise;
+      top=parkingShade?floor+3.02:floor+h+rise;
     }
     const after=Array.from(surfaces.values()).reduce((v,m)=>v+m.p.length/9,0);
     receipts.push({source:'osm/'+(b.sourceType||'way')+'/'+b.id,name:b.name||b.use,triangles:after-before,center:[cx,cz],top});
     heights.push({ring:r,x:cx,z:cz,principal,radius:Math.max(...r.map(([x,z])=>Math.hypot(x-cx,z-cz)))+1,top});
   }
   for(const b of data.buildings)surveyBuilding(b);
+  const stairTreads=alaska?window.addMendenhallStairs({lanes:data.lanes,ground:level,face,beam,cover}):0;
   for(const [key,entries] of surfaces){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(entries.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(entries.u,2));g.computeVertexNormals();g.computeBoundingSphere();
     const mesh=new T.Mesh(g,materials[key]);mesh.receiveShadow=true;mesh.name=group.name+' · '+key;group.add(mesh);
@@ -174,9 +289,30 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
       }
       if(!kept.length)return;
       const sub=new T.BufferGeometry();sub.setAttribute('position',positions);sub.setAttribute('normal',geometry.attributes.normal);sub.setIndex(kept);
-      const material=new T.ShaderMaterial({uniforms:{siteOrtho:{value:ortho}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+      const material=new T.ShaderMaterial({uniforms:{siteOrtho:{value:ortho},gateCenter:{value:new T.Vector2(...plazaStreet.center)},gateAxis:{value:new T.Vector2(...plazaStreet.axis)},gateHalf:{value:plazaStreet.half}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
         vertexShader:'varying vec2 siteUv;varying float up;void main(){siteUv=(position.xz-vec2(210.,-180.))/vec2(620.,652.);up=normal.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader:'uniform sampler2D siteOrtho;varying vec2 siteUv;varying float up;void main(){float f=smoothstep(0.,.065,min(min(siteUv.x,siteUv.y),min(1.-siteUv.x,1.-siteUv.y)));if(f<=0.)discard;vec3 c=texture2D(siteOrtho,vec2(siteUv.x,1.-siteUv.y)).rgb;gl_FragColor=vec4(c*clamp(.89+.18*up,.75,1.05),.90*f);}'});
+        fragmentShader:`uniform sampler2D siteOrtho;uniform vec2 gateCenter,gateAxis;uniform float gateHalf;
+        varying vec2 siteUv;varying float up;
+        void main(){
+          float f=smoothstep(0.,.065,min(min(siteUv.x,siteUv.y),min(1.-siteUv.x,1.-siteUv.y)));if(f<=0.)discard;
+          vec3 color=texture2D(siteOrtho,vec2(siteUv.x,1.-siteUv.y)).rgb;
+          vec2 xy=siteUv*vec2(620.,652.)+vec2(210.,-180.)-gateCenter;
+          float u=dot(xy,gateAxis),v=dot(xy,vec2(-gateAxis.y,gateAxis.x));
+          // Restore the pavement that the aerial image's canopy conceals. Feather
+          // into the original entrance road and avoid the photographed shoulders.
+          float road=(1.-smoothstep(gateHalf-.2,gateHalf+1.1,abs(u)))*smoothstep(-10.,-5.,v)*(1.-smoothstep(23.,30.,v));
+          vec2 scale=xy*12.;
+          float grain=fract(sin(dot(floor(scale),vec2(12.9898,78.233)))*43758.5)-.5;
+          grain*=1.-smoothstep(.3,1.4,max(fwidth(scale.x),fwidth(scale.y)));
+          vec3 asphalt=vec3(.241,.245,.226)+grain*.030;
+          float trackDistance=(abs(mod(u+3.1,6.2)-3.1)-1.6)/.43;
+          float tireTrack=exp(-trackDistance*trackDistance);
+          asphalt*=1.-.045*tireTrack;
+          float doubleLine=1.-smoothstep(.037,.095+fwidth(u),abs(abs(u)-.147));
+          asphalt=mix(asphalt,vec3(.73,.61,.34),doubleLine*smoothstep(18.4,20.2,v)*.86);
+          color=mix(color,asphalt,road);
+          gl_FragColor=vec4(color*clamp(.89+.18*up,.75,1.05),.90*f);
+        }`});
       const layer=new T.Mesh(sub,material);layer.name='Horseshoe Bend · trailhead and footpaths';layer.renderOrder=1;
       layers.push([o,layer]);shaderChanges.push(layer);
     });
@@ -193,7 +329,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
        if(block(q.x,q.z)){tmp.elements[13]-=180;hiddenTrees.push({o,i,base:backup.clone(),hide:tmp.clone()});o.setMatrixAt(i,tmp);o.instanceMatrix.needsUpdate=true;}}
     });
   }
-  return {stats:{count:receipts.length,facilities:receipts,terrainMaterials:shaderChanges.length,trees: hiddenTrees.length},
+  return {stats:{count:receipts.length,facilities:receipts,stairTreads,solidCoverTriangles:coverCount,terrainMaterials:shaderChanges.length,trees: hiddenTrees.length},
     setEnabled(on){group.visible=on;for(const layer of shaderChanges)layer.visible=on;for(const v of hiddenTrees){v.o.setMatrixAt(v.i,on?v.hide:v.base);v.o.instanceMatrix.needsUpdate=true;}},
-    clearance(x,z){if(!group.visible)return -Infinity;const hit=block(x,z);const roof=hit?.principal?survey.roof(x,z)+.18:hit?.top??-Infinity;return Math.max(roof,survey?.surface(x,z)??-Infinity);}};
+    clearance(x,z){if(!group.visible)return -Infinity;const hit=block(x,z);const roof=hit?.principal?survey.roof(x,z)+.18:-Infinity;return Math.max(roof,coveredHeight(x,z),survey?.surface(x,z)??-Infinity);}};
 };
