@@ -3,6 +3,14 @@ name: Deploy Aerie to Azure
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: Azure deployment environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
       package_sha256:
         description: SHA-256 of the prepared public game archive
         required: true
@@ -12,11 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: aerie-azure-production
+  group: aerie-azure-deployment
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: inputs.target == 'staging' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,3 +52,4 @@ jobs:
           app_location: dist
           skip_app_build: true
           production_branch: main
+          deployment_environment: ${{ inputs.target == 'staging' && 'staging' || '' }}
