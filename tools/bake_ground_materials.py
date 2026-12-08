@@ -62,4 +62,3 @@ def main():
     (ROOT/'tools/ground-material-sources.json').write_text(json.dumps([a[1] for a in assets],indent=2,ensure_ascii=False)+'\n',encoding='utf8')
     print([(a[1]['asset'],a[1]['spanMetres']) for a in assets],flush=True)
 if __name__=='__main__':main()
-

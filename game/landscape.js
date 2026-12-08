@@ -405,6 +405,7 @@
     const file='landscape/'+(touch?'touch/':'')+region+'.webp';
     async function openImage(name){
       const image=new Image(),resolved=window.aerieAssetURL?.(name)||name;
+      if(resolved.includes('://'))image.crossOrigin='anonymous';
       image.src=resolved===name?name+'?v=0.40.1.1':resolved;
       await image.decode();return image;
     }

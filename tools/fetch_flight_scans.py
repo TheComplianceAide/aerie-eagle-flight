@@ -45,4 +45,3 @@ if __name__ == "__main__":
             normal = Image.open(next((folder / "textures").glob("*_nor_gl_*.jpg"))).convert("RGB")
             normal.resize((512, 512), Image.Resampling.LANCZOS).save(GAME / (asset + "-normal.webp"), quality=92, method=6)
             print(asset, image.size, flush=True)
-

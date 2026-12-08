@@ -46,6 +46,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
     const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
     function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
+      if(fromSurvey&&(world.buildings?.clearance(x,z)??-Infinity)>y+.4)return;
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;

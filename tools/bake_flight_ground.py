@@ -170,4 +170,3 @@ if __name__=='__main__':
     for k in ('near','far','native','receipts'):p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('regions',nargs='*');args=p.parse_args()
     for region in args.regions or WINDOWS:bake(region,args)
-

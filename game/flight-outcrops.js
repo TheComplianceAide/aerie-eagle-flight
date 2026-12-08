@@ -125,7 +125,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
   function managed(x,z,y,width){
     const c=profile.landAt(x,z);
     return [4,5,7,8,9,10].includes(c)||world.openRoadAt?.(x,z,width*.5)||
-      world.blocksLooseStone?.(x,z)||world.habitat?.wet?.(x,z,y)||world.glacierDistance?.(x,z)>0||
+      world.blocksLooseStone?.(x,z)||(world.buildings?.clearance(x,z)??-Infinity)>y+.35||world.habitat?.wet?.(x,z,y)||world.glacierDistance?.(x,z)>0||
       Number.isFinite(world.channelWater?.(x,z))||y<(world.waterLevel??-Infinity)+.35||
       ((world.clearance||world.height)(x,z)-y>1.5);
   }

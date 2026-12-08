@@ -140,6 +140,7 @@
       }
       const protectedGround=land===7||land===4||land===5||world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z);
       const building=world.buildings?.clearance?.(x,z);
+      const outcrop=world.landscape?.outcrops?.clearance(x,z)??-Infinity;
       const water=world.channelWater?.(x,z);
       const surveyY=rockWall?surveyed(x,z):y;
       if(!Number.isFinite(y)||(!armor&&protectedGround)||Number.isFinite(building)&&building>y+.5||
@@ -155,6 +156,9 @@
         if(['prismatic','excelsior','sapphire','morning','faithful','castle','hill'].some(k=>v[k]&&Math.hypot(x-v[k][0],z-v[k][1])<(k==='prismatic'?150:k==='excelsior'?66:50)))visible=0;
       }
       if(land===9&&!armor)visible*=.62;
+      // The fixed surveyed surface supplies the regional color below this local relief.
+      if(world.landscape)visible*=.78;
+      if(outcrop>y+.18)visible=0;
       const len=Math.max(.05,Math.hypot(sun.x,sun.z)),sx=sun.x/len,sz=sun.z/len;
       let horizon=0;for(const d of [28,100,240])horizon=Math.max(horizon,(ground(x+sx*d,z+sz*d)-y)/d);
       const direct=ramp(-.13,.14,sun.y/len-horizon);

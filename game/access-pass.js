@@ -257,6 +257,8 @@
           if (file !== entry) return prior?.(file) || file;
           const url = new URL('asset', endpoint);
           const stagedEntry = {
+            alaska:['aerie-alaska-entry', /^alaska-world-v[0-9]{4,8}\.js$/],
+            swiss:['aerie-swiss-entry', /^world-v[0-9]{4,8}\.js$/],
             canyon:['aerie-canyon-entry', /^canyon-v[0-9]{4,8}\.js$/],
             yellowstone:['aerie-yellowstone-entry', /^yellowstone-world-v[0-9]{4,8}\.js$/]
           }[region];

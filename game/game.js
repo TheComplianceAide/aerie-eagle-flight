@@ -1219,8 +1219,8 @@
     if(fieldAudio&&soundOn)fieldAudio.update(s,world,dt,camera,perching.stage,perching.selected);
     updateWeather(elapsed);
     world.update(dt,elapsed,player);
-    world.flightTerrain?.update(player,elapsed);
     world.landscape?.update?.(player,camera);
+    world.flightTerrain?.update(player,elapsed);
     updateLight?.(player,elapsed);updateMist?.(player,elapsed);updateOptics?.(player,elapsed);
     canopy?.update(player,elapsed,camera.position,camera);
     geology?.update(player,elapsed);

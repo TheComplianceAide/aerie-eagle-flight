@@ -6,7 +6,7 @@ window.readFlightCrownSurvey=async function(world,small,station){
   if(region==='canyon'||(!station&&region!=='lofoten'))return null; // Bare sandstone creates false high returns.
   const [cx,cz,span]=station||[840,2640,1536];
   const path='ground/'+(small?'touch/':'')+region+'-crowns.png';
-  const img=new Image();img.src=window.aerieAssetURL?.(path)||path;await img.decode();
+  const img=new Image();img.crossOrigin='anonymous';img.src=window.aerieAssetURL?.(path)||path;await img.decode();
   const n=img.width,last=n-1;
   if(img.height!==n||n!==(small?193:321))throw Error('Invalid crown survey at '+region);
   const canvas=document.createElement('canvas');canvas.width=canvas.height=n;

@@ -8,7 +8,7 @@
   const spanMetres=[50,80,15,90,20,15,15,80];
   let windows;
   async function image(file){
-    const img=new Image();img.src=asset(file);await img.decode();return img;
+    const img=new Image();img.crossOrigin='anonymous';img.src=asset(file);await img.decode();return img;
   }
   async function layout(){
     if(!windows){
