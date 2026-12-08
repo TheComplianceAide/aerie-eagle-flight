@@ -92,7 +92,12 @@
         if(i===0||i===3||i===4){
           register('d'+i,'Dixville bespoke',p,base,i===4?573.27:i===3?574.1:base+13.1,i===0?'Dix House resort':i===3?'Hale House':'Hale garage','special',{protectRoof:true});return;
         }
-        const F=a.F,poly=rectangle(F,a.l,a.w);register('d'+i,'Dixville subsidiary',poly,base,base+(i===15?3.1:H),i===15?'boathouse':'resort outbuilding',i===15?'special':'hip',{F,length:a.l,width:a.w,rise:Math.min(3.6,a.w*.31)});
+        if(i===15){
+          const native=scene.userData.dixvilleTillotson;
+          register('d15','Dixville subsidiary',native.footprint,base,576.91,'Tillotson House','special',{protectRoof:true,nativeArchitecture:native});
+          return;
+        }
+        const F=a.F,poly=rectangle(F,a.l,a.w);register('d'+i,'Dixville subsidiary',poly,base,base+H,'resort outbuilding','hip',{F,length:a.l,width:a.w,rise:Math.min(3.6,a.w*.31)});
       });
     }
     const collisionCells=new Map();
@@ -207,7 +212,7 @@
       const uvRoof=(r,pts)=>{const a=atlas?.entries[r.id];if(!a)return null;const [index,left,top,right,bottom]=a,[cols,rows,size,pad]=atlas.grid,u=(index%cols)*size+pad,v=Math.floor(index/cols)*size+pad;return pts.map(([x,y,z])=>[(u+(size-2*pad)*Math.max(0,Math.min(1,(x-left)/(right-left))))/(cols*size),1-(v+(size-2*pad)*Math.max(0,Math.min(1,(z-top)/(bottom-top))))/(rows*size)]);};
       const representations=[];let courses=null;
       for(const r of cell.records){
-        if(r.shoreArchitecture){const native=r.shoreArchitecture;r.plates=0;r.details=native.draws;r.triangles=native.triangles;r.fullWalls=false;r.windowLights=0;r.porch=false;representations.push([r.id,r.group,r.kind,0,r.details,r.triangles,false,0,false,0]);continue;}
+        if(r.shoreArchitecture||r.nativeArchitecture){const native=r.shoreArchitecture||r.nativeArchitecture;r.plates=0;r.details=native.draws;r.triangles=native.triangles;r.fullWalls=false;r.windowLights=0;r.porch=false;representations.push([r.id,r.group,r.kind,0,r.details,r.triangles,false,0,false,0]);continue;}
         r.windowLights=0;r.fullWalls=false;r.porch=false;const p=r.p,h=r.eave,base=r.base,ccw=area(p)>0?1:-1,shape=r.shape,photo=atlas?.entries[r.id]&&!atlas.rejected?.[r.id]&&!r.protectRoof;let triangles=0,plates=0,details=0;
         const decorate=(m,pts,c,uv)=>{add(m,pts,c,uv);triangles+=pts.length-2;details++;};
         // Where the overhead camera sees only foliage, finish the existing roof
@@ -473,7 +478,7 @@
             if(L>7&&L<48&&!compact){const u=.55;face('solid',u-.046,u+.046,base+.22,Math.min(A,B)-.26,.14,0x9b9b88);}
           }
           // Do not put openings or house trim on utility shells, open gazebos,
-          // the resort boathouse, or a bespoke/photo-registered commercial front.
+          // or a bespoke/photo-registered commercial front.
           if(civic||compact||!domestic||L<4)continue;
           if(H>=2.3&&H<14){
             const dat=land?base+.12:base+.24;
@@ -524,7 +529,7 @@
     // are taken from the game's native scene. Horizontal ground and roads fail
     // the wall-height and polygon tests.
     function findSpecialSurfaces(){
-      const wants=Array.from(byId.values()).filter(r=>r.shape==='special'&&!r.shoreArchitecture);if(!wants.length)return;
+      const wants=Array.from(byId.values()).filter(r=>r.shape==='special'&&!r.shoreArchitecture&&!r.nativeArchitecture);if(!wants.length)return;
       for(const r of wants){r.facets=[];const xs=r.p.map(p=>p[0]),zs=r.p.map(p=>p[1]);r.box=[Math.min(...xs)-1.5,Math.min(...zs)-1.5,Math.max(...xs)+1.5,Math.max(...zs)+1.5];}
       scene.updateMatrixWorld(true);const temp=new T.Matrix4(),matrix=new T.Matrix4(),v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
       scene.traverse(m=>{

@@ -135,20 +135,122 @@ float roadStripe(float x,float a,float b,float px){
   block(entry,12.1,5.8,.3,8.7,siding);hip(entry,12.7,6.1,8.7,3.8,roof,false);
   turret(-301,-340,8.2,elevation(-301,-340)-.6,13.5,siding,roof);
   turret(-229,-322,6.4,elevation(-229,-322)-.4,12.8,siding,roof);
+  // Tillotson House, National Register resource 9. The survey frame is centred
+  // on the peninsula. Positive v faces the photographed south entrance.
+  function buildTillotsonHouse(){
+    const angle=.405,c=Math.cos(angle),s=Math.sin(angle),cx=-292.59,cz=-185.54;
+    const F=(u,h,v)=>[cx+c*u-s*v,h,cz+s*u+c*v],surfaces=[];
+    const start=Array.from(batches.values()).reduce((sum,b)=>sum+b.p.length,0);
+    const charcoal=material(0x70736d,shingle),white=trim;
+    finish(charcoal,'slate',2.9);charcoal.name='Dixville Tillotson asphalt';
+    const glazed=material(0x495958);glazed.roughness=.38;glazed.name='Dixville Tillotson sash';
+    const Q=(m,a,b,c,d)=>face(m,F(...a),F(...b),F(...c),F(...d),
+      Math.hypot(a[0]-b[0],a[2]-b[2])/2,Math.hypot(b[0]-c[0],b[1]-c[1],b[2]-c[2])/2);
+    function roofTri(m,a,b,c){
+      const world=[a,b,c].map(p=>F(...p));
+      tri(m,...world,[a[0]/2.4,a[2]/2.4,b[0]/2.4,b[2]/2.4,c[0]/2.4,c[2]/2.4]);
+      surfaces.push([a,b,c]);
+    }
+    function roofQuad(m,a,b,c,d){roofTri(m,a,b,c);roofTri(m,a,c,d);}
+    function walls(u0,u1,v0,v1,base,top,m){
+      const rim=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+      rim.forEach(([u,v],i)=>{const [x,z]=rim[(i+1)%4];Q(m,[u,base,v],[x,base,z],[x,top,z],[u,top,v]);});
+    }
+    function hipRoof(u0,u1,v0,v1,y,pitch){
+      const ru=(u1-u0)/2,rv=(v1-v0)/2,r=Math.min(ru,rv),h=y+r*pitch;
+      const top=(u,v)=>[u,h,v],u=(u0+u1)/2,v=(v0+v1)/2;
+      const a=[u0,y,v0],b=[u1,y,v0],d=[u0,y,v1],e=[u1,y,v1];
+      if(ru>rv){const l=top(u0+r,v),t=top(u1-r,v);
+        roofQuad(charcoal,a,b,t,l);roofQuad(charcoal,e,d,l,t);roofTri(charcoal,d,a,l);roofTri(charcoal,b,e,t);
+      }else{const l=top(u,v0+r),t=top(u,v1-r);
+        roofQuad(charcoal,b,e,t,l);roofQuad(charcoal,d,a,l,t);roofTri(charcoal,a,b,l);roofTri(charcoal,e,d,t);}
+      walls(u0,u1,v0,v1,y-.18,y,white);
+    }
+    // Roof limits and elevations are in metres, fitted to the 2016 Umbagog lidar returns.
+    // The second story sits on the lower core. The separate west end and the
+    // short east wing each have their own eave and hip.
+    walls(-14.55,12.75,-11.13,4.04,564.7,574.08,granite);
+    hipRoof(-14.87,13.08,-11.45,4.36,574.1,.102);
+    walls(-21.07,-14.42,-10.78,2.77,564.7,572.43,granite);
+    hipRoof(-21.42,-14.07,-11.10,3.10,572.46,.31);
+    walls(12.76,17.61,-7.10,4.04,564.7,574.05,granite);
+    hipRoof(12.40,17.98,-7.45,4.40,574.08,.12);
+    walls(-6.81,6.82,-10.10,2.42,574.02,576.86,siding);
+    hipRoof(-7.16,7.17,-10.46,2.78,576.91,.326);
+    // Blue-grey shed roofs step down at the north entry.
+    for(const [u0,u1,v0,v1,low,high] of [[.40,5.52,-15.72,-12.63,573.35,573.75],[.25,5.70,-12.66,-10.40,575.61,575.91]]){
+      walls(u0,u1,v0,v1,565.3,low,granite);
+      roofQuad(charcoal,[u0,low,v0],[u1,low,v0],[u1,high,v1],[u0,high,v1]);
+    }
+    // Broad stone chimney visible in the survey at the east wing junction.
+    walls(9.04,13.02,-5.60,-4.35,574.12,577.14,granite);
+    roofQuad(granite,[8.97,577.21,-5.66],[13.09,577.21,-5.66],[13.09,577.21,-4.28],[8.97,577.21,-4.28]);
+    // Enclosed gabled portico. The paired fanlights and three glazed bays
+    // follow Elizabeth Durfee Hengen's 2001 photograph of the south face.
+    const left=-.02,right=6.43,front=9.99,back=3.86,mid=(left+right)/2,portEave=572.66,portRidge=574.07;
+    walls(left,right,back,front,565.2,570.87,granite);
+    walls(left,right,back,front,570.87,portEave,siding);
+    roofQuad(slate,[left-.25,portEave,back],[mid,portRidge,back],[mid,portRidge,front+.30],[left-.25,portEave,front+.30]);
+    roofQuad(slate,[mid,portRidge,back],[right+.25,portEave,back],[right+.25,portEave,front+.30],[mid,portRidge,front+.30]);
+    tri(white,F(left-.24,portEave,front+.22),F(right+.24,portEave,front+.22),F(mid,portRidge,front+.22));
+    for(const sign of [-1,1])tri(glazed,F(mid+sign*.12,portEave+.13,front+.23),F(mid+sign*2.70,portEave+.13,front+.23),F(mid+sign*.12,portRidge-.27,front+.23));
+    function windowAt(u,v,base,width,height,side=0){
+      const [x,y,z]=F(u,base+height*.5,v),yaw=angle+side*Math.PI*.5;
+      detail(x,z,(box,sash)=>sash(x,y,z,Math.cos(yaw),Math.sin(yaw),width,height,0xf4f2e5,0x465654));
+    }
+    for(const u of [1.00,3.17,5.37])windowAt(u,front+.045,570.95,1.62,1.53);
+    for(const v of [5.02,7.01,8.88]){windowAt(left-.045,v,570.99,1.42,1.48,1);windowAt(right+.045,v,570.99,1.42,1.48,1);}
+    for(const u of [-18.33,-12.45,-11.02,-8.95,-5.54,-2.2,-.68,9.03,10.59,15.14,16.48]){
+      const edge=u<-14.6?2.82:4.10;
+      windowAt(u,edge,u<-14.6?569.90:571.33,1.00,u<-14.6?1.55:1.69);
+    }
+    for(const v of [-8.53,-5.03,-1.54,1.60])windowAt(-21.12,v,569.92,1.06,1.58,1);
+    for(const v of [-5.62,-4.13,.80,2.28])windowAt(17.66,v,571.24,1.02,1.64,1);
+    for(const side of [-1,1])for(const v of [-8.49,-6.88,-2.19,-.60])windowAt(side<0?-6.86:6.87,v,574.78,.98,1.54,1);
+    for(const u of [-5.46,-4.09,.30,1.67,3.05,5.44]){
+      windowAt(u,2.475,574.75,.93,1.60);windowAt(u,-10.155,574.79,.93,1.55);
+    }
+    for(const u of [-12.4,-10.9,-3.8,-2.3,7.7,9.2,11.4])windowAt(u,-11.18,571.26,1.03,1.65);
+    // The photograph resolves a balustrade on the flat south roof terrace.
+    const terrace=4.11;
+    for(const h of [574.36,575.04])Q(white,[-6.79,h,terrace],[6.78,h,terrace],[6.78,h+.095,terrace],[-6.79,h+.095,terrace]);
+    for(let i=0;i<=44;i++){const u=-6.76+i*13.49/44,w=i%11===0?.14:.067;
+      Q(white,[u,574.34,terrace],[u+w,574.34,terrace],[u+w,575.10,terrace],[u,575.10,terrace]);}
+    roofQuad(white,[-6.8,575.135,terrace-.06],[6.8,575.135,terrace-.06],[6.8,575.135,terrace+.06],[-6.8,575.135,terrace+.06]);
+    // Exposed tails under the central overhang are recorded in the nomination.
+    for(const sign of [-1,1]){
+      const inner=sign<0?-10.09:2.42,outer=sign<0?-10.39:2.72;
+      for(let u=-6.46;u<6.69;u+=.69){
+        Q(white,[u,576.71,inner],[u,576.64,outer],[u+.105,576.64,outer],[u+.105,576.71,inner]);
+        Q(white,[u,576.64,outer],[u+.105,576.64,outer],[u+.105,576.79,outer],[u,576.79,outer]);
+      }
+    }
+    const loop=[[-21.07,-10.78],[-14.55,-10.78],[-14.55,-11.13],[.40,-11.13],[.40,-15.72],[5.52,-15.72],[5.52,-11.13],[12.75,-11.13],[12.75,-7.10],[17.61,-7.10],[17.61,4.04],[right,4.04],[right,front],[left,front],[left,4.04],[-14.55,4.04],[-14.55,2.77],[-21.07,2.77]];
+    const triangles=(Array.from(batches.values()).reduce((sum,b)=>sum+b.p.length,0)-start)/9;
+    function clearance(x,z){
+      const dx=x-cx,dz=z-cz;if(Math.abs(dx)>27||Math.abs(dz)>25)return -Infinity;
+      const u=c*dx+s*dz,v=-s*dx+c*dz;let highest=-Infinity;
+      for(const [a,b,d] of surfaces){
+        const du=b[0]-a[0],dv=b[2]-a[2],eu=d[0]-a[0],ev=d[2]-a[2],det=du*ev-eu*dv;
+        if(Math.abs(det)<.00001)continue;
+        const fu=((u-a[0])*ev-(v-a[2])*eu)/det,fv=(du*(v-a[2])-dv*(u-a[0]))/det;
+        if(fu>=-1e-6&&fv>=-1e-6&&fu+fv<1.000001)highest=Math.max(highest,a[1]+fu*(b[1]-a[1])+fv*(d[1]-a[1]));
+      }
+      return highest;
+    }
+    scene.userData.dixvilleTillotson={footprint:loop.map(([u,v])=>{const [x,,z]=F(u,0,v);return [x,z];}),draws:surfaces.length,triangles,clearance};
+    return clearance;
+  }
+
+  const tillotsonRoof=buildTillotsonHouse();
   sites.houses.forEach((ring,i)=>{
-    if(!ring.length||i===0||i===3||i===4)return;
+    if(!ring.length||i===0||i===3||i===4||i===15)return;
     let longest=0,angle=0;
     for(let j=0;j<ring.length;j++){const [x,z]=ring[j],[u,v]=ring[(j+1)%ring.length];const d=Math.hypot(u-x,v-z);if(d>longest){longest=d;angle=Math.atan2(v-z,u-x);}}
     const co=Math.cos(angle),si=Math.sin(angle),us=ring.map(([x,z])=>x*co+z*si),vs=ring.map(([x,z])=>-x*si+z*co);
     const lo=Math.min(...us),hi=Math.max(...us),left=Math.min(...vs),right=Math.max(...vs),u=(hi+lo)/2,v=(right+left)/2;
     const x=co*u-si*v,z=si*u+co*v,L=hi-lo,D=right-left,y=elevation(x,z),h=Math.min(6.4,Math.max(3.2,D*.39)),f=frame(x,y,z,angle);
-    if(i===15){
-      // The low boathouse reads as a white band with an open viewing pavilion.
-      block(f,L,D,-1.5,3.1,trim);block(f,L+.6,D+.7,3.1,3.45,granite);
-      const pavilion=(u,v,w)=>f(L*.18+u,v,w);
-      for(const side of [-1,1])for(const u of [-4,-2,0,2,4])block((a,b,c)=>pavilion(u+a,b,side*2.9+c),.18,.18,3.4,5.6,trim);
-      hip(pavilion,9.1,6.4,5.6,1.75,slate);
-    }else{block(f,L,D,-1.5,h,siding);hip(f,L,D,h,Math.min(3.6,D*.31),slate);}bounds(x,z,L,D,angle,y+h+Math.min(3.6,D*.31));
+    block(f,L,D,-1.5,h,siding);hip(f,L,D,h,Math.min(3.6,D*.31),slate);bounds(x,z,L,D,angle,y+h+Math.min(3.6,D*.31));
   });
   // Bucket short road segments for vegetation exclusion, including their verges.
   function occupy(x,z,r){const k=Math.floor(x/12)+','+Math.floor(z/12);let list=occupied.get(k);if(!list)occupied.set(k,list=[]);list.push([x,z,r*r]);}
@@ -411,7 +513,7 @@ float roadStripe(float x,float a,float b,float px){
   scene.add(group);
   function clearance(x,z,altitude){
     if(x<-650||x>1460||z<-700||z>1350)return -Infinity;
-    let h=Math.max(hampshireRoof(x,z),haleRoof(x,z,altitude));for(const r of roofs){const dx=x-r.x,dz=z-r.z;if(Math.abs(dx)>r.L+r.D||Math.abs(dz)>r.L+r.D)continue;
+    let h=Math.max(hampshireRoof(x,z),haleRoof(x,z,altitude),tillotsonRoof(x,z));for(const r of roofs){const dx=x-r.x,dz=z-r.z;if(Math.abs(dx)>r.L+r.D||Math.abs(dz)>r.L+r.D)continue;
       const co=Math.cos(r.a),si=Math.sin(r.a);if(Math.abs(dx*co+dz*si)<=r.L&&Math.abs(dz*co-dx*si)<=r.D)h=Math.max(h,r.y);}
     if(x>=357&&x<=805&&z>=315&&z<=416)for(const [x0,z0,x1,z1,a,b] of railSections){
       if(x<Math.min(x0,x1)-.21||x>Math.max(x0,x1)+.21||z<Math.min(z0,z1)-.21||z>Math.max(z0,z1)+.21)continue;

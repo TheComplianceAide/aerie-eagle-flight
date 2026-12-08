@@ -27,28 +27,13 @@
     });
   }
   function dixville(world){
-    const rings=window.ATLAS_SURVEYS.dixville.sites.houses,points=[];
+    const points=[];
     // Dix House's lakeward porch is 3.6 m deep. The native plinth sits
     // 0.60 m above its wing's foundation; the outer posts stand just inside.
     const a=-.099,c=Math.cos(a),s=Math.sin(a),y=world.elevation(-245,-340)+.20;
     for(const u of [-51,-43,-35,-27,-13,-5,8,17,30,39,47,53]){
       const v=11.37;
       points.push({x:-245+c*u-s*v,z:-340+s*u+c*v,y,yaw:-a,site:'Dix House verandah',lake:false});
-    }
-    // The boathouse's granite cap is the rendered support beneath its open pavilion.
-    const ring=rings[15];
-    if(!ring?.length)return points;
-    let longest=0,angle=0;
-    for(let i=0;i<ring.length;i++){
-      const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
-      if(length>longest){longest=length;angle=Math.atan2(dz,dx);}
-    }
-    const cx=Math.cos(angle),sz=Math.sin(angle),us=ring.map(([x,z])=>x*cx+z*sz),vs=ring.map(([x,z])=>-x*sz+z*cx);
-    const u=(Math.min(...us)+Math.max(...us))/2,v=(Math.min(...vs)+Math.max(...vs))/2;
-    const x=cx*u-sz*v,z=sz*u+cx*v,L=Math.max(...us)-Math.min(...us),half=(Math.max(...vs)-Math.min(...vs))/2-.31;
-    for(const sign of [-1,1])for(const f of [-.39,-.12,.22,.39]){
-      points.push({x:x+cx*L*f-sz*sign*half,z:z+sz*L*f+cx*sign*half,y:world.elevation(x,z)+3.45,
-        yaw:-angle+(sign<0?Math.PI:0),lake:false,site:'Lake Gloriette boathouse cap'});
     }
     return points;
   }

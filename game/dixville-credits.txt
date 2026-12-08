@@ -17,7 +17,7 @@ The geographic data adapted for the game are available in the Dixville survey in
 The 1918 Hampshire House at Lake Gloriette uses a registered lake-end photograph by Carol M. Highsmith. Its eight tower roof planes and mast are fitted to the 2015 Connecticut River public lidar. The measured park and Hale House grounds use NH GRANIT's 2021–22 six-inch true-color orthophotography, USGS 3DEP bare earth and crown envelopes inferred from the same laser survey. The photographed season informs the drive, lawn and planted-bed boundaries. Trees and the remaining building elevations are reconstructions. The original photograph predates the resort's closure.
 https://www.loc.gov/item/2011631982/
 https://granit24a.sr.unh.edu/image/rest/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer
-https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017/ept.json
+https://s3-us-west-2.amazonaws.com/usgs-lidar-public/NH_Umbagog_2016/ept.json
 
 The Hale House model follows Beaver Lodge, listed as building 4 in the 2002 National Register nomination. Its west drive's surviving castellated portal is registered to the state orthophoto and laser returns. The historic stone face and vault use Carol M. Highsmith's photograph. The south porch, connected dormers and north porch use the National Register text and photo 9 for reference. The photographs by Elizabeth Durfee Hengen are used for visual reference only. The neighboring garage and obscured elevations are interpreted.
 https://www.loc.gov/item/2011634077/
@@ -51,7 +51,7 @@ https://polyhaven.com/a/marble_cliff_01
 https://polyhaven.com/a/lichen_rock
 
 Table Rock's exposed summit spur uses a locally re-fitted half-metre ground surface from the 2015 Connecticut River public lidar point cloud. The elevation field resolves exposed near-surface returns that were omitted from the original ground classification. The prominent longitudinal joint, shallow cross-joints and lichen weathering are interpreted against New Hampshire State Parks' published site photographs. The photographs are references only. The georegistered close surface combines Marble Cliff 01 by Amal Kumar, Lichen Rock by Rico Cilliers and Rock Face by Greg Zaal and Dario Barresi, all CC0.
-https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017/ept.json
+https://s3-us-west-2.amazonaws.com/usgs-lidar-public/NH_Umbagog_2016/ept.json
 https://www.flickr.com/photos/nh-parks-recreation/43918702655/
 https://www.flickr.com/photos/nh-parks-recreation/43918702755/
 https://polyhaven.com/a/rock_face
@@ -65,3 +65,9 @@ The apron albedo is sampled solely from the public NH state orthophoto.
 https://nhgeodata.unh.edu/hosting/rest/services/Hosted/GV_BaseLayers/FeatureServer/18
 https://granit24a.sr.unh.edu/image/rest/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer
 https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+
+Tillotson House (1950), National Register resource 9, stands on the peninsula south of the hotel. Elizabeth Durfee Hengen's October 2001 photograph 10 and the architectural description document the stone lower floor, clapboard-clad upper floor, projecting glazed portico, fieldstone chimney and stepped wings. Its registered roofs and wings follow the NH GRANIT 2021–22 six-inch orthophoto, USDA 2023 NAIP and USGS 2016 Umbagog lidar. Elevations are in metres. Individual window positions on the hidden facades, sash proportions and railing dimensions are interpreted. No historical photograph pixels are used in the game.
+https://npgallery.nps.gov/AssetDetail/NRIS/02000166
+https://npgallery.nps.gov/GetAsset/299d2691-c603-4630-909b-fb23c3632a9b#page=19
+https://granit24a.sr.unh.edu/image/rest/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer
+https://s3-us-west-2.amazonaws.com/usgs-lidar-public/NH_Umbagog_2016/ept.json
