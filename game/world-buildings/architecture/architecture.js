@@ -44,7 +44,7 @@ window.installWorldArchitecture=function(T,scene,world,renderer){
  }
  function tag(s,count=1){facilities[s]=(facilities[s]||0)+count;}
  function tex(name){if(textures.has(name))return textures.get(name);const siteMap=['berghotel-wood.webp','egg-west-keeper.webp','keene-surveyed-roofs.webp','landmark-elevations.webp'].includes(name),loc=siteMap?'world-buildings/architecture/'+name:name;const m=new T.TextureLoader().load(window.aerieAssetURL?.(loc)||loc);m.colorSpace=T.SRGBColorSpace;m.wrapS=m.wrapT=T.RepeatWrapping;m.anisotropy=Math.min(8,renderer?.capabilities.getMaxAnisotropy()||1);textures.set(name,m);return m;}
- const materials={photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
+ const materials={campZinc:{map:'world-buildings/architecture/camp-sud-roof.webp',roughness:.67,metalness:.24},photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
  if(models[region])models[region]({T,scene,world,renderer,elevation,face,photo,beam,box,tag,facilities,originals,group,tex});
  let triangles=0;
  for(const [k,b] of buckets){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(b.pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(b.col,3));geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -531,7 +531,9 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
   const edges=[0,.060,.104,.355,.411,.46].map(x=>Math.min(z0+x,z1)),ds=[.010,.019,.008,.010,.019,.01];
   for(let j=1;j<edges.length;j++){const plane=(x,e,d)=>p(side*x,h+r*(1-x/half)+d,e);
    const A=plane(.04,edges[j-1],ds[j-1]),B=plane(half,edges[j-1],ds[j-1]),C=plane(half,edges[j],ds[j]),D=plane(.04,edges[j],ds[j]);
-   face('metal',[0xc6c8be,0xc6c7bc,0xcbccc1,0xc6c7bb,0xc1c3b8][j-1],[A,B,C,D]);
+   const sheetU=z=>side>0?(z-rb)/(rf-rb):1-(z-rb)/(rf-rb);
+   const tint=[0xf8f9f6,0xeef1ee,0xf7f7f0,0xf3f4ee,0xe4e8e4][j-1];
+   face('campZinc',tint,[A,B,C,D],[[sheetU(edges[j-1]),1],[sheetU(edges[j-1]),0],[sheetU(edges[j]),0],[sheetU(edges[j]),1]]);
   }
   tag('three-dimensional galvanized roofing sheets');
  }
@@ -622,7 +624,14 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
  ];
  for(const [w,wall] of surfaces.entries()){
   const {type,lo,hi,F,holes}=wall,count=Math.round((hi-lo)/.66),span=(hi-lo)/count,top=s=>type==='lean'?1.79+(s+4.25)*.187:2.275;
-  const frontShade=(s,h)=>type==='front'?(h>1.82?0xdbd9cb:0xdedbcf):0xece8d9;
+  // The porch floor and roof shield the back wall from open sky. Preserve
+  // daylight on the side elevations and deepen the covered entrance gradually.
+  const frontShade=(s,h)=>{
+   if(type!=='front')return 0xece8d9;
+   const edge=Math.min(1,Math.abs(s)/2.0),underEave=Math.max(0,(h-1.32)/.97);
+   const light=.77+.14*edge-.16*underEave;
+   return (Math.round(221*light)<<16)|(Math.round(215*light)<<8)|Math.round(198*light);
+  };
   for(let j=0;j<count;j++){
    const u0=lo+span*j,u1=u0+span,seed=13*w+3*j+9,g=(s,h)=>{const t=(s-u0)/span;
     const lap=.012*Math.exp(-((t-.047)**2)/.00052)-.006*Math.exp(-((t-.12)**2)/.001);

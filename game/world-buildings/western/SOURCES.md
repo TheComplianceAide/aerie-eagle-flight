@@ -23,3 +23,5 @@
 ## Receipts
 
 `inventory.json` lists every covered model with its site coordinates. `naip-receipt.json` hashes every source raster crop and `lidar-receipt.json` identifies the point subset and unresolved footprints. Per-world `*-receipt.json` files record the local executable stock comparison, camera transforms, GL status, site lists and draw statistics. Recorded views and controls verify desktop Chrome rendering. A whole-world average frame rate or mobile-device performance was not measured.
+
+The standing seams at Fründenhütte follow the roof planes in swissBUILDINGS3D 3.0 and SWISSIMAGE, © swisstopo. The arched stone surround follows the 2008 Caumasee photograph credited above. Individual stones and the spacing of roof ribs are modeled estimates.

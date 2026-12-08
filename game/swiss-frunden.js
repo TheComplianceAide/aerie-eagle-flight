@@ -14,12 +14,67 @@
     roof.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec2 hutRoofXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n hutRoofXZ=position.xz;');
       shader.fragmentShader='varying vec2 hutRoofXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-        float span=dot(hutRoofXZ,vec2(.872,-.490));
-        float px=fwidth(span);
-        float ridge=sin(span*73.);float seams=1.-smoothstep(.012,.056,abs(fract(span/1.08)-.5));
-        diffuseColor.rgb*=1.+ridge*.074*(1.-smoothstep(.023,.078,px))-.13*seams*(1.-smoothstep(.19,.62,px));`);
+        vec3 source=diffuseColor.rgb;
+        float sourceLevel=dot(source,vec3(.24,.64,.12));
+        vec3 worn=mix(vec3(.224,.245,.253),vec3(.353,.368,.373),clamp((sourceLevel-.02)*1.7,0.,1.));
+        float sheet=dot(hutRoofXZ,vec2(.872,-.490)),drip=dot(hutRoofXZ,vec2(.490,.872));
+        float roll=sin(sheet*71.1+sin(drip*.49)*.17);
+        float aa=1.-smoothstep(.026,.091,fwidth(sheet));
+        diffuseColor.rgb=worn*(1.+.065*roll*aa+.021*sin(sheet*12.07+drip*.26)+.031*sin(sheet*2.53+sin(drip*.74)));`);
     };
     const masonry=new T.MeshLambertMaterial({map:texture('building-fieldstone.webp',true),color:0xd6cec2,side:T.DoubleSide});
+    // The 2008 hut photograph shows a ribbed silver-gray roof. The aerial raster
+    // carries a strong light/dark split from the acquisition sun; keep its
+    // registered weathering at low amplitude and let the actual game sun light
+    // the measured surfaces and folded ribs.
+    const ribMetal=new T.MeshPhongMaterial({color:0x909a9d,shininess:22,specular:0x41494b,side:T.DoubleSide});
+    const seamUV=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]];
+    const roofAxis=[.872,-.490],roofDot=p=>p[0]*roofAxis[0]+p[2]*roofAxis[1];
+    function addFold(a,b,width,rise){
+      const shift=(p,d,y)=>[p[0]+roofAxis[0]*d,p[1]+y,p[2]+roofAxis[1]*d];
+      for(const side of [-1,1]){
+        const A=shift(a,side*width,.006),B=shift(b,side*width,.006),C=shift(b,0,rise),D=shift(a,0,rise);
+        append(ribMetal,[A,B,C,A,C,D],seamUV);
+      }
+    }
+    let ribSegments=0;
+    for(const tri of data.hut[0].roof){
+      const w=tri.map(roofDot),pitch=.49;
+      for(let i=Math.ceil(Math.min(...w)/pitch);i*pitch<Math.max(...w)-.001;i++){
+        const value=i*pitch,cut=[];
+        for(let j=0;j<3;j++){
+          const n=(j+1)%3;if((w[j]<=value)===(w[n]<=value))continue;
+          const t=(value-w[j])/(w[n]-w[j]);
+          cut.push(tri[j].map((v,k)=>v+t*(tri[n][k]-v)));
+        }
+        if(cut.length===2&&Math.hypot(...cut[0].map((v,k)=>v-cut[1][k]))>.06){
+          addFold(cut[0],cut[1],.028,.051);ribSegments++;
+        }
+      }
+    }
+    group.userData.roofFoldSegments=ribSegments;
+    // The photographed arched entry, read against the existing rectified gable.
+    // Weathered stones form the reveal in front of the photo-matched door.
+    const dressed=new T.MeshLambertMaterial({map:texture('building-fieldstone.webp',true),color:0x87837c,side:T.DoubleSide});
+    const portal=(u,y,d)=>[1288.02+.491*u+.871*d,y,1911.42+.871*u-.491*d];
+    function stoneFace(a,b,c,d,depth){
+      const P=[a,b,c,d].map(([u,y])=>portal(u,y,depth));
+      append(dressed,[P[0],P[1],P[2],P[0],P[2],P[3]],[[0,0],[.44,0],[.44,.40],[0,0],[.44,.40],[0,.40]]);
+    }
+    const mid=5.42,spring=987.39,rx=.60,ry=.88;
+    for(let i=0;i<11;i++){
+      const a=Math.PI*i/11+.012,b=Math.PI*(i+1)/11-.012,thick=.145+.025*Math.sin(i*6.7);
+      const point=(angle,layer)=>[mid+(rx+layer)*Math.cos(angle),spring+(ry+layer)*Math.sin(angle)];
+      const innerA=point(a,0),innerB=point(b,0),outerA=point(a,thick),outerB=point(b,thick),depth=.33+.025*Math.cos(i*2.6);
+      stoneFace(innerA,innerB,outerB,outerA,depth);
+      const A=portal(...innerA,depth),B=portal(...innerB,depth),C=portal(...innerB,.224),D=portal(...innerA,.224);
+      append(dressed,[A,B,C,A,C,D],seamUV);
+    }
+    for(const side of [-1,1])for(let i=0;i<8;i++){
+      const y=984.79+i*.325,h=Math.min(spring,y+.303),x=mid+side*rx,w=side*(.16+.024*Math.sin(i*8.7));
+      stoneFace([x,y],[x+w,y+.012],[x+w,h],[x,h+.006],.33+.021*Math.cos(i*3+side));
+    }
+    group.userData.entryStones=27;
     const shutter=new T.MeshLambertMaterial({map:texture('frunden-facade.webp'),color:0xf4ebdf,side:T.DoubleSide});
     const timber=new T.MeshLambertMaterial({color:0x82694b,side:T.DoubleSide});
     const sheet=new T.MeshLambertMaterial({color:0x555957,side:T.DoubleSide});

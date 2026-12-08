@@ -42,6 +42,25 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
       if(s>=-.000001&&t>=-.000001&&s+t<=1.000001)h=Math.max(h,a[1]+s*(b[1]-a[1])+t*(c[1]-a[1]));
     }return h;
   }
+  // Cross-sections traced in the two waterfront gables. Heights stay on
+  // the Kartverket roof envelope; the projected 2022 elevation locates the
+  // small lean-to, main eaves and ridge along each OSM waterfront wall.
+  const quaySections={
+    34:{edge:5,cut:[[0,2.05],[.315,3.72],[.325,5.72],[.668,10.85],[1,5.68]]},
+    24:{edge:5,cut:[[0,3.43],[.306,5.12],[.321,6.38],[.768,10.75],[1,6.02]]}
+  };
+  function cutRoof(poly,value,at,positive){
+    const out=[];let a=poly[poly.length-1],va=at(a)-value;
+    for(const b of poly){
+      const vb=at(b)-value;
+      if((va>0)!==(vb>0)){
+        const t=va/(va-vb);out.push(a.map((n,i)=>n+(b[i]-n)*t));
+      }
+      if(positive?vb>=0:vb<=0)out.push(b);
+      a=b;va=vb;
+    }
+    return out;
+  }
   const trim=0xe1ded0, quayStructures=new Set([3,6,9,16,24,31,34,40,49,50,51,55,71,72,76,83,102]);
   const photoDirection=[4070.47,2973.92];
   const photoWalls={'6/1':0,'6/3':1,'34/5':2,'16/3':3,'16/5':4,'24/5':5,'83/2':6,'3/1':7,'40/1':8};
@@ -66,12 +85,75 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
     const adjust=Math.sign(native-survey)*Math.max(0,Math.abs(native-survey)-.40);
     const originY=survey+adjust;
     const rv=rec.v.map(([x,y,z])=>[rec.x+x*.05,originY+y*.05,rec.z+z*.05]);
-    const roofMat=id===17?'slate':'metal';
+    const section=quaySections[id],elevated=section||id===6||id===16;
+    const darkCabin=kind==='cabin'&&rec.x<3910&&rec.z>2690&&rec.z<2848;
+    const roofMat=id===6?'quayRibs':section||id===16?'quayZinc':darkCabin?'cabinRoof':id===17?'slate':'metal';
+    const finish=elevated||darkCabin?0xffffff:roofColor;
+    if(elevated)stats.portRoofs=(stats.portRoofs||0)+1;
+    if(section)stats.reconstructedGables=(stats.reconstructedGables||0)+1;
+    if(darkCabin)stats.observedCabinRoofs=(stats.observedCabinRoofs||0)+1;
+    let cutPosition,profileHeight;
+    if(section){
+      const start=ring[section.edge],end=ring[(section.edge+1)%ring.length];
+      const dx=end[0]-start[0],dz=end[1]-start[1],lengthSq=dx*dx+dz*dz;
+      cutPosition=p=>((p[0]-start[0])*dx+(p[2]-start[1])*dz)/lengthSq;
+      profileHeight=p=>{
+        const t=cutPosition(p),cuts=section.cut;
+        let i=1;while(i<cuts.length-1&&t>cuts[i][0])i++;
+        const [a,h]=cuts[i-1],[b,k]=cuts[i];
+        return originY+h+(k-h)*Math.max(0,Math.min(1,(t-a)/(b-a)));
+      };
+      for(const p of rv)p[1]=profileHeight(p);
+    }
     const roofUV=p=>[((p[0]-rec.x)*axis[0]+(p[2]-rec.z)*axis[1])/4.8,((p[2]-rec.z)*axis[0]-(p[0]-rec.x)*axis[1])/3.1];
     const west=rv.reduce((a,p)=>Math.min(a,p[0]),Infinity),east=rv.reduce((a,p)=>Math.max(a,p[0]),-Infinity),north=rv.reduce((a,p)=>Math.min(a,p[2]),Infinity),south=rv.reduce((a,p)=>Math.max(a,p[2]),-Infinity);
     bounds[0]=Math.min(bounds[0],west);bounds[1]=Math.min(bounds[1],north);bounds[2]=Math.max(bounds[2],east);bounds[3]=Math.max(bounds[3],south);
+    const ribs=id===6?[]:null;
+    const along=p=>(p[0]-rec.x)*axis[0]+(p[2]-rec.z)*axis[1];
+    const emit=pts=>{
+      // The signed warehouse joins an older weathered roof to a darker and
+      // more uniform eastern sheet covering at the step in its mapped wall.
+      const newer=id===6&&pts.reduce((s,p)=>s+along(p),0)/3>-.79;
+      const mat=newer?'quayZinc':roofMat;
+      if(ribs)ribs.push(pts);
+      polygon(mat,pts,pts.map(roofUV),finish);register(...pts);stats.roofTriangles++;
+    };
     for(let k=0;k<rec.t.length;k+=3){
-      const pts=rec.t.slice(k,k+3).map(j=>rv[j]);polygon(roofMat,pts,pts.map(roofUV),roofColor);register(...pts);stats.roofTriangles++;
+      const pts=rec.t.slice(k,k+3).map(j=>rv[j]);
+      if(!section){emit(pts);continue;}
+      // Clip each original footprint triangle at the measured eaves and
+      // ridge. Both the visible mesh and collision use these same vertices.
+      const cuts=section.cut.slice(1,-1).map(q=>q[0]);
+      let rest=pts;
+      for(const cut of [...cuts,Infinity]){
+        if(!rest.length)break;
+        const poly=Number.isFinite(cut)?cutRoof(rest,cut,cutPosition,false):rest;
+        for(const p of poly)p[1]=profileHeight(p);
+        for(let j=1;j+1<poly.length;j++){
+          const a=poly[0],b=poly[j],c=poly[j+1];
+          if(Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))>.0001)emit([a,b,c]);
+        }
+        if(Number.isFinite(cut))rest=cutRoof(rest,cut,cutPosition,true);
+      }
+    }
+    if(ribs){
+      // Each standing seam follows both surveyed roof planes. Compute the
+      // exact intersection so it terminates at the footprint and ridge.
+      for(const tri of ribs){
+        const u=tri.map(along),spacing=.64;
+        for(let k=Math.ceil(Math.min(...u)/spacing);k*spacing<Math.max(...u);k++){
+          const cross=k*spacing,pts=[];
+          for(let j=0;j<3;j++){
+            const n=(j+1)%3;
+            if((u[j]<=cross)===(u[n]<=cross))continue;
+            const t=(cross-u[j])/(u[n]-u[j]);pts.push(tri[j].map((x,i)=>x+t*(tri[n][i]-x)));
+          }
+          if(pts.length!==2)continue;
+          const rib=(p,off,h)=>[p[0]+axis[0]*off,p[1]+h,p[2]+axis[1]*off];
+          const [a,b]=pts;
+          for(const side of [-1,1])polygon('details',[rib(a,side*.055,.005),rib(b,side*.055,.005),rib(b,0,.074),rib(a,0,.074)],null,side<0?0x666b6b:0x898b82);
+        }
+      }
     }
     const edges=rec.edge.map(k=>rv[k]);const signed=ring.reduce((a,p,i)=>{const q=ring[(i+1)%ring.length];return a+p[0]*q[1]-q[0]*p[1];},0);
     // Group the subdivided edge heights back into the original straight OSM walls.
@@ -103,14 +185,31 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
         }
         const wall=[[A[0],floor,A[2]],[B[0],floor,B[2]],B,A];
         if(photo){
+          if(id===16){
+            polygon('siding',wall,[[u0/3.1,floor/2.9],[u1/3.1,floor/2.9],[u1/3.1,B[1]/2.9],[u0/3.1,A[1]/2.9]],0xe9e8df);
+          }else{
           const col=tile%3,row=Math.floor(tile/3),v0=1-(row*256+247)/768,v1=1-(row*256+8)/768;
           const tx=u=>(col*512+8+495*u/L)/1536;
           polygon('facades',wall,[[tx(u0),v0],[tx(u1),v0],[tx(u1),v1],[tx(u0),v1]],0xf2efe4,[.89,.89,.92,.92]);
+          }
         }else polygon('siding',wall,[[u0/3.1,floor/2.9],[u1/3.1,floor/2.9],[u1/3.1,B[1]/2.9],[u0/3.1,A[1]/2.9]],baseTint,[.83,.83,.88,.88]);
         const edgeTint=roofMat==='slate'?0xcbc4b2:marine?0xbfbcb1:0xc4beb0;
         const a=at(u0,A[1]-.035,.10),b=at(u1,B[1]-.035,.10);
         beam(a,b,.14,.135,edgeTint);
         const shadow=.16;polygon('details',[at(u0,A[1]-.20,.06),at(u1,B[1]-.20,.06),b,a],null,0x70695c);
+      }
+      if(elevated||darkCabin){
+        // Paint the closed gable verge and its projecting cap as two distinct
+        // surfaces. The photographed rorbuer carry cream bargeboards and a
+        // dark eave. The quay has a broad zinc lip above its boarded wall.
+        const end=Math.abs(dx*axis[0]+dz*axis[1])<.52;
+        for(let t=0;t<e.length-1;t++){
+          const a=e[t],b=e[t+1],u=t*L/(e.length-1),v=(t+1)*L/(e.length-1);
+          const wide=end?.30:.25;
+          const lip=[at(u,a[1]+.025,-.03),at(v,b[1]+.025,-.03),at(v,b[1]+.035,wide),at(u,a[1]+.035,wide)];
+          polygon('details',lip,null,end?0xc8c3b7:0x767c7d);register(lip[0],lip[1],lip[2]);register(lip[0],lip[2],lip[3]);
+          polygon('details',[at(u,a[1]+.035,wide),at(v,b[1]+.035,wide),at(v,b[1]-(end?.21:.16),wide),at(u,a[1]-(end?.21:.16),wide)],null,end?0xe3ddcd:0x808885);
+        }
       }
       if(L<1.8)continue;
       const hMin=Math.min(...e.map(pt=>pt[1]))-.27;
@@ -132,18 +231,46 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
             const u=f*L;beam(at(u,gableH(u)-.11,.12),at(u,floor+.17,.12),.072,.080,0x757774);
           }
         }
-        if(id===16){
-          // The drone and opposite-shore views both show a white attached
-          // service shed with a long dark metal roof below the red loading door.
-          const run=1.27,H=floor+3.23,lip=floor+2.74;
-          const front=[at(0,floor,run),at(L,floor,run),at(L,lip,run),at(0,lip,run)];
-          const col=tile%3,row=Math.floor(tile/3),v0=1-(row*256+247)/768,v1=1-(row*256+158)/768;
-          const u0=(col*512+8)/1536,u1=(col*512+503)/1536;
-          polygon('facades',front,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]],0xf2efe4,[.80,.80,.89,.89]);
-          const a=at(0,H,.06),b=at(L,H,.06),c=at(L,lip,run+.11),d=at(0,lip,run+.11);
-          polygon('metal',[a,b,c,d],[[0,0],[L/3,0],[L/3,1],[0,1]],0x676b68);register(a,b,c);register(a,c,d);
-          beam(d,c,.13,.12,0x99978d);
-          for(const u of [0,L])polygon('siding',[at(u,floor,.02),at(u,floor,run),at(u,lip,run),at(u,H,.02)],[[0,0],[.5,0],[.5,1],[0,1]],0xd7d5ca);
+        if(id===6&&ri===3){
+          // Four fan housings are visible immediately beyond the sign on
+          // the eastern half of the 2022 frontage.
+          for(const k of [0,1,2,3]){
+            const u=L*(k%2?.144:.053),H=floor+(k<2?3.36:4.43),w=.51,h=.40;
+            polygon('details',[at(u-w,H-h,.035),at(u+w,H-h,.035),at(u+w,H+h,.035),at(u-w,H+h,.035)],null,0x8e9088);
+            polygon('details',[at(u-w,H+h,.035),at(u+w,H+h,.035),at(u+w,H+h,.37),at(u-w,H+h,.37)],null,0xdee0d7);
+            polygon('details',[at(u-w,H-h,.37),at(u+w,H-h,.37),at(u+w,H+h,.37),at(u-w,H+h,.37)],null,0xc8c9bf);
+            const center=at(u,H,.378);
+            for(let t=0;t<12;t++){const a=t*Math.PI/6,b=(t+1)*Math.PI/6;
+              polygon('details',[center,at(u+.29*Math.cos(a),H+.29*Math.sin(a),.378),at(u+.29*Math.cos(b),H+.29*Math.sin(b),.378)],null,0x646b68);}
+          }
+        }
+        if(id===16&&ri===3){
+          // A SINGLE arched loading door spans a jog in the OSM wall. A
+          // continuous physical front prevents the door clipping in half.
+          const left=ring[3],right=ring[6],dx=right[0]-left[0],dz=right[1]-left[1],width=Math.hypot(dx,dz);
+          const ex=dx/width,ez=dz/width,normal=[ez,-ex];
+          if(normal[0]*nx+normal[1]*nz<0){normal[0]*=-1;normal[1]*=-1;}
+          const P=(u,y,d)=>[left[0]+ex*u+normal[0]*d,y,left[1]+ez*u+normal[1]*d];
+          const center=width*.53,peak=Math.max(...rv.map(p=>p[1])),sill=peak-5.77,arch=peak-2.62,rad=.91;
+          const edgeY=[8.68,7.67].map(y=>originY+y-rec.y);
+          const outlineU=[0,center,width],outlineY=[edgeY[0],peak-.16,edgeY[1]];
+          for(let j=0;j<2;j++){const a=outlineU[j],b=outlineU[j+1],h=outlineY[j],k=outlineY[j+1];
+            polygon('siding',[P(a,floor,.18),P(b,floor,.18),P(b,k,.18),P(a,h,.18)],[[a/3.1,0],[b/3.1,0],[b/3.1,(k-floor)/2.9],[a/3.1,(h-floor)/2.9]],0xecebe2);
+            beam(P(a,h,.26),P(b,k,.26),.14,.16,0xf0ecdf);}
+          const red=0x94403c;
+          polygon('details',[P(center-rad,sill,.26),P(center+rad,sill,.26),P(center+rad,arch,.26),P(center-rad,arch,.26)],null,red);
+          for(let k=0;k<18;k++){const a=k*Math.PI/18,b=(k+1)*Math.PI/18;
+            const A=P(center+rad*Math.cos(a),arch+rad*Math.sin(a),.26),B=P(center+rad*Math.cos(b),arch+rad*Math.sin(b),.26);
+            polygon('details',[P(center,arch,.26),A,B],null,red);beam(A,B,.075,.085,0xa69f92);}
+          for(let j=0;j<11;j++){const x=(-.9+j*.18)*rad,H=arch+Math.sqrt(rad*rad-x*x);
+            beam(P(center+x,sill,.275),P(center+x,H,.275),.025,.021,j%2?0x833a34:0x9b5146);}
+          beam(P(center,sill,.285),P(center,arch+rad,.285),.055,.04,0x79362e);
+          beam(P(center-rad-.05,sill,.30),P(center+rad+.05,sill,.30),.13,.14,0x99978c);
+          const run=1.58,H=floor+3.16,lip=floor+2.74,ext=width+.8;
+          polygon('siding',[P(0,floor,run),P(ext,floor,run),P(ext,lip,run),P(0,lip,run)],[[0,0],[ext/3,0],[ext/3,1],[0,1]],0xe4e3da);
+          for(const u of [0,ext])polygon('siding',[P(u,floor,.02),P(u,floor,run),P(u,lip,run),P(u,H,.02)],[[0,0],[.5,0],[.5,1],[0,1]],0xd7d5ca);
+          const a=P(0,H,.06),b=P(ext,H,.06),c=P(ext,lip,run+.11),d=P(0,lip,run+.11);
+          polygon('quayZinc',[a,b,c,d],[[0,0],[ext/4,0],[ext/4,.6],[0,.6]],0xe5e4dc);register(a,b,c);register(a,c,d);beam(d,c,.13,.12,0x99978d);
         }
       }else{
         const utility=['shed','warehouse','industrial','garage','garages','service'].includes(kind);
@@ -185,9 +312,27 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
       if(L>3&&(photo||(seaFace&&g.front>.55&&floor-ground(g.mx+nx*.8,g.mz+nz*.8)>.72))){
         // The harbor photograph shows continuous timber aprons and fender piles
         // on the eastern frontage. Model them at the water-facing edges only.
-        const depth=photo?(id===6||id===34?2.35:1.70):.88,level=floor-.09;
+        const documented=photo&&[3,6,16,24,34,40,83].includes(id);
+        const depth=documented?(id===6||id===34?3.10:2.12):photo?1.70:.88,level=floor-.09;
         const a=at(0,level,.02),b=at(L,level,.02),c=at(L,level,depth),d=at(0,level,depth);
-        polygon('deck',[a,b,c,d],[[0,0],[L/2.6,0],[L/2.6,depth/2],[0,depth/2]],0xbfb296);register(a,b,c);register(a,c,d);
+        polygon(documented?'quayPlanks':'deck',[a,b,c,d],[[0,0],[L/2.6,0],[L/2.6,depth/2],[0,depth/2]],documented?0xe7dccc:0xbfb296);register(a,b,c);register(a,c,d);
+        if(documented){
+          stats.rebuiltWharfEdges=(stats.rebuiltWharfEdges||0)+1;
+          // The 2022 photograph clearly resolves the heavy wales, doubled
+          // piles and wharf knees below both commercial frontages.
+          const count=Math.max(2,Math.round(L/1.85)),run=L/count;
+          beam(at(0,level-.41,depth-.05),at(L,level-.41,depth-.05),.27,.30,0x726554);
+          beam(at(0,level-1.37,depth-.20),at(L,level-1.37,depth-.20),.16,.19,0x73644d);
+          for(let q=0;q<count;q++){
+            const u=(q+.33)*run,v=Math.min(L,u+run),toe=water-.29;
+            for(const n of [u,u+.30]){
+              beam(at(n,toe,depth-.12),at(n,level-.11,depth-.12),.22,.23,0x9b886c);
+              beam(at(n,toe,depth-.12),at(n,Math.min(level-.20,water+.43),depth-.12),.227,.237,0x544e41);
+            }
+            beam(at(u,level-.33,depth-.15),at(u,level-.33,.15),.21,.26,0x8d7c65);
+            if(q%2===0)beam(at(u,level-.39,depth-.23),at(v,Math.max(water+.14,level-1.69),depth-.23),.13,.15,0x8d8069);
+          }
+        }
         beam(at(0,level-.16,depth),at(L,level-.16,depth),.21,.26,0x776858);
         const spans=Math.max(2,Math.ceil(L/2.2));
         for(let k=0;k<spans;k++){const u=(k+.3)*L/spans,pp=at(u,level,depth-.13);const bottom=Math.min(ground(pp[0],pp[2])-.25,level-.4);
@@ -223,6 +368,10 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
   const texture=(name,tile)=>{const map=loader.load(window.aerieAssetURL?.(name)||name);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;if(tile)map.wrapS=map.wrapT=T.RepeatWrapping;return map;};
   const diffuse=new Map();function shared(name,tile){if(!diffuse.has(name))diffuse.set(name,texture(name,tile));return diffuse.get(name);}
   const options={
+    quayRibs:{map:shared('world-buildings/hamnoy/hamnoy-ribbed.webp',true),roughness:.79,metalness:.05},
+    quayZinc:{map:shared('world-buildings/hamnoy/hamnoy-zinc.webp',true),roughness:.77,metalness:.06},
+    quayPlanks:{map:shared('world-buildings/hamnoy/hamnoy-quay.webp',true),roughness:.95},
+    cabinRoof:{map:shared('world-buildings/hamnoy/hamnoy-cabin.webp',true),roughness:.84,metalness:.025},
     siding:{map:shared('world-buildings/hamnoy/hamnoy-weathered-boards.webp',true),roughness:.88},
     metal:{map:shared('world-buildings/hamnoy/eliassen-roof.webp',true),roughness:.60,metalness:.23},
     slate:{map:shared('world-buildings/hamnoy/hamnoy-eliassen-slate.webp',true),roughness:.93},

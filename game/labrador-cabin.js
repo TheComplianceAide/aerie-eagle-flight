@@ -202,7 +202,21 @@ window.addLabradorCabin = function addLabradorCabin(T, scene, world, site) {
   }
   const postZ=porchEnd-.075;
   for(const x of [-1.97,1.97]) {
-    box('siding',x<0?0xe3ded0:0xb7c1b1,x,1.172,postZ,.105,2.32,.104);
+    // The front supports are weathered, irregular pale timbers in the camp print.
+    // Fit each into the existing sill and header. Give their faces a tapered,
+    // slightly flattened section and leave the porch fully open.
+    const postRadius=x<0?.071:.075, levels=[.019,.18,.84,1.52,2.30], sides=9;
+    const sections=levels.map((y,k)=>Array.from({length:sides},(_,j)=>{
+      const angle=2*Math.PI*(j+.11)/sides;
+      const r=postRadius*(1-.085*k/4+.051*Math.sin(j*4.27+x)+.023*Math.cos(j*2.1+k*.86));
+      return [x+Math.cos(angle)*r+.010*Math.sin(k*.82+x),y,postZ+Math.sin(angle)*r*.93];
+    }));
+    const bark=x<0?[0xd6cfba,0xc9c3ad,0xcfc7b0,0xd8d1bd]:[0x9d9e88,0xa6a58b,0xb3ae93,0xb4b39d];
+    for(let k=1;k<levels.length;k++)for(let j=0;j<sides;j++){
+      const n=(j+1)%sides;
+      face('wood',bark[(j+3)%bark.length],[sections[k-1][n],sections[k-1][j],sections[k][j],sections[k][n]],
+        [[(j+1)/sides,levels[k-1]*.58],[j/sides,levels[k-1]*.58],[j/sides,levels[k]*.58],[(j+1)/sides,levels[k]*.58]]);
+    }
     box('siding',offWhite,x,2.29,deckMid,.14,.14,porchEnd-front+.12);
     box('hardware',0x827e72,x,.055,postZ,.112,.065,.115);
   }

@@ -106,6 +106,56 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
       face(building,detail,tri,tint,tile,tri.map(([x,y,z])=>[(x*n.z-z*n.x)*.51,y*1.31]));
     }
   }
+  // SWISSIMAGE locates two dark collector banks on the lake-facing hotel slope.
+  // Sample the measured roof at each glass corner, preserving the separate wings.
+  const collectorGlass=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
+    shininess:42,specular:0x51616c});
+  const collectorBatches=buffers();
+  const measuredHotelRoofs=roofTriangles.slice();
+  function collectorRoof(x,z) {
+    let height=-Infinity;
+    for(const [a,b,c] of measuredHotelRoofs) {
+      const ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-8)continue;
+      const dx=x-a[0],dz=z-a[2],u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
+      if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)height=Math.max(height,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+    }
+    return height;
+  }
+  function collectorBank(origin,width,depth,cols,rows,opening) {
+    const cosine=.9890,sine=.1479;
+    const surface=(u,v,h)=>{
+      const x=origin[0]+u*cosine-v*sine,z=origin[1]+u*sine+v*cosine;
+      return [x,collectorRoof(x,z)+h,z];
+    };
+    const rectangle=(u0,v0,u1,v1,h,material,color)=>{
+      const p=[surface(u0,v1,h),surface(u1,v1,h),surface(u1,v0,h),surface(u0,v0,h)];
+      if(p.every(q=>Number.isFinite(q[1]))){
+        face(collectorBatches,material,p,color);
+        if(material===collectorGlass)roofTriangles.push([p[0],p[1],p[2]],[p[0],p[2],p[3]]);
+      }
+    };
+    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+      const u0=width*col/cols,v0=depth*row/rows,u1=width*(col+1)/cols,v1=depth*(row+1)/rows;
+      if(opening(col,row))continue;
+      rectangle(u0,v0,u1,v1,.145,paint,0x8a9292);
+      const rim=.039;
+      const shade=[0x3b4755,0x34414e,0x394752,0x303e4a,0x414b55][(row*2+col*3)%5];
+      rectangle(u0+rim,v0+rim,u1-rim,v1-rim,.158,collectorGlass,shade);
+      for(let s=1;s<3;s++){
+        const v=v0+(v1-v0)*s/3;
+        rectangle(u0+rim,v-.010,u1-rim,v+.010,.161,paint,0x626b71);
+      }
+      for(const [a,b] of [[[u0,v1],[u1,v1]],[[u0,v0],[u0,v1]]]){
+        const p=[surface(...a,.035),surface(...b,.035),surface(...b,.145),surface(...a,.145)];
+        if(p.every(q=>Number.isFinite(q[1])))face(collectorBatches,paint,p,0x333a3b);
+      }
+    }
+  }
+  collectorBank([-878.43,393.93],17.47,4.84,16,3,(col,row)=>row===0&&(col===8||col===9));
+  collectorBank([-860.04,396.70],4.98,4.98,5,3,(col,row)=>row===2&&(col===2||col===3));
+  mesh(collectorBatches,root,'Berghotel · surveyed solar collector banks');
+  root.userData.collectorBanks=2;
   // Plane of a surveyed facade; sill, shutter and box stand out from it in metres.
   const facade=(a,b)=>{const leng=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/leng,uz=(b[1]-a[1])/leng;
     return {len:leng,p:(u,y,d)=>[a[0]+ux*u-uz*d,y,a[1]+uz*u+ux*d]};};

@@ -27,3 +27,9 @@ The textures are berghotel-wood.webp, egg-west-keeper.webp, keene-surveyed-roofs
 The 850 × 478 matched images were rendered in the real Aerie 0.39.0 desktop Chrome/Metal scene. Each pair used the same simulation state, native lighting and camera. The cameras are fixed inspection views from flyable locations. Percentages in proof/visibility.json count pixel changes exceeding eight levels in at least one 8-bit RGB channel. They are not quality or performance scores. Acadia uses its native nighttime. Rockwood's improvement concentrates on two roofs; the broader shoreline belongs to other layers. The seven sites were visually checked, with no physical-phone performance test. The larger family photograph and third-party field photographs are research files for local use.
 
 [Rockwood landing house and garage](ROCKWOOD.md) and [Hale House and garage](HALE.md) document the revised exterior geometry, locally sampled materials and the parts interpreted from photographs.
+
+## Berghotel roof collectors and South Camp porch
+
+The two collector banks follow the roof positions visible in SWISSIMAGE. The model fits their corners to roof planes from swissBUILDINGS3D. Both datasets are credited to the Swiss Federal Office of Topography swisstopo. The hotel operator records a solar installation in the early 1990s. The panel frames and subdivisions are estimates. [Hotel history](https://restaurant-oeschinensee.ch/ueber-uns/)
+
+The galvanized roof finish at South Camp is an original generated material. The weathered timbers and the shading under the covered entrance interpret the historical camp photograph.

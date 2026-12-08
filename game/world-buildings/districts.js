@@ -5,6 +5,30 @@
   const resolve=name=>window.aerieAssetURL?.('world-buildings/districts/'+name)||'world-buildings/districts/'+name;
   const key=(x,z)=>Math.floor(x/binSize)+','+Math.floor(z/binSize);
   function inside(r,x,z){let ok=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[j],b=r[i];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])ok=!ok;}return ok;}
+  // The baked vertices are centimetres relative to a per-building origin and the existing ground anchor.
+  // Each retained building has complete triangles and heights along every wall edge.
+  function surveyedRoof(data,floor){
+    if(!data)return null;
+    const [x0,z0,eave,coords,indices,edges]=data,verts=[],triangles=[];
+    for(let j=0;j<coords.length;j+=3)verts.push([x0+coords[j]/100,floor+coords[j+1]/100,z0+coords[j+2]/100]);
+    for(let j=0;j<indices.length;j+=3){
+      const a=verts[indices[j]],b=verts[indices[j+1]],c=verts[indices[j+2]],bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],det=bx*cz-bz*cx;
+      if(Math.abs(det)<1e-6)continue;
+      triangles.push({a,b,c,xmin:Math.min(a[0],b[0],c[0])-.015,xmax:Math.max(a[0],b[0],c[0])+.015,zmin:Math.min(a[2],b[2],c[2])-.015,zmax:Math.max(a[2],b[2],c[2])+.015,ux:cz/det,uz:-cx/det,vx:-bz/det,vz:bx/det});
+    }
+    function height(x,z){
+      for(const tri of triangles){
+        if(x<tri.xmin||x>tri.xmax||z<tri.zmin||z>tri.zmax)continue;
+        const dx=x-tri.a[0],dz=z-tri.a[2],u=dx*tri.ux+dz*tri.uz,v=dx*tri.vx+dz*tri.vz;
+        if(u>=-.004&&v>=-.004&&u+v<=1.004)return tri.a[1]+u*(tri.b[1]-tri.a[1])+v*(tri.c[1]-tri.a[1]);
+      }
+      // Input corners can differ from centimetre-quantized survey vertices by a few millimetres.
+      let close=verts[0],best=Infinity;
+      for(const p of verts){const dist=(p[0]-x)**2+(p[2]-z)**2;if(dist<best){best=dist;close=p;}}
+      return close[1];
+    }
+    return {verts,triangles,edges,eave:floor+eave/100,height};
+  }
   window.prepareParkSettlements=async reg=>{
     if(surveys.has(reg))return;
     const response=await fetch(resolve(reg+'.json'));if(!response.ok)throw Error('Missing '+reg+' settlement survey');
@@ -17,7 +41,13 @@
         const k=x+','+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(rec);
       }
     }
-    surveys.set(reg,{sites,cells});
+    let profiles={};
+    if(reg==='acadia'||reg==='swiss'){
+      const response=await fetch(resolve(reg+'-measured.json'));
+      if(!response.ok)throw Error('Missing '+reg+' district roof measurements');
+      profiles=await response.json();
+    }
+    surveys.set(reg,{sites,cells,profiles});
   };
   function footprint(reg,x,z){const candidates=surveys.get(reg)?.cells.get(key(x,z));return candidates?.find(o=>x>=o.bounds[0]&&x<=o.bounds[2]&&z>=o.bounds[1]&&z<=o.bounds[3]&&inside(o.r,x,z));}
   window.parkSettlementElevation=(reg,x,z,stock)=>{
@@ -36,7 +66,7 @@
   };
   window.parkBuildingAt=(reg,x,z)=>Boolean(footprint(reg,x,z));
   window.installParkSettlements=async function(T,scene,world){
-    const reg=world.region,{sites}=surveys.get(reg),report=[],stats={buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
+    const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
     // Entrance covers extend past the surveyed wall ring. Index the two axes
     // and heights of each rendered rectangular roof plane in this scene only.
@@ -66,7 +96,14 @@
     paneMap.colorSpace=T.SRGBColorSpace;paneMap.anisotropy=4;
     solid.window=new T.MeshStandardMaterial({map:paneMap,vertexColors:true,roughness:.45,side:T.DoubleSide});
     solid.contact=new T.MeshBasicMaterial({color:0x382f25,transparent:true,opacity:.25,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-2});
-    if(reg==='acadia')solid.warm=new T.MeshStandardMaterial({color:0xf4ce94,emissive:0xffc080,emissiveIntensity:.73,roughness:.38,side:T.DoubleSide});
+    if(reg==='acadia'){
+      // The emission atlas shares the daylight atlas’s sash and mullion outlines.
+      // Only glass transmits light. Wood trim continues to receive the night lighting.
+      const emission=await new T.TextureLoader().loadAsync(resolve('acadia-lit-panes.webp'));
+      emission.colorSpace=T.SRGBColorSpace;emission.anisotropy=4;
+      solid.warm=new T.MeshStandardMaterial({map:paneMap,emissive:0xffffff,emissiveMap:emission,
+        emissiveIntensity:.94,roughness:.40,side:T.DoubleSide});
+    }
     for(const site of sites){
       const ortho=await new T.TextureLoader().loadAsync(resolve(site.photo));ortho.colorSpace=T.SRGBColorSpace;ortho.anisotropy=8;
       const [l,t,r,b]=site.bounds,uv=(x,z)=>[(x-l)/(r-l),1-(z-t)/(b-t)],roofMat=new T.MeshStandardMaterial({map:ortho,vertexColors:true,side:T.DoubleSide,roughness:.84});
@@ -102,12 +139,14 @@
           stats.buildings++;continue;
         }
         const town=reg==='acadia'||reg==='moosehead',hangar=rec.u==='hangar',park=!town,tent=rec.u==='tent'||(site.name==='Curry Village'&&rec.a<33),shelter=rec.u==='roof',isLodge=/Crater Lake Lodge|Ahwahnee Hotel/.test(rec.n);
+        const survey=surveyedRoof(profiles[rec.i],floor);
+        if(survey){stats.measuredRoofs++;stats.measuredRoofTriangles+=survey.triangles.length;}
         const floors=rec.l|| (isLodge?4:hangar?1:tent||rec.a<75?1:town?(rec.a>680?4:rec.a>100?2:1):rec.a>500?2:1);
         const flat=rec.s==='flat'||(!park&&(rec.u==='retail'||rec.u==='commercial'||rec.a>1400));
         const rise=flat?.26:Math.min(isLodge?8:5.9,Math.max(1.0,(vs1-vs0)*(tent?.48:.30)));
-        const eave=floor+(hangar?Math.min(9.8,4.1+Math.sqrt(rec.a)*.087):rec.h?Math.max(2.2,rec.h-rise):tent?1.8:Math.min(20,floors*(park?2.9:3.16)));
-        const profile=(x,z)=>eave+rise*(1-Math.min(1,Math.abs(vOf(x,z)-mid)/Math.max(.25,(vs1-vs0)/2)));
-        roofProfiles.set(rec,profile);
+        const generalEave=survey?.eave??floor+(hangar?Math.min(9.8,4.1+Math.sqrt(rec.a)*.087):rec.h?Math.max(2.2,rec.h-rise):tent?1.8:Math.min(20,floors*(park?2.9:3.16)));
+        const profile=survey?.height||((x,z)=>generalEave+rise*(1-Math.min(1,Math.abs(vOf(x,z)-mid)/Math.max(.25,(vs1-vs0)/2))));
+        roofProfiles.set(rec,survey?(x,z)=>profile(x,z)+.09:profile);
         const id=Number(rec.i),wallColor=hangar?0xa7a69a:tent?0xd2c9aa:town?[0x9a5c47,0xd2c9ad,0xc7c9b9,0xb09c7e,0xa6b7ae][id%5]:[0x8b7360,0x8d795f,0x75654f,0xa18e72][id%4];
         const trim=tent?0xb1a68b:park?0x6d5845:0xdbd8c2;
         function face(m,arr,c=0xffffff,custom){
@@ -126,6 +165,8 @@
           const x=(e[0]-a[0])/span,z=(e[1]-a[1])/span,ex=orientation*z,ez=-orientation*x;
           const P=(u,y,depth=0)=>[a[0]+x*u+ex*depth,y,a[1]+z*u+ez*depth];
           const panel=(m,c,u0,y0,u1,y1,d)=>face(m,[P(u0,y0,d),P(u1,y0,d),P(u1,y1,d),P(u0,y1,d)],c);
+          const edge=survey?survey.edges[i].map(k=>survey.verts[k]).concat([survey.verts[survey.edges[(i+1)%ring.length][0]]]):null;
+          const eave=edge?Math.min(generalEave,...edge.map(p=>p[1])):generalEave;
           if(shelter){panel('board',trim,0,floor,.27,eave,0);continue;}
           panel(wallMaterial,bodyTint,0,Math.min(grade[0]-.52,floor-.6),span,eave,0);
           if(!tent&&!hangar)panel('stone',0xb7aea0,0,floor-.38,span,floor+.33,.035);
@@ -134,7 +175,8 @@
           // Project the roof and its dark underside along every exterior return.
           const lip=tent?.24:flat?.17:park?.53:.38;
           const stops=[0,span],crossA=vOf(...a)-mid,crossB=vOf(...e)-mid;
-          if(crossA*crossB<0)stops.splice(1,0,span*crossA/(crossA-crossB));
+          if(edge){for(let j=1;j+1<edge.length;j++)stops.splice(stops.length-1,0,(edge[j][0]-a[0])*x+(edge[j][2]-a[1])*z);}
+          else if(crossA*crossB<0)stops.splice(1,0,span*crossA/(crossA-crossB));
           for(let j=1;j<stops.length;j++){
             const u=stops[j-1],v=stops[j],aa=P(u,0,0),bb=P(v,0,0);
             const ya=profile(aa[0],aa[2])+.07,yb=profile(bb[0],bb[2])+.07;
@@ -145,7 +187,12 @@
             face('paint',[P(u,ya-.16,.01),P(v,yb-.16,.01),P(v,y1-.15,lip),P(u,y0-.15,lip)],0x594d40);
           }
           const ha=profile(...a),hb=profile(...e),va=vOf(...a)-mid,vb=vOf(...e)-mid;
-          if(va*vb<0){const u=span*va/(va-vb);face('board',[P(0,eave),P(u,eave),P(u,eave+rise),P(0,ha)],wallColor);face('board',[P(u,eave),P(span,eave),P(span,hb),P(u,eave+rise)],wallColor);}
+          if(edge){
+            for(let j=1;j<stops.length;j++){
+              const u=stops[j-1],v=stops[j],ya=edge[j-1][1],yb=edge[j][1];
+              if(Math.max(ya,yb)>eave+.015)face(wallMaterial,[P(u,eave),P(v,eave),P(v,yb),P(u,ya)],bodyTint);
+            }
+          }else if(va*vb<0){const u=span*va/(va-vb);face('board',[P(0,eave),P(u,eave),P(u,eave+rise),P(0,ha)],wallColor);face('board',[P(u,eave),P(span,eave),P(span,hb),P(u,eave+rise)],wallColor);}
           else face('board',[P(0,eave),P(span,eave),P(span,hb),P(0,ha)],wallColor);
           panel('paint',trim,0,eave-.19,span,eave+.03,.09);
           if(tent){
@@ -183,8 +230,9 @@
             continue;
           }
           const bays=Math.min(28,Math.floor(span/(reg==='acadia'?3.4:4.4)));
-          for(let row=0;row<floors;row++)for(let k=0;k<bays;k++){
-            const u=span*(k+.5)/bays,band=(eave-floor)/floors,bot=floor+row*band+Math.min(.78,band*.24),top=Math.min(eave-.26,bot+band*.55);
+          const wallLevels=survey?Math.min(floors,Math.max(1,Math.round((eave-floor)/2.55))):floors;
+          for(let row=0;row<wallLevels;row++)for(let k=0;k<bays;k++){
+            const u=span*(k+.5)/bays,band=(eave-floor)/wallLevels,bot=floor+row*band+Math.min(.78,band*.24),top=Math.min(eave-.26,bot+band*.55);
             const storefront=town&&row===0&&['commercial','retail','hotel'].includes(rec.u)&&span>8;
             if(storefront&&k%3===0){
               const half=Math.min(1.68,span/bays*.44),shade=(id%3===0?0x865443:id%3===1?0x65766d:0xac966e);
@@ -224,6 +272,10 @@
         // Split each roof polygon at its ridge, including concave footprints, so
         // the inclined planes meet at a continuous, geographically mapped ridge.
         const cut=(poly,sgn)=>{const out=[];for(let j=0;j<poly.length;j++){const a=poly[j],q=poly[(j+1)%poly.length],av=(vOf(...a)-mid)*sgn,bv=(vOf(...q)-mid)*sgn;if(av>=0)out.push(a);if((av<0)!==(bv<0)){const f=av/(av-bv);out.push([a[0]+(q[0]-a[0])*f,a[1]+(q[1]-a[1])*f]);}}return out;};
+        if(survey){
+          for(const {a,b,c} of survey.triangles)face('roof',[a,b,c].map(p=>[p[0],p[1]+.09,p[2]]),0xffffff,uv);
+          stats.buildings++;continue;
+        }
         const tr=T.ShapeUtils.triangulateShape(ring.map(p=>new T.Vector2(...p)),[]);
         for(const tri of tr)for(const s of [-1,1]){const pts=cut(tri.map(i=>ring[i]),s);for(let j=1;j<pts.length-1;j++){const p=[pts[0],pts[j],pts[j+1]];face('roof',p.map(([x,z])=>[x,profile(x,z)+.09,z]),0xffffff,uv);}}
         if(isLodge){
