@@ -21,7 +21,7 @@
   }
   window.prepareWorldBuildings=async region=>{
     const names=[];
-    if(region==='winnipesaukee') names.push('eastern/shoreline.js');
+    if(region==='winnipesaukee') names.push('eastern/shoreline.js','eastern/wolfeboro.js');
     if(settlements.has(region)) names.push('districts.js');
     if(eastern.has(region)) names.push('eastern/eastern.js');
     if(western.has(region)) names.push('western/western.js');

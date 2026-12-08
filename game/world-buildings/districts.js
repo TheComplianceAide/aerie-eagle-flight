@@ -38,6 +38,22 @@
   window.installParkSettlements=async function(T,scene,world){
     const reg=world.region,{sites}=surveys.get(reg),report=[],stats={buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
+    // Entrance covers extend past the surveyed wall ring. Index the two axes
+    // and heights of each rendered rectangular roof plane in this scene only.
+    const porchCells=new Map(), roofProfiles=new WeakMap();
+    function indexCover(points){
+      const [a,b,,d]=points;
+      const ux=b[0]-a[0],uz=b[2]-a[2],vx=d[0]-a[0],vz=d[2]-a[2];
+      const det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-8)return;
+      const plane={a,sx:vz/det,sz:-vx/det,tx:-uz/det,tz:ux/det,dyU:b[1]-a[1],dyV:d[1]-a[1]};
+      const columns=points.map(p=>Math.floor(p[0]/binSize)),rows=points.map(p=>Math.floor(p[2]/binSize));
+      for(let i=Math.min(...columns);i<=Math.max(...columns);i++)for(let j=Math.min(...rows);j<=Math.max(...rows);j++){
+        const cell=i+','+j;
+        if(!porchCells.has(cell))porchCells.set(cell,[]);
+        porchCells.get(cell).push(plane);
+      }
+    }
     const color=new T.Color(),length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
     const maps={};
     for(const [name,url] of Object.entries({board:'building-boards.webp',stone:'building-fieldstone.webp',clapboard:'building-clapboard.webp',brick:'keene-brick.webp'})){
@@ -80,7 +96,9 @@
         const frame=(u,y,v)=>[u*dx-v*dz,y,u*dz+v*dx];
         const grade=ring.map(([x,z])=>world.elevation(x,z)).sort((a,b)=>a-b),floor=grade[Math.floor(grade.length*.60)]+.16;
         if(reg==='yosemite'&&rec.i==='164025859'){
-          stats.ahwahnee=await window.installAhwahnee(T,root,world,rec,floor);
+          const hotel={...rec};
+          stats.ahwahnee=await window.installAhwahnee(T,root,world,hotel,floor);
+          roofProfiles.set(rec,hotel.clear);
           stats.buildings++;continue;
         }
         const town=reg==='acadia'||reg==='moosehead',hangar=rec.u==='hangar',park=!town,tent=rec.u==='tent'||(site.name==='Curry Village'&&rec.a<33),shelter=rec.u==='roof',isLodge=/Crater Lake Lodge|Ahwahnee Hotel/.test(rec.n);
@@ -89,7 +107,7 @@
         const rise=flat?.26:Math.min(isLodge?8:5.9,Math.max(1.0,(vs1-vs0)*(tent?.48:.30)));
         const eave=floor+(hangar?Math.min(9.8,4.1+Math.sqrt(rec.a)*.087):rec.h?Math.max(2.2,rec.h-rise):tent?1.8:Math.min(20,floors*(park?2.9:3.16)));
         const profile=(x,z)=>eave+rise*(1-Math.min(1,Math.abs(vOf(x,z)-mid)/Math.max(.25,(vs1-vs0)/2)));
-        rec.clear=profile;
+        roofProfiles.set(rec,profile);
         const id=Number(rec.i),wallColor=hangar?0xa7a69a:tent?0xd2c9aa:town?[0x9a5c47,0xd2c9ad,0xc7c9b9,0xb09c7e,0xa6b7ae][id%5]:[0x8b7360,0x8d795f,0x75654f,0xa18e72][id%4];
         const trim=tent?0xb1a68b:park?0x6d5845:0xdbd8c2;
         function face(m,arr,c=0xffffff,custom){
@@ -170,7 +188,8 @@
             const storefront=town&&row===0&&['commercial','retail','hotel'].includes(rec.u)&&span>8;
             if(storefront&&k%3===0){
               const half=Math.min(1.68,span/bays*.44),shade=(id%3===0?0x865443:id%3===1?0x65766d:0xac966e);
-              face('paint',[P(u-half,top+.35,.12),P(u+half,top+.35,.12),P(u+half,top-.08,1.0),P(u-half,top-.08,1.0)],shade);
+              const awning=[P(u-half,top+.35,.12),P(u+half,top+.35,.12),P(u+half,top-.08,1.0),P(u-half,top-.08,1.0)];
+              face('paint',awning,shade);indexCover(awning);
             }
             const half=storefront?Math.min(1.4,span/bays*.41):Math.min(.78,span/bays*.23),door=row===0&&k===Math.floor(bays/2)&&span>5&&i%3===0;
             panel('paint',trim,u-half-.12,door?floor:bot-.08,u+half+.12,top+.10,.075);
@@ -180,7 +199,8 @@
               if(!flat&&span===long&&span>7&&eave-floor>2.6){
                 const width=Math.min(2.25,span*.22),peak=top+.88,rim=top+.34,back=.08,front=1.85;
                 for(const sign of [-1,1]){
-                  face('board',[P(u,peak,back),P(u+sign*width,rim,back),P(u+sign*width,rim,front),P(u,peak,front)],0x685747);
+                  const slope=[P(u,peak,back),P(u+sign*width,rim,back),P(u+sign*width,rim,front),P(u,peak,front)];
+                  face('board',slope,0x685747);indexCover(slope);
                   panel('paint',trim,u+sign*(width-.22)-.085,floor,u+sign*(width-.22)+.085,rim,front-.18);
                   face('paint',[P(u+sign*(width-.22)+.08,floor,front-.18),P(u+sign*(width-.22)+.08,floor,front-.35),P(u+sign*(width-.22)+.08,rim,front-.35),P(u+sign*(width-.22)+.08,rim,front-.18)],0x8e8173);
                 }
@@ -224,6 +244,25 @@
       }
       report.push({name:site.name,count:site.records.length});
     }
-    return {stats,clearance(x,z){return footprint(reg,x,z)?.clear?.(x,z)??-Infinity;}};
+    function clearance(x,z){
+      if(!root.visible||!root.parent)return -Infinity;
+      const record=footprint(reg,x,z);
+      let height=record?roofProfiles.get(record)?.(x,z)??-Infinity:-Infinity;
+      for(const p of porchCells.get(key(x,z))||[]){
+        const dx=x-p.a[0],dz=z-p.a[2],s=dx*p.sx+dz*p.sz,t=dx*p.tx+dz*p.tz;
+        if(s>=-1e-8&&s<=1+1e-8&&t>=-1e-8&&t<=1+1e-8)height=Math.max(height,p.a[1]+s*p.dyU+t*p.dyV);
+      }
+      return height;
+    }
+    return {stats,clearance,setEnabled(on){root.visible=!!on;},dispose(){
+      root.removeFromParent();porchCells.clear();
+      const materials=new Set(),textures=new Set();
+      root.traverse(node=>{if(node.isMesh){node.geometry.dispose();materials.add(node.material);}});
+      for(const material of materials){
+        for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+        material.dispose();
+      }
+      for(const texture of textures)texture.dispose();
+    }};
   };
 })();

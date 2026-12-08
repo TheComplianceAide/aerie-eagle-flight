@@ -73,7 +73,7 @@
       for(const [site,f] of Object.entries(window.aerieLakeHabitatData[reg]))f.buildings.forEach((roof,i)=>{
         if(!Number.isFinite(roof.base))throw Error('Native roof was not registered: '+site+i);
         const measured=!!roof.measuredHeight,namedFront=reg==='winnipesaukee'&&Object.values(window.winniTownDocks.wolfeboro.fronts).some(q=>Math.hypot(q[0]-roof.center[0],q[1]-roof.center[1])<1);
-        const kind=roof.shoreNative?'Rotary timber pavilion':'measured shore',shape=roof.shoreNative?'special':'survey';
+        const kind=roof.wolfeboroName||(roof.shoreNative?'Rotary timber pavilion':'measured shore'),shape=roof.wolfeboroName||roof.shoreNative?'special':'survey';
         register(site+i,site+' surveyed footprints',roof.p,roof.base,roof.base+roof.eave,kind,shape,{roof,rise:roof.rise,protectRoof:measured||roof.projectedPlate,keepFront:measured||namedFront,shoreArchitecture:roof.shoreArchitecture});
       });
       if(reg==='winnipesaukee'){

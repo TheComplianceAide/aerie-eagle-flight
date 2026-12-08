@@ -72,3 +72,5 @@ The previous native code constructs the Cate Park and Hesky structures with iden
 * [Weirs Beach boardwalk rehabilitation report](https://evocloud-prod3-public.s3.us-east-2.amazonaws.com/meetings/47/attachments/695.pdf#page=16). The online reference images informed original geometry and are not shipped. Only one new WebP asset is shipped. It combines spatially registered roof reflectance with the game's own asphalt-shingle detail.
 
 Lake settlement roofs with mixed tree-and-roof image samples also use regional roofing. The main roof edges carry folded ridge caps, and existing house chimneys have modeled masonry and flashing at their native coordinates. Individual finishes on obscured houses are regional reconstructions.
+
+[Wolfeboro Post Office and Peavey Block](WOLFEBORO.md) describes their mapped roofs, masonry, storefront and photographed facades.

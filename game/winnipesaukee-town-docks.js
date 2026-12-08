@@ -286,7 +286,8 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
     village='wolfeboro';
     for(let i=0;i<indices.length;i+=3){
       const tri=[indices[i],indices[i+2],indices[i+1]];
-      face('roofPhoto',tri.map(k=>pts[k]),tri.map(k=>uv[k]),0xffffff);
+      const points=tri.map(k=>pts[k]),tex=tri.map(k=>uv[k]);
+      if(!window.wolfeboroArchitecture?.clipPostHip(roof,points,tex,face))face('roofPhoto',points,tex,0xffffff);
     }
   }
   function roofPlate(roof,pts,rim){

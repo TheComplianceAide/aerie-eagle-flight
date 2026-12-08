@@ -85,6 +85,7 @@ window.makeLakeHabitat=function(T,scene,region,elevation,waterLevel){
         const k=i*65536+j;if(!roofCells.has(k))roofCells.set(k,[]);roofCells.get(k).push(roof);
       }
     if(region==='winnipesaukee'&&window.shorelineSites?.rotary(T,scene,roof))continue;
+    if(region==='winnipesaukee'&&window.wolfeboroArchitecture?.(T,scene,roof,foot)){port?.decorateRoof(roof);continue;}
     const seed=((Math.imul(Math.round(cx*8),73856093)^Math.imul(Math.round(cz*8),19349663))>>>0)/4294967296;
     const siding=new T.Color(wallTints[Math.floor(seed*wallTints.length)]);
     // The base texture carries the shingle reflectance. Preserve the relative

@@ -24,7 +24,7 @@ window.shorelineSites=(()=>{
   }
   function model(T,parent,name,x,z,floor){
     const root=new T.Group();root.name=name;root.position.set(x,floor,z);parent.add(root);
-    let tr=0;const bins={},color=new T.Color(),assets={timber:'building-boards.webp',shingle:'building-shingles.webp',stone:'building-fieldstone.webp'},uvSet=[[0,0],[1,0],[1,1],[0,1]];
+    let tr=0;const bins={},color=new T.Color(),assets={timber:'building-boards.webp',shingle:'building-shingles.webp',stone:'building-fieldstone.webp',brick:'keene-brick.webp',siding:'building-clapboard.webp'},uvSet=[[0,0],[1,0],[1,1],[0,1]];
     function face(mat,tint,p,uv){const bin=bins[mat]??=( {p:[],c:[],uv:[]} );color.setHex(tint);for(const j of p.length===4?[0,1,2,0,2,3]:[0,1,2]){bin.p.push(...p[j]);bin.c.push(color.r,color.g,color.b);bin.uv.push(...(uv||uvSet)[j]);}tr+=p.length-2;}
     function beam(a,b,w,h,mat,col){
       const p=new T.Vector3(...a),q=new T.Vector3(...b),v=q.clone().sub(p).normalize(),side=new T.Vector3(0,1,0).cross(v);
@@ -128,5 +128,5 @@ window.shorelineSites=(()=>{
     for(const u of [-1.2,1.2])band.beam(B(u,.09,-3.17),B(u,.78,-3.17),.075,.08,'metal',0xb1b5ad);
     band.finish();
   }
-  return {roofBatch,town,rotary,waterfront};
+  return {model,roofBatch,town,rotary,waterfront};
 })();
