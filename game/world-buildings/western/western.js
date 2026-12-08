@@ -561,7 +561,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       return highest;
     };
     const cabinPaint=[0xe9dabf,0xf2e7ce,0xdcceba,0xece0ce];
-    const groupCounters={houses:0,cabins:0,piers:0,racks:0,measuredRoofMeshes:0};
+    const groupCounters={houses:0,cabins:0,piers:0,racks:0,hangingPairs:0,measuredRoofMeshes:0};
     const woodBoards=mat({map:woodMap,roughness:.90}),chalk=0xe7e2d5;
     function softRoof(x,z,rec) {
       const [rx,rz,nx,nz,half]=rec.ridge;
@@ -679,15 +679,43 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           plank(woodBoards,f.pt(0,ya-.13),f.pt(f.L,yb-.13),.2,.24,0xa18767);
           for(let u=.35;u<f.L;u+=3.8)plank(woodBoards,f.pt(u,-.45),f.pt(u,ya+(yb-ya)*u/f.L-.05),.2,.2,0x786555);
         }groupCounters.piers++;
-      }else{
-        // Mapped stockfish drying racks. Their centerlines and lengths are surveyed; the traditional
-        // freestanding paired poles, cross-laths and weathered timber are interpreted from local photos.
-        for(let j=1;j<line.length;j++){const f=wallFrame(line[j-1],line[j],0,0),n=Math.ceil(f.L/3.2);
+      }else if(type==='fish_flake'){
+        // Each trestle carries longitudinal hanging poles on the slopes as well
+        // as a ridge. Some bays show the paired, tail-tied stockfish documented
+        // here from spring into summer. Their occupancy and spacing are estimates.
+        for(let j=1;j<line.length;j++){
+          const f=wallFrame(line[j-1],line[j],0,0),n=Math.ceil(f.L/3.2);
           cluster=Math.floor(line[j][0]/135)+','+Math.floor(line[j][1]/135);
-          const center=[];for(let k=0;k<=n;k++){
-            const u=f.L*k/n,a=f.pt(u,0,-.80),b=f.pt(u,0,.80),y0=world.elevation(a[0],a[2]),y1=world.elevation(b[0],b[2]),h=Math.max(y0,y1)+2.65;
-            const ridge=f.pt(u,h);center.push(ridge);plank(woodBoards,[a[0],y0-.18,a[2]],ridge,.10,.11,0xa49176);plank(woodBoards,[b[0],y1-.18,b[2]],ridge,.10,.11,0xa49176);
-            if(k)plank(woodBoards,center[k-1],ridge,.13,.14,0x8a765c);
+          let last;
+          for(let k=0;k<=n;k++){
+            const u=f.L*k/n,left=f.pt(u,0,-.80),right=f.pt(u,0,.80);
+            const a=world.elevation(left[0],left[2]),b=world.elevation(right[0],right[2]),h=Math.max(a,b)+2.65;
+            const ridge=f.pt(u,h);
+            plank(woodBoards,[left[0],a-.18,left[2]],ridge,.10,.11,0xa49176);
+            plank(woodBoards,[right[0],b-.18,right[2]],ridge,.10,.11,0xa49176);
+            const rails=[ridge,...[-1,1].flatMap(sign=>[.29,.61].map(t=>f.pt(u,h*(1-t)+(sign<0?a:b)*t,sign*.80*t)))];
+            if(last){
+              for(let k=0;k<rails.length;k++)plank(woodBoards,last[k],rails[k],k===0?.13:.075,k===0?.14:.082,k===0?0x8a765c:0xc3a987);
+              if((id+k+j)%5===0){
+                const v=f.L/n;
+                for(let i=0;i<4;i++){
+                  const t=(i+.5)/4,x=u-v+v*t,top=last[2][1]+(rails[2][1]-last[2][1])*t;
+                  const length=.44+.11*Math.abs(Math.sin(id%467+i+k));
+                  for(const sign of [-1,1]){
+                    const off=-.488+sign*.051,midPoint=x+sign*.043;
+                    const tip=f.pt(x,top+.029,off),cut=f.pt(x+sign*.080,top-length,off+sign*.036);
+                    const thick=[f.pt(midPoint-.071,top-length*.77,off),f.pt(midPoint,top-length*.72,off+.042),f.pt(midPoint+.071,top-length*.77,off),f.pt(midPoint,top-length*.72,off-.042)];
+                    for(let b=0;b<4;b++){
+                      const tone=[0xa48a60,0xd2b991,0xc6ac7d,0x867655][b];
+                      face(paint,[tip,thick[b],thick[(b+1)%4]],tone);
+                      face(paint,[cut,thick[(b+1)%4],thick[b]],tone);
+                    }
+                  }
+                  groupCounters.hangingPairs++;
+                }
+              }
+            }
+            last=rails;
           }
         }groupCounters.racks++;
       }

@@ -218,6 +218,190 @@
     const cap=[at(cu-half,top,cv-half),at(cu+half,top,cv-half),at(cu+half,top,cv+half),at(cu-half,top,cv+half)];Q('stone',0x75695d,cap);cover(cap);
     return (x,z)=>{const [,v]=toLocal(x,z);return floor+eave+rise*(1-Math.min(1,Math.abs(v)/w));};
   }
+  function localChurchFacade(floor,face,survey,regCover){
+    // East runs along the measured nave. South faces Mount Desert Street.
+    const X=.97356,Z=-.22843;
+    const P=(u,y,v)=>[-1485+X*u-Z*v,floor+y,-7420+Z*u+X*v];
+    const F=(material,points,color)=>face(material,points.map(a=>P(...a)),color,(x,z,y)=>[(x+z)*.46,y*.40]);
+    const snap=(material,points,color)=>{const w=points.map(a=>P(...a));face(material,w,color,(x,z)=>[x*.43,z*.43]);regCover(w);};
+    for(const {a,b,c} of survey.triangles)face('siteShakes',[a,b,c],0xb5b5b8,(x,z)=>[x*.58,z*.58]);
+    for(const e of survey.edges){
+      for(let j=1;j<e.length;j++){
+        const a=survey.verts[e[j-1]],b=survey.verts[e[j]],h=Math.min(a[1],b[1],floor+3.3);
+        face('siteStone',[[a[0],floor-1,a[2]],[b[0],floor-1,b[2]],[b[0],h,b[2]],[a[0],h,a[2]]],0xaf9d88);
+        face('siteShakes',[[a[0],h,a[2]],[b[0],h,b[2]],b,a],0x9b7964);
+      }
+    }
+    const tx=.493,tz=.173,rx=4.66,rz=5.58,cap=19.637,eave=12.10;
+    const corners=[[-rx,-rz],[rx,-rz],[rx,rz],[-rx,rz]].map(([u,v])=>[u+tx,v+tz]);
+    for(let i=0;i<4;i++){
+      const a=corners[i],b=corners[(i+1)%4];
+      F('siteShakes',[[a[0],4.5,a[1]],[b[0],4.5,b[1]],[b[0],eave,b[1]],[a[0],eave,a[1]]],0xae9281);
+      F('board',[[a[0],eave-.31,a[1]],[b[0],eave-.31,b[1]],[b[0],eave+.055,b[1]],[a[0],eave+.055,a[1]]],0x766553);
+      snap('siteShakes',[[tx+(a[0]-tx)*1.042,eave,a[1]+(a[1]-tz)*.042],[tx+(b[0]-tx)*1.042,eave,b[1]+(b[1]-tz)*.042],[tx,cap,tz]],0x8c877d);
+    }
+    // Rose and lancet glass use original colored tracery built from polygons.
+    // The color is restrained as seen from outdoors at night.
+    const roseU=21.96,roseV=.11,roseY=6.79;
+    const palette=[0x935c49,0x93754f,0x617d90,0x748c94,0x786f8c,0x82685d];
+    const G=(v,y,off=0)=>[roseU+off,y,v];
+    // The green-paneled east end is visible from the cemetery. A round
+    // opening fits inside its curved surround under the shingled gable.
+    const panel=[[-3.79,4.48],[3.79,4.48],[3.79,5.49],[3.17,7.0],[2.52,8.55],[.12,10.83],[-2.52,8.55],[-3.14,7.02],[-3.79,5.49]];
+    for(let i=1;i<panel.length-1;i++)F('paint',[G(...panel[0]),G(...panel[i]),G(...panel[i+1])],0x42624f);
+    const radius=2.16,dx=.33;
+    // A clipped array of uneven leaded panes conveys the color of the window
+    // at dusk. Individual historic imagery is not reproduced.
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24,b=(i+1)*Math.PI/24;
+      const radial=(r,t,off)=>G(roseV+r*Math.cos(t),roseY+r*Math.sin(t),off);
+      F('paint',[radial(radius+.16,a,.028),radial(radius+.16,b,.028),radial(radius-.03,b,.028),radial(radius-.03,a,.028)],0x789286);
+      F('glass',[G(roseV,roseY,.042),radial(radius-.04,a,.042),radial(radius-.04,b,.042)],0x33404a);
+    }
+    const colors=[0x5d6d92,0x707d9d,0x7b829c,0x536f8e,0x8b899f,0x9a987e,0x6e89a1,0x60768c];
+    for(let row=0;row<16;row++){
+      const y0=-2.07+row*.26,y1=y0+.233;
+      const half=y=>Math.sqrt(Math.max(0,(radius-.065)**2-y*y));
+      for(let col=0;col<15;col++){
+        const left=-2.40+col*dx+(row%2)*.10,right=left+dx-.018;
+        const b0=Math.max(left,-half(y0)),b1=Math.min(right,half(y0)),t0=Math.max(left,-half(y1)),t1=Math.min(right,half(y1));
+        if(b1<=b0||t1<=t0)continue;
+        const c=colors[(col*13+row*7+Math.round(Math.sin(col*3.1+row)*5)+80)%colors.length];
+        F('siteGlass',[G(roseV+b0,roseY+y0,.063),G(roseV+b1,roseY+y0,.063),G(roseV+t1,roseY+y1,.063),G(roseV+t0,roseY+y1,.063)],c);
+      }
+    }
+    for(const v of [-5.54,-1.67,1.72,5.50]){
+      F('siteStone',[G(v-.32,.04,-.08),G(v+.32,.04,-.08),G(v+.32,3.48,-.08),G(v-.32,3.48,-.08)],0xc1ae93);
+    }
+    F('paint',[G(-6.05,3.36,.02),G(5.9,3.36,.02),G(5.9,3.56,.02),G(-6.05,3.56,.02)],0x476150);
+    for(let i=0;i<18;i++){const v=-5.66+i*.64;F('board',[G(v,3.35,.06),G(v+.14,3.35,.06),G(v+.1,3.16,.01),G(v,3.16,.01)],0x776c5b);}
+    const lancet=(side,c,y,w,h,loc,material='siteGlass')=>{
+      const G=(du,dy)=>side==='south'?[c+du,y+dy,loc]:side==='north'?[c+du,y+dy,loc]:[loc,y+dy,c+du];
+      const inner=(W,H,bottom,mat,color)=>{
+        const arr=[G(-W,bottom),G(W,bottom),G(W,H*.71),G(0,H),G(-W,H*.71)];
+        F(mat,[arr[0],arr[1],arr[2],arr[4]],color);F(mat,[arr[4],arr[2],arr[3]],color);
+      };
+      // Separate the surround and inset glass to prevent competing depth.
+      inner(w+.105,h+.13,-.08,'stone',0xa49a86);
+      loc+=(side==='north'||side==='west'?-.038:.038);
+      inner(w,h,0,material,material==='glass'?0x363631:palette[Math.abs(Math.round(c*19))%6]);
+      if(material!=='glass'){
+        loc+=(side==='north'||side==='west'?-.018:.018);
+        F('paint',[G(-.027,0),G(.027,0),G(.027,h*.92),G(-.027,h*.92)],0x524a42);
+        F('paint',[G(-w,h*.38),G(w,h*.38),G(w,h*.38+.046),G(-w,h*.38+.046)],0x514941);
+      }
+    };
+    for(const s of ['north','south','east','west']){
+      const q=s==='south'?tz+rz+.04:s==='north'?tz-rz-.04:s==='east'?tx+rx+.04:tx-rx-.04;
+      for(let i=-1;i<=1;i++)lancet(s,(s==='east'||s==='west'?tz:tx)+i*.86,9.2,.22,1.94,q,'glass');
+    }
+    for(const v of [-1,1])for(let k=0;k<8;k++){
+      const c=8.66+k*1.57;for(const du of [-.25,.25])lancet(v>0?'south':'north',c+du,1.36,.16,1.55,v>0?5.88:-7.36);
+    }
+    for(const u of [-.65,1.74])lancet('south',u,1.54,.35,3.58,11.05);
+    for(const v of [-4.35,-2.7,2.7,4.35])lancet('east',v,.94,.44,2.06,21.86);
+    for(const v of [-3.2,-1.63,0,1.63,3.2])lancet('west',v,2.40,.37,3.99-.49*Math.abs(v),-15.28);
+    // The east portal sits between three other stone bays, below the rose.
+    for(const v of [-1,1])F('board',[[21.87,.04,v*.04],[21.87,.04,v*1.06],[21.87,2.53,v*1.06],[21.87,2.53,v*.04]],0x6b5846);
+    // The footprint already contains the south porch and chapel roofs.
+    return survey.height;
+  }
+  function underbargli(floor,record,survey,world,face,cover,mappedGround){
+    const main=record.i==='228155958',X=.99728,Z=.07377;
+    const ox=main?610.94:612.98,oz=main?-569.50:-558.53;
+    const P=(u,y,v)=>[ox+X*u-Z*v,floor+y,oz+Z*u+X*v];
+    const ax=(w)=>[(w[0]-ox)*X+(w[2]-oz)*Z,w[1]-floor,-(w[0]-ox)*Z+(w[2]-oz)*X];
+    function emit(mat,col,pts,isStationaryRoof=false){
+      const g=pts.map(a=>P(...a)),A=pts[0],B=pts[1],dir=B.map((n,j)=>n-A[j]),len=Math.hypot(...dir)||1;
+      const uv=(x,z,y,i)=>{const v=pts[i];return [v.reduce((n,k,j)=>n+k*dir[j]/len,0)*.64,(Math.abs(dir[1])/len>.68?v[0]+v[2]:v[1])*.68];};
+      face(mat,g,col,uv);if(isStationaryRoof)cover(g);
+    }
+    const box=(u0,u1,y0,y1,v0,v1,mat,col)=>{
+      const a=[u0,y1,v0],b=[u1,y1,v0],c=[u1,y1,v1],d=[u0,y1,v1];emit(mat,col,[a,b,c,d]);
+      for(const [first,next] of [[a,b],[b,c],[c,d],[d,a]])emit(mat,col,[first,next,[next[0],y0,next[2]],[first[0],y0,first[2]]]);
+    };
+    // Both known roof surfaces come from the same registered Swiss survey.
+    for(const {a,b,c} of survey.triangles){
+      face('hutRoof',[a,b,c],0xffffff,(x,z)=>[(x-584)/51,1-(z+591)/52]);
+    }
+    const ring=record.r;
+    for(const [i,e] of survey.edges.entries()){
+      const all=e.concat(survey.edges[(i+1)%ring.length][0]);
+      for(let j=1;j<all.length;j++){
+        const c=survey.verts[all[j-1]],d=survey.verts[all[j]],a=ax(c),b=ax(d);
+        const low=main?.36:.21;
+        const baseA=Math.min(-.30,world.elevation(c[0],c[2])-floor-.32),baseB=Math.min(-.30,world.elevation(d[0],d[2])-floor-.32);
+        emit('stone',0xb2a593,[[a[0],baseA,a[2]],[b[0],baseB,b[2]],[b[0],low,b[2]],[a[0],low,a[2]]]);
+        emit('board',main?0x8b7157:0x88725e,[[a[0],low,a[2]],[b[0],low,b[2]],b,a]);
+      }
+    }
+    if(!main)return;
+    const window=(u,v,y,w,h)=>{
+      box(u-.07,u,y-.065,y+h+.065,v-w-.065,v+w+.065,'board',0x694e3d);
+      box(u-.095,u-.071,y,y+h,v-w,v+w,'glass',0x4e5554);
+      box(u-.12,u-.095,y+h*.48,y+h*.51,v-w,v+w,'board',0xb59979);
+      box(u-.12,u-.095,y,y+h,v-.026,v+.026,'board',0xb59979);
+    };
+    // Timber gable with three small lights and the service openings below.
+    for(const v of [-1.52,-.03,1.46])window(-5.56,v,2.03,.32,.43);
+    for(const v of [-.78,1.43,3.10])window(-5.56,v,.74,.51,.68);
+    for(const v of [-2.92,-2.29])box(-5.70,-5.59,.06,1.91,v-.31,v+.31,'board',0x70553f);
+    // Tie the seating shelf to its measured site instead of leaving a tall
+    // straight wall at the coarse native DEM's drop. Its gravel and grass
+    // come from this 51 × 52 metre SWISSIMAGE cutout.
+    const geoUV=(x,z)=>[(x-584)/51,1-(z+591)/52];
+    const surface=(x,z)=>{
+      const u=(x-ox)*X+(z-oz)*Z,v=-(x-ox)*Z+(z-oz)*X;
+      const base=Math.max(world.elevation(x,z)+.24,mappedGround(x,z)+.06);
+      const d=Math.hypot(Math.max(-12.75-u,u+5.7,0),Math.max(-4.35-v,v-5.1,0));
+      const t=Math.max(0,Math.min(1,1-d/8.15)),blend=t*t*(3-2*t);
+      const shelf=floor-.31+.110*(Math.max(-12.75,Math.min(-5.75,u))+5.75);
+      return [x,base+Math.max(0,shelf-base)*blend,z];
+    };
+    for(let j=0;j<24;j++)for(let i=0;i<24;i++){
+      const x=584+i*51/24,z=-591+j*52/24,dx=51/24,dz=52/24;
+      const a=surface(x,z),b=surface(x+dx,z),c=surface(x+dx,z+dz),d=surface(x,z+dz);
+      for(const tri of [[a,b,c],[a,c,d]]){
+        face('hutGround',tri,0xffffff,geoUV);
+        if(tri.some(v=>v[1]>world.elevation(v[0],v[2])+.32))cover(tri);
+      }
+    }
+    // The doors and gable receive the deep timber trim visible from the terrace.
+    for(const v of [-4.38,-2.06,2.07,4.32])box(-5.63,-5.55,.38,2.03,v-.042,v+.042,'board',0x705940);
+    for(const y of [.47,1.91])box(-5.68,-5.55,y,y+.095,-4.74,4.63,'board',0x735b44);
+    const deckY=u=>.035+.110*(u+5.75);
+    const top=.035,pad=[[-12.5,-4.05],[-6.03,-4.05],[-6.03,4.09],[-12.5,4.09]];
+    // The hardstand lies west of the hut on SWISSIMAGE. Cap the low outer wall
+    // against this run's native terrain to avoid hovering on a simplified DEM.
+    for(let i=0;i<4;i++){
+      const a=pad[i],b=pad[(i+1)%4],pa=P(a[0],0,a[1]),pb=P(b[0],0,b[1]);
+      const ga=Math.min(top-.12,world.elevation(pa[0],pa[2])-floor-.08),gb=Math.min(top-.12,world.elevation(pb[0],pb[2])-floor-.08);
+      emit('stone',0xaca195,[[a[0],ga,a[1]],[b[0],gb,b[1]],[b[0],deckY(b[0]),b[1]],[a[0],deckY(a[0]),a[1]]]);
+    }
+    const deck=pad.map(a=>P(a[0],deckY(a[0]),a[1]));
+    face('hutGravel',deck,0xb8ad95,(x,z)=>[x*.80,z*.80]);cover(deck);
+    for(const v of [-3.58,-1.6,.25,2.06,3.98])box(-12.55,-12.39,deckY(-12.47),deckY(-12.47)+1.02,v-.065,v+.065,'board',0x937e64);
+    for(const y of [.42,.77])box(-12.52,-12.44,deckY(-12.47)+y,deckY(-12.47)+y+.14,-3.65,4.0,'board',0xa6967c);
+    function table(u,v,radius){
+      const g=deckY(u);
+      box(u-.83,u+.83,g+.71,g+.81,v-.42,v+.42,'board',0xb09a7e);
+      for(const d of [-1,1]){
+        box(u-.86,u+.86,g+.37,g+.45,v+d*.65-.16,v+d*.65+.16,'board',0x896c52);
+        box(u+d*.56-.055,u+d*.56+.055,g-.08,g+.73,v-.60,v+.6,'board',0x77634d);
+      }
+      box(u-.028,u+.028,g+.79,g+2.61,v-.028,v+.028,'paint',0xb0aaa1);
+      const segments=12;
+      const Q=(angle,y,r)=>[u+r*Math.cos(angle),g+y,v+r*Math.sin(angle)];
+      for(let k=0;k<segments;k++){
+        const a=k*2*Math.PI/segments,b=(k+1)*2*Math.PI/segments;
+        const rimA=Q(a,2.13,radius),rimB=Q(b,2.13,radius),col=(k%2===0)?0xc0483d:0xe4dcc8;
+        emit('paint',col,[[u,g+2.65,v],rimA,rimB],true);
+        emit('paint',col,[rimA,rimB,Q(b,2.06,radius),Q(a,2.06,radius)]);
+      }
+    }
+    for(const [u,v,rad] of [[-7.62,-2.47,1.20],[-7.78,.22,1.18],[-7.66,2.78,1.17],[-10.73,-1.57,1.23],[-10.63,1.67,1.23]])table(u,v,rad);
+  }
+
   window.installParkSettlements=async function(T,scene,world){
     const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
@@ -225,11 +409,11 @@
     // and heights of each rendered rectangular roof plane in this scene only.
     const porchCells=new Map(), roofProfiles=new WeakMap();
     function indexCover(points){
-      const [a,b,,d]=points;
+      const a=points[0],b=points[1],d=points[points.length-1];
       const ux=b[0]-a[0],uz=b[2]-a[2],vx=d[0]-a[0],vz=d[2]-a[2];
       const det=ux*vz-uz*vx;
       if(Math.abs(det)<1e-8)return;
-      const plane={a,sx:vz/det,sz:-vx/det,tx:-uz/det,tz:ux/det,dyU:b[1]-a[1],dyV:d[1]-a[1]};
+      const plane={a,triangle:points.length===3,sx:vz/det,sz:-vx/det,tx:-uz/det,tz:ux/det,dyU:b[1]-a[1],dyV:d[1]-a[1]};
       const columns=points.map(p=>Math.floor(p[0]/binSize)),rows=points.map(p=>Math.floor(p[2]/binSize));
       for(let i=Math.min(...columns);i<=Math.max(...columns);i++)for(let j=Math.min(...rows);j<=Math.max(...rows);j++){
         const cell=i+','+j;
@@ -251,6 +435,42 @@
         const m=await new T.TextureLoader().loadAsync(url);m.wrapS=m.wrapT=T.RepeatWrapping;m.colorSpace=T.SRGBColorSpace;m.anisotropy=4;
         solid[name]=new T.MeshStandardMaterial({map:m,vertexColors:true,side:T.DoubleSide,roughness:.95});
       }
+    }
+    let churchRoof=null;
+    if(reg==='acadia'){
+        const img=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('building-shingles.webp')||'building-shingles.webp');
+        img.wrapS=img.wrapT=T.RepeatWrapping;img.colorSpace=T.SRGBColorSpace;img.anisotropy=4;
+        solid.siteShakes=new T.MeshStandardMaterial({map:img,vertexColors:true,side:T.DoubleSide,roughness:.93});
+        solid.siteShakes.emissiveMap=img;solid.siteShakes.emissive.setHex(0x444851);solid.siteShakes.emissiveIntensity=.62;
+        solid.siteStone=new T.MeshStandardMaterial({map:maps.stone,emissiveMap:maps.stone,emissive:0x423e39,emissiveIntensity:.42,vertexColors:true,side:T.DoubleSide,roughness:.94});
+        solid.siteGlass=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+        const response=await fetch(resolve('st-saviours-roof.json'));
+        if(!response.ok)throw Error('Missing registered St. Saviour roof');churchRoof=await response.json();
+    }else if(reg==='swiss'){
+        const pic=await new T.TextureLoader().loadAsync(resolve('underbargli-ground.webp'));
+        pic.colorSpace=T.SRGBColorSpace;pic.anisotropy=8;
+        const shakes=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('building-shingles.webp')||'building-shingles.webp');
+        shakes.wrapS=shakes.wrapT=T.RepeatWrapping;shakes.colorSpace=T.SRGBColorSpace;shakes.anisotropy=4;
+        // Two actual textures share one sampler transform per source. The
+        // surveyed aerial pattern supplies the sheet color and the smaller
+        // repeat gives the roof its scale at close flight distances.
+        solid.hutRoof=new T.MeshStandardMaterial({map:pic,roughness:.93,side:T.DoubleSide,roughnessMap:shakes});
+        solid.hutRoof.onBeforeCompile=shader=>{
+          shader.uniforms.hutShake={value:shakes};
+          shader.vertexShader='varying vec3 hutPlane;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhutPlane=position;');
+          shader.fragmentShader='varying vec3 hutPlane;uniform sampler2D hutShake;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+            vec3 n=normalize(cross(dFdx(hutPlane),dFdy(hutPlane)));
+            vec2 slope=length(n.xz)>.04?normalize(n.xz):vec2(0.,1.);
+            vec2 along=vec2(-slope.y,slope.x);
+            vec2 grain=vec2(dot(hutPlane.xz,along),dot(hutPlane.xz,slope)/max(.5,abs(n.y)))*.32;
+            float textureShade=dot(texture2D(hutShake,grain).rgb,vec3(.24,.62,.14));
+            float aerial=dot(diffuseColor.rgb,vec3(.24,.62,.14));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.25,.23),.44)*(.68+.54*textureShade+.21*aerial);`);
+        };
+        solid.hutGround=new T.MeshLambertMaterial({map:pic,vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:true,alphaTest:.015,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+        const gravel=await new T.TextureLoader().loadAsync(resolve('underbargli-gravel.webp'));
+        gravel.wrapS=gravel.wrapT=T.RepeatWrapping;gravel.colorSpace=T.SRGBColorSpace;
+        solid.hutGravel=new T.MeshStandardMaterial({map:gravel,vertexColors:true,side:T.DoubleSide,roughness:.96});
     }
     const paneMap=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('world-buildings/eastern/assets/eastern-window-lights.webp')||'world-buildings/eastern/assets/eastern-window-lights.webp');
     paneMap.colorSpace=T.SRGBColorSpace;paneMap.anisotropy=4;
@@ -313,6 +533,20 @@
           const dest=bucket(cx,cz,m);color.setHex(c);const order=arr.length===3?[0,1,2]:[0,1,2,0,2,3];
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
           for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
+        }
+        if(reg==='acadia'&&rec.i==='483506398'){
+          const parishSurvey=surveyedRoof(churchRoof,floor);
+          roofProfiles.set(rec,localChurchFacade(floor,face,parishSurvey,indexCover));
+          stats.parishChurches=1;stats.buildings++;continue;
+        }
+        if(reg==='swiss'&&survey&&(rec.i==='228155958'||rec.i==='228155965')){
+          const mappedGround=(x,z)=>{
+            const u=(x-l)*(cols-1)/(r-l),v=(z-t)*(rows-1)/(b-t),i=Math.max(0,Math.min(cols-2,Math.floor(u))),j=Math.max(0,Math.min(rows-2,Math.floor(v))),s=u-i,h=v-j;
+            const Y=(ii,jj)=>groundPositions[3*(jj*cols+ii)+1];
+            return s+h<=1?Y(i,j)*(1-s-h)+Y(i+1,j)*s+Y(i,j+1)*h:Y(i+1,j+1)*(s+h-1)+Y(i,j+1)*(1-s)+Y(i+1,j)*(1-h);
+          };
+          underbargli(floor,rec,survey,world,face,indexCover,mappedGround);roofProfiles.set(rec,survey.height);
+          stats.underbargli=(stats.underbargli||0)+1;stats.buildings++;continue;
         }
         const special=parkForm(reg,site.name,rec,cx,cz);
         if(special){
@@ -461,7 +695,7 @@
       }
       for(const batch of cells.values()){
         const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));geo.setAttribute('color',new T.Float32BufferAttribute(batch.c,3));geo.setAttribute('uv',new T.Float32BufferAttribute(batch.u,2));geo.computeVertexNormals();geo.computeBoundingSphere();
-        const m=new T.Mesh(geo,batch.mat==='roof'?roofMat:solid[batch.mat]);m.name=site.name+' · '+batch.mat;m.receiveShadow=true;root.add(m);
+        const m=new T.Mesh(geo,batch.mat==='roof'?roofMat:solid[batch.mat]);m.name=site.name+' · '+batch.mat;if(batch.mat==='hutGround')m.renderOrder=1;m.receiveShadow=true;root.add(m);
       }
       report.push({name:site.name,count:site.records.length});
     }
@@ -471,7 +705,7 @@
       let height=record?roofProfiles.get(record)?.(x,z)??-Infinity:-Infinity;
       for(const p of porchCells.get(key(x,z))||[]){
         const dx=x-p.a[0],dz=z-p.a[2],s=dx*p.sx+dz*p.sz,t=dx*p.tx+dz*p.tz;
-        if(s>=-1e-8&&s<=1+1e-8&&t>=-1e-8&&t<=1+1e-8)height=Math.max(height,p.a[1]+s*p.dyU+t*p.dyV);
+        if(s>=-1e-8&&s<=1+1e-8&&t>=-1e-8&&t<=1+1e-8&&(!p.triangle||s+t<=1+1e-8))height=Math.max(height,p.a[1]+s*p.dyU+t*p.dyV);
       }
       return height;
     }

@@ -47,3 +47,4 @@ The Oeschinensee reconstruction fits 82 OpenStreetMap footprints to roof planes 
 - [Reine village and Sakrisøy fishing cabins](western/NORWAY.md)
 - [Yosemite camps, Munson Valley housing and the Old Faithful Lodge cabins](districts/PARKS.md)
 - [New England roof and window reconstruction](eastern/NEIGHBORHOODS.md)
+- [St. Saviour’s crossing tower in Bar Harbor and the Underbärgli hut and shed](districts/ACADIA-SWISS.md)

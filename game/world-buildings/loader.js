@@ -65,7 +65,7 @@
       alaska:[['Mendenhall Glacier Visitor Center',35,1756],['Civilian Conservation Corps shelter',287,2131],['Skaters Cabin',-2666.98,2071.45]],
       canyon:[['Horseshoe Bend fee plaza',706,165],['Horseshoe Bend trailhead',699,277],['Trail shade pavilion',287,3]],
       lofoten:[['Western Reine fishing quay',1487,4396]],
-      acadia:[['Bar Harbor waterfront',-1490,-7828],['The Acadia Hotel',-1374.1,-7408.1]],
+      acadia:[['Bar Harbor waterfront',-1490,-7828],['The Acadia Hotel',-1374.1,-7408.1],["St. Saviour's Episcopal Church",-1484.5,-7420]],
       crater:[['Crater Lake Lodge',-1343,4030],['Steel Visitor Center',-782,5444]],
       yosemite:[['Yosemite Valley Chapel',2967,-807],['Curry Village',4705,-365],['The Ahwahnee',4510,-1338],['Yosemite Museum',3311,-1639]],
       swiss:[['Oeschinen mountain station',-2168,-116],['Underbärgli',609,-570]]
