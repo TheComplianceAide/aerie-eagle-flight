@@ -1,0 +1,101 @@
+{
+  "bounds": [
+    -1170,
+    -16612,
+    -946,
+    -16406
+  ],
+  "grid": [
+    113,
+    104
+  ],
+  "scale": 0.02,
+  "step": 2,
+  "origin": [
+    314043.0,
+    4827803.0
+  ],
+  "range": [
+    359.638,
+    416.831
+  ],
+  "orthoReference": [
+    312820.0,
+    4844470.0,
+    0.5
+  ],
+  "surveyRoofProbes": {
+    "westRidge": [
+      [
+        301,
+        296
+      ],
+      416.518,
+      422.959
+    ],
+    "northTower": [
+      [
+        318,
+        274
+      ],
+      416.418,
+      425.007
+    ],
+    "centerGable": [
+      [
+        333,
+        291
+      ],
+      416.548,
+      424.466
+    ],
+    "southTower": [
+      [
+        338,
+        310
+      ],
+      416.618,
+      424.751
+    ],
+    "serviceRidge": [
+      [
+        359,
+        300
+      ],
+      414.86,
+      422.85
+    ],
+    "terrace": [
+      [
+        311,
+        316
+      ],
+      416.409,
+      416.436
+    ],
+    "lowerTerrace": [
+      [
+        335,
+        341
+      ],
+      411.815,
+      411.921
+    ]
+  },
+  "assets": {
+    "ground.bin": {
+      "size": 17831,
+      "sha256": "d2ec4a7da98279299b9f182d0c13bdb1cf5ed97e4285a9c69edcb65f41d4c2d6"
+    },
+    "estate-ground.webp": {
+      "size": 58330,
+      "sha256": "635d30329c08f971a19fa27a2715cb6f727085ca735d0618c89dac7d3398a1d7"
+    }
+  },
+  "sources": {
+    "usgs-dtm.tif": "262ca622d16517e021881890c7288e4aff7c4e9322c36269c52df264ec24f976",
+    "nh-dsm.tif": "93aca2d4a0ac477b88481de27e285eb6751cee972e4b053c8c07daf75184212d",
+    "ortho-nh.jpg": "3b696a71fe2ac561f99721a98eb65e3fd2a55bbf07ae41292dae6fe4f7e1b0cc",
+    "lucknow-nhl.pdf": "2d50e8dd2bdd6e794cc284214c1dab77feb1b8de7a06d061068198588d3a87ef"
+  }
+}

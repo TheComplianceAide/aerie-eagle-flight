@@ -130,7 +130,8 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
   scene.traverse(mesh=>{
     if(!mesh.isMesh)return;
     if(mesh.userData.terrainCaster){
-      const proxy=new T.Mesh(mesh.geometry,depthMaterial(mesh.material));
+      const depth=Array.isArray(mesh.material)?mesh.material.map(depthMaterial):depthMaterial(mesh.material);
+      const proxy=new T.Mesh(mesh.geometry,depth);
       proxy.matrixAutoUpdate=false;proxy.matrix.copy(mesh.matrixWorld);casters.add(proxy);sources.push(mesh);
     }
     for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material]){

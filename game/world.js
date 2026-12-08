@@ -730,7 +730,7 @@ class Water extends Mesh {
     const y=elevation(x,z),seed=rand(),width=h*(.29+.19*seed);
     const slope=Math.hypot(elevation(x+4,z)-elevation(x-4,z),elevation(x,z+4)-elevation(x,z-4))/8;
     // LiDAR returns on cliff edges and glacial water can be mistaken for crowns.
-    if(insideLake(x,z) || slope>1.43 || h<5.8 || lakeLanding.managed(x,z))continue;
+    if(window.parkBuildingAt?.('swiss',x,z)||insideLake(x,z) || slope>1.43 || h<5.8 || lakeLanding.managed(x,z))continue;
     const tree={x,y,z,height:h,width,seed};
     trees.push(tree);
     const key=Math.floor(x/32)*1024+Math.floor(z/32);

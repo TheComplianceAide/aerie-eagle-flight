@@ -1,0 +1,180 @@
+// Footprints are mapped in each world's native projected grid. Architectural dimensions are estimates.
+window.installVisitorBuildings = async function installVisitorBuildings(T, scene, world) {
+  const data = window.aerieVisitorSites[world.region];
+  if (!data) return null;
+  const alaska = world.region === 'alaska';
+  const group = new T.Group();
+  group.name = alaska ? 'Mendenhall visitor buildings' : 'Horseshoe Bend trail buildings';
+  const surfaces = new Map(), heights = [], receipts = [], shaderChanges = [], hiddenTrees=[];
+  const survey=alaska?await window.installMendenhallGround(T,group,world):null;
+  const level = (x,z) => Math.max(world.elevation(x,z),survey?.surface(x,z)??-Infinity);
+  const palette={concrete:0x9b9b90, aggregate:0x857c69,stone:0x70675a, coping:0xb6b5a9,
+    glass:0x344d53, frame:0x65645c, interior:0x292a26, roof:0x585a56, metal:0x77786c,
+    steel:0x684738, rust:0x93684e, bench:0xa98c67, sand:0xcd9d6d, plaster:0xb39274,
+    redRoof:0x845c45, dark:0x45423b, wood:0x826344, logEnd:0xaf9876, vent:0x53564f};
+  const vec=p=>new T.Vector3(...p);
+  function face(key,pts){
+    let list=surfaces.get(key);
+    if(!list){list={p:[],u:[]};surfaces.set(key,list);}
+    const ab=vec(pts[1]).sub(vec(pts[0])),ac=vec(pts[2]).sub(vec(pts[0]));
+    const norm=ab.clone().cross(ac).normalize(),up=Math.abs(norm.y)>.68;
+    for(const i of pts.length===3?[0,1,2]:[0,1,2,0,2,3]){
+      const p=pts[i];list.p.push(...p);list.u.push(up?p[0]/3:(p[0]*ab.x+p[2]*ab.z)/(Math.max(.001,Math.hypot(ab.x,ab.z))*3),up?p[2]/3:p[1]/3);
+    }
+  }
+  function beam(key,a,b,w,d=w){
+    const A=vec(a),B=vec(b),v=B.clone().sub(A).normalize();
+    const cross=new T.Vector3(0,1,0);if(Math.abs(v.y)>.95)cross.set(0,0,1);
+    const side=v.clone().cross(cross).normalize().multiplyScalar(w/2),other=v.clone().cross(side).normalize().multiplyScalar(d/2);
+    const corners=P=>[[1,1],[-1,1],[-1,-1],[1,-1]].map(([x,y])=>P.clone().addScaledVector(side,x).addScaledVector(other,y).toArray());
+    const aa=corners(A),bb=corners(B);for(let k=0;k<4;k++){const j=(k+1)%4;face(key,[aa[k],aa[j],bb[j],bb[k]]);}face(key,aa);face(key,bb);
+  }
+  function inside(r,x,z){let hit=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;}
+  function cap(key,ring,y){const tr=T.ShapeUtils.triangulateShape(ring.map(([x,z])=>new T.Vector2(x,z)),[]);for(const tri of tr)face(key,tri.map(i=>[ring[i][0],y,ring[i][1]]));}
+  const materials={};
+  const asset=n=>window.aerieAssetURL?.(n)||n;
+  const load=name=>new T.TextureLoader().load(asset(name));
+  for(const [key,hex] of Object.entries(palette)){
+    const m=new T.MeshStandardMaterial({color:hex,roughness:key==='glass'?.24:.86,metalness:key==='glass'?.24:key==='metal'?.28:0,side:T.DoubleSide});
+    materials[key]=m;
+  }
+  const roughStone=load('building-fieldstone.webp');roughStone.wrapS=roughStone.wrapT=T.RepeatWrapping;roughStone.colorSpace=T.SRGBColorSpace;
+  materials.stone.map=roughStone;materials.stone.color.setHex(0xbcb2a1);
+  const metal=load('lakeside-metal.webp');metal.wrapS=metal.wrapT=T.RepeatWrapping;metal.colorSpace=T.SRGBColorSpace;materials.redRoof.map=metal;materials.redRoof.color.setHex(0xc39878);
+  const grain=load('building-boards.webp');grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.colorSpace=T.SRGBColorSpace;
+  for(const key of ['wood','bench'])materials[key].map=grain;
+  function surveyBuilding(b){
+    const r=b.pts,baseHeights=r.map(([x,z])=>level(x,z)).sort((a,b)=>a-b);
+    const cx=r.reduce((v,p)=>v+p[0],0)/r.length,cz=r.reduce((v,p)=>v+p[1],0)/r.length;
+    const contour = (a,b,ceil,fn) => {
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+      const pos=(u,y,n=0)=>[a[0]+u*dx-dz*n,y,a[1]+u*dz+dx*n];
+      fn(length,pos);
+    };
+    const foundation=baseHeights[Math.floor((baseHeights.length-1)*.68)];
+    const before=Array.from(surfaces.values()).reduce((v,m)=>v+m.p.length/9,0);
+    const principal=b.id===227450525, picnic=b.use==='shelter',rest=b.use==='toilets',booth=b.id===1106432807;
+    let top=foundation+3.1;
+    if(principal){
+      const floor=16.55, eave=21.55;
+      survey.surveyedRoof(r);cap('aggregate',r,floor);
+      for(let k=0;k<r.length;k++){const a=r[k],bb=r[(k+1)%r.length];
+        contour(a,bb,eave,(len,P)=>{
+          const eave=Math.min(survey.roof(...a),survey.roof(...bb))-.28;
+          const lower=Math.min(level(...a),level(...bb))-.8;
+          face('stone',[P(0,lower),P(len,lower),P(len,floor),P(0,floor)]);
+          const glazed=(k>=7&&k<=12)||(k>=15&&k<=19)||k===22||k===24;
+          if(glazed){
+            face('interior',[P(0,floor),P(len,floor),P(len,eave),P(0,eave)]);
+            // The full-height panoramic glazing tilts out slightly under the projecting cap.
+            const bays=Math.max(1,Math.round(len/2.05));
+            for(let n=0;n<bays;n++){
+              const u0=n*len/bays+.07,u1=(n+1)*len/bays-.07;
+              face('glass',[P(u0,floor+.56,-.085),P(u1,floor+.56,-.085),P(u1,eave-.16,-.23),P(u0,eave-.16,-.23)]);
+              beam('coping',P(u0-.06,floor+.52,-.12),P(u0-.06,eave-.05,-.27),.11,.15);
+            }
+            beam('concrete',P(0,floor+.26,-.09),P(len,floor+.26,-.09),.44,.47);
+          }else{
+            face('concrete',[P(0,floor),P(len,floor),P(len,eave),P(0,eave)]);
+            for(let u=.6;u<len;u+=1.22)beam('coping',P(u,floor),P(u,eave),.027,.040);
+            if(len>4.5){
+              const u=len/2;face('glass',[P(u-.92,floor+.22,-.05),P(u+.92,floor+.22,-.05),P(u+.92,floor+2.7,-.05),P(u-.92,floor+2.7,-.05)]);
+              beam('frame',P(u,floor+.22,-.11),P(u,floor+2.7,-.11),.10);
+            }
+          }
+          beam('coping',P(-.05,survey.roof(...a)-.06,-.15),P(len+.05,survey.roof(...bb)-.06,-.15),.41,.26);
+          beam('metal',P(-.05,survey.roof(...a)+.08,-.17),P(len+.05,survey.roof(...bb)+.08,-.17),.43,.065);
+        });
+      }
+      for(const [x,z,radius] of [[29,1758,.24],[42,1755,.18],[52,1751,.2],[24,1768,.32]]){beam('metal',[x,eave+.27,z],[x,eave+.88,z],radius*2);beam('coping',[x-.29,eave+.90,z],[x+.29,eave+.90,z],.54,.10);}
+      top=eave+.45;
+    }else{
+      let best=0;for(let i=1;i<r.length;i++){const length=j=>Math.hypot(r[j][0]-r[(j+1)%r.length][0],r[j][1]-r[(j+1)%r.length][1]);if(length(i)>length(best))best=i;}
+      const a=r[best],bb=r[(best+1)%r.length],v=vec([bb[0]-a[0],0,bb[1]-a[1]]).normalize();
+      const uv=r.map(p=>[(p[0]-cx)*v.x+(p[1]-cz)*v.z,-(p[0]-cx)*v.z+(p[1]-cz)*v.x]);
+      const lo=Math.min(...uv.map(p=>p[0])),hi=Math.max(...uv.map(p=>p[0])),near=Math.min(...uv.map(p=>p[1])),far=Math.max(...uv.map(p=>p[1]));
+      const P=(u,h,y)=>[cx+v.x*u-v.z*h,y,cz+v.z*u+v.x*h], floor=foundation+.15;
+      const mid=(near+far)/2,h=picnic?3.05:3.0,rise=alaska?1.25:picnic?.61:.68;
+      if(picnic){
+        // Open shade bays, structural corner posts, transverse frames and benches remain legible from overhead.
+        const posts=Math.max(2,Math.ceil((hi-lo)/4)+1);
+        for(let k=0;k<posts;k++){const u=lo+.25+(hi-lo-.5)*k/(posts-1);
+          for(const side of [near+.25,far-.25]){const at=P(u,side,0);beam(alaska?'wood':'steel',P(u,side,level(at[0],at[2])-.1),P(u,side,floor+h),alaska?.23:.16);beam('steel',P(u,side,floor+h-.60),P(u+(k===posts-1?-.59:.59),side,floor+h-.04),.08);}
+          beam('steel',P(u,near,floor+h),P(u,far,floor+h),.13,.17);
+        }
+        const b0=lo+.55,b1=hi-.55;
+        for(const side of [near+.85,far-.85]){for(let s=0;s<3;s++)beam('bench',P(b0,side+s*.13,floor+.48),P(b1,side+s*.13,floor+.48),.115,.065);
+          for(const u of [b0+.35,b1-.35])beam('steel',P(u,side+.13,floor),P(u,side+.13,floor+.45),.085);}
+        cap('aggregate',r,floor);
+      }else{
+        for(let k=0;k<r.length;k++){const a=r[k],b0=r[(k+1)%r.length];contour(a,b0,top,(L,F)=>{
+          face(alaska?'wood':'plaster',[F(0,floor-1.4),F(L,floor-1.4),F(L,floor+h),F(0,floor+h)]);
+          if(L>1.5){const c=L*.5;
+            if(booth||(!rest&&k===best)){face('glass',[F(c-.5,floor+1.13,-.022),F(c+.5,floor+1.13,-.022),F(c+.5,floor+2.35,-.022),F(c-.5,floor+2.35,-.022)]);beam('metal',F(c-.56,floor+1.09,-.041),F(c+.56,floor+1.09,-.041),.069);}
+          }
+        });}
+        if(rest){const u=(lo+hi)/2;face('dark',[P(u-.48,near-.035,floor),P(u+.48,near-.035,floor),P(u+.48,near-.035,floor+2.24),P(u-.48,near-.035,floor+2.24)]);
+          beam('metal',P(u+.26,near-.060,floor+1.05),P(u+.40,near-.060,floor+1.05),.045);
+          beam('vent',P(hi-.52,far-.40,floor+h+.24),P(hi-.52,far-.40,floor+h+1.36),.22);}
+      }
+      if(booth){cap('roof',r,floor+h+.2);for(let k=0;k<r.length;k++){const a=r[k],bb=r[(k+1)%r.length];beam('coping',[a[0],floor+h+.2,a[1]],[bb[0],floor+h+.2,bb[1]],.24,.24);}}
+      else{
+        for(const e of [near-.35,far+.35]){face(alaska?'roof':'redRoof',[P(lo-.34,e,floor+h),P(hi+.34,e,floor+h),P(hi+.34,mid,floor+h+rise),P(lo-.34,mid,floor+h+rise)]);
+          beam(alaska?'wood':'steel',P(lo-.38,e,floor+h-.04),P(hi+.38,e,floor+h-.04),.13,.13);}
+        for(const u of [lo-.29,hi+.29])for(const e of [near-.34,far+.34])beam(alaska?'wood':'steel',P(u,e,floor+h),P(u,mid,floor+h+rise),.12,.15);
+        beam('metal',P(lo-.4,mid,floor+h+rise),P(hi+.4,mid,floor+h+rise),.12,.1);
+      }
+      top=floor+h+rise;
+    }
+    const after=Array.from(surfaces.values()).reduce((v,m)=>v+m.p.length/9,0);
+    receipts.push({source:'osm/way/'+b.id,name:b.name||b.use,triangles:after-before,center:[cx,cz],top});
+    heights.push({ring:r,x:cx,z:cz,principal,radius:Math.max(...r.map(([x,z])=>Math.hypot(x-cx,z-cz)))+1,top});
+  }
+  for(const b of data.buildings)surveyBuilding(b);
+  for(const [key,entries] of surfaces){
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(entries.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(entries.u,2));g.computeVertexNormals();g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,materials[key]);mesh.receiveShadow=true;mesh.name=group.name+' · '+key;group.add(mesh);
+  }
+  scene.add(group);
+  if(!alaska){
+    const ortho=await new T.TextureLoader().loadAsync(asset('world-buildings/canyon-facilities.webp'));ortho.anisotropy=8;
+    // The terrain's primary shader already consumes all 16 texture slots on
+    // some GPUs. Drape the photograph in its own pass over the native triangles.
+    const layers=[];
+    scene.traverse(o=>{
+      if(!o.isMesh||!o.material?.fragmentShader?.includes('color=mix(color,haze,1.-exp(-dist*dusty));'))return;
+      const geometry=o.geometry;geometry.computeBoundingBox();
+      const bounds=geometry.boundingBox;
+      if(bounds.max.x<210||bounds.min.x>830||bounds.max.z< -180||bounds.min.z>472)return;
+      const positions=geometry.attributes.position,indices=geometry.index,kept=[];
+      const count=indices?.count??positions.count;
+      for(let i=0;i<count;i+=3){
+        const ia=indices?indices.getX(i):i,ib=indices?indices.getX(i+1):i+1,ic=indices?indices.getX(i+2):i+2;
+        const ax=positions.getX(ia),bx=positions.getX(ib),cx=positions.getX(ic),az=positions.getZ(ia),bz=positions.getZ(ib),cz=positions.getZ(ic);
+        if(Math.max(ax,bx,cx)>=210&&Math.min(ax,bx,cx)<=830&&Math.max(az,bz,cz)>=-180&&Math.min(az,bz,cz)<=472)kept.push(ia,ib,ic);
+      }
+      if(!kept.length)return;
+      const sub=new T.BufferGeometry();sub.setAttribute('position',positions);sub.setAttribute('normal',geometry.attributes.normal);sub.setIndex(kept);
+      const material=new T.ShaderMaterial({uniforms:{siteOrtho:{value:ortho}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+        vertexShader:'varying vec2 siteUv;varying float up;void main(){siteUv=(position.xz-vec2(210.,-180.))/vec2(620.,652.);up=normal.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:'uniform sampler2D siteOrtho;varying vec2 siteUv;varying float up;void main(){float f=smoothstep(0.,.065,min(min(siteUv.x,siteUv.y),min(1.-siteUv.x,1.-siteUv.y)));if(f<=0.)discard;vec3 c=texture2D(siteOrtho,vec2(siteUv.x,1.-siteUv.y)).rgb;gl_FragColor=vec4(c*clamp(.89+.18*up,.75,1.05),.90*f);}'});
+      const layer=new T.Mesh(sub,material);layer.name='Horseshoe Bend · trailhead and footpaths';layer.renderOrder=1;
+      layers.push([o,layer]);shaderChanges.push(layer);
+    });
+    for(const [tile,layer] of layers)tile.add(layer);
+  }
+  const block=(x,z)=>heights.find(b=>Math.abs(x-b.x)<b.radius&&Math.abs(z-b.z)<b.radius&&inside(b.ring,x,z));
+  if(alaska){
+    const tmp=new T.Matrix4(),q=new T.Vector3(),backup=new T.Matrix4();
+    scene.traverse(o=>{if(!o.isInstancedMesh||!o.geometry||o===group)return;
+      const name=[o.name,o.parent?.name,o.material?.name].join(' ').toLowerCase();
+      if(!/tree|spruce|canopy|pine|crown|trunk|fir|forest/.test(name))return;
+      o.updateWorldMatrix(true,false);
+      for(let i=0;i<o.count;i++){o.getMatrixAt(i,tmp);backup.copy(tmp);q.setFromMatrixPosition(tmp).applyMatrix4(o.matrixWorld);
+       if(block(q.x,q.z)){tmp.elements[13]-=180;hiddenTrees.push({o,i,base:backup.clone(),hide:tmp.clone()});o.setMatrixAt(i,tmp);o.instanceMatrix.needsUpdate=true;}}
+    });
+  }
+  return {stats:{count:receipts.length,facilities:receipts,terrainMaterials:shaderChanges.length,trees: hiddenTrees.length},
+    setEnabled(on){group.visible=on;for(const layer of shaderChanges)layer.visible=on;for(const v of hiddenTrees){v.o.setMatrixAt(v.i,on?v.hide:v.base);v.o.instanceMatrix.needsUpdate=true;}},
+    clearance(x,z){if(!group.visible)return -Infinity;const hit=block(x,z);const roof=hit?.principal?survey.roof(x,z)+.18:hit?.top??-Infinity;return Math.max(roof,survey?.surface(x,z)??-Infinity);}};
+};

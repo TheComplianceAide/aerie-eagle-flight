@@ -583,7 +583,9 @@ class Water extends Mesh {
   const namedBays=window.aerieLakeBankSites?.[region]||[];
   const bankSurveys=namedBays.map(name=>window.aerieRegionalLandforms.get(name)).filter(Boolean);
   const cityPark=surry?window.keeneRiverPark:null;
-  const measuredTerrain=[landmarkTerrain,cabertTerrain,harborTerrain,easternSkerries,reineWall,reineTerrain,easternSummits,yosemiteFallsTerrain,cityPark,...bankSurveys,...craterAreas,...offshore].filter(Boolean);
+  const lucknow=region==='winnipesaukee'?window.makeLucknowSite?.(THREE):null;
+  if(lucknow)scene.userData.lucknowEstate=lucknow;
+  const measuredTerrain=[lucknow,landmarkTerrain,cabertTerrain,harborTerrain,easternSkerries,reineWall,reineTerrain,easternSummits,yosemiteFallsTerrain,cityPark,...bankSurveys,...craterAreas,...offshore].filter(Boolean);
   function bayAt(x,z){
     for(const bank of bankSurveys){
       const [l,t,r,b]=bank.rect;
@@ -593,12 +595,16 @@ class Water extends Mesh {
   const campSurface=region==='labrador'&&survey.cabin?landmarkTerrain?.surfacePatch(survey.cabin.x,survey.cabin.z,72,(x,z)=>regionalElevation(x,z,false)):null;
   const mountMajorFocus=region==='winnipesaukee'?scene.userData.mountMajorFocus:null;
   let mountMajorTile;
-  function elevation(x,z,includeIslet=true){
+  function preLucknowElevation(x,z,includeIslet=true){
     const mountHeight=mountMajorTile?.height(x,z);
     if(mountHeight!==undefined)return mountHeight;
     const value=stockElevation(x,z,includeIslet);
     const surveyed=coastGeodata?.terrain?.(x,z,value)??value;
     return otterPatch?otterPatch.elevation(x,z,surveyed):surveyed;
+  }
+  function elevation(x,z,includeIslet=true){
+    const stock=preLucknowElevation(x,z,includeIslet);
+    return lucknow?.height(x,z,stock)??window.parkSettlementElevation?.(region,x,z,stock)??stock;
   }
   function stockElevation(x,z,includeIslet=true){
     if(campSurface){const y=campSurface(x,z);if(y!==null)return y;}
@@ -1632,6 +1638,7 @@ class Water extends Mesh {
   const streamWoodland=uplands&&localDEM?.woodland?texture('cold-stream-woodland.webp'):null;
   if(uplands)uplands.add(THREE,scene,ranges,texture('moosehead-horizon.webp'),sun,color,texture('moosehead-bays.webp'),maineGround,localDEM,streamWoodland,bankSurveys);
   else ring(h,farH,Math.max(32,farH/570),0,0,waterfront?.rects||fjordRects);
+  lucknow?.addGround(scene,terrain,preLucknowElevation,texture);
   if(waterfront)for(const area of waterfront.rects)subdivide(...area,4.5);
   const core=tight?1450:h;
   if(fjordRects.length){
@@ -1881,6 +1888,7 @@ class Water extends Mesh {
   const originalRoof=surry?window.makeKeeneCity(THREE,scene,{survey,height:elevation,sunMask:terrainLight}):
     region==='lofoten'?window.addHamnoyHarbor(THREE,scene,elevation,settings.water):
     retainedSettlement?window.addLakesideBuildings(THREE,scene,retainedSettlement,elevation,settings.water):null;
+  lucknow?.addHouse(scene,texture);
   const reineVillage=reineTerrain?window.makeReineHarbor(THREE,scene,elevation,texture):null;
   const reineVessel=reineVillage?window.addReineQuayVessel(THREE,scene,texture,clock):null;
   const roofHeight=lightStations?(x,z)=>lightStations.roof(x,z):craterStructures?(x,z,altitude)=>Math.max(craterStructures.roof(x,z),originalRoof?.(x,z,altitude)??-Infinity):reineVillage?(x,z,altitude)=>Math.max(originalRoof?.(x,z,altitude)??-Infinity,reineVillage.ceiling(x,z),reineVessel?.ceiling(x,z)??-Infinity):bankHabitat?(x,z)=>Math.max(originalRoof?.(x,z)??-Infinity,bankHabitat.roofHeight(x,z)):originalRoof;
@@ -1898,6 +1906,8 @@ class Water extends Mesh {
     return (y<settings.water+margin&&inLake(x,z))||Number.isFinite(dam.riverHeight(x,z));
   }
   function plant(tree,isFir,measuredBank=false){
+    if(window.parkBuildingAt?.(region,tree.x,tree.z))return;
+    if(lucknow?.noTree(tree.x,tree.z))return;
     if(footbridge?.contains(tree.x,tree.z)&&!tree.observedCreek)return;
     if((reineTerrain?.edge(tree.x,tree.z)>.2||reineWall?.edge(tree.x,tree.z)>.2)&&!tree.measuredReine)return;
     if(cityPark?.ownsCanopy(tree.x,tree.z)&&!tree.observedRiverPark)return;
@@ -2076,7 +2086,7 @@ class Water extends Mesh {
     ground:(x,z)=>Math.max(shoreFloor?.ground(x,z)??elevation(x,z),shoreFloor?.(x,z)??-Infinity),
     waterLevel:settings.water+.16,growth,roof:roofHeight,nearTrees:(x,z)=>cells.get(cell(x,z))||[],sun,sunMask,span:2*h,texture,clock}):null;
   function clearance(x,z,altitude){
-    let y=Math.max(height(x,z),footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);const ix=Math.floor(x/50),iz=Math.floor(z/50);
+    let y=Math.max(height(x,z),lucknow?.clearance(x,z)??-Infinity,footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);const ix=Math.floor(x/50),iz=Math.floor(z/50);
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
       const id=(ix+dx+500)*cellStride+iz+dz+500,group=cells.get(id);
       if(group)for(const t of group){const d=Math.hypot(x-t.x,z-t.z)/(t.width*.5);if(d<1)y=Math.max(y,t.y+t.height*(1-d*d*.68));}
@@ -2094,6 +2104,7 @@ class Water extends Mesh {
   }
   for(const [key,tuple] of Object.entries(waterfront?.launches||settings.extraLaunches||{}))launches[key]=start(tuple);
   let landmarks=waterfront?[...survey.landmarks.filter(mark=>!waterfront.landmarks.some(local=>local.name===mark.name)),...waterfront.landmarks]:survey.landmarks;
+  if(region==='winnipesaukee'&&window.lucknowLandmark)landmarks=[...landmarks,window.lucknowLandmark];
   if(region==='winnipesaukee'&&window.winniTownDocks){
     landmarks=[...landmarks,...Object.values(window.winniTownDocks).map(s=>({
       name:s.name,x:s.landmark[0],z:s.landmark[1],approach:s.approach
@@ -2147,6 +2158,8 @@ class Water extends Mesh {
     landmarks.push({name:'Rainbow overlook',x:rainbow[0],z:rainbow[1],approach:rainbow});
   }
   function blockVegetationAt(x,z,y=elevation(x,z)){
+    if(window.parkBuildingAt?.(region,x,z))return true;
+    if(lucknow?.noTree(x,z))return true;
     if(footbridge?.ownsFlow(x,z)&&(footbridge.rockTop(x,z)>=y-.035||Number.isFinite(footbridge.waterAt(x,z))||Number.isFinite(footbridge.bridgeAt(x,z))))return true;
     if(craterStructures?.managed(x,z))return true;
     if(reineVillage?.blocks(x,z))return true;
@@ -2159,7 +2172,7 @@ class Water extends Mesh {
     return y>settings.top+110||blockVegetationAt(x,z,y)?-1:growth(x,z);
   }
   const world={region,treeGrid:{cells,size:50,cell},waterfalls,height,elevation,clearance,spawn,launches,landmarks,groundCover,blockVegetationAt,coverHalf:h,cityTerrainMaterial:surry?terrain:null,
-    bounds:{minX:-(settings.flightHalf||h)+90,maxX:(settings.flightHalf||h)-90+(region==='crater'?520:0),minZ:-(settings.flightHalf||h)+90,maxZ:lightStations?9780:reineWall?5500:(settings.flightHalf||h)-90},waterLevel:settings.water,lakeLevel:settings.water,
+    bounds:{minX:-(settings.flightHalf||h)+90,maxX:(settings.flightHalf||h)-90+(region==='crater'?520:0),minZ:region==='acadia'?-8550:-(settings.flightHalf||h)+90,maxZ:lightStations?9780:reineWall?5500:(settings.flightHalf||h)-90},waterLevel:settings.water,lakeLevel:settings.water,
     skyTexture:skyMap,cloudDensityMap:!acadia&&twilight&&twilight.sky+'-cloud.webp',sunDirection:sun,sunMask,trees,firTrees,forestLightSpan:2*h,longForest:newEngland||region==='yosemite'||region==='labrador',useFirForest:firTrees.length>0,altitudeOffset:0,
     update(dt,t,player){clock.value=t;campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
   if(worldOtterMetadata)world.otterTerrain=worldOtterMetadata;
@@ -2173,7 +2186,7 @@ class Water extends Mesh {
   const openRoad=craterStructures?.blocksLooseClutter||reineVillage?.blocks||resort?.openRoadAt||bankHabitat?.managedGround||dam?.park?.managedGround;
   if(openRoad)world.openRoadAt=openRoad;
   if(waterfront||bankHabitat||resort||cityPark)world.blocksInfillTree=(x,z)=>
-    bankHabitat?.ownsTree(x,z)||waterfront?.blocksInfillTree(x,z)||cityPark?.ownsCanopy(x,z)||world.openRoadAt?.(x,z);
+    lucknow?.noTree(x,z)||bankHabitat?.ownsTree(x,z)||waterfront?.blocksInfillTree(x,z)||cityPark?.ownsCanopy(x,z)||world.openRoadAt?.(x,z);
   world.geologyGround=shoreFloor?(x,z)=>Math.max(shoreFloor.ground(x,z),shoreFloor(x,z)):null;
   const updateUplandWoods=uplands?.woods(THREE,scene,world,clock,localDEM,bankSurveys,bankHabitat);
   if(bankGrowth)world.shoreThickets=bankGrowth;
@@ -2253,6 +2266,7 @@ class Water extends Mesh {
   }
   if(tableHeight)buildTable();
   if(region==='labrador')window.lightBerteNarrows(THREE,scene,world.berteCanopyAir);
+  if(lucknow)world.blocksLooseStone=lucknow.openLawn;
   return world;
 };
 

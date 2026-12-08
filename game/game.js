@@ -568,7 +568,7 @@
       if(region!=='winnipesaukee'||wantsMountMajor===Boolean(world.mountMajorFocus))return loadPromise;
       releaseMountMajorRange();
     }
-    await loadFlightRange(region,departure);
+    await Promise.all([loadFlightRange(region,departure), window.prepareWorldBuildings(region)]);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
     const advancedMaterials=renderer.capabilities.isWebGL2;
     await Promise.all([window.aerieWaterOpacity.prepare(region,advancedMaterials),
@@ -611,7 +611,7 @@
       world.habitat=perchHabitat;
       perchRoute=window.makePerchRoute(THREE,world,region);
       world.launches.lookout=perchRoute.approach;
-      world.flightClearance=(x,z,altitude)=>Math.max((world.clearance||world.height)(x,z,altitude),perchHabitat.clearance(x,z),canopy?.clearance?.(x,z,altitude)??-Infinity,geology?.clearance?.(x,z)??-Infinity);
+      world.flightClearance=(x,z,altitude)=>Math.max((world.clearance||world.height)(x,z,altitude),perchHabitat.clearance(x,z),canopy?.clearance?.(x,z,altitude)??-Infinity,geology?.clearance?.(x,z)??-Infinity,world.buildings?.clearance(x,z)??-Infinity);
       world.windField=window.makeWindField(world,region);
       perching=window.makePerchFlight(THREE,world,perchHabitat,perchRoute);
       perchMarker=new THREE.Vector3();
@@ -651,6 +651,7 @@
         try{world.nuggetOutwash=await window.installNuggetOutwash(THREE,renderer,scene,world);}
         catch(error){console.warn('Nugget Falls uses its default outwash material.',error);}
       }
+      world.buildings=await window.installWorldBuildings(THREE,scene,world,renderer);
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
@@ -1199,6 +1200,7 @@
     canopy?.update(player,elapsed,camera.position,camera);
     geology?.update(player,elapsed);
     fieldScenery?.update(player,elapsed);
+    world.buildings?.update(player);
     terrainShadows?.update(player);
     renderer.render(scene,camera);updatePerchHUD(s);gameVision.update(player,camera,elapsed);
     if(s.contact){showDialog("contact");return;}

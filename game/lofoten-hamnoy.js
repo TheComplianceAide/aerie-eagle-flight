@@ -186,6 +186,9 @@
   const approaches=[[[3893.8,3101.7],[3905.2,3101.8],[3913.8,3101.4],[3924.9,3100.2],[3928.1,3099.9],[3933.9,3098.8],[3940.2,3097.6],[3954.1,3094.4],[3968.4,3090.0],[3986.5,3083.2],[3989.9,3081.5]],[[3989.9,3081.5],[3996.8,3078.1],[4002.4,3074.7],[4012.9,3067.3],[4025.8,3056.8],[4032.1,3050.9],[4038.7,3043.6],[4051.8,3025.3],[4059.3,3012.8],[4064.5,3003.0],[4066.8,2998.8],[4070.7,2989.7],[4073.5,2983.3],[4076.9,2974.2],[4081.2,2954.8],[4083.5,2927.4],[4083.7,2920.9],[4083.3,2911.9],[4082.2,2900.4],[4079.3,2880.2],[4074.8,2856.2],[4067.8,2814.0],[4064.2,2782.8],[4063.8,2777.3],[4063.6,2765.7],[4063.7,2741.1],[4065.3,2726.3],[4067.7,2713.3],[4071.5,2695.5],[4076.4,2674.7],[4080.8,2656.4],[4083.8,2641.6],[4086.4,2628.0]],[[3868.3,3099.6],[3878.7,3100.7],[3886.3,3101.4],[3893.8,3101.7]],[[4086.4,2628.0],[4088.5,2614.3],[4090.0,2602.1],[4090.6,2592.0],[4090.8,2582.7],[4090.3,2570.6],[4089.1,2556.3]]];
 
   window.addHamnoyHarbor=(T,scene,ground,water)=>{
+    const cabins=window.makeEliassenCabins(T,scene,ground);
+    const district=window.makeHamnoyDistrict(T,scene,ground,water);
+    let fitted=0;
     const group=new T.Group();group.name='Hamnøy fishing village and Breisundet bridge';scene.add(group);
     const layers=[{name:'timber siding',map:'building-clapboard.webp'},{name:'ribbed metal roofs',map:'lakeside-metal.webp'},{name:'trim, decks and concrete'}];
     for(const layer of layers)Object.assign(layer,{points:[],uv:[],colors:[]});
@@ -221,6 +224,23 @@
       const rise=width*(tall?.22:.32),red=kind==='c'||kind==='u'&&i%4!==0||kind==='w'&&i%3===0;
       const paint=red?reds[i%reds.length]:kind==='g'?0x98634a:whites[i%whites.length],trim=0xdfd9c8,roof=roofs[i%roofs.length];
       const P=(u,y,v)=>[x+c*u-s*v,floor+y,z+s*u+c*v];
+      if(district.ids.has(i))continue;
+      const cab=cabins.model(i,record,floor,h,rise);
+      if(cab){index({x,z,c,s,l:l+.22,w:w+.19,top:floor+cab.h+cab.rise+.08,rise:cab.rise,wRoof:w+.19},Math.hypot(l+.22,w+.19));continue;}
+      // Retain the eight recorded footprints outside the roof survey. The entrance
+      // landing, pitched canopy, stair nosings and bargeboards project from the walls.
+      fitted++;
+      const front=l, span=Math.min(1.38,w*.64), low=2.34, peak=3.10;
+      for(const k of [-1,1]){
+        face(1,[P(front,low,k*span),P(front+1.53,low,k*span),P(front+1.53,peak,0),P(front,peak,0)],roof);
+        box(P,front+1.31,-.12,k*(span-.13)-.065,front+1.44,low,k*(span-.13)+.065,trim);
+        box(P,-l-.13,h-.15,k*w-.10,l+.13,h+.025,k*w+.10,trim);
+      }
+      box(P,front,-.25,-span,front+1.54,.14,span,0x736250);
+      box(P,front+1.54,-.25,-span,front+1.91,-.04,span,0x827461);
+      box(P,front+.02,.13,-.53,front+.13,2.24,.53,trim);
+      box(P,front+.13,.16,-.44,front+.16,2.15,.44,0x75432f);
+      box(P,front+.16,1.07,-.30,front+.18,1.99,.30,0x526f79);
       const foundation=kind==='c'&&corners[0]<water+2.5;
       for(const v of [-w,w]){
         face(0,[P(-l,0,v),P(l,0,v),P(l,h,v),P(-l,h,v)],paint,.46,.42);
@@ -265,6 +285,8 @@
       index({x,z,c,s,l:l+.2,w:w+.2,top:floor+h+rise,rise,wRoof:w+.2},Math.hypot(l+.2,w+.2));
     }
 
+    cabins.finish();
+    scene.userData.hamnoyBuildings={...district.stats(),cabins:cabins.inputs.size,fitted};
     const widths={deck:3.26,sidewalk:1.25},stations=[0];
     for(let i=1;i<crossing.length;i++)stations.push(stations.at(-1)+Math.hypot(crossing[i][0]-crossing[i-1][0],crossing[i][1]-crossing[i-1][1]));
     const total=stations.at(-1),endA=ground(...crossing[0])+.19,endB=ground(...crossing.at(-1))+.19;
@@ -320,7 +342,7 @@
     group.userData.buildings=buildings.length;group.userData.mainSpan=120;group.userData.channelHeadroom=18;
     return (x,z,altitude)=>{
       if(x<3619||x>4380||z<2440||z>3280)return -Infinity;
-      let top=-Infinity;
+      let top=Math.max(cabins.deckTop(x,z),district.ceiling(x,z));
       for(const p of bins.get(key(x,z))||[]){
         const dx=x-p.x,dz=z-p.z,along=dx*p.c+dz*p.s,across=dz*p.c-dx*p.s;
         if(Math.abs(along)<=p.l&&Math.abs(across)<=p.w)top=Math.max(top,p.top-p.rise*Math.abs(across)/p.wRoof);
