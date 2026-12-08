@@ -26,6 +26,7 @@
   let yosemiteGranite;
   let gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
+    world?.flightTerrain?.dispose();if(world)world.flightTerrain=null;
     yosemiteGranite?.dispose();yosemiteGranite=null;
     if(world?.castleSurface){
       world.castleSurface.dispose();
@@ -652,6 +653,14 @@
         catch(error){console.warn('Nugget Falls uses its default outwash material.',error);}
       }
       world.buildings=await window.installWorldBuildings(THREE,scene,world,renderer);
+      try {
+        const surface=await window.installFlightTerrain(THREE,scene,world);
+        if(surface){
+          world.flightTerrain=surface;
+          const terrainClearance=world.flightClearance;
+          world.flightClearance=(x,z,altitude)=>Math.max(terrainClearance(x,z,altitude),surface.clearance(x,z));
+        }
+      }catch(error){console.warn('Regional ground relief could not load.',error);}
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
@@ -1196,7 +1205,7 @@
     windSoarer.update(dt,s);
     if(fieldAudio&&soundOn)fieldAudio.update(s,world,dt,camera,perching.stage,perching.selected);
     updateWeather(elapsed);
-    world.update(dt,elapsed,player);updateLight?.(player,elapsed);updateMist?.(player,elapsed);updateOptics?.(player,elapsed);
+    world.update(dt,elapsed,player);world.flightTerrain?.update(player,elapsed);updateLight?.(player,elapsed);updateMist?.(player,elapsed);updateOptics?.(player,elapsed);
     canopy?.update(player,elapsed,camera.position,camera);
     geology?.update(player,elapsed);
     fieldScenery?.update(player,elapsed);
