@@ -22,12 +22,21 @@
     const gapPrepare=gapOuter+CELL*.71+56,gapSlots=mobile?1050:2400;
     const cover=window.aerieCanopyProfile(world),image=loader.load('regional-crowns.webp');
     image.anisotropy=4;image.colorSpace=T.NoColorSpace;
-    const root=new T.InstancedBufferAttribute(new Float32Array(3*(cap+gapSlots)),3).setUsage(T.DynamicDrawUsage);
-    const traits=new T.InstancedBufferAttribute(new Float32Array(4*(cap+gapSlots)),4).setUsage(T.DynamicDrawUsage);
-    const tint=new T.InstancedBufferAttribute(new Float32Array(3*(cap+gapSlots)),3).setUsage(T.DynamicDrawUsage);
     const plane=new T.PlaneGeometry(1,1),geo=new T.InstancedBufferGeometry();geo.setIndex(plane.index);
     geo.setAttribute('position',plane.attributes.position);geo.setAttribute('uv',plane.attributes.uv);
-    geo.setAttribute('rootPosition',root);geo.setAttribute('dimensions',traits);geo.setAttribute('crownTone',tint);geo.instanceCount=0;
+    let root,traits,tint,transition;
+    function reserve(count){
+      if(root&&root.count>=count)return;
+      // Departing trees keep their slots until their fade completes. Growth
+      // follows actual residency, including a concentration of trees after a turn.
+      const capacity=Math.max(cap+gapSlots,count,root?Math.ceil(root.count*1.25):0);
+      const make=size=>new T.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(T.DynamicDrawUsage);
+      if(root)geo.dispose();
+      root=make(3);traits=make(4);tint=make(3);transition=make(3);
+      geo.setAttribute('rootPosition',root);geo.setAttribute('dimensions',traits);
+      geo.setAttribute('crownTone',tint);geo.setAttribute('streamFade',transition);
+    }
+    reserve(cap+gapSlots);geo.instanceCount=0;
     let landscape=null;
     scene.traverse(node=>{
       if(landscape)return;
@@ -38,11 +47,11 @@
         landscape={near:u.outerPhoto,far:u.outerPhoto,nearHalf:18000,farSize:36000};
       }
     });
-    const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{captures:{value:image},
+    const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{captures:{value:image},streamTime:{value:0},
       nearLandscape:landscape?.near||{value:null},farLandscape:landscape?.far||{value:null},
       sunMap:{value:world.sunMask||null},span:{value:world.forestLightSpan||8000},
       haze:{value:scene.fog?.color.clone()||new T.Color(.64,.68,.69)},season:{value:world.region==='dixville'?1:world.region==='surry'?2:0}},
-      vertexShader:`attribute vec3 rootPosition,crownTone;attribute vec4 dimensions;uniform float span,season;uniform sampler2D sunMap,nearLandscape,farLandscape;
+      vertexShader:`attribute vec3 rootPosition,crownTone,streamFade;uniform float streamTime;varying float residency;attribute vec4 dimensions;uniform float span,season;uniform sampler2D sunMap,nearLandscape,farLandscape;
         varying vec2 card;varying vec4 blend;varying vec3 tint,landTone;varying float range,kind,gap;
         void main(){
           float h=dimensions.x,w=dimensions.y;gap=step(8.,dimensions.w);kind=dimensions.w-8.*gap;
@@ -55,6 +64,7 @@
           float vertical=sqrt(max(.0001,h*h*(1.-y*y)+w*w*y*y));
           vec3 p=center+1.20*(right*position.x*w+up*position.y*vertical);
           card=uv;range=distance(cameraPosition,center);
+          residency=mix(streamFade.x,streamFade.y,smoothstep(0.,1.,(streamTime-streamFade.z)/.95));
           landTone=vec3(.0);
           ${landscape?`vec2 geo=vec2(rootPosition.x,-rootPosition.z);float maximum=max(abs(geo.x),abs(geo.y));
             vec3 local=texture2D(nearLandscape,.5+geo/${(2*landscape.nearHalf).toFixed(1)}).rgb;
@@ -66,7 +76,7 @@
           tint=crownTone*mix(vec3(.68,.73,.78),vec3(1.),groundLight);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-      fragmentShader:`uniform sampler2D captures;uniform vec3 haze;uniform float season;
+      fragmentShader:`varying float residency;uniform sampler2D captures;uniform vec3 haze;uniform float season;
         varying vec2 card;varying vec4 blend;varying vec3 tint,landTone;varying float range,kind,gap;
         vec4 capture(float side){return texture2D(captures,vec2((side+.006+.988*card.x)*.25,(7.-kind+.006+.988*card.y)*.125));}
         void main(){
@@ -75,7 +85,7 @@
           float edge=1.-smoothstep(${Math.round(reach*.71)}.,${reach}.,range);
           if(gap>.5)edge=1.-smoothstep(${gapInner}.,${gapOuter}.,range);
           float dither=fract(dot(floor(gl_FragCoord.xy),vec2(.75487767,.5698403)));
-          if(cover<mix(.19,.085,smoothstep(320.,1000.,range))||dither>=edge)discard;
+          if(cover<mix(.19,.085,smoothstep(320.,1000.,range))||dither>=edge*residency)discard;
           vec3 foliage=(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w)/max(cover,.001);
           if(kind<2.5&&season>.5){
             float l=dot(foliage,vec3(.25,.61,.14));float green=smoothstep(.009,.065,foliage.g-min(foliage.r,foliage.b));
@@ -135,13 +145,18 @@
       }
       sampled++;return n?a.subarray(0,n*10):null;
     }
-    function upload(eye){
-      let written=0,available=0;
+    let residents=new Map(),retireAt=Infinity;
+    function visibleFraction(tree,seconds){
+      const t=Math.max(0,Math.min(1,(seconds-tree.start)/.95));
+      return tree.from+(tree.to-tree.from)*t*t*(3-2*t);
+    }
+    function upload(eye,seconds){
+      let written=0,available=0;const next=new Map();
       function put(rows,i,isGap){
-        const v=written*3,t=written*4;
-        root.array[v]=rows[i];root.array[v+1]=rows[i+1];root.array[v+2]=rows[i+2];
-        traits.array[t]=rows[i+3];traits.array[t+1]=rows[i+4];traits.array[t+2]=rows[i+5];traits.array[t+3]=rows[i+6]+(isGap?8:0);
-        tint.array[v]=rows[i+7];tint.array[v+1]=rows[i+8];tint.array[v+2]=rows[i+9];written++;
+        const key=rows[i]+','+rows[i+2];let tree=residents.get(key);
+        if(!tree)tree={rows,i,isGap,from:0,to:1,start:seconds};
+        else if(tree.to===0){tree.from=visibleFraction(tree,seconds);tree.to=1;tree.start=seconds;}
+        next.set(key,tree);written++;
       }
       for(const it of visible)if(!mixed.has(it.k))available+=(cells.get(it.k)?.length||0)/10;
       const density=Math.min(1,cap/(available*.29||1));
@@ -176,11 +191,29 @@
         }
       }
       gapInstances=written-baseCount;
-      for(const attr of [root,traits,tint]){attr.clearUpdateRanges();attr.addUpdateRange(0,written*attr.itemSize);attr.needsUpdate=true;}
-      geo.instanceCount=instances=written;mesh.visible=!!written;dirty=false;
+      retireAt=Infinity;
+      for(const [key,tree] of residents){
+        if(next.has(key))continue;
+        const opacity=visibleFraction(tree,seconds);
+        if(opacity<=.001)continue;
+        if(tree.to===1){tree.from=opacity;tree.to=0;tree.start=seconds;}
+        retireAt=Math.min(retireAt,tree.start+.95);next.set(key,tree);
+      }
+      reserve(next.size);written=0;
+      for(const tree of next.values()){
+        const {rows,i,isGap}=tree,j=written++;
+        root.setXYZ(j,rows[i],rows[i+1],rows[i+2]);
+        traits.setXYZW(j,rows[i+3],rows[i+4],rows[i+5],rows[i+6]+(isGap?8:0));
+        tint.setXYZ(j,rows[i+7],rows[i+8],rows[i+9]);
+        transition.setXYZ(j,tree.from,tree.to,tree.start);
+      }
+      for(const attr of [root,traits,tint,transition]){attr.clearUpdateRanges();attr.addUpdateRange(0,written*attr.itemSize);attr.needsUpdate=true;}
+      geo.instanceCount=instances=written;mesh.visible=!!written;dirty=false;residents=next;
     }
     return eye=>{
-      const stream=world.canopyStream,now=performance.now();
+      const stream=world.canopyStream,now=performance.now(),seconds=now*.001;
+      material.uniforms.streamTime.value=seconds;
+      if(seconds>=retireAt)dirty=true;
       if(!stream?.hasOriginalCell||!stream.getCanopyNeighbors)return;
       if(!installed){
         if(stream.stats().indexedTrees!==(world.trees?.length||0))return;
@@ -192,7 +225,7 @@
         const it=queue.shift();cells.set(it.k,derive(it,stream));dirty=true;
         if(performance.now()-start>(mobile?1.85:3.5))break;
       }
-      if(dirty&&(now-lastBuild>(mobile?230:145)||!queue.length)){upload(eye);lastBuild=now;}
+      if(dirty&&(now-lastBuild>(mobile?230:145)||!queue.length)){upload(eye,seconds);lastBuild=now;}
     };
   };
 })();

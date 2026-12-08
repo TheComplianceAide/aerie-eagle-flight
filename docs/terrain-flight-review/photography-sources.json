@@ -1,0 +1,1068 @@
+{
+  "acadia": {
+    "window": [
+      32,
+      1264,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=564043.00%2C4905864.00%2C565323.00%2C4907144.00&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "4efbab8b2ea4ac974782fdab044321b520e7c9c2b312aefa2c333aa75ceb4b0d"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "5da0f0797715edc78b2188b082f3c9c3cb55d4a1b363de7e8bd3524fffa50fb8",
+      "touch": "862edd2f459b700219be5de9a79773e7b7191f294ca838b4341afecb479770bc"
+    }
+  },
+  "alaska": {
+    "window": [
+      -96,
+      -1080,
+      1536
+    ],
+    "source": {
+      "url": "https://imagery.geoplatform.gov/iipp/rest/services/Aerial_Imagery/RGBI_post2000_USFS_R10_Alaska_multiRes_Public/ImageServer/exportImage?bbox=525647.00%2C6477321.00%2C527183.00%2C6478857.00&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "06792d7b6662f38f8f6105d573272e7770ac4ce97299e2c037dff5fb163b5a8b"
+    },
+    "desktopGroundSampleMetres": 0.75,
+    "sha256": {
+      "desktop": "00112a5996ebe0b16c2bf472b7db539801cb7f498d23c3753ef50c867b4ad879",
+      "touch": "c2e4c27f9bb7a5283161e84fcf81d65e7731f22d96a16c21af2f0738e3f17521"
+    },
+    "sourceCatalog": {
+      "url": "https://imagery.geoplatform.gov/iipp/rest/services/Aerial_Imagery/RGBI_post2000_USFS_R10_Alaska_multiRes_Public/ImageServer?f=json",
+      "copyrightText": "These datasets were provided by the U.S. Forest Service Alaska Region (R10) and are served by the U.S. Forest Service Geospatial Technology & Applications Center (GTAC), in cooperation with the U.S. Department of the Interior's Geospatial Platform (GeoPlatform), as part of the Interdepartmental Imagery Publication Platform (IIPP).",
+      "description": "",
+      "serviceDescription": "<div style='text-align:Left;'><div><div><p><span>This is a collection of aerial digital orthophotos covering selected U.S. Forest Service and adjoining lands in the Alaska Region. The data are presented in a time-enabled format, allowing the end-user to view available data year-by-year, or all available years at once, within a GIS system. The data encompass varying years from 2000 to the present, varying resolutions, and varying geographic extents, dependent upon available imagery as provided by the region. The data contains four bands, representing red, green, blue, and near-infrared wavelengths, making the data suitable for analysis using either a true-color band combination (red, green, blue) or using a false-color band combination (eg. near-infrared, red, green).The data contains an attribute table. Notable attributes that may be of interest to an end-user are:lowps: the pixel size of the source raster, given in meters.highps: the pixel size of the top-most pyramid for the raster, given in meters.beginyear: the first year of data acquisition for an individual dataset.endyear: the final year of data acquisition for an individual dataset.dataset_name: the name of the individual dataset within the collection.metadata: A URL link to a file on IIPP's Portal containing metadata pertaining to an individual dataset within the image service.resolution: The pixel size of the source raster, given in meters.A digital orthophoto is a georeferenced image prepared from aerial imagery, or other remotely-sensed data in which the displacement within the image due to sensor orientation and terrain relief has been removed. Orthophotos combine the characteristics of an image with the geometric qualities of a map. Orthoimages show ground features such as roads, buildings, and streams in their proper positions, without the distortion characteristic of unrectified aerial imagery. Digital orthoimages produced and used within the Forest Service are developed from imagery acquired through various national and regional image acquisition programs. The resulting orthoimages, also known as orthomaps, can be directly applied in remote sensing, GIS and mapping applications. They serve a variety of purposes, from interim maps to references for earth science investigations and analysis. Because of the orthographic property, an orthoimage can be used like a map for measurement of distances, angles, and areas with scale being constant everywhere. Also, they can be used as map layers in GIS or other computer-based manipulation, overlaying, and analysis. An orthoimage differs from a map in a manner of depiction of detail; on a map only selected detail is shown by conventional symbols, whereas on an orthoimage all details appear just as in original aerial or satellite imagery.",
+      "catalogLookup": "https://imagery.geoplatform.gov/iipp/rest/services/Aerial_Imagery/RGBI_post2000_USFS_R10_Alaska_multiRes_Public/ImageServer/query?f=json&geometry=526415%2C6478089&geometryType=esriGeometryPoint&inSR=32608&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false",
+      "rasters": [
+        {
+          "name": "AK_Tongass_NF_30cm_2009_2010_4Band_v2",
+          "lowps": 2.4,
+          "beginyear": 2009,
+          "endyear": 2010,
+          "dataset_name": "AK_Tongass_NF_2009_2010",
+          "metadata": null,
+          "resolution": 2.4
+        },
+        {
+          "name": "RGBI_AK_Tongass_MainlandNorth_2024_CRF",
+          "lowps": 4,
+          "beginyear": 2024,
+          "endyear": 2024,
+          "dataset_name": "RGBI_AK_Tongass_MainlandNorth_2024",
+          "metadata": null,
+          "resolution": 4
+        },
+        {
+          "name": "m_5813417_nw_2_8_30_20240804",
+          "lowps": 0.3,
+          "beginyear": 2024,
+          "endyear": 2024,
+          "dataset_name": "RGBI_AK_Tongass_MainlandNorth_2024",
+          "metadata": null,
+          "resolution": 0.3
+        }
+      ]
+    }
+  },
+  "canyon": {
+    "window": [
+      -392,
+      -32,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=453485.00%2C4080970.00%2C454765.00%2C4082250.00&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "e0f2de6c7e151c7faadc20f9540901f0e4b95cd427024df7985edb726b7db58a"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "8647dce40aa6490d04340bfa6364e75c2497b1f0e87320d38d76399940d796dd",
+      "touch": "66a4d4ddcc0defc240c3c53a3bf6d675f18d89c3ec680932d6b27932a27f4b35"
+    }
+  },
+  "crater": {
+    "window": [
+      -2992,
+      1432,
+      1536
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=567704.00%2C4752990.00%2C569240.00%2C4754526.00&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "f63e7b69e11ad974b5ff2475d05fa9489611cf6336b4b47b55a68dd2cb2ac35f"
+    },
+    "desktopGroundSampleMetres": 0.75,
+    "sha256": {
+      "desktop": "b54f9385b823893b2378c30e9db2b94716f67e9ee580fc1f1eb8b6b0ca569e43",
+      "touch": "c574c3d31df723ab06f1086452bb050c518fec08343007df12c0408c2d3b5d96"
+    }
+  },
+  "dixville": {
+    "window": [
+      320,
+      304,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=317710.00%2C4969835.00%2C318990.00%2C4971115.00&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "05bf32a188cc3d26dd9c97430ad37df0788aea926d80472bf40fe2063b7befab"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "1348b46d2690043447b407c498c4d4022a70bcf70a172f54c8ccef6da5de640b",
+      "touch": "e076ac8640c4c18b40d78971e68a7b92f5fb7df1ba78f710e1cda0b0b0621007"
+    }
+  },
+  "labrador": {
+    "window": [
+      272,
+      -2560,
+      1280
+    ],
+    "source": [
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81187.png",
+        "sha256": "ca7e4627894b7af71b82308a37bfceab5c6c5a9a28cd0255c2621739dab2cdc8"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81188.png",
+        "sha256": "a2cd284b1280fe56bc86dd8bf3b99c8563fec64b9e06f4f42f44d0ed74b4e925"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81189.png",
+        "sha256": "e3bb727c12062e5f96e8bef51a5d5c82a82e77aa4fc747ca82b620bbd210d3df"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81190.png",
+        "sha256": "3077b6b65367d4d5815690c7b893897b5ffdc0861416c4fd7220d611eb7817ef"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81191.png",
+        "sha256": "aa5226a06e6d464ffdebf8c3f2a0b3f1793d7a3ca699957b97bdb84e51864373"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81192.png",
+        "sha256": "4e3216a41601d72b4ea5f54bb15661c126be7849791afebff12b82397640a4b5"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81193.png",
+        "sha256": "fdf64486ff0641947127579e2540350b1db4fb688854a8998697690c4415cf09"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81194.png",
+        "sha256": "a99de36026569a2d832442344dcb96e0e563d84dac7cfc9a824e606850b74e26"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81195.png",
+        "sha256": "ce3ae5e7427efedb8511fa678914df7968bb9ccf8c6a73f572f9374d4b5a18ef"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81196.png",
+        "sha256": "b9caec043b3a3b508fb6f3069728411c63527f5c0849806566ad0c7d45d8b7b4"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81197.png",
+        "sha256": "5b77f23b000a6beff034939342171fa0f5104c73c5d0d867dca34ef38d4590d0"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81198.png",
+        "sha256": "0f825e9779085797c9600e9f296a3b81b7d0e7e3a4522f0c6d2a1a0eb33febd8"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81199.png",
+        "sha256": "b0493d1d76a200d1240618f75b3b05addef3bb43c48b756fa5aa568601fab9d5"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81200.png",
+        "sha256": "c55119de1420cdae46f12a7abbaf0dd9802134e37bfcaa664e0ceae813c10766"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88018/81201.png",
+        "sha256": "40c1e14ab0aec09d1288978595b94c5e682aaa5838636e0c395f931e07571e28"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81187.png",
+        "sha256": "8e9903b85aa0987231d8f397f040142ce0f0c4c384d6a6fe86808bf248a2c785"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81188.png",
+        "sha256": "7c6617ca690466138fcc8d8d9a5bb17128a27992f34c9a53cce64fc25383ce08"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81189.png",
+        "sha256": "d93bcf5e577b1c430b3b507a11d7a059cb8fa1c9949807c34e9a9a86690e31f7"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81190.png",
+        "sha256": "0b403744fa457f2a6b06a6ce47b33cc261bd9561413dfa744102762e22048b0a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81191.png",
+        "sha256": "4763abfc74503e29f323da779f4a49933936568103362458df6fb0c423d2aafd"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81192.png",
+        "sha256": "45ffe2382022bd50436a3f0868360862086e37f4472cdf9e01da233bca8501c4"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81193.png",
+        "sha256": "d54896ec9c28d82fc8b0c40a6182b363855c1f76d95d2dd1b7924ae55fe09c2b"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81194.png",
+        "sha256": "e90556532422d841197895cd898d5c3c7f1972c9cf1be9cb2cc79bdeeb1115ab"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81195.png",
+        "sha256": "586f05ef289aaf2ea5e7f27ca40fa50f024567a275e597feab2c1a8fee5beceb"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81196.png",
+        "sha256": "8c5ce148217def0b9e9409b336540862c03fe6bbd362274250d466118f68239f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81197.png",
+        "sha256": "3e6fc8fe75019b009e2e12265da9588a4806b1316b8c5e5d3c38661e2172853f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81198.png",
+        "sha256": "b92d49d3b251ecb5ce63fe9095e7bcf31ff3cdfa4f545c49be6e8e270235f717"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81199.png",
+        "sha256": "054b7ee8c8320e5436fd3b4ddb57544d36a6f46888d199dd8b6606036906ee27"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81200.png",
+        "sha256": "c9abc01af37f0906316f9b7b2a2ca053f38a501522176d7417ecdf8415f311aa"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88019/81201.png",
+        "sha256": "41b69e345a3885e75fa1cb0a60fa167269624d1d4adb50313414543830a2f45d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81187.png",
+        "sha256": "cb5089592e48158e34552f8a870fe852b93920d2d4dd479d59de171a33444c89"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81188.png",
+        "sha256": "af8801876c622608ecddce362eab1cbe17b5eaea8b3d034841a120b8306132b6"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81189.png",
+        "sha256": "b47b8c13ce5a2e68718ba5e2720da1b8864f084e7ed76b10e5f8dae2a18e8b2f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81190.png",
+        "sha256": "8648814a35f96f225e5d5a513a5797c661780918ddb3bfbdcec8a0ffcb7c0588"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81191.png",
+        "sha256": "d5ff38cafcf2ee6293255006616db703170edca0dd2fadbc72455176739d1ad3"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81192.png",
+        "sha256": "5d921891d7454757763265a1c9662d69cf58d9030f4f45ff4e304b2ce7fee5a4"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81193.png",
+        "sha256": "8f8d95757bf45fd9f943bdd576da293f342333cfc8b963f727c0f1ce6b35ceac"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81194.png",
+        "sha256": "658be6c6bbba084591c0038a20bc5588160670e9f428d6f05dc9ff19963876ff"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81195.png",
+        "sha256": "31e1dbc7b50bf82c8068c2cac105a214387e1b780c7968f2f16e1980733f5de5"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81196.png",
+        "sha256": "277dee058364c8e4bf464317348eb17ca8bd87f3583f9c34af468b71bb65456f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81197.png",
+        "sha256": "9763a14b5772fc0b16096bc3129f65c2512f1b230e1bb4808a0591548b844626"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81198.png",
+        "sha256": "b5e6a5c9353b22eb7b9d21433fa6a83b49950eab1e6976f5021774d33029c75f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81199.png",
+        "sha256": "0f886085289f37a7a71d54e373f71df7620a9886a685fd7063e8234c2efcf2c9"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81200.png",
+        "sha256": "0327c0428fd44800e7be352d6e0708ff3cc1e7906941f8ff4f91de9d269d076f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88020/81201.png",
+        "sha256": "35b35bb19d558bc5827ee621a31542fa199ec5bf8e20221a28c147038d3256ed"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81187.png",
+        "sha256": "85f6712ba50043ba55622a5d894a36d90555dee12d17aa7f3d1c4eb891511c38"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81188.png",
+        "sha256": "51986d24f63ad28bbcbc30f13f5aa76d961f03eade5350522b4e89e8e0509efe"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81189.png",
+        "sha256": "3beeeebeb1422fd2613413909c7fc13c426b0178b597d7a2aaa9cc7b25ba7e5c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81190.png",
+        "sha256": "25e2eba0d8f91b5c9a707ba8d1d3f9789f15f0a8a3b474cf5c55efbebcbcb046"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81191.png",
+        "sha256": "0c826e1825f171528bc52ef00f027e7aed35954dfbfc51aa7f7ea4332997c591"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81192.png",
+        "sha256": "5fbd2c70ec6c107820fce120315b307e88b3083505cfc0971c93d3eb4a68b0e7"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81193.png",
+        "sha256": "e1954cae8f9cdc621f270a71873abe4235d3d20d0f4740df273085a9e7958ace"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81194.png",
+        "sha256": "1b25f240db2de68fc73014987fb49163912e02b622fcf62e1b904a91ec378da2"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81195.png",
+        "sha256": "51163c320eea7b513f5ebd59c57e39ca81f6462070fc037e37eb3f19c8616d26"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81196.png",
+        "sha256": "5b503b6700d6a1d4a0162f632c29e2798111e04eabc5b52e4558b17a96217fda"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81197.png",
+        "sha256": "d9ed8195ab7bfbc20a4cf4bb813de488ecebf1125c8ad5f62e99ecb358009536"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81198.png",
+        "sha256": "db75aa9c168c662cd08b1cd2879efb36989efa511eb5f2db17325de481f3289c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81199.png",
+        "sha256": "4394a01d30db920deec41e1f99adbafa8fdae841ee8d50f608022a97ca91c315"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81200.png",
+        "sha256": "28d8973dedc6e8fca6e27721b82a8c76f4b3ce690a38f3e07fbfebf9cca64701"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88021/81201.png",
+        "sha256": "ac614cd1c1983f252283e750a3665fd120df39a6a58caa0f037f68213ae629a6"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81187.png",
+        "sha256": "c5b6f080e54c7c4ea2631cc0d446d33be11fcd5b41f912304cd0195e74876586"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81188.png",
+        "sha256": "561e4f47ef609292710114bf440afb8e8d381a4a4cdc98f0f901819fa343e280"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81189.png",
+        "sha256": "dbeab87c450eb07d432565922b5b01d92e9ed05446946997ff69e13415bd6169"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81190.png",
+        "sha256": "2c926806cc2bc7688500392ff73d24bbe8851baae692d18b46657669f904cfbf"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81191.png",
+        "sha256": "332326325f0379cff9dd288e7f842fa61219b66f28d4786c6bf134fd8fc861a2"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81192.png",
+        "sha256": "c255d84ca00dedef4ec4bd308afdd53dee5808af0a68ca2d5318a6b06a11bd09"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81193.png",
+        "sha256": "513f563d3400812c2d688d209b0696e7573887d316c4eafee2f18e77d33b3ed1"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81194.png",
+        "sha256": "0df6fb8244b763f1cd05fb3c9befec7370c7d14a640de986963cb0c2cffbbe53"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81195.png",
+        "sha256": "e9caf1e845f4bb24103618680bb0dd7b5a2bdd05e973b416e6b7c30c82532ce8"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81196.png",
+        "sha256": "91a8a073d79aca6bdcb90649d12690f4474a309f18ca2d78c4db96a226fd92ae"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81197.png",
+        "sha256": "f6ebbbb325323b17d893e65099fd00fe218a7f251695168f78ee7ef32260c328"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81198.png",
+        "sha256": "358a523f6289e74228013fab77e7a4a5ccc0e1933749478944cb42ff9b98973d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81199.png",
+        "sha256": "2785840307d02686dce09ace7922bfb796aad11eb1550181a69bd97926491332"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81200.png",
+        "sha256": "ffb57ba2b8c6a1ebfd69cbb87a295602c42545e382f45b914ff89b31dc5c06c0"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88022/81201.png",
+        "sha256": "9d31d42216a8a8e2f7f9f32dae04d1577aa1aa286473d214451316f35dc15f01"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81187.png",
+        "sha256": "4308ba856aa448796ffaa79d043f1560a5fe625b18c44ce0b667547157ead955"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81188.png",
+        "sha256": "94753f3453c7dec74769dabb0d75e545aa972bd0455f43526099c783e5133cd6"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81189.png",
+        "sha256": "5c2aace2777e129f8698c8041141649e133e7deeab6f4cacd30665bdd02e6412"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81190.png",
+        "sha256": "5a325408dacf86a1261af1e56920c2a2d4cc7f296315c144fd373fe84b091a41"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81191.png",
+        "sha256": "0af0624ced451813d9291d29d50b3ecc0e9a5e8e58dc03decaf25b69c0e935af"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81192.png",
+        "sha256": "05a63ee8ae7554ad600d400365dc94746a5c916b14b859ffbd5cc4333c39ff1c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81193.png",
+        "sha256": "439c64296dd3bcf40ed8cbf84446f23cac76ac6fdfd4427f92eb3bd6017ee6da"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81194.png",
+        "sha256": "48cab41de2f67913395b43a552b9a9e677cddc56e5930c56ef5640b96b989b60"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81195.png",
+        "sha256": "1e9de9b210107543aba0546f92c8787133e6a7aa992ec89ee6ea241050252a34"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81196.png",
+        "sha256": "27899023b93c6a1e51595062d9c6f60d672cd79653d6114959cb42299361319a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81197.png",
+        "sha256": "37a61f26280e637aa7c18feb3da84017047ed8b6812d87035af15349108c6d26"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81198.png",
+        "sha256": "e7c46d1894c2a7d0ec9dd0b8613cee78d36393986fad3e18a3c6344f18cb2c97"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81199.png",
+        "sha256": "d41edf1cad3796069a59cde2ec845a270fd6fe87d946e79445152c0e428e9592"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81200.png",
+        "sha256": "107c4f2f5aad948817159d2d67a975ba33ebed5be4cfc45ef46f762b6cddf4a9"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88023/81201.png",
+        "sha256": "8e29066105ef4acfe50a92605f8dcbd25dc49c9a3c10a0ba0171420ca79ab8d0"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81187.png",
+        "sha256": "a23af7aa90462636e9fa067f0c88cd706bca9067ae69a41ada6acc5938e273c3"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81188.png",
+        "sha256": "3f5dc0ecad97039b556db8d42aebad5cd9e85f39889794ec7df24330004bbf69"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81189.png",
+        "sha256": "93d39a419a2495b5997ba16c472a71658f96aab7e55bf6ef4b6d47ce566f8006"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81190.png",
+        "sha256": "0e8065cf71fe1a54faf11398e7505037de277e94890f1d0696c1260a1aabc54f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81191.png",
+        "sha256": "586a4f15f32aa7447fce88b5aaf827561c1b900b3ebff1d547a7095370031a64"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81192.png",
+        "sha256": "b0bd6dbabf31ee5dfed91607497382e6e0524db676fa6b0b06e3a40bfea1301b"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81193.png",
+        "sha256": "3bb2397912771179232bf285f2344e5840a0bade6adf53b4c321b1637a401cdb"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81194.png",
+        "sha256": "4d0048e8b79359c77b8f6908c3b17fdf652ef2bcdeba9ab31bc9c3501e32856e"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81195.png",
+        "sha256": "8ffeb85f9b847705c23f332850b63b8902472c06ac134bdc781c34472475467e"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81196.png",
+        "sha256": "83b2086608f813dfd79d47a045f4465b010c1a157f2839dd4bce94877a6313d5"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81197.png",
+        "sha256": "9ebd602bcdf57fae5905d8afcd343873377b47d06bd3672d10d3b164fe75bb68"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81198.png",
+        "sha256": "00651a2f69105444d78bb4e227761f7d51808cd2c435b863536e29957da7bea1"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81199.png",
+        "sha256": "b3eeedddee6414d7c3befb6f1c95433ad4a84ea87657d0d849459312ee14d0e9"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81200.png",
+        "sha256": "0bb516556f03363493ec8ebf6b3d9b366238aa09d4c6c47611d2cd48402acdb4"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88024/81201.png",
+        "sha256": "ed14cf17abc07b77cb0f3f79ac2fe47e8a116d3bd5ed1e658e5988398eefc914"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81187.png",
+        "sha256": "98833d7bfa1691eae03307120a52f6de056c1ed765b572bd2582f5a353267d27"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81188.png",
+        "sha256": "98d83b37f70ea4f97b264ad4ec1bae4a2f54186c1230a143e5e293240c03e130"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81189.png",
+        "sha256": "9c9e53293d57c34c227d42fc8886a45ce2341c8ee43c2ee266f7c01f0cbfcf92"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81190.png",
+        "sha256": "518d8a37e358224ce560cf3138cabdf2e9945ba535dfab93010a8578a3ffa917"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81191.png",
+        "sha256": "861b9e1c40c8051010dd7e08c0e63531607136b717da9999f685d4da2bb645ce"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81192.png",
+        "sha256": "8d356fd46f3551c6408672a29e327c6583cd635e7be4de17277dea4d1605ca96"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81193.png",
+        "sha256": "68e6368bc21c782eaecf76fe32faa900bbe677fd3faf95804bb9dfa248831577"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81194.png",
+        "sha256": "c7d9a0ff80162e311ae2a8dc29880d1b88b939f9ab183d33e507dd358154d159"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81195.png",
+        "sha256": "60cf6f2c69412f28142afd4ff3a9e235a51db2c098b11e6ba95a3703752082e3"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81196.png",
+        "sha256": "2d6a58110c3ea087c0d6372a8e5d115d568f27469d1c39ab245a3428f1fdcba6"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81197.png",
+        "sha256": "f42fd223121ce29d352414a4274a0ab4b9699e92429f23617d58c8640d6c141a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81198.png",
+        "sha256": "060eba15f650b3eb69170d16cfb2a8847d3744aabdfd96c3bf43bce23fd31725"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81199.png",
+        "sha256": "8c3fc00f58b92dfa3fbf8d49f72287e7ecff1b9cf37f9b11333c88da6f350947"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81200.png",
+        "sha256": "017677883cbe84b6b333f7cc2f160c7498db796e308fbcc2e9cfdcbfe187490e"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88025/81201.png",
+        "sha256": "8ef00d64623ffcaf52334e0cae2379558a2e4bc15b502eae9205959d784a38b9"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81187.png",
+        "sha256": "9b85107e5e425477faef75d171869472cb020c93aaf598fddc73cd5ba2bd0c43"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81188.png",
+        "sha256": "6fdfcde3142dc2b78871ca64ecbef9d6b97774b4fb08d554a457919fa9cef034"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81189.png",
+        "sha256": "4c636ba27124470ca0f5af31adc80f1df01ef28fe744b40a46b9b38787a0bb22"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81190.png",
+        "sha256": "a445fec7f16397e2275fdc20f635a2e374446f2d566e6ad84f06f98d657f9c79"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81191.png",
+        "sha256": "d072f16df3d44fc219afbf128e972ef1c4d4bde334ceb31b59e7d9e736b5628d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81192.png",
+        "sha256": "4ce05d5ac1a9c0a3f22d27e3475e76224140e76122d55840f52683a062dfcd43"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81193.png",
+        "sha256": "c85a3c0de7f8695cf8df10884257a965fb53952e827ebb1fb76b81217eebc2ff"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81194.png",
+        "sha256": "899d64b5fe7de83d3bbf60de5712f2f41e67ed420918f96f481de5fbd9abec35"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81195.png",
+        "sha256": "be1e4801873cbdff0b122a216dd9aaff35c3642344317f4f4e933754555e0c9c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81196.png",
+        "sha256": "e7ba7844e0d8032b8a616f4facc1b995e80aa4b0de00f3cac7e2889d752340b6"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81197.png",
+        "sha256": "3c5a905ecbedce2f695636f0e16ec701b455a358b1c6e176aeefd61e6dcf46b1"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81198.png",
+        "sha256": "678dfab827fdae02da34e59bcaff131d5ee10601b39cc25188b3c740232c3ba5"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81199.png",
+        "sha256": "c86d7613fea8446b623e364b429d2d59fc80fe955162224347850629cfc3c095"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81200.png",
+        "sha256": "dc150d98b6fb6ce9c9e33d6f2589b04f3f19d18b9308a46564c1034f4ec9393d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88026/81201.png",
+        "sha256": "952b08b3fc1854a59a616403adf9fb4e7fb7e34af44da0a1d73c68b5aa3c765c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81187.png",
+        "sha256": "d6a55907699f9be200d5c78a5fda1307b8b8679ed4b3d26db9966cf651b55a3f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81188.png",
+        "sha256": "3588f6a30be7d0444a1d33da84a8a5490cff9e49e49e5895eb9878eb7577c963"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81189.png",
+        "sha256": "61f08749e2002442e9f220fcb16f7b01a7dec6cd720456f7b531c4b1bc5513ec"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81190.png",
+        "sha256": "dd0afaedff549a71074c50354fa9c6cdff96a4fca83fa165e30ec078bb5a0f54"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81191.png",
+        "sha256": "566b6ba7e26476dd1940921aaa206e70aa2619ee93c143b6627b595f309e7146"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81192.png",
+        "sha256": "1b1cc714e60471c64665088e08d5807200e28a8f03f560b1a0646a3e780ef802"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81193.png",
+        "sha256": "4ecb3674477e27b7f4a406cbe4b057f75c0ac642d51d2f6cba9afae80abea43c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81194.png",
+        "sha256": "e1e8dd8df53cd08aa47f7df8892faec6e21b450bf84c4135d47ff6ad8f645f53"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81195.png",
+        "sha256": "0a450e0439c9e1690b985c8e972ab795aa751a415d30639affbd15bdb332796c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81196.png",
+        "sha256": "9abcc59e1f62cb7e742d51cb8015e75a4f72b7a251dbf9784f6935e6e9b15817"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81197.png",
+        "sha256": "0d2788f55f0353a9cb874423fd30c55b91c58a817877982f2563e8def8d1bac7"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81198.png",
+        "sha256": "b74d8fd8573731ddc38dd1352348be688e3a36097acc4c5b9eb2e666242a946b"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81199.png",
+        "sha256": "66a41bcaee5f9beaa1064783dee8ea7d944257c6021fa95e4913ad421a1166bf"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81200.png",
+        "sha256": "de8a4ba84f8e97633cc90899426f5e325c3fa99ca1de2724348ac232d22b5778"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88027/81201.png",
+        "sha256": "459c3fc0e7c924b5b742f3b63552ee38498e8fff571297d989cd049c3cff6c79"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81187.png",
+        "sha256": "17a71b9a61282e406ec1354a3ae39d744bbc2e914d2db9d32586c1ab39827866"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81188.png",
+        "sha256": "1971b7e0b85ddf4743bf3fbc4ea98c7a9971ebfab72c85996bdf139650282609"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81189.png",
+        "sha256": "ecb826a6a8a29841080f400fc2d6f09af72d6e82033dbaa7b9be26e74f6e0864"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81190.png",
+        "sha256": "f1db6120aaf505235c7239bc9d614116dccfa24d793c8354f304923e0ab2fd3a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81191.png",
+        "sha256": "f34466b676c1dcebf99c1ecee0bf7e83cb6c8ad12702c1acee5abae5bffd5f81"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81192.png",
+        "sha256": "deef22a54092e3d06ace35f959ec097f1506e31e318e915511335787641356bc"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81193.png",
+        "sha256": "07e0474fe94abb034b639ff4208fd0cd4d618066fbb020ddbc86a75a2f463bc2"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81194.png",
+        "sha256": "9ec7e4aeda48e9cfb167beca64e0e026120e57dcbda48dbb622f91394d2dd2d4"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81195.png",
+        "sha256": "9999a2cff95380b507a6ccc43bf199ed83ba38d331ca3f0ae90c4205e0b0840c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81196.png",
+        "sha256": "4c431d8ad4c91d0550256f71723957fc3f7d03918ce5961e6fdefc9b310206ee"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81197.png",
+        "sha256": "fce397e13be62d65c1c15b782348c161cb2d01e1963d6ae9b51dacdf4a954d87"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81198.png",
+        "sha256": "e418c5cc3038df9d1bb0c1ce4b3eb7267e66787bf0dac344d847fa908df35e7a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81199.png",
+        "sha256": "f24734927b3e944d4b89426bd3f27703136fa7ba24fba1bd3987c7e95d1d4471"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81200.png",
+        "sha256": "e0dcdc080c37df81495fc36135d7162507ea098790bf9e6376a6b41e0dfebb09"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88028/81201.png",
+        "sha256": "a4e9f98fadfee628ee2d86641c2c1479c74748934b0399e6c77cd77b0e815044"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81187.png",
+        "sha256": "85c0c0c3d36116c1d9d1d8694e1bb84583a7ad9ee03abd0599a0ea9cdcb6d94d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81188.png",
+        "sha256": "d1813d78dc0d4533af87972940913870bab77e1afc7bb57ec96be5b1f2936678"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81189.png",
+        "sha256": "435d4b2f161779fc6969047536d98281bd6ee36b45e6fee8b9b5c542a868ef93"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81190.png",
+        "sha256": "8bcca7001f8bb1b36671d85792a29a9d7285787d75957fe95603a593b02356ff"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81191.png",
+        "sha256": "092db44aeed99073a7196afafeebe7aa9674cf608df2437a1b7f728ee39af226"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81192.png",
+        "sha256": "d23516f3d5ea7b72b21c8101272a0fcff87e2306953f45b4bd40b9ef5e05d249"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81193.png",
+        "sha256": "86f2510101ad9724893e0e91a34ace1cdd239b783013d39b461b7d004da0fe8f"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81194.png",
+        "sha256": "67be56fb79d2547efc5a3c8281b6f7e782e1b3296ec9a906fbb81899cafe0f52"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81195.png",
+        "sha256": "33b241f4a7370ece60105cc014b15824a722d9dd524e62f34fecf61ab27373e1"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81196.png",
+        "sha256": "ed398146725f3ce2ffb0245671a95a4817aefc7b05a536fd430200d8f9951cc3"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81197.png",
+        "sha256": "1a1d57bf65f5e08113223ec5c15022369ff79d0bfde025912875d39876c44b16"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81198.png",
+        "sha256": "53818109b0eb0ed1d1f674301fbf0a63b7c5263ed35a1204e54536d3519d6034"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81199.png",
+        "sha256": "b303d4047b44cf5a4c29ae02830340c74eb9e091119638465d8605fac8660944"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81200.png",
+        "sha256": "63e490680dcab5178195a3add63ec89b6128fe25260ce174b7d2354fa80a17f1"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88029/81201.png",
+        "sha256": "b77c50be36f3ed347645bddac3ef8af64bed2bcd72256be7c860724d78fe9e2c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81187.png",
+        "sha256": "c19607cd3e21b4280364143c6b7b52529763bcef30ac09dfcf039b3818b10f82"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81188.png",
+        "sha256": "d571c223fe4d241894e406dfbfcd1c0bdf84d2fc25b66dc1aacf74631bd39204"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81189.png",
+        "sha256": "bb907a367e9340895494217926ac508a530daf3c997f8781dbe8bc50c2e4e3c0"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81190.png",
+        "sha256": "812ecf558d231c98442fb19488e1932549ec655138929acecdab1efda5bac9b3"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81191.png",
+        "sha256": "a59800324027fcecc0aeb3b331050f5feddc2dc421824361ad12a9cebc89da62"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81192.png",
+        "sha256": "4e303858c8618b0eafcc9bca5448f84c0e45af1e3cbb748f5cbb7998ca49703d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81193.png",
+        "sha256": "887094ea0be40292a6c3684f0be86681de9ec170fb49f8e892ad96a1c2e80d18"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81194.png",
+        "sha256": "c2fcc6fe3187f088a900fe1c636bcef050d05f76cce7e8467f74075b3870d5bb"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81195.png",
+        "sha256": "111351585c1b25be5983b70227fa548cca49ceda7e4ebc9bb5b37b0d05dd5710"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81196.png",
+        "sha256": "cfb5b8cd1ec4b160fbb7ab40c432a83e5f9978476c61d04e209096a335328329"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81197.png",
+        "sha256": "2eec4c5ea65dc104842a75f17797228922f128656e2783290a45b35c4fb3084a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81198.png",
+        "sha256": "251197d4af052fed0c2ce5201f429b76201d1de29bd0fe928b0e46d394d46d0a"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81199.png",
+        "sha256": "2776edde223563f41d35452a78eb697832d61d18dc59cd7809937bdbac751283"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81200.png",
+        "sha256": "471e436c178ecf3a6040df648e54ba74253c487dd0d98883f97f0700325a16b7"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88030/81201.png",
+        "sha256": "5a5c21ef00088d7789c236fd905d98fa179d81a4b5bd79043b83a9026369983e"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81187.png",
+        "sha256": "488214ca7aab4f10d7d4277152b92e7c6778790969daa8321cb6206ea9d98359"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81188.png",
+        "sha256": "fc0790984968decdf031ebc3344d638fe31bffdd34410d42bcbb711bee988b35"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81189.png",
+        "sha256": "25ac3b8d1f41347646666ea4f805a47bad35de1f45ae366bbcccb14414a5e370"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81190.png",
+        "sha256": "44f7c3be46e38072baaa692928aca77d69398abc65f64be87838eda93a08ee29"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81191.png",
+        "sha256": "c5fe112c254a8bf4e3cbbf68ce126046cafb6b3a83917c6366305fd7fd86a2c9"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81192.png",
+        "sha256": "b24343139cba8ee972c95d06190bbf40f4b70503504ad9c32244088d09c5f454"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81193.png",
+        "sha256": "4ad8c4980757088ccea855830aea1933f238087e079386542dc1c1ac9e7c4157"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81194.png",
+        "sha256": "c503aafe9fec9e9884f03fd5b3ae7edb89ffdc81ebb58c6db5a8aaa7857dd76b"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81195.png",
+        "sha256": "8346a02ac03a605e6d4016654615dc6714955fbd4c8695df4ee2bfc971df3609"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81196.png",
+        "sha256": "671cadc10b72e5b70b50f6593f787e3b08d201e5e1b8ee58511a344b6bf6ff4c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81197.png",
+        "sha256": "9a95b4eaa43d82ecbfec4af601dfe1b9c29e6f55da2134b9404ec0c6028f6f77"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81198.png",
+        "sha256": "33e0d74be50cefa7d5fd0fab44cbf863ae53331485aff35af533e8ea8370f41c"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81199.png",
+        "sha256": "b956ef00c66469198b9423455958dd554258c2f8be5938c0e2e6ad3a65e10c2b"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81200.png",
+        "sha256": "0a2d9ff23c887ca256fee46e1a452da342682b8a25f76104056dbd6056bb5c0d"
+      },
+      {
+        "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Aeroportee_Forestiere_Historique/Inventaire_Ecoforestier_2022_2022_Inv_Ecofor_Cote-Nord_15cm_RVB/default/GoogleMapsCompatibleExt2:epsg:3857/18/88031/81201.png",
+        "sha256": "f6268ab62f19fd273b03bdbc194146f4a0acc73b9e05872de1fc58ecb9f4bb6c"
+      }
+    ],
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "7f19abede172115a0441c7c83c453fb962fb9a70e5aa21869c6ca006538626fc",
+      "touch": "c7c4e4181eae30040582dec45905af36d200df620b041e25f9ab86f514931de7"
+    }
+  },
+  "moosehead": {
+    "window": [
+      504,
+      -728,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=442636.00%2C5060178.00%2C443916.00%2C5061458.00&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "0fb845cc6f82a25351df0e3b6f2f101bbf3a9e8ed0a17c81850bf75899cd079b"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "cba5fe2052d2726ffc734d735ef510631455b5050acbcad1d6d31c2309382d34",
+      "touch": "f60d9c9e681f9cd432d3ea54da95f0449abc3abd87a0a3d4bdfa3e91cf42593a"
+    }
+  },
+  "surry": {
+    "window": [
+      -1008,
+      -2656,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=718523.00%2C4763481.00%2C719803.00%2C4764761.00&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "53d0f1d1421da17265ab26cca047c91df018e7b7a4d18fc140fc69fb7f683fc0"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "ca1e7574a24cbaa37d69c8ac4f6d2728192e03bc68f3e09d81b70dea76427276",
+      "touch": "eedaacc33de0110c4eb516de4f62b333099135edefcac31a84516764e964f6f8"
+    }
+  },
+  "swiss": {
+    "window": [
+      496,
+      336,
+      1280
+    ],
+    "source": {
+      "url": "https://wms.geo.admin.ch/?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=ch.swisstopo.swissimage&STYLES=&SRS=EPSG%3A2056&BBOX=2621856.00%2C1149024.00%2C2623136.00%2C1150304.00&WIDTH=2048&HEIGHT=2048&FORMAT=image%2Fjpeg",
+      "sha256": "7c3036caf8417c6141287a625bc9acc7045da875f7b6d1cc2c75eafba5cfe83e"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "e92c74b4cb08cf3cc44626fbfd4f027d568f2804af2e6b19b37bd7ba8083b0b8",
+      "touch": "722a4febf5d06399dd05e8072943d67a07b18f088a09f41a2f4e9efcef36847c"
+    }
+  },
+  "winnipesaukee": {
+    "window": [
+      1024,
+      7040,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=314427.00%2C4820123.00%2C315707.00%2C4821403.00&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "680606863f439cfa9415cda58f6355d49d47ef3b950e50387ae145f015c9efe2"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "f887f1904f379946605bdf7e6b82cfce4a476f55fd6abab91a8b7be7450c054f",
+      "touch": "8522bcaac3424919f986c830280b7b1e6c2f275afb6453d92b00bae503c2b4e6"
+    }
+  },
+  "yellowstone": {
+    "window": [
+      -496,
+      -304,
+      1280
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=512864.00%2C4922664.00%2C514144.00%2C4923944.00&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "d2a5fef7fb606db1a73f509b4806974d67b212a504ab32a71ac069f403ecee64"
+    },
+    "desktopGroundSampleMetres": 0.625,
+    "sha256": {
+      "desktop": "b40bbe85ebffc408ea8df31cbef0884ab1a3f0abad4801bd9a5723161eead3c2",
+      "touch": "044ed420f8ef133c301afd42c1abea1d539677fd288c74ddde88ce3ac0dac4ca"
+    }
+  },
+  "yosemite": {
+    "window": [
+      -4080,
+      1640,
+      1536
+    ],
+    "source": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=263830.00%2C4177028.00%2C265366.00%2C4178564.00&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=jpg&compressionQuality=98&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2",
+      "sha256": "d7f9dd0524ea326f3add221088cb216b6bc96510d32580fe60d16533fe96d43f"
+    },
+    "desktopGroundSampleMetres": 0.75,
+    "sha256": {
+      "desktop": "daa5ce02d4401756940aad0426f1753642029ab4dc998f08fdd6823005e056c6",
+      "touch": "a509f652c3d25a4c1f4455c9ead94082c4b73c4592db097b0a8131d0087cb9dd"
+    }
+  }
+}

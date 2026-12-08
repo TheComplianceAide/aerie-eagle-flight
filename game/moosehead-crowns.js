@@ -81,7 +81,7 @@
           vec3 delta=cameraPosition-center;distanceToTree=length(delta);
           cover=0.;
           ${fir?`if(promoted.x>0.)cover=crownDetail(distance(cameraPosition,root+vec3(0.,promoted.y*.5,0.)),promoted.x*.78,promoted.x);
-            if(dot(delta,delta)>reachSquared*1.06){gl_Position=vec4(2.,2.,2.,1.);return;}`:''}
+            float limit=sqrt(reachSquared*1.06);cover=max(cover,smoothstep(.76*limit,limit,distanceToTree));`:''}
           ${hardwood?'cover=nearResident*crownDetail(distance(cameraPosition,root+vec3(0.,form.y*.5-.12,0.)),80.,110.);':''}
           if(cover>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 direction=delta/max(.1,distanceToTree);
@@ -141,15 +141,7 @@
             if(cover>crownPixel(gl_FragCoord.xy))discard;
             float density;
             vec3 foliage;
-            if(distanceToTree>330.&&matureId>=0.){
-              // Once individual sprays fall below a few display pixels a single
-              // authored direction suffices. Keep full interpolation around the bird.
-              float angle=matureMix.y<.5?(matureMix.x<.5?matureViews.x:matureViews.y):(matureMix.x<.5?matureViews.z:matureViews.w);
-              vec4 rgba=matureSample(angle);density=rgba.a;foliage=rgba.rgb/max(.001,density);
-            }else if(distanceToTree>330.){
-              float angle=weights.z>max(weights.x,weights.y)?viewIds.z:weights.y>weights.x?viewIds.y:viewIds.x;
-              vec4 rgba=tap(angle);density=rgba.a;foliage=rgba.rgb;
-            }else if(matureId>=0.){
+            if(matureId>=0.){
               vec4 lower=mix(matureSample(matureViews.x),matureSample(matureViews.y),matureMix.x);
               vec4 upper=mix(matureSample(matureViews.z),matureSample(matureViews.w),matureMix.x);
               vec4 rgba=mix(lower,upper,matureMix.y);

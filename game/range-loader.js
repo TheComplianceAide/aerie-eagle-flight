@@ -1,6 +1,6 @@
 // A destination's elevation surveys and textures are opened when the player takes flight.
 (() => {
-  const base = ['geodata.js','geodata-spectral.js','eagle-motion.js','eagle.js','terrain-bounce.js','terrain-textures.js','terrain-ground-shadow.js','terrain-forms.js','terrain-surface.js','terrain-shadows.js','flight-light.js','terrain-acoustics.js','field-audio.js','perch-flight.js','perch-habitat.js','plant-models.js','regional-habitat.js','regional-growth.js','regional-geology.js','regional-field-scenery.js','regional-forest.js','canopy-stream.js','understory.js','wildlife-models.js','fauna-shapes.js','land-models.js','land-wildlife.js','fish-schools.js','wildlife.js','game-vision.js','scenic-flights.js','range-relief.js','water-surface.js','shore-contact.js','unseen-draws.js','idle-terrain-reads.js','wind-field.js','wind-water.js','wind-soarer.js','moving-weather.js','sky-optics.js','valley-mist.js','omnitone.min.js','spatial-audio.js','regional-recordings.js','perch-acoustics.js','soundscapes.js'];
+  const base = ['forest-relief.js','flight-object-forms.js','woodland.js','flight-outcrops.js','flight-ground.js','flight-crown-survey.js','ground-light.js','landscape-sheet.js','landscape-canopy.js','landscape.js','geodata.js','geodata-spectral.js','eagle-motion.js','eagle.js','terrain-bounce.js','terrain-textures.js','terrain-ground-shadow.js','terrain-forms.js','terrain-surface.js','terrain-shadows.js','flight-light.js','terrain-acoustics.js','field-audio.js','perch-flight.js','perch-habitat.js','plant-models.js','regional-habitat.js','regional-growth.js','regional-geology.js','regional-field-scenery.js','regional-forest.js','canopy-stream.js','understory.js','wildlife-models.js','fauna-shapes.js','land-models.js','land-wildlife.js','fish-schools.js','wildlife.js','game-vision.js','scenic-flights.js','range-relief.js','water-surface.js','shore-contact.js','unseen-draws.js','idle-terrain-reads.js','wind-field.js','wind-water.js','wind-soarer.js','moving-weather.js','sky-optics.js','valley-mist.js','omnitone.min.js','spatial-audio.js','regional-recordings.js','perch-acoustics.js','soundscapes.js'];
   const trees = ['fir-data.js','forest.js'];
   const scripts = {
     yellowstone: ['waterfall-system.js','yellowstone-water.js','yellowstone-features.js','yellowstone-audio.js','yellowstone-world.js'],
@@ -8,7 +8,8 @@
     canyon: ['canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
-  const release=document.querySelector('meta[name="application-version"]')?.content||'0';  const loaded=new Map();
+  const release=document.querySelector('meta[name="application-version"]')?.content||'0';
+  const loaded=new Map();
   function open(name){
     if(!loaded.has(name)){
       const request=new Promise((resolve,reject)=>{

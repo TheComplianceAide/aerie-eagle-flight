@@ -1,0 +1,341 @@
+{
+  "acadia": {
+    "region": "acadia",
+    "window": [
+      32,
+      1264,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331132.tif",
+        "etag": "dbc67dbbc7bf3b339e60fa070e83f1ea",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331132.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 18666
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 6735
+      }
+    }
+  },
+  "alaska": {
+    "region": "alaska",
+    "window": [
+      -96,
+      -1080,
+      1536
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220003.tif",
+        "etag": "bd8cae4ee115b2c62c51fe691eade844-4",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220003.geojson"
+      },
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220021.tif",
+        "etag": "1ebc9ff6a5c0a3f1f2f57c85e3b497a2-25",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220021.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 11729
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 4286
+      }
+    }
+  },
+  "crater": {
+    "region": "crater",
+    "window": [
+      -2992,
+      1432,
+      1536
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212322100.tif",
+        "etag": "26aa5462d05a2d96d9f2815f68ca82c0-53",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0212322100.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 10747
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 3898
+      }
+    }
+  },
+  "dixville": {
+    "region": "dixville",
+    "window": [
+      320,
+      304,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330101.tif",
+        "etag": "897f8d6ea15fce3aa0ac65c864542c53-43",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330101.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 91143
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 32967
+      }
+    }
+  },
+  "labrador": {
+    "region": "labrador",
+    "window": [
+      272,
+      -2560,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302131323.tif",
+        "etag": "ae28c58737ce71acecb347db3914cbab-34",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302131323.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 839
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 303
+      }
+    }
+  },
+  "lofoten": {
+    "region": "lofoten",
+    "window": [
+      840,
+      2640,
+      1536
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1022320303.tif",
+        "etag": "4fda3e74768f5ea934cd729352eb6d6f-2",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1022320303.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 327
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 120
+      }
+    }
+  },
+  "moosehead": {
+    "region": "moosehead",
+    "window": [
+      504,
+      -728,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313203.tif",
+        "etag": "71176cccff84e27ed9a41cbfa7dc8586-32",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313203.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 62522
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 22618
+      }
+    }
+  },
+  "surry": {
+    "region": "surry",
+    "window": [
+      -1008,
+      -2656,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302332010.tif",
+        "etag": "fe12b29d7d0bc456841f39da7bf2a855-39",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302332010.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 67496
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 24406
+      }
+    }
+  },
+  "swiss": {
+    "region": "swiss",
+    "window": [
+      496,
+      336,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212121.tif",
+        "etag": "7ab83d11f995e12f4893142e203d5446-16",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212121.geojson"
+      },
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212130.tif",
+        "etag": "73de61bc2ae31a757cc5fa22457366a7-12",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212130.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 7558
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 2742
+      }
+    }
+  },
+  "winnipesaukee": {
+    "region": "winnipesaukee",
+    "window": [
+      1024,
+      7040,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330321.tif",
+        "etag": "79552263ec9461bbbb80c8f1da6ba77a-38",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330321.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 93009
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 33614
+      }
+    }
+  },
+  "yellowstone": {
+    "region": "yellowstone",
+    "window": [
+      -496,
+      -304,
+      1280
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0213220120.tif",
+        "etag": "0defbf3f63d64c99f7c908a3f270ef07-34",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0213220120.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 20907
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 7556
+      }
+    }
+  },
+  "yosemite": {
+    "region": "yosemite",
+    "window": [
+      -4080,
+      1640,
+      1536
+    ],
+    "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+    "inputs": [
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103033.tif",
+        "etag": "19bad0263649b8edd0295514c2e2f6c0-46",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103033.geojson"
+      },
+      {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103211.tif",
+        "etag": "da84233cf1d35b9f09885735b45c82ef-55",
+        "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103211.geojson"
+      }
+    ],
+    "valid": 1048576,
+    "tiers": {
+      "desktop": {
+        "width": 321,
+        "usableSamples": 82667
+      },
+      "touch": {
+        "width": 193,
+        "usableSamples": 29880
+      }
+    }
+  }
+}

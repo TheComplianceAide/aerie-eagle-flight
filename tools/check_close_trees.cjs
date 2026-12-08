@@ -8,9 +8,9 @@ const catalog = require('../game/canopy-data/regional-vegetation.json');
 const game = path.join(__dirname, '../game');
 
 global.window = globalThis;
-// The game asks the page address which copies to read: the hosted site reads the
-// packed copies of the public specimens, the offline page reads the originals.
-window.location = { protocol: 'https:' };
+// This filesystem-backed test exercises the same original mesh packs as the
+// standalone player. The browser benchmark separately covers the HTTP route.
+window.location = new URL('file:///aerie-test/index.html');
 window.matchMedia = () => ({ matches: false });
 window.getCanopyWind = () => ({ glsl: '', uniforms: {} });
 window.aerieCanopyProfile = () => ({});
