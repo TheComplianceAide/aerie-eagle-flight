@@ -6,6 +6,22 @@ Original game code and tools: https://polyformproject.org/licenses/noncommercial
 Original artwork and writing: https://creativecommons.org/licenses/by-nc/4.0/
 The source notices below and in the regional credits govern the respective third-party materials.
 
+Regional flight landscape photographs and elevation
+United States aerial imagery: USDA National Agriculture Imagery Program via USGS The National Map. Elevations: USGS 3D Elevation Program. Alaska uses the existing Juneau mosaic. Swiss aerial imagery: Federal Office of Topography swisstopo, SWISSIMAGE. Reinefjorden elevations: Kartverket, DTM, CC BY 4.0. Lac Berté and Reinefjorden regional colour contains modified Copernicus Sentinel data. Lac Berté and Oeschinensee regional relief contains modified Copernicus DEM data. Source footprints, input hashes and delivery sizes are recorded in tools/landscape-sources.json.
+https://www.usgs.gov/the-national-map-data-delivery
+https://www.swisstopo.admin.ch/en/orthoimage-swissimage
+https://www.kartverket.no/en/api-and-data/terms-of-use
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+“Blick vom Reinebringen” by Siegfried Rabanser. Cropped, registered to Kartverket terrain, colour-adjusted and depth-masked for the Reinefjorden mountain surfaces. The derived Lofoten landscape texture, including its touch version, is available under CC BY-SA 2.0. The other destinations use their respective source notices.
+https://commons.wikimedia.org/wiki/File:Blick_vom_Reinebringen.jpg
+https://creativecommons.org/licenses/by-sa/2.0/
+Yosemite Valley field photograph from Tunnel View: National Park Service / C. Jacoby. Projected and relit on the surveyed visible slopes. Granite detail from the existing Yosemite west-face capture, canopy detail from the Mount Kineo aerial mosaic, and CC0 surface photographs from field-ground-credits.txt are incorporated in the landscape material.
+https://www.nps.gov/places/000/tunnel-view.htm
+The original woodland collection includes Poly Haven Fir Tree 01 and Island Tree 01 (CC0). Fine forest-floor detail uses the Mount Kineo aerial photograph. See “Trees seen from the air” below for the current upright profiles and overhead crown photographs.
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/a/island_tree_01
+
 Oeschinensee and the Bernese Alps, Switzerland.
 Swiss federal survey sources: Federal Office of Topography swisstopo.
 SWISSIMAGE orthophotography is registered to swissALTI3D terrain in the LV95 coordinate system.
@@ -928,3 +944,85 @@ National Park Service / C. Jacoby, Lower Yosemite Fall, and National Park Servic
 National Center for Airborne Laser Mapping, Greg Stock / NPS (2006), and Valerie Zimmer / University of California Berkeley (2010), distributed by OpenTopography under CC BY 4.0. Derived rock-plane measurements and fragments. https://doi.org/10.5069/G9GQ6VP3 and https://doi.org/10.5069/G9D798B8
 https://creativecommons.org/licenses/by/4.0/
 See private-yosemite-granite/CREDITS.md for source records and modifications.
+
+Regional canopy relief in flight
+Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps (CHMv2). Source imagery for CHM © 2016 Vantor. CC BY 4.0. Accessed December 1, 2026. Aerie reprojects modeled crown heights into each flight region and derives canopy closure and local light. The regional aerial photographs supply the forest colour.
+https://registry.opendata.aws/dataforgood-fb-forestsv2/
+https://creativecommons.org/licenses/by/4.0/
+
+Trees seen from the air
+Seven conifer photographs by rubberduck and Horse Chestnut Tree and Purple Leaf Plum Tree by Onsemeliot, used under CC0. The photographed profiles represent conifer and broadleaf shapes. Aerie also crops sixteen overhead crowns from USDA National Agriculture Imagery Program photographs of Yosemite Valley and Dixville Notch, accessed through the USGS National Map. The game combines these views with regional light, season and mapped canopy height. Source locations, authors and file hashes are in tools/forest-crown-sources.json.
+https://opengameart.org/content/high-res-tree-textures
+https://opengameart.org/content/horse-chestnut-tree
+https://opengameart.org/content/purple-leaf-plum-tree
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Close-flight rock and forest geometry
+The four rock scans are CC0 assets from Poly Haven. Rob Tuytel made Coastal Cliff 02. Dario Barresi and Rico Cilliers made Namaqualand Cliff 02. Rico Cilliers made Boulder 01. Greg Zaal and Rico Cilliers made Namaqualand Boulder 02. Aerie fits these representative shapes to local slopes and uses the scans' colour and normal maps. The placements are inferred. The original terrain survey defines each landmark.
+https://polyhaven.com/a/coastal_cliff_02
+https://polyhaven.com/a/namaqualand_cliff_02
+https://polyhaven.com/a/boulder_01
+https://polyhaven.com/a/namaqualand_boulder_02
+https://polyhaven.com/license
+
+The new forest meshes infer branch structure from the side and aerial crown profiles credited above. Branch sprays use Aerie’s existing hardwood artwork and Sitka foliage atlas. Individual stem positions inferred from canopy height are representative. Existing surveyed trees retain their local species and sizes.
+
+Exposed rock surfaces use the CC0 Sandstone Cracks capture by Rob Tuytel and Rock Boulder Cracked by Dario Barresi and Dimitrios Savva. Colour, measured surface normals and relative depth share one regional texture sheet.
+https://polyhaven.com/a/sandstone_cracks
+https://polyhaven.com/a/rock_boulder_cracked
+
+Woodland in flight
+Sugar maple, European beech, silver birch, aspen, Norway spruce, young spruce and Scots pine are adapted from tevy's CC0 v1 specimens. Fir Tree 01 was photographed by Rob Tuytel and modelled by Rico Cilliers for Poly Haven, CC0. Each model was rendered into fixed, intersecting depth layers. Existing regional canopy surveys determine its setting and dimensions. Specimens represent crown forms in each range. They are not identifications of individual trees. The original region-specific near and perch trees retain their own credits.
+https://tevy.dev/models/sugar-maple
+https://tevy.dev/models/european-beech
+https://tevy.dev/models/silver-birch
+https://tevy.dev/models/aspen
+https://tevy.dev/models/norway-spruce
+https://tevy.dev/models/young-spruce
+https://tevy.dev/models/scots-pine
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+
+Flight-scale land and forest surveys
+Near and regional terrain use USGS 3D Elevation Program data, Kartverket's Norwegian DTM, Natural Resources Canada's High Resolution Digital Elevation Model, swisstopo swissALTI3D and the Copernicus DEM. Aerie registers these to its playable terrain and derives slope normals, the visible sky and terrain shadows. Source URLs, observation hashes and bounds are recorded per destination in docs/terrain-flight-review/survey-receipts.json.
+https://www.usgs.gov/3d-elevation-program
+https://hoydedata.no/
+https://natural-resources.canada.ca/maps-tools-publications/satellite-elevation-air-photos/high-resolution-digital-elevation-model-hrdem
+https://www.swisstopo.admin.ch/en/height-model-swissalti3d
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+Departure photography and tree crowns
+USDA National Agriculture Imagery Program photographs are served by the USGS National Map. The Alaska Region of the U.S. Forest Service supplies the Mendenhall orthophotography through its Geospatial Technology and Applications Center and the Department of the Interior's GeoPlatform. SWISSIMAGE imagery is © Federal Office of Topography swisstopo. The 2022 Côte-Nord forest inventory imagery is © Gouvernement du Québec, MRNF, CC BY 4.0. Aerie crops and reprojects these photographs and relights them for the flight. Meta and World Resources Institute, Version 2 High Resolution Canopy Height Maps, CC BY 4.0, supply modeled treetop heights. Source imagery for the height model © 2016 Vantor. Geographic coverage, input records and image hashes are in docs/terrain-flight-review/photography-sources.json and crown-height-sources.json.
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
+https://imagery.geoplatform.gov/iipp/rest/services/Aerial_Imagery/RGBI_post2000_USFS_R10_Alaska_multiRes_Public/ImageServer
+https://www.swisstopo.admin.ch/en/terms-of-use
+https://www.donneesquebec.ca/recherche/dataset/imagerie-orthorectifiee-du-quebec
+https://registry.opendata.aws/dataforgood-fb-forestsv2/
+https://creativecommons.org/licenses/by/4.0/
+
+Ground materials
+The following Poly Haven photogrammetry is used under CC0. Aerie extracts colour, normal, displacement and ambient-occlusion channels from the scans.
+aerial rocks 02 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_02
+aerial rocks 01 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_01
+aerial grass rock by Rob Tuytel
+https://polyhaven.com/a/aerial_grass_rock
+rocky terrain 03 by Amal Kumar
+https://polyhaven.com/a/rocky_terrain_03
+aerial ground rock by Rob Tuytel
+https://polyhaven.com/a/aerial_ground_rock
+aerial sand by Rob Tuytel
+https://polyhaven.com/a/aerial_sand
+coast sand rocks 02 by Rob Tuytel
+https://polyhaven.com/a/coast_sand_rocks_02
+aerial rocks 04 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_04
+https://polyhaven.com/license
+
+Mount Kineo photographed rock
+Mt Kineo by Tkessler at English Wikipedia shows the Moosehead Lake cliff from the water. The cropped field texture in game/ground/kineo-wall.webp and its touch edition are adaptations under CC BY-SA 3.0. Aerie registered the photograph to the terrain and canopy skyline, masked the exposed rock and adjusted its lighting.
+https://commons.wikimedia.org/wiki/File:Mt_Kineo.jpg
+https://creativecommons.org/licenses/by-sa/3.0/

@@ -25,7 +25,8 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
   const landmarkGroundMaterials=new Set();
   const shelfSurvey=window.aerieRegionalLandforms?.get('canyonshelves');
   function surroundingGround(x,z){
-    const base=nativeElevation(x,z);
+    const previous=nativeElevation(x,z);
+    const base=scene.userData.flightGround?.height(x,z,previous)??previous;
     return landmarkTerrain?landmarkTerrain.height(x,z,base):base;
   }
   function elevation(x,z){
@@ -175,6 +176,15 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       visible*=smoothstep(.024,.23,dot(N,-normalize(ray)));
       float oxide=(stone.g-.5)/1.25;
       vec3 color=stone.r+oxide*vec3(.49,-.104,-.51);
+      #ifdef LANDSCAPE_SANDSTONE
+      if(groundWallRect.z>0.){
+        vec4 field=texture2D(landscapeSheet,groundWallRect.xy+vec2(uv.x,1.-uv.y)*groundWallRect.zw);
+        float broad=lum(field.rgb);
+        float exposure=clamp((lum(color)+.04)/(broad+.04),.70,1.48);
+        vec3 mineral=mix(vec3(broad),field.rgb,.76)*pow(exposure,.65);
+        color=mix(color,mineral,field.a*.91);
+      }
+      #endif
       return vec4(color,visible*stone.b*step(.006,stone.a));
     }
     float riverGrain(vec2 p){
@@ -627,6 +637,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         `:''}
         color=mix(color,river,wet);
       }
+      /* landscape canyon */
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));
       float dusty=.000030+.000041*exp(-max(0.,wp.y+cameraPosition.y-50.)/380.);
       color=mix(color,haze,1.-exp(-dist*dusty));gl_FragColor=vec4(color,1.);
@@ -684,6 +695,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       [depthAt(north+width,left,left+width,'z'),steps*(steps+1),1]
     ];
     for(const [depth,first,stride] of edges)if(depth)joinEdge(mat,pos,normal,uv,first,stride,steps,depth);
+    scene.userData.flightGround?.refine(THREE,geo,elevation,steps,steps);
     geo.computeBoundingSphere();const tile=new THREE.Mesh(geo,mat);
     tile.userData.terrainCaster=true;
     scene.add(tile);

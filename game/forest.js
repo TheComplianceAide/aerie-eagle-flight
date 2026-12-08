@@ -217,7 +217,9 @@ window.addForest = function addForest(THREE, scene, world) {
       vertexShader:window.aerieCrownTransition+"attribute vec2 promoted;attribute float reachSquared;varying float modelWeight;\n"+farVertex.replace("float spin = dimensions.z;", `
         vec3 delta=observer-rootPosition;
         modelWeight=promoted.x>0.?crownDetail(distance(cameraPosition,rootPosition+vec3(0.,promoted.y*.5,0.)),promoted.x*.78,promoted.x):0.;
-        if(modelWeight>=1.||dot(delta,delta)>reachSquared){gl_Position=vec4(2.,2.,2.,1.);return;}
+        float farLimit=sqrt(reachSquared);
+        modelWeight=max(modelWeight,smoothstep(.76*farLimit,farLimit,length(delta)));
+        if(modelWeight>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
         float spin = dimensions.z;`)
     });
     world.berteCanopyAir?.(standMaterial,'wp');

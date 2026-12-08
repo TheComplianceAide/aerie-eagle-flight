@@ -228,6 +228,7 @@
           float gradeLight=clamp(dot(normal,sun)/max(.25,sun.y),.0,1.);
           float visible=1. /* direct terrain visibility */;
           rgb*=vec3(.70,.74,.85)+vec3(.46,.34,.205)*gradeLight*visible;
+          /* landscape yellowstone */
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);
           gl_FragColor=vec4(rgb,1.);
@@ -382,6 +383,7 @@
           #include <colorspace_fragment>
         }`
     });
+    material.userData.landscapeCrownRoot='root.xyz';
     for (const values of batches.values()) {
       const g = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(1,1);
       g.setAttribute('position',plane.attributes.position);g.setAttribute('uv',plane.attributes.uv);g.setIndex(plane.index);
@@ -424,7 +426,9 @@
       scene.userData.geodata.landCover=habitat;
     }
     const heights=await loadElevations(meta);
-    const elevation=elevationReader(meta,heights);
+    const nativeElevation=elevationReader(meta,heights);
+    const ground=scene.userData.flightGround;
+    const elevation=ground?(x,z)=>ground.height(x,z,nativeElevation(x,z)):nativeElevation;
     const fog=new T.Color(0xaab9c2);
     const sun=new T.Vector3(-.931,.183,-.315).normalize();
     const sunLight=new T.DirectionalLight(0xffd7a4,2.26);
@@ -513,6 +517,7 @@
         const seams=[n%chunks===0?25:seam(n-1),n%chunks===chunks-1?25:seam(n+1),
           n<chunks?25:seam(n-chunks),n>=grid.length-chunks?25:seam(n+chunks)];
         const mesh=terrainPatch(T,river.terrainAt,west,north,size,cells,mat,close?'geyser terrace':'Firehole relief',seams);
+        ground?.refine(T,mesh.geometry,river.terrainAt,cells,cells);
         scene.add(mesh);
       }
     }

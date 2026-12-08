@@ -224,6 +224,7 @@
             float incidence=max(0.,dot(n,sun)),side=dot(n.xz,normalize(sun.xz));
             vec3 light=vec3(.47,.57,.70)*(.81+.19*n.y)+vec3(1.23,.99,.71)*(.12+1.20*incidence)*sunlit;
             vec3 earth=pow(ortho,vec3(2.2))*light*(.97+.18*side)*mix(vec3(.83,.91,1.),vec3(1.),shade)*(.49+.51*shade);
+            /* landscape uplands */
             float air=1.-exp(-d*.000016);
             vec3 scatter=haze*mix(vec3(.67,.78,.96),vec3(1.08,.98,.87),.5+.5*dot(normalize(wp-cameraPosition),sun));
             gl_FragColor=vec4(mix(earth,scatter,air),1.);

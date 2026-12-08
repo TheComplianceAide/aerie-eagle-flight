@@ -464,7 +464,8 @@ class Water extends Mesh {
   }
   const landmarkGroundMaterials=new Set();
   function elevation(x,z){
-    const base=nativeElevation(x,z);
+    const previous=nativeElevation(x,z);
+    const base=scene.userData.flightGround?.height(x,z,previous)??previous;
     const stock=steepCreek.height(x,z,landmarkTerrain?landmarkTerrain.height(x,z,base):base);
     return sceneGeodata?.terrain?.(x,z,stock)??stock;
   }
@@ -831,6 +832,7 @@ class Water extends Mesh {
       vec3 V=normalize(cameraPosition-p),H=normalize(sun+V);
       float sheen=pow(max(0.,dot(H,faceN)),30.)*(1.-.85*forest);
       base+=vec3(.125,.124,.108)*beam*sheen*(.38*rocky+sheet);
+      /* landscape alaska */
       float nearAir=exp(-max(0.,cameraPosition.y+p.y)/1250.);
       float againstSun=pow(max(0.,dot(-V,sun)),3.);
       float haze=1.-exp(-d*(.000025+.000054*nearAir)*(1.+.45*againstSun));
@@ -893,6 +895,7 @@ class Water extends Mesh {
     mesh.userData.terrainCaster=true;
     scene.add(mesh);
     g.computeBoundingBox();
+    if(scene.userData.flightGround?.refine(THREE,g,elevation,nx,nz))return;
     const reduced=window.aerieTerrainIndices?.forGrid('alaska',x0,z0,nx,nz,g);
     terrainLods.push({mesh,nx,nz,x0,z0,x1,z1,outer,pitch:1,regular:g.index,reduced,relief:g.boundingBox.max.y-g.boundingBox.min.y});
   }

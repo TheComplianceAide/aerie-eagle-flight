@@ -4,7 +4,8 @@
   const gameUrl = 'https://playaerie.com';
   const message = 'Hey, I really like this game. I hope you do too.';
   const invitation = message + '\n' + gameUrl;
-  const icons = new URL('social-icons.svg', document.currentScript.src).href;
+  const icons = document.getElementById('aerieEmbeddedShareIcons') ? '' :
+    new URL('social-icons.svg', document.currentScript?.src || document.baseURI).href;
   const svgNamespace = 'http://www.w3.org/2000/svg';
 
   function compose(base, params) {
