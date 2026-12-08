@@ -23,7 +23,7 @@ window.aerieAltonDepot=(()=>{
   }
 
   function build(T,{materials,finish,box,beam,section,waterLevel,elevation}){
-    materials.depotShingle=finish(new T.MeshStandardMaterial({color:0x859193,roughness:.9,side:T.DoubleSide}),'boards',1.35);
+    materials.depotShingle=finish(new T.MeshStandardMaterial({color:window.shorelineSites?0xc6cbc3:0x859193,roughness:.9,side:T.DoubleSide}),'boards',1.35);
     materials.depotBrick=new T.MeshStandardMaterial({color:0x775544,roughness:.88});
     const angle=Math.atan2(-ez,ex);
     const block=(mat,u,y,v,length,height,width)=>box(mat,...world(u,y,v),length,height,width,angle);

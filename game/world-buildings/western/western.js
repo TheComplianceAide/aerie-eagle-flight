@@ -305,6 +305,9 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     const east=window.aerieReineHarbor?.buildings||[],west=window.aerieReineWest?.buildings||[];
     if(east.length+west.length!==239)throw Error('Incomplete Reine building sources');
     const all=east.concat(west);
+    const [slateSample,metalSample]=await Promise.all([image('/world-buildings/hamnoy/hamnoy-eliassen-slate.webp',true),image('/lakeside-metal.webp',true)]);
+    const nativeSlate=mat({map:slateSample,bumpMap:slateSample,bumpScale:.055,roughness:.87}),
+      standingSeam=mat({map:metalSample,roughness:.71,metalness:.08});
     for(let i=0;i<all.length;i++){
       const b=all[i],ring=b.ring,[rx,rz,nx,nz,half]=b.ridge;
       const model=(x,z)=>b.base+b.eave+b.rise*Math.max(0,1-Math.abs((x-rx)*nx+(z-rz)*nz)/Math.max(half,.1));
@@ -338,9 +341,16 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       const name=(i<east.length?'Reine':'Western Reine')+' · '+b.kind+' '+(i+1),trim=b.kind==='container'?0x6b7070:b.kind==='boathouse'?0xcfc5a9:0xe0d9c6;
       const B={name,kind:b.kind,ring,base:b.base+.48,h:b.eave-.48,roofY:ceiling,trim,slate:0x787b78,roofOnly:b.kind==='roof'||b.kind==='container',freight:load,utility:isGarage||load,portico:civic&&b.eave>6,porch:!isGarage&&!load,spacing:b.kind==='industrial'?5.7:3.1,offset:.77,floorStep:2.65,floors:Math.max(1,Math.floor((b.eave-.60)/2.65)),roofOver:.27,photoFace:b.tab!==undefined?b.front:undefined};
       const {fs,main}=support(B);
-      if(reinePhotos[i]){
-        const rec=reinePhotos[i];
-        function photoFace(t){face(roofPhoto,t.map(p=>[p[0],p[1]+.075,p[2]]),0xffffff,t.map(p=>tileUV(rec,p[0],p[2],1536)));}
+      {
+        const rec=reinePhotos[i],workshop=i>=east.length||load;
+        const sampleTint=workshop?(b.roof[0]>b.roof[2]*1.32?0xb78675:0xa5a9a6):0xb3b0a3;
+        function photoFace(t){
+          const pts=t.map(p=>[p[0],p[1]+.075,p[2]]);
+          if(rec){face(roofPhoto,pts,0xffffff,t.map(p=>tileUV(rec,p[0],p[2],1536)));return;}
+          const scale=workshop?3.45:2.35;
+          const uv=t.map(([x,y,z])=>[((x-rx)*(-nz)+(z-rz)*nx)/scale,((x-rx)*nx+(z-rz)*nz)/scale]);
+          face(workshop?standingSeam:nativeSlate,pts,sampleTint,uv);
+        }
         if(tri.length)for(const t of tri)photoFace(t);
         else{
           // Split the polygon exactly on the native ridge before triangulating each roof plane.
@@ -351,7 +361,30 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
             if(halfPoly.length<3)continue;
             for(const idx of T.ShapeUtils.triangulateShape(halfPoly.map(p=>new T.Vector2(...p)),[]))photoFace(idx.map(j=>[halfPoly[j][0],model(...halfPoly[j]),halfPoly[j][1]]));}
         }
-        stats.photographedRoofs++;
+        if(rec)stats.photographedRoofs++;
+        else stats.locallyTexturedRoofs=(stats.locallyTexturedRoofs||0)+1;
+      }
+      if(!B.roofOnly)for(let edge=0;edge<fs.length;edge++){
+        const f=fs[edge];if(f.L<1)continue;
+        const count=Math.max(1,Math.ceil(f.L/1.05)),width=load?.56:.42;
+        for(let j=0;j<count;j++){
+          const u0=j*f.L/count,u1=(j+1)*f.L/count,p=f.pt(u0,0),q=f.pt(u1,0),h0=ceiling(p[0],p[2])+.064,h1=ceiling(q[0],q[2])+.064;
+          const apron=[f.pt(u0,h0,-.04),f.pt(u1,h1,-.04),f.pt(u1,h1-.06,width),f.pt(u0,h0-.06,width)];
+          face(metal,apron,0x9a9b93);
+          face(wood,[f.pt(u0,h0-.26,width),f.pt(u1,h1-.26,width),apron[2],apron[3]],trim,[[0,0],[(u1-u0)/2,0],[(u1-u0)/2,.25],[0,.25]]);
+          face(paint,[f.pt(u0,h0-.24,0),f.pt(u1,h1-.24,0),f.pt(u1,h1-.26,width),f.pt(u0,h0-.26,width)],0x685c4f);
+        }
+        if(edge===B.photoFace||f.L<4)continue;
+        // The working quay has broad loading doors and painted gable boarding.
+        if(i>=east.length&&B.h>1.65&&edge===main){
+          const width=Math.min(3.4,f.L*.39),u=f.L*.5,H=Math.min(2.5,B.h-.10);
+          bar(wood,f,u,B.base+.02,width,H,.18,.12,0xaa6950);
+          for(const sign of [-1,1]){
+            plank(paint,f.pt(u+sign*width*.48,B.base+.15,.34),f.pt(u+sign*.1,B.base+H-.10,.34),.12,.10,0xdbc8a1);
+            bar(paint,f,u+sign*width*.49,B.base+.02,.10,H,.28,.07,trim);
+          }
+          bar(paint,f,u,B.base+.04,.075,H-.05,.27,.065,0x6d5443);
+        }
       }
       // Bargeboards, gable vents and waterfront loading posts retain the surveyed roof outline.
       if(!B.roofOnly&&b.rise>1.05){

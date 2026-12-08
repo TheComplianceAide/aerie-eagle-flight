@@ -62,6 +62,7 @@
       if(reg==='winnipesaukee')window.WINNIPESAUKEE_WATERFRONT.settlement.buildings.forEach((row,i)=>ids.set(row,'w'+i));
       const retained=new Set(stage.lake.data.buildings);
       for(const [row,id] of ids){
+        if(reg==='moosehead'&&scene.userData.rockwoodBuildingState&&(id==='s63'||id==='s132')){no(id,'dedicated Rockwood reconstruction');continue;}
         if(!retained.has(row)){no(id,'native replacement or overlap');continue;}
         const [p,rgb,profile]=row, [x,z]=mean(p),j=distance(p[0],p[1])>=distance(p[0],p[3])?1:3;
         const l=distance(p[0],p[j]),w=distance(p[0],p[4-j]);if(w<1.4||l>130){no(id,'native minimum width or maximum length');continue;}
@@ -72,7 +73,8 @@
       for(const [site,f] of Object.entries(window.aerieLakeHabitatData[reg]))f.buildings.forEach((roof,i)=>{
         if(!Number.isFinite(roof.base))throw Error('Native roof was not registered: '+site+i);
         const measured=!!roof.measuredHeight,namedFront=reg==='winnipesaukee'&&Object.values(window.winniTownDocks.wolfeboro.fronts).some(q=>Math.hypot(q[0]-roof.center[0],q[1]-roof.center[1])<1);
-        register(site+i,site+' surveyed footprints',roof.p,roof.base,roof.base+roof.eave,'measured shore','survey',{roof,rise:roof.rise,protectRoof:measured||roof.projectedPlate,keepFront:measured||namedFront});
+        const kind=roof.shoreNative?'Rotary timber pavilion':'measured shore',shape=roof.shoreNative?'special':'survey';
+        register(site+i,site+' surveyed footprints',roof.p,roof.base,roof.base+roof.eave,kind,shape,{roof,rise:roof.rise,protectRoof:measured||roof.projectedPlate,keepFront:measured||namedFront,shoreArchitecture:roof.shoreArchitecture});
       });
       if(reg==='winnipesaukee'){
         const feature=window.WINNIPESAUKEE_WATERFRONT.features;
@@ -80,7 +82,7 @@
           const base=level+(id==='Alton water bandstand'?.4:.76);register(id,'named',p,base,base+(id==='Alton water bandstand'?2.48:id.startsWith('weirs terminal')?4.1:3.42),id,'special');
         }
         named('Alton depot',4979.52,11979.83,.543,.83975,15.24,7.9248,156.1,158.98,'depot');
-        for(const [site,s] of Object.entries(window.winniTownDocks)){const [x,z]=s.gazebo,p=Array.from({length:8},(_,i)=>[x+s.gazeboRadius*Math.sin((i+.5)*pi/4),z+s.gazeboRadius*Math.cos((i+.5)*pi/4)]);const base=ground(x,z)+.32;register(site+' gazebo','named',p,base,base+2.80,'gazebo','special');}
+        for(const [site,s] of Object.entries(window.winniTownDocks)){const [x,z]=s.gazebo,p=Array.from({length:8},(_,i)=>[x+s.gazeboRadius*Math.sin((i+.5)*pi/4),z+s.gazeboRadius*Math.cos((i+.5)*pi/4)]);const base=ground(x,z)+.32,overlook=site==='hesky'&&!!window.shorelineSites;register(site+' gazebo','named',p,base,base+(overlook?.99:2.80),overlook?'shoreline overlook':'gazebo','special',{shoreArchitecture:s.shoreArchitecture});}
       }
     }
     if(reg==='dixville'){
@@ -115,7 +117,7 @@
     }
     const swatchPath=window.easternBuildingAssetBase||'world-buildings/eastern/assets/';
     const facadeMaterials={};
-    for(const [key,url] of Object.entries({boards:'building-clapboard.webp',shakes:'hale-shakes.webp',brick:'keene-brick.webp',panes:swatchPath+'eastern-window-lights.webp'})){
+    for(const [key,url] of Object.entries({boards:'building-clapboard.webp',shakes:'hale-shakes.webp',roofShingle:'building-shingles.webp',roofMetal:'lakeside-metal.webp',brick:'keene-brick.webp',panes:swatchPath+'eastern-window-lights.webp'})){
       const map=wallTexture(key,url,key!=='panes'),pane=key==='panes';
       facadeMaterials[key]=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:pane?.49:.92,bumpMap:pane?null:map,bumpScale:pane?0:.028});
     }
@@ -138,9 +140,25 @@
       const uvRoof=(r,pts)=>{const a=atlas?.entries[r.id];if(!a)return null;const [index,left,top,right,bottom]=a,[cols,rows,size,pad]=atlas.grid,u=(index%cols)*size+pad,v=Math.floor(index/cols)*size+pad;return pts.map(([x,y,z])=>[(u+(size-2*pad)*Math.max(0,Math.min(1,(x-left)/(right-left))))/(cols*size),1-(v+(size-2*pad)*Math.max(0,Math.min(1,(z-top)/(bottom-top))))/(rows*size)]);};
       const representations=[];
       for(const r of cell.records){
+        if(r.shoreArchitecture){const native=r.shoreArchitecture;r.plates=0;r.details=native.draws;r.triangles=native.triangles;r.fullWalls=false;r.windowLights=0;r.porch=false;representations.push([r.id,r.group,r.kind,0,r.details,r.triangles,false,0,false,0]);continue;}
         r.windowLights=0;r.fullWalls=false;r.porch=false;const p=r.p,h=r.eave,base=r.base,ccw=area(p)>0?1:-1,shape=r.shape,photo=atlas?.entries[r.id]&&!atlas.rejected?.[r.id]&&!r.protectRoof;let triangles=0,plates=0,details=0;
         const decorate=(m,pts,c,uv)=>{add(m,pts,c,uv);triangles+=pts.length-2;details++;};
-        const plate=pts=>{if(!photo)return;const lifted=pts.map(q=>[q[0],q[1]+.036,q[2]]),uv=uvRoof(r,lifted);add('roof',lifted,0xffffff,uv);triangles+=pts.length-2;plates++;};
+        // Where the overhead camera sees only foliage, finish the existing roof
+        // with a regional cladding sample. Its true outline still guides the UVs.
+        const regionalRoof=!photo&&!r.protectRoof&&Boolean(atlas?.rejected?.[r.id])&&shape!=='special';
+        const roofAxis=regionalRoof?axes(p):null;
+        const plate=pts=>{
+          if(!photo&&!regionalRoof)return;
+          const lifted=pts.map(q=>[q[0],q[1]+.055,q[2]]);
+          if(photo){add('roof',lifted,0xffffff,uvRoof(r,lifted));plates++;}
+          else{
+            const A=roofAxis,metal=r.kind==='outbuilding'||shape.includes('flat')||r.rand>.84;
+            const scale=metal?3.1:2.15,uv=lifted.map(([x,y,z])=>[((x-A.cx)*A.dx+(z-A.cz)*A.dz)/scale,((z-A.cz)*A.dx-(x-A.cx)*A.dz)/scale]);
+            const pigment=metal?(r.rand>.68?0xafaba0:0xa3b0ac):[0xbcb7a8,0xb1ada4,0xb0a393,0xaab1aa][Math.min(3,Math.floor(r.rand*4))];
+            add(metal?'roofMetal':'roofShingle',lifted,pigment,uv);details++;
+          }
+          triangles+=pts.length-2;
+        };
         const land=shape==='survey'?r.roof:null;
         const cross=(x,z)=>land?-(x-land.center[0])*land.axis[1]+(z-land.center[1])*land.axis[0]:0;
         const roofY=(x,z)=>land?(land.measuredHeight?land.measuredHeight(x,z):h+land.rise*Math.max(0,1-Math.abs(cross(x,z))/land.halfWidth)):h;
@@ -149,6 +167,29 @@
           const F=(u,v,y)=>point(r.F(u,v),y),z0=h+(shape==='hip'?0:-.10),top=h+r.rise+(shape==='hip'?0:.06);
           const A=F(-a,-b,z0),B=F(a,-b,z0),C=F(a,b,z0),D=F(-a,b,z0),E=F(-k,0,top),G=F(k,0,top);
           plate([A,B,G,E]);plate([D,C,G,E]);if(k<a){plate([B,C,G]);plate([D,A,E]);}
+          if(shape==='lakeside gable'&&!r.protectRoof){
+            // Fold a ridge cap over both measured roof planes. Keep its edges
+            // against the slope even on tiny outbuildings.
+            const capWidth=Math.min(.19,b*.085),slope=(top-z0)/b;
+            for(const side of [-1,1]){
+              const z=side*capWidth;
+              decorate('solid',[F(-a,z,top+.08-capWidth*slope),F(a,z,top+.08-capWidth*slope),F(a,0,top+.12),F(-a,0,top+.12)],0x958d7d);
+            }
+            if(r.kind==='lakeside'&&r.width>4.8){
+              // Match the native stack center and cap height in lakeside.js.
+              // Model the apron flashing and bonded masonry around that stack.
+              const u=r.length*(r.rand*.39-.20),v=r.width*.15;
+              const cap=h+r.rise*(1-2*Math.abs(v)/r.width)+1.42;
+              const corners=[[-.357,-.425],[.357,-.425],[.357,.425],[-.357,.425]];
+              const stack=corners.map(([x,z])=>F(u+x,v+z,top-Math.abs(v+z)*slope+.13));
+              const apron=corners.map(([x,z])=>F(u+x*1.85,v+z*1.70,top-Math.abs(v+z*1.70)*slope+.095));
+              for(let edge=0;edge<4;edge++){
+                const next=(edge+1)%4,upper=j=>F(u+corners[j][0],v+corners[j][1],cap-.175);
+                decorate('solid',[apron[edge],apron[next],stack[next],stack[edge]],0x94958a);
+                decorate('brick',[stack[edge],stack[next],upper(next),upper(edge)],0xdac8b1,[[0,0],[.38,0],[.38,.82],[0,.82]]);
+              }
+            }
+          }
         }else if(shape==='gable'&&p.length===4){
           const j=distance(p[0],p[1])>=distance(p[0],p[3])?1:3;const [a,b,c,d]=[p[0],p[j],p[2],p[4-j]];
           const e=point(mean([a,d]),h+r.rise),f=point(mean([b,c]),h+r.rise);plate([point(a,h),point(b,h),f,e]);plate([point(d,h),point(c,h),f,e]);
@@ -353,7 +394,7 @@
     // are taken from the game's native scene. Horizontal ground and roads fail
     // the wall-height and polygon tests.
     function findSpecialSurfaces(){
-      const wants=Array.from(byId.values()).filter(r=>r.shape==='special');if(!wants.length)return;
+      const wants=Array.from(byId.values()).filter(r=>r.shape==='special'&&!r.shoreArchitecture);if(!wants.length)return;
       for(const r of wants){r.facets=[];const xs=r.p.map(p=>p[0]),zs=r.p.map(p=>p[1]);r.box=[Math.min(...xs)-1.5,Math.min(...zs)-1.5,Math.max(...xs)+1.5,Math.max(...zs)+1.5];}
       scene.updateMatrixWorld(true);const temp=new T.Matrix4(),matrix=new T.Matrix4(),v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
       scene.traverse(m=>{

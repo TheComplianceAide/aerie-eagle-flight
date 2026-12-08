@@ -36,16 +36,20 @@
   };
   window.parkBuildingAt=(reg,x,z)=>Boolean(footprint(reg,x,z));
   window.installParkSettlements=async function(T,scene,world){
-    const reg=world.region,{sites}=surveys.get(reg),report=[],stats={buildings:0,windows:0,dormers:0,localities:report};
+    const reg=world.region,{sites}=surveys.get(reg),report=[],stats={buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
     const color=new T.Color(),length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
     const maps={};
-    for(const [name,url] of Object.entries({board:'building-boards.webp',stone:'building-fieldstone.webp'})){
+    for(const [name,url] of Object.entries({board:'building-boards.webp',stone:'building-fieldstone.webp',clapboard:'building-clapboard.webp',brick:'keene-brick.webp'})){
       const tex=new T.TextureLoader().load(window.aerieAssetURL?.(url)||url);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;maps[name]=tex;
     }
-    const solid={};for(const k of ['board','stone','paint','glass']){
+    const solid={};for(const k of ['board','clapboard','brick','stone','paint','glass']){
       solid[k]=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:k==='glass'?.28:.88,map:maps[k]||null,metalness:k==='glass'?.14:0});
     }
+    const paneMap=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('world-buildings/eastern/assets/eastern-window-lights.webp')||'world-buildings/eastern/assets/eastern-window-lights.webp');
+    paneMap.colorSpace=T.SRGBColorSpace;paneMap.anisotropy=4;
+    solid.window=new T.MeshStandardMaterial({map:paneMap,vertexColors:true,roughness:.45,side:T.DoubleSide});
+    solid.contact=new T.MeshBasicMaterial({color:0x382f25,transparent:true,opacity:.25,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-2});
     if(reg==='acadia')solid.warm=new T.MeshStandardMaterial({color:0xf4ce94,emissive:0xffc080,emissiveIntensity:.73,roughness:.38,side:T.DoubleSide});
     for(const site of sites){
       const ortho=await new T.TextureLoader().loadAsync(resolve(site.photo));ortho.colorSpace=T.SRGBColorSpace;ortho.anisotropy=8;
@@ -75,6 +79,10 @@
         const cx=(rec.bounds[0]+rec.bounds[2])/2,cz=(rec.bounds[1]+rec.bounds[3])/2,vOf=(x,z)=>-x*dz+z*dx;
         const frame=(u,y,v)=>[u*dx-v*dz,y,u*dz+v*dx];
         const grade=ring.map(([x,z])=>world.elevation(x,z)).sort((a,b)=>a-b),floor=grade[Math.floor(grade.length*.60)]+.16;
+        if(reg==='yosemite'&&rec.i==='164025859'){
+          stats.ahwahnee=await window.installAhwahnee(T,root,world,rec,floor);
+          stats.buildings++;continue;
+        }
         const town=reg==='acadia'||reg==='moosehead',hangar=rec.u==='hangar',park=!town,tent=rec.u==='tent'||(site.name==='Curry Village'&&rec.a<33),shelter=rec.u==='roof',isLodge=/Crater Lake Lodge|Ahwahnee Hotel/.test(rec.n);
         const floors=rec.l|| (isLodge?4:hangar?1:tent||rec.a<75?1:town?(rec.a>680?4:rec.a>100?2:1):rec.a>500?2:1);
         const flat=rec.s==='flat'||(!park&&(rec.u==='retail'||rec.u==='commercial'||rec.a>1400));
@@ -87,8 +95,13 @@
         function face(m,arr,c=0xffffff,custom){
           const dest=bucket(cx,cz,m);color.setHex(c);const order=arr.length===3?[0,1,2]:[0,1,2,0,2,3];
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
-          for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
+          for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
         }
+        const useBrick=town&&['retail','commercial','apartments'].includes(rec.u)&&rec.a>170;
+        const wallMaterial=isLodge?'stone':useBrick?'brick':town?'clapboard':'board';
+        const bodyTint=useBrick?0xe7cfb9:wallColor;
+        const tentFrame=tent&&ring.length===4;
+        if(tentFrame)stats.canvasCabins++;
         const orientation=Math.sign(ring.reduce((v,a,i)=>{const b=ring[(i+1)%ring.length];return v+a[0]*b[1]-b[0]*a[1];},0));
         for(let i=0;i<ring.length;i++){
           const a=ring[i],e=ring[(i+1)%ring.length],span=length(a,e);if(span<.1)continue;
@@ -96,14 +109,47 @@
           const P=(u,y,depth=0)=>[a[0]+x*u+ex*depth,y,a[1]+z*u+ez*depth];
           const panel=(m,c,u0,y0,u1,y1,d)=>face(m,[P(u0,y0,d),P(u1,y0,d),P(u1,y1,d),P(u0,y1,d)],c);
           if(shelter){panel('board',trim,0,floor,.27,eave,0);continue;}
-          panel(isLodge?'stone':'board',wallColor,0,Math.min(grade[0]-.52,floor-.6),span,eave,0);
+          panel(wallMaterial,bodyTint,0,Math.min(grade[0]-.52,floor-.6),span,eave,0);
+          if(!tent&&!hangar)panel('stone',0xb7aea0,0,floor-.38,span,floor+.33,.035);
+          const gradeA=world.elevation(...a)+.27,gradeB=world.elevation(...e)+.27;
+          face('contact',[P(0,gradeA,.01),P(span,gradeB,.01),P(span,gradeB,.48),P(0,gradeA,.48)]);
+          // Project the roof and its dark underside along every exterior return.
+          const lip=tent?.24:flat?.17:park?.53:.38;
+          const stops=[0,span],crossA=vOf(...a)-mid,crossB=vOf(...e)-mid;
+          if(crossA*crossB<0)stops.splice(1,0,span*crossA/(crossA-crossB));
+          for(let j=1;j<stops.length;j++){
+            const u=stops[j-1],v=stops[j],aa=P(u,0,0),bb=P(v,0,0);
+            const ya=profile(aa[0],aa[2])+.07,yb=profile(bb[0],bb[2])+.07;
+            const y0=ya-.10,y1=yb-.10;
+            const ext=[P(u,ya,-.015),P(v,yb,-.015),P(v,y1,lip),P(u,y0,lip)];
+            face('roof',ext,0xf0ece0,uv);
+            face('paint',[P(u,y0,lip),P(v,y1,lip),P(v,y1-.15,lip),P(u,y0-.15,lip)],tent?0xb0a68c:trim);
+            face('paint',[P(u,ya-.16,.01),P(v,yb-.16,.01),P(v,y1-.15,lip),P(u,y0-.15,lip)],0x594d40);
+          }
           const ha=profile(...a),hb=profile(...e),va=vOf(...a)-mid,vb=vOf(...e)-mid;
           if(va*vb<0){const u=span*va/(va-vb);face('board',[P(0,eave),P(u,eave),P(u,eave+rise),P(0,ha)],wallColor);face('board',[P(u,eave),P(span,eave),P(span,hb),P(u,eave+rise)],wallColor);}
           else face('board',[P(0,eave),P(span,eave),P(span,hb),P(0,ha)],wallColor);
           panel('paint',trim,0,eave-.19,span,eave+.03,.09);
           if(tent){
             if(span<2)continue;
-            if(i%2===0){panel('board',0x705c46,span*.39,floor,span*.61,eave-.12,.09);}
+            if(tentFrame){
+              const short=span<=(vs1-vs0)*1.12;
+              panel('board',0x9c8769,.02,floor-.09,span-.02,floor+.43,.047);
+              if(short){
+                const apex=profile(...[(a[0]+e[0])/2,(a[1]+e[1])/2]),center=span/2;
+                panel('paint',0x50483a,center-.53,floor+.04,center+.53,eave-.02,.07);
+                panel('paint',0xcbbd9f,center-.42,floor+.13,center+.42,eave-.11,.09);
+                panel('paint',0x666257,center-.35,floor+.65,center+.35,eave-.22,.12);
+                face('paint',[P(.11,eave,.12),P(center,apex-.1,.12),P(center-.58,eave-.20,.12)],0xd7ccb0);
+                face('paint',[P(span-.11,eave,.12),P(center,apex-.1,.12),P(center+.58,eave-.20,.12)],0xb8aa8c);
+              }else{
+                const bays=Math.max(2,Math.round(span/2.8));
+                for(let j=0;j<bays;j++){const u=(j+.5)*span/bays,half=span/bays*.31;
+                  panel('paint',0x726f5f,u-half,floor+.70,u+half,eave-.26,.06);
+                  face('paint',[P(u-half-.1,eave-.17,.04),P(u+half+.1,eave-.17,.04),P(u+half+.1,eave-.42,.32),P(u-half-.1,eave-.42,.32)],0xd6c9aa);
+                }
+              }
+            }else if(i%2===0)panel('board',0x705c46,span*.39,floor,span*.61,eave-.12,.09);
             continue;
           }
           if(hangar){
@@ -128,8 +174,31 @@
             }
             const half=storefront?Math.min(1.4,span/bays*.41):Math.min(.78,span/bays*.23),door=row===0&&k===Math.floor(bays/2)&&span>5&&i%3===0;
             panel('paint',trim,u-half-.12,door?floor:bot-.08,u+half+.12,top+.10,.075);
-            panel(reg==='acadia'&&!door&&(id+row*3+k*7)%11<4?'warm':'glass',door?0x4b514b:((id+k+row)%3===0?0x779398:0x475c62),u-half,door?floor+.10:bot,u+half,top,.105);
-            panel('paint',trim,u-.028,door?floor+.16:bot,u+.028,top,.13);stats.windows++;
+            if(door){
+              panel('board',park?0x695846:0x655e51,u-half,floor+.04,u+half,top,.105);
+              panel('glass',0x52636a,u-half*.74,floor+(top-floor)*.39,u+half*.74,top-.19,.14);
+              if(!flat&&span===long&&span>7&&eave-floor>2.6){
+                const width=Math.min(2.25,span*.22),peak=top+.88,rim=top+.34,back=.08,front=1.85;
+                for(const sign of [-1,1]){
+                  face('board',[P(u,peak,back),P(u+sign*width,rim,back),P(u+sign*width,rim,front),P(u,peak,front)],0x685747);
+                  panel('paint',trim,u+sign*(width-.22)-.085,floor,u+sign*(width-.22)+.085,rim,front-.18);
+                  face('paint',[P(u+sign*(width-.22)+.08,floor,front-.18),P(u+sign*(width-.22)+.08,floor,front-.35),P(u+sign*(width-.22)+.08,rim,front-.35),P(u+sign*(width-.22)+.08,rim,front-.18)],0x8e8173);
+                }
+                face('board',[P(u-width,rim,front),P(u+width,rim,front),P(u,peak,front)],0xb29e80);
+                face('stone',[P(u-width,floor+.12,0),P(u+width,floor+.12,0),P(u+width,floor+.12,front+.32),P(u-width,floor+.12,front+.32)],0xb8ad96);
+                stats.entryRoofs++;
+              }
+            }else{
+              const warm=reg==='acadia'&&(id+row*3+k*7)%11<3;
+              const light=(id+k*3+row*5+i)%16,c=light%4,r=Math.floor(light/4);
+              const pu=(u0,v0)=>[(c+.035+.93*u0)/4,1-(r+.035+.93*(1-v0))/4];
+              const frame=[P(u-half,bot,.11),P(u+half,bot,.11),P(u+half,top,.11),P(u-half,top,.11)];
+              const atlasUV=[pu(0,0),pu(1,0),pu(1,1),pu(0,1)];
+              face(warm?'warm':'window',frame,0xf1efe5,(x,z,y,j)=>atlasUV[j]);
+              face('paint',[P(u-half-.12,bot-.08,.07),P(u+half+.12,bot-.08,.07),P(u+half+.12,bot-.08,.28),P(u-half-.12,bot-.08,.28)],trim);
+              panel('paint',trim,u-half-.12,bot-.16,u+half+.12,bot-.08,.28);
+            }
+            stats.windows++;
           }
         }
         // Split each roof polygon at its ridge, including concave footprints, so

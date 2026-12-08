@@ -167,6 +167,34 @@
       }
     }
     box(gate,weathered,.24,.115,6.81,0,5.79,0);
+    // Individual courses wrap the granite gatehouse, with bonded corners,
+    // broad window heads and dressed jambs around the original openings.
+    const stones=[],joints=new THREE.Object3D(),stoneTint=new THREE.Color();
+    function cutStone(x,y,z,w,h,d,tint){stones.push([x,y,z,w,h,d,tint]);}
+    for(let row=0;row<11;row++){
+      const y=.18+row*.346,h=.327;
+      for(const sign of [-1,1])for(const end of [false,true]){
+        const half=end?3.825:3.06,offset=row%2?.53:0;let u=-half;
+        for(let k=0;u<half-.03;k++){
+          const length=Math.min(half-u,k===0&&offset?offset:.86+.26*(.5+.5*Math.sin(k*2.91+row*3.17)));
+          const v=u+length/2,shade=.84+.14*(.5+.5*Math.sin(k*7+row*11+sign*3));u+=length;
+          if(end)cutStone(v,y,sign*3.071,length-.025,h,.044,shade);
+          else cutStone(sign*3.836,y,v,.044,h,length-.025,shade);
+        }
+      }
+    }
+    for(const side of [-1,1])for(const x of [-2.53,2.52]){
+      for(const sign of [-1,1])cutStone(x+sign*.55,2.40,3.10*side,.17,1.3,.16,1.06);
+      cutStone(x,3.12,3.12*side,1.36,.24,.23,1.09);
+      cutStone(x,1.76,3.14*side,1.32,.19,.29,.95);
+    }
+    const facade=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material({map:colorMap('surry-block-surface.webp'),color:0xe1ddd0,roughness:.95}),stones.length);
+    facade.name='Surry gatehouse · coursed granite and dressed surrounds';
+    for(const [i,[x,y,z,w,h,d,c]] of stones.entries()){
+      joints.position.set(x,y,z);joints.scale.set(w,h,d);joints.updateMatrix();facade.setMatrixAt(i,joints.matrix);
+      stoneTint.setRGB(c*.98,c*.97,c*.93);facade.setColorAt(i,stoneTint);
+    }
+    facade.receiveShadow=true;gate.add(facade);
     const spillway = survey.spillway||[[-1077,-2659],[-1083,-2741],[-1097,-2742]];
     const weirTop=167.7;
     for(let i=1;i<spillway.length;i++){

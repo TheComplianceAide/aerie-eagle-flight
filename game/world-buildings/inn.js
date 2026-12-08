@@ -1,5 +1,17 @@
 /* Old Faithful Inn exterior study. Local axes derive from the mapped north porch edge. */
-window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
+window.prepareOldFaithfulInn=(()=>{
+  let oldFaithfulMaterials;
+  return function prepareMaterials(){
+    if(!oldFaithfulMaterials){
+      const loader=new THREE.TextureLoader();
+      const load=name=>loader.loadAsync(window.aerieAssetURL?.('world-buildings/'+name)||'world-buildings/'+name);
+      oldFaithfulMaterials=Promise.all([load('inn-shakes.webp'),load('inn-sash.webp')])
+        .catch(error=>{oldFaithfulMaterials=null;throw error;});
+    }
+    return oldFaithfulMaterials;
+  };
+})();
+window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,photographs) {
   const original=scene.getObjectByName('Old Faithful Inn · steep timber roof');
   if(!original)throw new Error('Missing the 0.39.0 mapped Old Faithful Inn roof');
   const site=original.parent, idx=site.children.indexOf(original),wall=site.children[idx-1];
@@ -36,6 +48,20 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
   }
   const shakes=shakeMap(),roof=material(0xd9d6cc);roof.map=shakes;roof.bumpMap=shakes;roof.bumpScale=.13;
   const siding=material(0x9a7960);siding.map=shakes;siding.bumpMap=shakes;siding.bumpScale=.045;
+  const photographedRoof=material(0xd4cfbf),sash=material(0xf1e8d7,.55);
+  const [roofImage,windowImage]=photographs||[shakes,null];
+  roofImage.colorSpace=T.SRGBColorSpace;roofImage.wrapS=roofImage.wrapT=T.RepeatWrapping;roofImage.anisotropy=8;
+  if(windowImage){windowImage.colorSpace=T.SRGBColorSpace;windowImage.anisotropy=8;}
+  photographedRoof.map=roofImage;photographedRoof.bumpMap=roofImage;photographedRoof.bumpScale=.048;
+  sash.map=windowImage;
+  function roofPlane(a,b,c,d){
+    const w=a.distanceTo(b)/5.0,h=b.distanceTo(c)/3.0;
+    tri(a,b,c,photographedRoof,[0,0,w,0,w,h]);tri(a,c,d,photographedRoof,[0,0,w,h,0,h]);
+  }
+  function diamond(x,y,z,w,h){
+    const a=p(x-w/2,y-h/2,z),b=p(x+w/2,y-h/2,z),c=p(x+w/2,y+h/2,z),d=p(x-w/2,y+h/2,z);
+    tri(a,b,c,sash,[0,0,1,0,1,1]);tri(a,c,d,sash,[0,0,1,1,0,1]);
+  }
   const log=material(0x775137),logLight=material(0x967650),logDark=material(0x463b30),stone=material(0x7e7669);
   const trim=material(0x4e3e30),glass=material(0x465c5c,.38),deep=material(0x2c2924),planks=material(0x897760),metal=material(0x514b43);
   const box=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,8),up=new T.Vector3(0,1,0),rows=new Map(),skins=new Map();
@@ -115,8 +141,8 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
   // in the NPS Historic Structure Report; dimensions below are sight-matched.
   const span=15.55,front=4.65,ridge=21.15,back=38.8,eave=8.8,peak=28.65;
   const roofY=v=>eave+(peak-eave)*(v<=ridge?(v-front)/(ridge-front):(back-v)/(back-ridge));
-  sheet(p(-span,eave,front),p(span,eave,front),p(span,peak,ridge),p(-span,peak,ridge),roof,.105);
-  sheet(p(span,eave,back),p(-span,eave,back),p(-span,peak,ridge),p(span,peak,ridge),roof,.105);
+  roofPlane(p(-span,eave,front),p(span,eave,front),p(span,peak,ridge),p(-span,peak,ridge));
+  roofPlane(p(span,eave,back),p(-span,eave,back),p(-span,peak,ridge),p(span,peak,ridge));
   for(const x of [-15,15]){
     sheet(p(x,0,front+2),p(x,0,back-.5),p(x,eave,back-.5),p(x,eave,front+2),siding);
     tri(p(x,eave,front),p(x,eave,back),p(x,peak,ridge),siding,[0,0,13,0,6.2,7.2]);
@@ -140,16 +166,21 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
     }
     if(shed){
       sheet(p(x-w*.54,y+h+.16,v-.32),p(x+w*.54,y+h+.16,v-.32),p(x+w*.54,roofY(z2)+.12,z2),p(x-w*.54,roofY(z2)+.12,z2),roof);
-      for(let i=-2;i<=2;i++)pane(x+i*w*.17,y+h*.55,v-.04,w*.12,h*.66);
+      for(let i=-2;i<=2;i++){pane(x+i*w*.17,y+h*.55,v-.04,w*.12,h*.66);
+        diamond(x+i*w*.17,y+h*.55,v-.185,w*.108,h*.62);}
     }else{
       const top=y+h+w*.43;
       tri(p(x-w/2,y+h,v),p(x+w/2,y+h,v),p(x,top,v),siding,[0,0,1,0,.5,.5]);
       for(const sign of [-1,1]){
         const edge=x+sign*(w*.5+.20);
-        sheet(p(edge,y+h,v-.42),p(edge,roofY(z2),z2),p(x,top+.22,z2),p(x,top+.22,v-.42),roof);
+        roofPlane(p(edge,y+h,v-.65),p(edge,roofY(z2),z2),p(x,top+.22,z2),p(x,top+.22,v-.65));
+        beam(p(edge,y+h-.04,v-.88),p(edge,roofY(z2)-.03,z2),.11,logDark);
+        beam(p(edge,y+h-.56,v+.02),p(edge,y+h-.01,v-.64),.09,logLight);
         beam(p(edge,y+h,v-.43),p(x,top+.20,v-.43),.10,trim);
       }
+      beam(p(x,top+.26,v-1.04),p(x,top+.26,z2+.23),.14,logLight);
       pane(x,y+h*.56,v-.05,w*.62,h*.77);
+      for(const offset of [-.162,.162])diamond(x+offset*w,y+h*.56,v-.201,w*.266,h*.70);
     }
   }
   for(const x of [-10,-5,0,5,10])dormer(x,5.3,3.6,2.1);
@@ -216,17 +247,26 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
     for(let j=0;j<2;j++)block(chimneyX+1.36,20.02+row*.60,chimneyZ+(j-.5),.12,.55,.96,stone,0,.65+.44*rng());
   }
   block(chimneyX,31.0,chimneyZ,2.95,.29,2.43,trim);
-  for(const x of [-10.4,-1.8,7.8])beam(p(x,peak+.55,ridge),p(x,peak+3.8,ridge),.068,metal);
+  // Eight poles visible in the NPS front elevation rise from the ridge deck.
+  const poles=[-13,-10.25,-5.65,-2.9,2.55,5.3,10.25,13];
+  const poleTop=rimH+9.45;
+  for(const x of poles){
+    beam(p(x,rimH+.12,ridge),p(x,poleTop,ridge),.07,metal);
+    block(x,poleTop+.12,ridge,.236,.25,.236,metal);
+  }
   const red=material(0x903d3d),ivory=material(0xe2d9c5),blue=material(0x3d5169);
-  function flagStrips(x,y,z){
+  function flagStrips(x,y,z,pattern){
     for(let s=0;s<13;s++)for(let part=0;part<5;part++){
       const a=part/5,b=(part+1)/5;
-      const wave=t=>Math.sin(t*7)*.13+.16*t;
-      const yy=y-.90*s/13;
-      sheet(p(x+1.7*a,yy-.18*a,z+wave(a)),p(x+1.7*b,yy-.18*b,z+wave(b)),p(x+1.7*b,yy-.18*b-.074,z+wave(b)),p(x+1.7*a,yy-.18*a-.074,z+wave(a)),part<2&&s<7?blue:s%2?ivory:red,1);
+      const strength=.61+.22*Math.cos(x*3.61);
+      const wave=t=>t*(.33*Math.sin(t*5.2+x*1.9)+.12);
+      const reach=t=>1.85*t*strength;
+      const drop=t=>t*(.16+.28*Math.sin(t*2.5+x));
+      const yy=y-1.18*s/13;
+      sheet(p(x+reach(a),yy-drop(a),z+wave(a)),p(x+reach(b),yy-drop(b),z+wave(b)),p(x+reach(b),yy-drop(b)-.091,z+wave(b)),p(x+reach(a),yy-drop(a)-.091,z+wave(a)),pattern===0?(part<2&&s<7?blue:s%2?ivory:red):pattern===1?red:blue,1);
     }
   }
-  flagStrips(-10.4,peak+3.73,ridge);flagStrips(7.8,peak+3.65,ridge);
+  poles.forEach((x,i)=>flagStrips(x,poleTop-.17,ridge,[0,2,1,2,2,1,2,2][i]));
   for(const [mat,data] of skins){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data.xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));g.computeVertexNormals();
     const m=new T.Mesh(g,mat);group.add(m);
@@ -273,7 +313,10 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world) {
   function point(u,h,v){return p(centreX+cs*u+sn*v,base+h,centreZ-sn*u+cs*v);}
   function clearance(x,z){
     const [u,v]=local(x,z);
-    return group.visible&&Math.abs(u)<=span&&v>=front&&v<=back?base+roofY(v)+.18:-Infinity;
+    if(!group.visible||Math.abs(u)>span||v<front||v>back)return -Infinity;
+    if(Math.abs(v-ridge)<.22&&poles.some(x=>Math.abs(x-u)<.23))return base+poleTop+.27;
+    if(Math.abs(v-ridge)<1.18&&Math.abs(u)<13.56)return base+rimH+1.18;
+    return base+roofY(v)+.18;
   }
   return {setEnabled,group,point,base,roofTrees,clearance,meshes:group.children.length,instances:[...rows.values()].reduce((n,r)=>n+r.items.length,0)};
 };

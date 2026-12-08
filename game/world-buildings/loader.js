@@ -21,16 +21,19 @@
   }
   window.prepareWorldBuildings=async region=>{
     const names=[];
+    if(region==='winnipesaukee') names.push('eastern/shoreline.js');
     if(settlements.has(region)) names.push('districts.js');
     if(eastern.has(region)) names.push('eastern/eastern.js');
     if(western.has(region)) names.push('western/western.js');
     if(featured.has(region)) names.push('architecture/architecture.js');
     if(visitor.has(region)) names.push('visitor-sites-data.js','visitor-sites.js');
-    if(region==='alaska') names.push('mendenhall.js');
+    if(region==='surry') names.push('keene-relations/keene.js');
+    if(region==='acadia') names.push('acadia-hotel/hotel.js');
+    if(region==='alaska') names.push('mendenhall.js','skaters/skaters.js');
     if(region==='yellowstone') names.push('inn.js');
-    if(region==='yosemite') names.push('chapel.js');
+    if(region==='yosemite') names.push('chapel.js','ahwahnee/hotel.js');
     if(region==='lofoten') names.push('hamnoy/survey.js','hamnoy/settlement.js','hamnoy/rorbuer.js');
-    if(region==='winnipesaukee') names.push('lucknow/buildings.js');
+    if(region==='winnipesaukee') names.push('lucknow/buildings.js','eastern/weirs-pier.js');
     await Promise.all(names.map(script));
     if(settlements.has(region)) await window.prepareParkSettlements(region);
     if(region==='winnipesaukee') await window.prepareLucknowBuildings();
@@ -39,6 +42,9 @@
     const region=world.region, parts={};
     if(settlements.has(region)) parts.settlements=await window.installParkSettlements(T,scene,world);
     if(visitor.has(region)) parts.visitor=await window.installVisitorBuildings(T,scene,world);
+    if(region==='surry') parts.keeneRelations=await window.installKeeneRelations(T,scene,world,renderer,root+'keene-relations/');
+    if(region==='acadia') parts.acadiaHotel=await window.installAcadiaHotel(T,scene,world,renderer,root+'acadia-hotel/');
+    if(region==='alaska') parts.skaters=await window.installSkatersCabin(T,scene,world,renderer,root+'skaters/');
     if(western.has(region)) parts.western=await window.installWesternBuildings(T,scene,world,renderer,root+'western/');
     if(eastern.has(region)) {
       window.easternBuildingAssetBase=root+'eastern/assets/';
@@ -47,16 +53,17 @@
     if(featured.has(region)) parts.architecture=await window.installWorldArchitecture(T,scene,world,renderer,root+'architecture/');
     if(region==='yosemite') parts.chapel=window.installChapel(T,world,scene);
     if(region==='yellowstone' && scene.getObjectByName('Old Faithful Inn · steep timber roof') ) {
-      parts.inn=window.installOldFaithfulInn(T,scene,world);
+      parts.inn=window.installOldFaithfulInn(T,scene,world,await window.prepareOldFaithfulInn());
       parts.inn?.setEnabled(true);
     }
     const places={
-      surry:[['Keene airport hangars',3010,8306]],
+      surry:[['Keene airport hangars',3010,8306],['Keene Middle School',-1094,2135],['Keene Church of the Nazarene',-1613,2688],['The Keene Inn',804,4425]],
       moosehead:[['Greenville waterfront',11006,25905]],
       dixville:[['Balsams ski base lodge',-1709,593]],
-      alaska:[['Mendenhall Glacier Visitor Center',35,1756],['Civilian Conservation Corps shelter',287,2131]],
+      alaska:[['Mendenhall Glacier Visitor Center',35,1756],['Civilian Conservation Corps shelter',287,2131],['Skaters Cabin',-2666.98,2071.45]],
       canyon:[['Horseshoe Bend trailhead',699,277],['Trail shade pavilion',287,3]],
-      acadia:[['Bar Harbor waterfront',-1490,-7828]],
+      lofoten:[['Western Reine fishing quay',1487,4396]],
+      acadia:[['Bar Harbor waterfront',-1490,-7828],['The Acadia Hotel',-1374.1,-7408.1]],
       crater:[['Crater Lake Lodge',-1343,4030],['Steel Visitor Center',-782,5444]],
       yosemite:[['Yosemite Valley Chapel',2967,-807],['Curry Village',4705,-365],['The Ahwahnee',4510,-1338],['Yosemite Museum',3311,-1639]],
       swiss:[['Oeschinen mountain station',-2168,-116],['Underbärgli',609,-570]]

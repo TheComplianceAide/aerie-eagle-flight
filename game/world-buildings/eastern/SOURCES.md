@@ -2,7 +2,7 @@
 
 This preview adds registered roof imagery and architectural detail to the source buildings in four Aerie 0.39.0 worlds. The original world provides the footprints and elevations. Building appearance combines surveyed information with reconstruction. Colors, window treatments and porch forms on ordinary buildings are regional interpretations. An overhead survey cannot determine window paint or identify every door.
 
-## Coverage
+## Initial 0.39.0 survey coverage
 
 | 0.39.0 source world | Registered source features | Emitted geometry | Full exterior wall finish | Roof imagery applied | Articulated entrances | Roofs with added lidar geometry |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -32,3 +32,43 @@ Load eastern.js before the native building constructors run. It observes the ret
 Each world coverage receipt lists unique feature IDs, source groups, exclusions and triangle counts. The records columns are source ID, native group, source type, image-mapped roof faces, dimensional detail count, triangles, full-wall finish, window assemblies, articulated entrance and measured roof faces. launchProof records whether Mount Major focus actually initialized. The evidence uses Aerie commit 03264ffdcd16ee503e473a47b63d60d56a7a1ba5 and the runtime SHA256 in asset-manifest.json. Capture browsers used WebGL on Chrome/Metal. Mobile hardware was not exercised for this layer.
 
 Existing primary geometry can be inspected in the [Keene city renderer](https://github.com/TheComplianceAide/aerie-eagle-flight/blob/03264ffdcd16ee503e473a47b63d60d56a7a1ba5/game/keene-city.js), [lakeside renderer](https://github.com/TheComplianceAide/aerie-eagle-flight/blob/03264ffdcd16ee503e473a47b63d60d56a7a1ba5/game/lakeside.js), [detailed lake habitat](https://github.com/TheComplianceAide/aerie-eagle-flight/blob/03264ffdcd16ee503e473a47b63d60d56a7a1ba5/game/lake-habitat.js), and [Dixville landmarks](https://github.com/TheComplianceAide/aerie-eagle-flight/blob/03264ffdcd16ee503e473a47b63d60d56a7a1ba5/game/dixville-landmarks.js).
+
+The clock stage and arched belfry use rectified details of Artaxerxes’ July 2023 photograph of the United Church of Christ at 23 Central Square. The texture atlas is licensed under CC BY-SA 4.0. The four elevations share the photographed ornamental finish. [Photograph](https://commons.wikimedia.org/wiki/File:The_United_Church_of_Christ_in_Keene_23_Central_Square_Keene_NH_July_2023.jpg). [License](https://creativecommons.org/licenses/by-sa/4.0/).
+
+The two Rockwood landing buildings now load from their dedicated models, with the native and eastern copies suppressed. Roofs where canopy blocked a reliable registered image may use local repeating slate or metal material. Keene’s Surry Dam gatehouse now has coursed granite around its original openings. See the separate Rockwood and Hale House credits for those measured exteriors.
+
+## Winnipesaukee Pier
+
+The two mapped objects at Weirs Beach are Winnipesaukee Pier, built as Irwin’s dance hall in 1925, and its much smaller, separate covered boat slips. The second object carries the explicit OpenStreetMap values `building=roof` and `layer=1`. The waterfront code previously drew both as four-metre-high solid terminal buildings. The revision gives the ballroom its raised, stepped roof, measured principal ridge, service wings, multi-pane windows, restaurant terrace and supports. Three open blue canopies cover the slips. Their boat shapes, seating, sign artwork, furniture and hardware are representative. The sign was drawn with native canvas text. Both structures share 6 material batches with 4,579 triangles in total and reuse existing game textures.
+
+The 2015 USGS scan contains 30,620 returns in the sampled 120 × 110 m waterfront area. The main ballroom ridge and wing transitions were fitted using those heights and plan positions. The 2023 ortho and operator’s own aerial supply the later marina configuration. The three summer blue-canopy heights were estimated from photographs. The historic and aerial reference photographs are not included in the patch or the comparison film.
+
+* [Winnipesaukee Pier operator and its site photographs](https://www.winnipesaukeepier.com/)
+* [City of Laconia archival photo and history, page 23](https://www.laconianh.gov/Archive/ViewFile/Item/1420#page=23)
+* [USGS 3DEP 2015 lidar collection](https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017/ept.json)
+* [USDA 2023 NAIP source](https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP2023_CONUS/ImageServer)
+* [OpenStreetMap ballroom footprint](https://www.openstreetmap.org/way/1530143020) and [covered-slip footprint](https://www.openstreetmap.org/way/1530150290), © OpenStreetMap contributors, ODbL.
+
+## Alton, Weirs, Wolfeboro and Meredith lakefront buildings
+
+The previous native code constructs the Cate Park and Hesky structures with identical roofs, posts and rails. The rendering differs materially from the six-inch state ortho, the public bandstand operator’s photographs and the timber pavilion dedication photograph. The runtime preserves the original depot and station models and their authored signage and sash.
+
+| Native record | Site correction |
+| --- | --- |
+| wolfeboro gazebo | Registered the Cate Park bandstand on its actual roof center, approximately 2.8 m from the previous center. Rebuilt the octagonal stage, stepped stone footing, compound white columns and cornice, upper spindle frieze, entrance bays, bracketry and its photographed nameplate. Its full-open park frontage and three lower rail sections differ from the previous eight-sided stock shelter. |
+| hesky gazebo | Restored the open polygonal shoreline overlook at the source coordinates. Six-inch aerial imagery shows the exposed deck, with a paved path leading directly to it. Of 102 lidar returns within 2.62 m of center, none rises above 155.0 m. At this spot the shore is approximately 154 m. The terrace remains a navigable site with height-aware deck and edge rail detection. This is the origin of one named nonbuilding in the retained game-site inventory. |
+| hesky241 | The separately mapped building 90 m northwest is the timber pavilion dedicated by Meredith Rotary in 2019. Replaced its opaque house walls, sash and nearly flat roof with the measured branching footprint, crossing gable roofs, open timber bents, knee braces, queen/king-post connections and picnic tables. Site photography and the 2021/22 aerial agree on the crossing roof and open structure. Beam cross sections and table spacing are representative. |
+| Alton water bandstand | Kept the original 1928 marine structure, flag arrangement and painted landing. Replaced the generic roof surface with the site-registered optical roof reflectance and correctly oriented shingle courses. Added visible eave tails, lapped weatherboard courses and coping around open bays. |
+| Alton depot | Kept the National Register station’s 50 × 26 ft form, surveyed ridge, wraparound porch, bay and dormer. Added porch rafter ends and gable fascia, restored the pale shingle siding in the architectural photograph and mapped the native roof triangles to the state roof image. |
+| weirs pavilion | Kept the hipped roof, curved entrance, ticket-room and cupola geometry. Mapped the existing roof faces to registered optical reflectance and local shingle courses. Added exposed rafter tails, two eave gutters, downpipes and a small roof ventilation cap. The existing photographic lettering is retained. |
+
+## Sources
+
+* Wolfeboro Community Bandstand operator, [public photo collection](https://wolfeborobandstand.org/) and [detailed exterior](https://wolfeborobandstand.org/wp-content/uploads/2022/01/20210908_105059-50-percent-1024x768.jpg). Sign lettering is locally generated.
+* [Town of Meredith Hesky Park](https://meredithnh.gov/408/Hesky-Park), [Meredith Rotary’s construction and dedication account](https://portal.clubrunner.ca/2942/stories), [2019 dedication photo, page 5](https://www.dacdb.com/rotary/accounts/6910/Bulletins/4160/9-17-19%20Bulletin.pdf#page=5).
+* [NH GRANIT six-inch 2021/2022 imagery](https://nhgeodata.unh.edu/image/rest/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer) for the Alton, Wolfeboro and Hesky surfaces. The original archived responses, dimensions and source URLs remain in the local Alton depot and town-docks research directories. [USDA 2023 NAIP](https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP2023_CONUS/ImageServer) at Weirs.
+* [USGS New Hampshire 2015 lidar point cloud](https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017/ept.json). Full samples and provenance for the shoreline and station study are in the two lidar JSON receipts and NPZ point sets.
+* [Society of Architectural Historians Alton depot entry and exterior photo](https://sah-archipedia.org/buildings/NH-01-BE4), [National Register Station Record](https://npgallery.nps.gov/AssetDetail/NRIS/83001124), [Lakes Region Planning Commission inventory](https://lakesrpc.nh.gov/wp-content/uploads/2025/08/Alton-Historic-Resource-Inventory.pdf#page=32), [Town of Alton master plan](https://www.alton.nh.gov/forms/planning/2022%20Master%20Plan.pdf#page=138).
+* [Weirs Beach boardwalk rehabilitation report](https://evocloud-prod3-public.s3.us-east-2.amazonaws.com/meetings/47/attachments/695.pdf#page=16). The online reference images informed original geometry and are not shipped. Only one new WebP asset is shipped. It combines spatially registered roof reflectance with the game's own asphalt-shingle detail.
+
+Lake settlement roofs with mixed tree-and-roof image samples also use regional roofing. The main roof edges carry folded ridge caps, and existing house chimneys have modeled masonry and flashing at their native coordinates. Individual finishes on obscured houses are regional reconstructions.

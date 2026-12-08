@@ -241,6 +241,15 @@
       box(P,front+.02,.13,-.53,front+.13,2.24,.53,trim);
       box(P,front+.13,.16,-.44,front+.16,2.15,.44,0x75432f);
       box(P,front+.16,1.07,-.30,front+.18,1.99,.30,0x526f79);
+      // The eight outlying houses retain their original plans. A roofed entry
+      // has enclosed side returns, a timber deck, rail balusters and a stair.
+      for(const sign of [-1,1]){
+        box(P,front+.05,.08,sign*span-.065,front+1.33,1.06,sign*span+.065,paint);
+        box(P,front+.05,1.04,sign*span-.09,front+1.40,1.14,sign*span+.09,trim);
+        box(P,front+1.33,.12,sign*(span-.12)-.08,front+1.49,1.26,sign*(span-.12)+.08,trim);
+        for(let st=0;st<3;st++)box(P,front+1.52+st*.31,-.62,sign*(span-.1)-.07,front+1.58+st*.31,1.01-st*.18,sign*(span-.1)+.07,trim);
+      }
+      for(let st=0;st<3;st++)box(P,front+1.50+st*.31,-.54,-span+.10,front+1.84+st*.31,.12-st*.17,span-.10,0xa5987d);
       const foundation=kind==='c'&&corners[0]<water+2.5;
       for(const v of [-w,w]){
         face(0,[P(-l,0,v),P(l,0,v),P(l,h,v),P(-l,h,v)],paint,.46,.42);
@@ -277,6 +286,13 @@
         face(0,[P(u,h,-w),P(u,h,w),P(u,h+rise,0)],paint,.46,.42);
         const outside=u+Math.sign(u)*.035,frame=(a,b,y1,y2,d,color)=>face(2,[P(outside+Math.sign(u)*d,y1,a),P(outside+Math.sign(u)*d,y1,b),P(outside+Math.sign(u)*d,y2,b),P(outside+Math.sign(u)*d,y2,a)],color);
         if(kind!=='g')for(const v of [-w*.46,w*.46]){frame(v-.49,v+.49,1.04,2.2,0,trim);frame(v-.40,v+.40,1.13,2.11,.015,0x62727a);}
+      }
+      if(kind==='h'){
+        // Snow-shedding metal roof bays follow the actual ridge direction.
+        for(const side of [-1,1])for(let u=-l+.28;u<l;u+=.58){
+          const foot=w+.23,cap=h+rise+.055,eave=h-.09;
+          face(2,[P(u-.045,eave,side*foot),P(u+.045,eave,side*foot),P(u+.045,cap,0),P(u-.045,cap,0)],0x888f8d);
+        }
       }
       if(kind==='c'||kind==='h'){
         const u=l*.46,v=w*.27,base=h+rise*(1-Math.abs(v)/w)-.15;

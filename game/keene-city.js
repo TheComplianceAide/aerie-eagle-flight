@@ -17,6 +17,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     smooth: {roughness:.76},
     glass: {roughness:.24},
     churchBoards: {roughness:.82},
+    belfry: {file:'world-buildings/eastern/assets/keene-belfry.webp',roughness:.88},
     marquee: {roughness:.5}
   };
   const detail=window.makeBuildingFittings(T,scene);
@@ -239,6 +240,14 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
       for(const u of [-2.30,2.30]){panel(plane,u-.11,u+.11,23.12,27.79,2.64,trim);panel(plane,u-.20,u+.20,27.58,27.76,2.67,sill);}
       panel(plane,-2.99,2.99,23.09,23.23,3.01,trim);
       for(let k=-8;k<=8;k++)panel(plane,k*.32-.033,k*.32+.033,22.65,23.14,3.01,trim);
+      // The photographed Roman dial, scrollwork and arched bell opening sit
+      // inside the existing modeled cornices and corner pillars on each face.
+      const inset=(wide,bottom,height,depth,left,right)=>{
+        const points=[plane(-wide,bottom,depth),plane(wide,bottom,depth),plane(wide,bottom+height,depth),plane(-wide,bottom+height,depth)];
+        face('belfry',color(0xfffdfa),points,[[left,.015],[right,.015],[right,.985],[left,.985]]);
+      };
+      inset(2.74,17.91,3.93,3.278,.004,.496);
+      inset(1.65,22.80,4.02,2.81,.505,.995);
       // Recessed joints and dentils on the clock stage.
       for(let j=0;j<4;j++)for(const u of [-2.78,2.78])panel(plane,u-.27,u+.27,17.46+j*.88,17.49+j*.88,3.189,joint);
     }

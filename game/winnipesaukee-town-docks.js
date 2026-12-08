@@ -84,6 +84,10 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
     round('metal',x,y+2.64,z,y+2.79,.26,.07,0x3a4546,6);
   }
   function pavilion(x,z,r){
+    if(window.shorelineSites){
+      sites[village].shoreArchitecture=window.shorelineSites.town(T,scene,village,x,z,r,elevation,caps);
+      return;
+    }
     const floor=elevation(x,z)+.32,eave=floor+2.80,peak=eave+2.75,n=8,ring=[];
     for(let i=0;i<n;i++){const a=(i+.5)*2*Math.PI/n;ring.push([x+r*Math.sin(a),z+r*Math.cos(a)]);}
     round('stone',x,floor-.52,z,floor,r*.97,r,0xbcbaac,8);
@@ -206,6 +210,7 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
     village=name;site.docks.forEach(finger);site.quays.forEach(quay);
     site.cars.forEach(parked);
     site.boats.forEach((row,i)=>boat(row,i,name));
+    if(window.shorelineSites&&name==='wolfeboro')site.gazebo=[7368.6,-243.9];
     if(site.gazebo)pavilion(...site.gazebo,site.gazeboRadius);
     for(const path of site.paths)pathStrip(path,1.7);
     for(const seat of site.benches)bench(seat);
@@ -259,7 +264,7 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
       const dx=x-b.x,dz=z-b.z,u=(dx*b.dx+dz*b.dz)/b.length,v=(dz*b.dx-dx*b.dz)/b.beam;
       if(Math.abs(u)<.5&&Math.abs(v)<.45-.36*Math.max(0,2*u))y=Math.max(y,(b.nodes[0]?.position.y??level)+(Math.abs(u)<.3?b.high:.48));
     }
-    for(const c of caps){const dist=Math.hypot(x-c.x,z-c.z);if(dist<c.r)y=Math.max(y,c.eave+(c.peak-c.eave)*(1-dist/c.r));}
+    for(const c of caps){if(c.support){y=Math.max(y,c.support(x,z));continue;}const dist=Math.hypot(x-c.x,z-c.z);if(dist<c.r)y=Math.max(y,c.eave+(c.peak-c.eave)*(1-dist/c.r));}
     return y;
   }
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;

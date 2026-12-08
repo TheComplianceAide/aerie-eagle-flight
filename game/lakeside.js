@@ -1,6 +1,7 @@
 // Simplified buildings follow footprint centers, bearings, and dimensions.
 // Local aerial color is retained on pitched roofs. Piers follow mapped paths.
 window.addLakesideBuildings=function addLakesideBuildings(T,scene,data,elevation,waterLevel){
+  if(!data.rockwoodPart&&window.splitRockwoodBuildings?.accepts(data))return window.splitRockwoodBuildings(T,scene,data,elevation,waterLevel,addLakesideBuildings);
   const groups=new Map(),blocks=new Map(),loader=new T.TextureLoader(),step=48;
   const detail=window.makeBuildingFittings(T,scene);
   const key=(x,z)=>(x+3000)*8192+z+3000;

@@ -2,7 +2,8 @@
 window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
   const {tiles,settlement:stockSettlement,features,launches,landmarks:stockLandmarks}=window.WINNIPESAUKEE_WATERFRONT;
   const settlement=depot?{...stockSettlement,buildings:stockSettlement.buildings.filter(([polygon])=>!depot.exactBox(polygon))}:stockSettlement;
-  const landmarks=arrival?[...stockLandmarks,arrival]:stockLandmarks;
+  const initialLandmarks=arrival?[...stockLandmarks,arrival]:stockLandmarks;
+  const landmarks=window.makeWeirsPier?[...initialLandmarks,{name:'Winnipesaukee Pier',x:-12459,z:-3528,discoveryRadius:95,approach:[-12420,-3465,-12459,-3517,24,0,9]}]:initialLandmarks;
   const {smoothstep,lerp}=T.MathUtils;
   const decode=string=>Uint8Array.from(atob(string),c=>c.charCodeAt(0));
   const surveys=tiles.map(tile=>({...tile,grid:new Int16Array(decode(tile.heights).buffer)}));
@@ -764,6 +765,7 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
       batch(mat,round?column:unit,m);
     }
     function section(mat,center,faces){
+      if(window.shorelineSites?.roofBatch(T,mat,center,faces,sections,materials))return;
       if(!sections.has(mat))sections.set(mat,{p:[],uv:[]});
       const {p,uv}=sections.get(mat);
       for(const face of faces)for(const i of (face.length===4?[0,1,2,0,2,3]:[0,1,2])){
@@ -981,7 +983,8 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
       beam('bronze',[x+.04,y+3.28,z],[x+.04,y+3.57,z],.23,true);
       beam('bronze',[x-.15,y+3.16,z],[x-.30,y+2.85,z+.11],.124,true);
     }
-    for(const coords of weirs.terminal||[]){
+    const historicPier=window.makeWeirsPier?.(T,root,weirs.terminal,waterLevel);
+    if(!historicPier)for(const coords of weirs.terminal||[]){
       const f=footprint(coords),base=waterLevel+.76,top=base+4.1;
       f.box('timber',0,base,0,f.length+.3,.17,f.width+.3);
       f.box('cream',0,base+2.0,0,f.length,4.12,f.width);
@@ -1073,6 +1076,7 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
           [a[0]+ox+dx*u,level+.82,a[1]+oz+dz*u],.22);
       }
     }
+    window.shorelineSites?.waterfront(T,root,features,elevation,waterLevel,stationRoof);
     for(const [mat,{p,uv}] of sections){
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -1084,7 +1088,7 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
       instances.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.computeBoundingSphere();root.add(mesh);
     }
     return (x,z)=>{
-      let y=Math.max(vesselHeight(x,z),dockHeight(x,z),arrowHeight(x,z),stationRoof(x,z),depotRoof?.(x,z)??-Infinity);
+      let y=Math.max(vesselHeight(x,z),dockHeight(x,z),arrowHeight(x,z),stationRoof(x,z),depotRoof?.(x,z)??-Infinity,historicPier?.(x,z)??-Infinity);
       for(const o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r)y=Math.max(y,o.y);
       return y;
     };

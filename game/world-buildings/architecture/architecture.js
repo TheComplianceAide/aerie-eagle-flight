@@ -256,7 +256,203 @@ models.crater=({T,scene,face,photo,beam,box,tag,elevation,originals,tex})=>{
  });
 };
 
-models.dixville=({T,scene,face,photo,beam,box,tag})=>{
+// Surveyed extensions to the former Beaver Lodge and its neighboring
+// wood-shingled garage. Positions use the native 2015 laser roof frames.
+function finishHaleBuildings({T,scene,world,face,beam,box,tag,originals,tex}){
+ const house=(u,y,v)=>[6+Math.cos(.445)*u-Math.sin(.445)*v,y,-224.4+Math.sin(.445)*u+Math.cos(.445)*v];
+ const garage=(u,y,v)=>[44.35+Math.cos(.767)*u-Math.sin(.767)*v,y,-194.45+Math.sin(.767)*u+Math.cos(.767)*v];
+ const light=0xd2cbb6,white=0xe1dccd,dark=0x796c57;
+ const roof=scene.getObjectByName('Hale House · gray asphalt shingles');
+ if(roof){
+  const original=roof.material,material=original.clone(),registered=tex('world-buildings/architecture/hale-roof.webp');
+  registered.wrapS=registered.wrapT=T.ClampToEdgeWrapping;
+  material.color.setHex(0xffffff);material.roughness=.88;material.emissive.setHex(0x2b2926);
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.haleRegisteredRoof={value:registered};
+   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 haleRoofP;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nhaleRoofP=position;');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 haleRoofP;\nuniform sampler2D haleRegisteredRoof;')
+    .replace('#include <map_fragment>',`#include <map_fragment>
+      float grain=clamp(dot(diffuseColor.rgb,vec3(.27,.55,.18)),.05,1.);
+      if(haleRoofP.x<27.){
+        vec2 uv=vec2((haleRoofP.x+14.)/38.,(-208.-haleRoofP.z)/32.);
+        vec3 measured=texture2D(haleRegisteredRoof,clamp(uv,0.,1.)).rgb;
+        diffuseColor.rgb=(vec3(.170,.169,.161)+.31*measured)*(.69+1.32*grain);
+      }else{
+        diffuseColor.rgb=vec3(.206,.209,.194)*(.68+1.42*grain);
+      }
+      vec2 xu=haleRoofP.xz-(haleRoofP.x<27.?vec2(6.,-224.4):vec2(44.35,-194.45));
+      vec2 ax=haleRoofP.x<27.?vec2(.90261,.43045):vec2(.71999,.69401);
+      float along=dot(xu,ax),across=dot(xu,vec2(-ax.y,ax.x));
+      float row=across/.171,column=along/.36+mod(floor(row),2.)*.5;
+      float fine=1.-smoothstep(.16,.70,max(fwidth(row),fwidth(column)));
+      float lap=1.-smoothstep(.0,.085,fract(row)),slot=1.-smoothstep(.012,.049,abs(fract(column)-.5));
+      diffuseColor.rgb*=1.-fine*(.22*lap+.13*slot*(1.-smoothstep(.24,.96,fract(row))));`);
+  };
+  material.customProgramCacheKey=()=> 'measured-hale-asphalt-v1';
+  originals.push({apply:on=>{roof.material=on?material:original;},dispose(){material.dispose();}});
+  tag('registered Hale roof and dormer surfaces');
+ }
+ // The same documented wood shingles cover the lodge, dormers and garage.
+ const walls=scene.getObjectByName('Hale House · weathered wood shingles');
+ if(walls){
+  const old=walls.material,shakes=old.clone(),map=tex('world-buildings/architecture/hale-cedar.webp');
+  shakes.map=shakes.emissiveMap=shakes.bumpMap=map;shakes.color.setHex(0xffffff);
+  shakes.emissive.setHex(0x302c25);shakes.bumpScale=.036;shakes.roughness=.91;shakes.needsUpdate=true;
+  originals.push({apply:on=>{walls.material=on?shakes:old;},dispose(){shakes.dispose();}});
+  tag('individually weathered cedar shake elevations',2);
+ }
+ function rail(f,a,b,v,lo,hi){
+  for(const h of [lo+.11,hi])beam(f(a,h,v),f(b,h,v),.085,.085,white);
+  const n=Math.max(1,Math.round((b-a)/.95));
+  for(let i=0;i<n;i++){
+   const x=a+(b-a)*i/n,X=a+(b-a)*(i+1)/n;
+   beam(f(x,lo+.16,v),f(X,hi-.05,v),.052,.045,light);
+   beam(f(x,hi-.05,v),f(X,lo+.16,v),.052,.045,light);
+  }
+ }
+ // The north porch in the Register photograph has an actual crossed railing
+ // between structural posts. The 2000 porch replaced an earlier porte-cochere.
+ const posts=[-12.05,-8.95,-5.8,-2.65,.45];
+ for(const u of posts){
+  box(house,u,-7.54,569.53,569.81,.35,.36,0xb8b4a5);
+  box(house,u,-7.54,569.80,570.45,.285,.28,white);
+  box(house,u,-7.54,570.45,572.52,.205,.205,white);
+  box(house,u,-7.54,572.49,572.66,.39,.34,light);
+ }
+ for(const [i,j] of [[0,1],[1,2],[3,4]])rail(house,posts[i]+.12,posts[j]-.12,-7.56,569.62,570.58);
+ beam(house(-12.46,572.61,-7.78),house(.8,572.61,-7.78),.24,.24,white);
+ beam(house(-12.46,569.62,-7.84),house(.8,569.62,-7.84),.22,.17,0xc7c3b6);
+ for(let a=-12.3;a<.8;a+=.23)face('paint',Math.round((a+12.3)/.23)%3===1?0xa18c72:0x9b856c,[house(a,569.617,-7.77),house(a+.217,569.617,-7.77),house(a+.217,569.617,-5.42),house(a,569.617,-5.42)],[[a/3,0],[(a+.217)/3,0],[(a+.217)/3,1],[a/3,1]]);
+ tag('north entrance gallery with photographed crossed rails');
+ // Enclosed lake porch. Continuous sill, insulated panels and actual caps
+ // surround the documented wall of windows. Native pane centers are retained.
+ const coords=[];for(let u=-9.32;u<7.5;u+=1.04)if(Math.abs(u+1.18)>=1.02)coords.push(u);
+ const v=7.96,darkGlass=[0x5d7077,0x6b797b,0x52646a,0x697c80];
+ box(house,-1.26,v,570.07,570.24,17.73,.14,0xb0aa94);
+ box(house,-1.26,v,570.92,571.08,17.73,.20,white);
+ box(house,-1.26,v,573.17,573.34,17.73,.22,white);
+ for(const [i,u] of coords.entries()){
+  const l=u-.465,r=u+.465,lo=571.115,mid=572.11,hi=573.115;
+  // Glass sits a full reveal behind the external casing. Varied cool and
+  // warm panes reflect the low north-country sky across the long elevation.
+  face('metal',darkGlass[i%4],[house(l,lo,v+.085),house(r,lo,v+.085),house(r,mid,v+.085),house(l,mid,v+.085)]);
+  face('metal',i%4===2?0x7c827c:0x849291,[house(l,mid,v+.087),house(r,mid,v+.087),house(r,hi,v+.087),house(l,hi,v+.087)]);
+  for(const x of [l-.038,r+.038])beam(house(x,lo-.045,v+.12),house(x,hi+.04,v+.12),.068,.105,white);
+  for(const h of [lo,mid,hi])beam(house(l-.035,h,v+.13),house(r+.035,h,v+.13),.066,.092,white);
+  for(let q=1;q<=2;q++)beam(house(l+(r-l)*q/3,mid+.025,v+.112),house(l+(r-l)*q/3,hi-.028,v+.112),.019,.025,light);
+  beam(house(l,mid+.49,v+.113),house(r,mid+.49,v+.113),.019,.025,light);
+  box(house,u,v,570.28,570.88,.98,.095,0x9e8a70,'wood');
+  for(const x of [l,r])beam(house(x,570.29,v+.052),house(x,570.88,v+.052),.048,.045,0xbbaa8a);
+ }
+ const door=-1.18;
+ box(house,door,8.03,570.12,572.69,1.55,.15,0xafa58b);
+ for(const s of [-1,1]){
+  box(house,door+s*.344,8.125,570.13,572.63,.64,.075,white);
+  box(house,door+s*.344,8.178,571.04,572.55,.49,.037,0x657b7c,'metal');
+  box(house,door+s*.344,8.178,570.30,570.89,.50,.037,0xbeb39d);
+  beam(house(door+s*.596,571.81,8.21),house(door+s*.10,571.81,8.21),.035,.046,light);
+ }
+ for(let u=-10.31;u<7.8;u+=.62){
+  beam(house(u,574.67,7.70),house(u,574.98,8.25),.115,.16,0x938571,'wood');
+ }
+ for(const [a,b] of [[-10.56,8.03],[7.07,14.0]]){
+  const vv=a>0?4.45:8.15,hh=a>0?572.96:575.10;
+  beam(house(a,hh-.09,vv),house(b,hh-.09,vv),.19,.145,white);
+ }
+ tag('full-width enclosed lake porch',1);
+ // The connected north shed dormer had been roofed yet lacked its frontal
+ // opening. The central glazing fills the wall under the measured roof.
+ for(const u of [-2.68,-1.10,.48,2.06]){
+  box(house,u,-5.79,573.86,575.47,1.38,.12,light);
+  box(house,u,-5.88,573.96,575.37,1.22,.06,0x687676,'metal');
+  beam(house(u,573.96,-5.925),house(u,575.38,-5.925),.048,.043,white);
+  beam(house(u-.60,574.70,-5.925),house(u+.60,574.70,-5.925),.044,.043,white);
+ }
+ for(const [u,v,h] of [[-5.06,-.92,579.24],[8.73,1.73,577.28]]){
+  box(house,u,v,h-.06,h+.035,.91,1.12,0x8d8878);
+  for(const offset of [-.19,.19])box(house,u+offset,v,h+.035,h+.16,.255,.40,0xa4765f);
+ }
+ // Brick coursing wraps both exposed chimneys. Alternating joints stay
+ // continuous around corners, with the surveyed cap at its original level.
+ for(const [u,v,w,d,h] of [[-5.06,-.92,.66,.98,579.24],[8.73,1.73,.65,.84,577.28]]){
+  const color=[0xa97258,0x966451,0xa16e57,0xb17f66,0x976852];
+  for(let side=0;side<4;side++){
+   const len=side%2?d:w,pp=(x,y)=>{
+    const t=side===0?[u+x,v+d/2+.018]:side===1?[u+w/2+.018,v-x]:side===2?[u-x,v-d/2-.018]:[u-w/2-.018,v+x];
+    return house(t[0],y,t[1]);};
+   for(let row=0;row<20;row++){
+    const y=h-.13-row*.083;
+    for(let x=-len/2-(row%2)*.116;x<len/2;x+=.236){
+     const a=Math.max(x+.009,-len/2),b=Math.min(len/2,x+.23);if(b-a<.015)continue;
+     const k=Math.abs(row*7+Math.round(x*9)+side)%5;
+     face('paint',color[k],[pp(a,y-.071),pp(b,y-.071),pp(b,y),pp(a,y)]);
+    }
+   }
+  }
+ }
+ const vent=[4.67,-3.68];
+ for(const s of [-1,1])for(let n=0;n<5;n++)beam(house(vent[0]-.46,576.95+n*.13,vent[1]+s*.54),house(vent[0]+.46,576.95+n*.13,vent[1]+s*.54),.063,.07,0xa8aaa2,'metal');
+ box(house,vent[0],vent[1],577.83,577.97,1.21,1.33,0xb7bab4,'metal');
+ tag('connected dormer glazing and kitchen exhaust');
+ // Mid-century, two-vehicle garage. The gable and bay dimensions follow
+ // the measured native shell. The panel pattern is a period interpretation.
+ const gf=(u,h,v)=>garage(-v,h,u);
+ const front=3.52;
+ for(const u of [-1.55,1.55]){
+  const low=570.15,high=572.69,wide=2.67;
+  box(gf,u,front,low-.04,high+.09,wide+.23,.145,0xbeb9a8);
+  box(gf,u,front+.085,low+.024,high-.06,wide-.11,.08,0xc8c5b5);
+  for(let row=0;row<4;row++){
+   const lo=low+.10+row*.60;
+   for(let col=0;col<4;col++){
+    const X=u+(col-1.5)*.625,span=.52;
+    box(gf,X,front+.145,lo+.045,lo+.485,span+.045,.037,0xc0bcab);
+    box(gf,X,front+.168,lo+.09,lo+.44,span-.022,.015,row===3?0x596b68:0xe5e0c9);
+   }
+   beam(gf(u-wide/2+.08,lo-.01,front+.146),gf(u+wide/2-.08,lo-.01,front+.146),.032,.032,0xa9a596);
+  }
+  beam(gf(u-.16,570.97,front+.20),gf(u+.16,570.97,front+.20),.047,.065,0x5b5d54,'metal');
+ }
+ for(const u of [-3.17,0,3.17])box(gf,u,front+.01,569.98,572.89,.17,.20,0xe1dacc);
+ beam(gf(-3.21,572.82,front+.075),gf(3.21,572.82,front+.075),.18,.20,white);
+ for(const side of [-1,1])for(let k=0;k<2;k++){
+  const v=side*3.80,lo=573.24;
+  beam(garage(k?3.68:-3.68,lo,v),garage(k?3.68:-3.68,575.39,0),.145,.17,white);
+ }
+ for(const s of [-1,1]){
+  const v=s*3.52;
+  beam(garage(-3.56,573.16,v+s*.22),garage(3.56,573.16,v+s*.22),.20,.15,white);
+ }
+ // Fan-shaped unpaved approach: connect the measured twin-bay threshold to
+ // the pale lane extending SE from the house on the 2023 public ortho.
+ const terrain=new Set();
+ scene.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material])if(m?.isShaderMaterial&&m.uniforms?.balsamsParkland&&m.fragmentShader.includes('float skyView=occ.g,relief='))terrain.add(m);});
+ for(const m of terrain){
+  const before=m.fragmentShader,key='float skyView=occ.g,relief=';
+  const enabled={value:1};m.uniforms.haleApproach=enabled;
+  m.fragmentShader='uniform float haleApproach;\n'+before.replace(key,`
+   vec2 haleDelta=xz-vec2(44.35,-194.45);
+   float hu=dot(haleDelta,vec2(.71999,.69401)),hv=dot(haleDelta,vec2(-.69401,.71999));
+   float huDist=-hu-3.23,hle=10.68;
+   float width=3.22+.112*huDist;
+   float entrance=smoothstep(-.45,.48,huDist)*(1.-smoothstep(hle-2.3,hle+.8,huDist))
+    *(1.-smoothstep(width-.50,width+.38,abs(hv)))*haleApproach;
+   if(entrance>0.){
+    vec4 grit=soilCapture(sod,xz*.86+vec2(.28,.64),10.);
+    float wheel=.5+.5*smoothstep(.15,.8,1.-abs(abs(hv)-1.07));
+    vec3 sand=vec3(.53,.501,.448)*( .85+.37*lum(grit.rgb))*(1.-.08*wheel);
+    c=mix(c,sand,.80*entrance);
+   }
+   float skyView=occ.g,relief=`);m.needsUpdate=true;
+  originals.push({apply:on=>{enabled.value=on?1:0;},dispose(){m.fragmentShader=before;delete m.uniforms.haleApproach;m.needsUpdate=true;}});
+ }
+ tag('two-bay wood-shingled garage and approach');
+}
+
+models.dixville=ctx=>{
+ const {T,scene,face,photo,beam,box,tag}=ctx;
+ finishHaleBuildings(ctx);
  const subroof=scene.getObjectByName('Hampshire House · copper-red clay roofs');if(!subroof)return;
  const g=subroof.geometry,attr=g.attributes.position,idx=g.index,kmax=idx?idx.count:attr.count;
  const pt=i=>{const a=idx?idx.getX(i):i;return [attr.getX(a),attr.getY(a),attr.getZ(a)];};
@@ -326,17 +522,16 @@ models.dixville=({T,scene,face,photo,beam,box,tag})=>{
  }
 };
 
-models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
+models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
  const house=scene.getObjectByName('Lakeside camp cabin');if(!house)return;
  house.updateWorldMatrix(true,false);const p=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(house.matrixWorld).toArray();
- // The measured sheet roof on the archival cabin has longitudinal folds and
- // silver galvanized ends. Keep its photographed off-white overcast color.
+ // Estimated standing seams on the cabin’s pale metal roof follow its existing pitch.
  const rb=-2.98,rf=2.99,half=2.33,h=2.38,r=.73;
  for(const side of [-1,1])for(let i=0;i<13;i++){const z0=rb+i*.46,z1=Math.min(rf,z0+.46);if(z0>=rf)continue;
   const edges=[0,.060,.104,.355,.411,.46].map(x=>Math.min(z0+x,z1)),ds=[.010,.019,.008,.010,.019,.01];
   for(let j=1;j<edges.length;j++){const plane=(x,e,d)=>p(side*x,h+r*(1-x/half)+d,e);
    const A=plane(.04,edges[j-1],ds[j-1]),B=plane(half,edges[j-1],ds[j-1]),C=plane(half,edges[j],ds[j]),D=plane(.04,edges[j],ds[j]);
-   face('metal',[0xc2c3b8,0xbec0b6,0xd3d1c4,0xc4c3b5,0xbbbdb3][j-1],[A,B,C,D]);
+   face('metal',[0xc6c8be,0xc6c7bc,0xcbccc1,0xc6c7bb,0xc1c3b8][j-1],[A,B,C,D]);
   }
   tag('three-dimensional galvanized roofing sheets');
  }
@@ -347,32 +542,131 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
   const x=side*2.045;face('paint',[0xc5c0a7,0xcdc9b3,0xc9c7b0,0xcecbb9][i%4],[p(x,low,z),p(x,low,z+.229),p(x,hi,z+.229),p(x,hi,z)]);
  }
  for(const x of [-1.85,0,1.86])for(const z of [-2.4,-.5,1.7]){box(p,x,z,-.43,-.16,.25,.24,0x6b5742,'wood');tag('footing timbers');}
- // Rebuild the peeled stair logs' weathered cut surfaces with end rings and
- // radial checks. Close widths align to the source model and are never doubled.
- for(let i=0;i<3;i++){const z=2.72+.22+i*.235,Y=-.134-i*.165,x=1.99-i*.09,R=.119+i*.007;
-  for(const side of [-1,1]){const xx=side*(x+.008);for(let n=0;n<24;n++){const a=n/24*Math.PI*2,b=(n+1)/24*Math.PI*2,sp=(r,t)=>p(xx,Y+r*Math.sin(t),z+r*Math.cos(t));for(let j=1;j<=4;j++){const inner=(j-1)*R/4,outer=j*R/4;
-   face('log',[0xaf9573,0xc6b294,0xb59b77,0x846f55][j-1],[sp(inner,a),sp(inner,b),sp(outer,b),sp(outer,a)]);}}tag('exposed peeled-timber ends');}}
- // A true contact shadow beneath the overhang shades the cabin's covered length.
- // The same stock deck still provides collision and reaches the landing.
- // The archival photograph records matte pale sheet cladding with a wrinkled
- // weathered lower seam. Apply sampled empty cladding to the native front
- // around the existing door and window, preserving both openings.
- for(const side of [-1,1]){
-  for(let i=0;i<8;i++){const a=-2.74+i*4.02/8,b=-2.74+(i+1)*4.02/8,s=side*2.062;
-   photo(4,[p(s,.34,a),p(s,.34,b),p(s,2.275,b),p(s,2.275,a)],i%2?0xe5ddcf:0xeae2d6,[.04,.18,.94,.99]);
-   photo(5,[p(s,.008,a),p(s,.008,b),p(s,.34,b),p(s,.34,a)],0xd4c9af,[.1,.0,.91,.65]);
+ // Three split spruce courses rest at different depths. The flattened exposed
+ // crowns, radial saw checks, knots and irregular ends are new geometry.
+ const sliceUV=(tile,u,v)=>[(tile%4*512+8+495*u)/2048,1-(Math.floor(tile/4)*256+8+239*(1-v))/768];
+ const seeded=(u,v)=>{const f=Math.sin(u*131.73+v*29.83)*43758.545;return f-Math.floor(f);};
+ const courses=[
+   {z:2.915,y:-.125,r:.147,pieces:[[-2.065,-1.04],[-1.012,1.49]]},
+   {z:3.175,y:-.294,r:.156,pieces:[[-1.975,-1.58],[-1.556,-.57],[-.54,1.58]]},
+   {z:3.455,y:-.453,r:.149,pieces:[[-2.09,-.99],[-.965,1.63]]}
+ ];
+ const ringN=22;
+ for(const [i,course] of courses.entries())for(const [j,[start,end]] of course.pieces.entries()){
+  const {z,y,r}=course,seed=i*37+j*13+2,len=end-start,segments=Math.ceil(len/.18);
+  const material=[0xe5e0d2,0xd8d2c7,0xe6e0d0,0xcac5b8][(i+j)%4];
+  const shell=(t,a)=>{
+   const sw=Math.sin(a),cw=Math.cos(a),slide=t*len;
+   const axisZ=z+.023*Math.sin(t*3.2+seed*1.32)+.017*(t-.5), axisY=y+.014*Math.sin(t*4.6+seed)+.013*(t-.5);
+   const radius=r*(.94+.12*t+.045*Math.sin(slide*7.4+seed)+.045*Math.cos(a*3.0+seed+slide*.74)+.017*Math.sin(7*a+slide*1.8));
+   let hh=radius*sw,cut=r*(.58+.055*Math.sin(t*5+seed))+(cw*r)*(.12+.08*Math.sin(seed));
+   hh=Math.min(hh,cut);
+   const cutEnd=t<.001||t>.999?(.013*Math.sin(3*a+seed)+.007*Math.cos(7*a+seed*.5)):0;
+   return [start+t*len+cutEnd,axisY+hh,axisZ+radius*cw];
+  };
+  for(let k=0;k<segments;k++){const l=k/segments,h=(k+1)/segments;for(let n=0;n<ringN;n++){
+   const a=n/ringN*Math.PI*2,b=(n+1)/ringN*Math.PI*2,pts=[shell(l,a),shell(h,a),shell(h,b),shell(l,b)],w=n/ringN;
+   const top=Math.sin((a+b)/2)>.52,shade=top?0xf6f1df:material;
+   face('photo',shade,pts.map(v=>p(...v)),[[l,w],[h,w],[h,(n+1)/ringN],[l,(n+1)/ringN]].map(([u,v])=>sliceUV(7,.04+.92*u,.03+.92*v)));
+  }}
+  for(const t of [0,1]){
+   const mid=shell(t,0);const X=mid[0]+(t?1:-1)*.006,Z=(shell(t,0)[2]+shell(t,Math.PI)[2])/2,Y=(shell(t,Math.PI/2)[1]+shell(t,1.5*Math.PI)[1])/2;
+   const radial=(k,a)=>{const e=shell(t,a),fade=k*(1+.016*Math.sin(3*a+1.1));return p(X+(e[0]-mid[0])*k,Y+(e[1]-Y)*fade,Z+(e[2]-Z)*fade);};
+   for(let n=0;n<ringN;n++){const a=n/ringN*Math.PI*2,b=(n+1)/ringN*Math.PI*2;
+    for(let q=1;q<=9;q++){const b0=(q-1)/9,b1=q/9-.014;
+     face('log',q%3===1?0xb69b77:0xc6ae88,[radial(b0,a),radial(b0,b),radial(b1,b),radial(b1,a)]);
+     face('log',q%2?0x9d8668:0xb59d7c,[radial(b1,a),radial(b1,b),radial(q/9,b),radial(q/9,a)]);
+    }}
+   for(let k=0;k<3;k++){const a=seed+.3+k*2.02;face('log',0x685949,[radial(.15+.14*k,a),radial(.95,a-.026),radial(.98,a+.018)]);}
   }
-  tag('photographed full-side cladding');
+
+  // Small ragged strips of old outer bark remain on the forward faces, broken apart by cuts and wear.
+  for(let k=0;k<3;k++){const from=.05+.21*k+.07*seeded(seed,k+17),to=Math.min(.98,from+.12+.16*seeded(seed,k+22)),A=.04+(.13*k)+.11*seeded(seed,k+3);
+   const P=(t,a)=>{const q=shell(t,a);q[2]+=.004*Math.cos(a);q[1]+=.004*Math.sin(a);return p(...q);};
+   const steps=6;for(let n=0;n<steps;n++){const l=from+(to-from)*n/steps,r=from+(to-from)*(n+1)/steps,breadth=(t)=>.15*Math.sin((t-from)/(to-from)*Math.PI)+.025*Math.sin(t*36+seed);
+    face('log',k===1?0x857760:0x94856a,[P(l,A),P(r,A+.012),P(r,A+breadth(r)),P(l,A+breadth(l))]);}
+  }
+  // Narrow longitudinal splits follow the direction of the fibres and taper out.
+  for(let k=0;k<3;k++){const a=.04+k*.60+seeded(seed,k)*.32,lo=.05+seeded(k,seed)*.34,hi=Math.min(.98,lo+.25+.30*seeded(seed+4,k));
+   const P=(t,aa)=>{const q=shell(t,aa);q[2]+=.0035*Math.cos(aa);q[1]+=.004;return p(...q);};
+   face('log',0x5c5142,[P(lo,a),P((lo+hi)*.5,a-.027),P(hi,a+.012),P((lo+hi)*.5,a+.035)]);
+  }
  }
- const z=1.296,parts=[[-2.035,-.25,.03,2.25],[-.25,.70,2.12,2.26],[.70,2.035,.02,.78],[.70,2.035,1.83,2.26]];
- // On the rear wall the porch casts a shadow over the whole building front,
- // while the open-out porch posts, rafters and fascias catch the overcast sky.
- // Fit individual panels strictly outside the original window and door holes.
- const frontMesh=house.getObjectByName('Cabin siding'),front=frontMesh?.geometry?.getAttribute('position'),uv=frontMesh?.geometry?.getAttribute('uv');
- if(front){for(let i=0;i<front.count;i+=3){const a=[i,i+1,i+2].map(n=>[front.getX(n),front.getY(n),front.getZ(n)]);if(a.some(v=>Math.abs(v[2]-1.27)>.022))continue;
-   const q=a.map(v=>p(v[0],v[1],1.296));if(Math.abs(cross(sub(q[1],q[0]),sub(q[2],q[0]))[1])>1)continue;
-   const coords=a.map(v=>[(0+(8+495*Math.max(0,Math.min(1,(v[0]+2.07)/4.14))))/2048,1-(256+8+239*(1-Math.min(1,Math.max(0,v[1]/2.30))))/768]);face('photo',0x9d998e,q,coords);
-  }tag('archival porch-wall surfaces');}
+ tag('split spruce stair courses',3);tag('separately modeled stair lengths',7);
+ // Short bearing timbers are fitted below the lowest visible edges. The contact
+ // shadow conforms to the native gravel landing's actual triangular surface.
+ const landing=house.getObjectByName('Compacted mineral landing under the porch steps');
+ if(landing){
+  const g=landing.geometry,attr=g.attributes.position,idx=g.index,landFaces=[];
+  for(let i=0;i<idx.count;i+=3){const pts=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(attr,idx.getX(i+k)));if(pts.some(q=>Math.abs(q.x)<2.9&&q.z>2.15&&q.z<4.25))landFaces.push(pts);}
+  function groundAt(x,z){for(const [A,B,C] of landFaces){const dx=B.x-A.x,dz=B.z-A.z,ex=C.x-A.x,ez=C.z-A.z,det=dx*ez-dz*ex;if(Math.abs(det)<1e-10)continue;
+   const u=((x-A.x)*ez-(z-A.z)*ex)/det,v=(dx*(z-A.z)-dz*(x-A.x))/det;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)return A.y+u*(B.y-A.y)+v*(C.y-A.y);
+  }return -.54;}
+  for(const [x,z] of [[-1.66,3.17],[1.21,3.15]]){const y=groundAt(x,z);beam(p(x,y+.053,3.52),p(x+.018,-.19,2.75),.19,.115,0x766047,'wood');}
+  const ps=[],cs=[],ix=[],nx=34,nz=12;
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const x=-2.32+i*4.24/nx,z=2.52+j*1.34/nz;ps.push(...p(x,groundAt(x,z)+.040,z));let opacity=0;
+   for(const course of courses)for(const [l,r] of course.pieces){const transverse=Math.abs(z-course.z-.033),end=Math.max(l-x,0,x-r),w=Math.exp(-((transverse/.248)**2+(end/.150)**2));opacity=Math.max(opacity,w*.40);}
+   cs.push(1,1,1,opacity);
+   if(i<nx&&j<nz){const q=j*(nx+1)+i;ix.push(q,q+nx+1,q+1,q+1,q+nx+1,q+nx+2);}
+  }
+  const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(ps,3));geom.setAttribute('color',new T.Float32BufferAttribute(cs,4));geom.setIndex(ix);geom.computeBoundingSphere();
+  const shade=new T.Mesh(geom,new T.MeshBasicMaterial({vertexColors:true,color:0x29251b,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3}));shade.name='South Camp · stair contact on surveyed gravel';shade.renderOrder=3;group.add(shade);
+ }
+
+ // Overlapping, imperfect painted sheets carry raised folds and sprung lower
+ // edges. The known door and sash openings are cut through the geometry.
+ const surfaces=[
+  {type:'front',lo:-2.035,hi:2.035,F:(s,h,n)=>p(s,h,1.301+n),holes:[[-1.38,-.46,-.01,2.06],[.06,1.24,.91,2.03]]},
+  ...[-1,1].map(s=>({type:'side',lo:-2.73,hi:1.27,F:(v,h,n)=>p(s*(2.068+n),h,v),holes:[]})),
+  ...[-1,1].map(s=>({type:'lean',lo:-4.25,hi:-2.76,F:(v,h,n)=>p(s*(1.977+n),h,v),holes:[]}))
+ ];
+ for(const [w,wall] of surfaces.entries()){
+  const {type,lo,hi,F,holes}=wall,count=Math.round((hi-lo)/.66),span=(hi-lo)/count,top=s=>type==='lean'?1.79+(s+4.25)*.187:2.275;
+  const frontShade=(s,h)=>type==='front'?(h>1.82?0xdbd9cb:0xdedbcf):0xece8d9;
+  for(let j=0;j<count;j++){
+   const u0=lo+span*j,u1=u0+span,seed=13*w+3*j+9,g=(s,h)=>{const t=(s-u0)/span;
+    const lap=.012*Math.exp(-((t-.047)**2)/.00052)-.006*Math.exp(-((t-.12)**2)/.001);
+    const wave=.0048*Math.sin(t*9+seed+h*.9)+.0036*Math.sin(h*4+t*7+seed);
+    const hem=(1-Math.min(1,h/.58))**2*(.019+.020*Math.sin(t*10+seed)+.007*Math.sin(t*22+seed));
+    return .018+lap+wave+hem;};
+   const X=[0,.047,.12,.28,.54,.78,1].map(t=>u0+t*span);const Y=[.018,.15,.31,.48,.90,1.38,1.83,2.16,2.275];
+   for(const [a,b,l,h] of holes){if(a>u0&&a<u1)X.push(a);if(b>u0&&b<u1)X.push(b);if(l>.018)Y.push(l);if(h<2.275)Y.push(h);}
+   X.sort((a,b)=>a-b);Y.sort((a,b)=>a-b);
+   for(let i=1;i<X.length;i++)for(let k=1;k<Y.length;k++){
+    const a=X[i-1],b=X[i],v=Y[k-1],h=Y[k],mid=(a+b)/2,y=(v+h)/2;
+    if(b-a<.001||h-v<.001||v>=Math.max(top(a),top(b))||holes.some(q=>mid>q[0]&&mid<q[1]&&y>q[2]&&y<q[3]))continue;
+    const low=(s,n)=>n<.02?.028+.015*Math.sin(s*17+seed)+.013*Math.sin(s*7.7):Math.min(n,top(s));
+    const sh=(s,l)=>F(s,low(s,l),g(s,l));const tile=h<=.48?5:4,U=s=>.012+.975*(s-u0)/span,V=H=>tile===5?1-H/.48:(H-.48)/(2.275-.48);
+    face('photo',frontShade(mid,y),[sh(a,v),sh(b,v),sh(b,h),sh(a,h)],[[U(a),V(v)],[U(b),V(v)],[U(b),V(h)],[U(a),V(h)]].map(([u,v])=>sliceUV(tile,u,v)));
+   }
+   if(j>0){for(const h of [.29,1.08,1.97]){if(h>top(u0)-.09||holes.some(q=>u0>q[0]&&u0<q[1]&&h>q[2]&&h<q[3]))continue;const z=g(u0+.029,h)+.006;face('metal',0x767267,[F(u0+.019,h,z),F(u0+.029,h-.008,z),F(u0+.042,h,z),F(u0+.029,h+.011,z)]);}}
+  }
+ }tag('folded and weathered painted sheet faces',surfaces.length);
+ // A visible reveal puts the screen behind the street-side finish and the dark
+ // interior a further 15 cm behind the mesh. The existing outer jamb remains.
+ const door=house.getObjectByName('Cabin screen');if(door){const was=door.visible;originals.push({apply:on=>door.visible=on?false:was});}
+ const L=-1.337,R=-.499,Y0=.055,Y1=2.015,Z=1.176;
+ for(const side of [L,R])face('paint',0x756f60,[p(side,Y0,1.308),p(side,Y0,Z),p(side,Y1,Z),p(side,Y1,1.308)]);
+ face('paint',0x504c40,[p(L,Y1,1.31),p(R,Y1,1.31),p(R,Y1,Z),p(L,Y1,Z)]);
+ face('paint',0x282d28,[p(L,Y0,Z-.149),p(R,Y0,Z-.149),p(R,Y1,Z-.149),p(L,Y1,Z-.149)]);
+ const meshCanvas=document.createElement('canvas');meshCanvas.width=meshCanvas.height=128;const cc=meshCanvas.getContext('2d');cc.clearRect(0,0,128,128);
+ cc.fillStyle='rgba(114,116,102,.83)';for(let s=0;s<128;s+=8){cc.fillRect(s,0,1,128);cc.fillRect(0,s,128,1);}
+ const mt=new T.CanvasTexture(meshCanvas);mt.colorSpace=T.SRGBColorSpace;mt.wrapS=mt.wrapT=T.RepeatWrapping;mt.repeat.set(12,26);
+ const net=new T.Mesh(new T.PlaneGeometry(R-L,Y1-Y0),new T.MeshStandardMaterial({map:mt,color:0xbcb9a9,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.86}));
+ const mid=new T.Vector3((L+R)/2,(Y0+Y1)/2,Z);net.position.copy(mid.applyMatrix4(house.matrixWorld));house.getWorldQuaternion(net.quaternion);net.name='South Camp · recessed woven door screen';group.add(net);originals.push({apply:()=>{},dispose:()=>mt.dispose()});
+ for(const x of [L+.012,R-.012])beam(p(x,Y0,Z+.014),p(x,Y1,Z+.014),.027,.027,0x938d79);
+ for(const y of [.40,1.18,Y1-.028])beam(p(L,y,Z+.018),p(R,y,Z+.018),.037,.028,0x888573);
+ tag('recessed woven screen door');
+
+ // Native narrow fascia, jambs and casings are painted wood. Replace the striped native trim swatch with pale painted grain on those existing meshes.
+ const casings=house.getObjectByName('Cabin siding');
+ if(casings){const prior=casings.material,finish=prior.clone();finish.bumpMap=null;finish.onBeforeCompile=shader=>{
+   shader.vertexShader='varying vec3 campTrimPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncampTrimPos=position;');
+   shader.fragmentShader='varying vec3 campTrimPos;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     float weather=sin(campTrimPos.y*19.+campTrimPos.x*4.+campTrimPos.z*1.4)*.010+sin(campTrimPos.y*2.8+campTrimPos.x*2.1)*.012;
+     diffuseColor.rgb*=vec3(.88+weather,.87+weather,.81+weather);
+   `);};finish.customProgramCacheKey=()=> 'south-camp-painted-trim-1';originals.push({apply:on=>casings.material=on?finish:prior,dispose:()=>finish.dispose()});}
+
  for(let k=0;k<17;k++){
   const a=-2.15+k/17*4.30,b=-2.15+(k+1)/17*4.30;
   photo(7,[p(a,-.12,2.79),p(b,-.12,2.79),p(b,-.01,2.79),p(a,-.01,2.79)],0xcec3a7);
@@ -390,12 +684,9 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
    face('metal',0xb9bbaf,[p(v,yy(lean[0])+off,lean[0]),p(high,yy(lean[0])+.009,lean[0]),p(high,yy(lean[1])+.009,lean[1]),p(v,yy(lean[1])+off,lean[1])]);}
   face('metal',i%3?0xc6c5b9:0xbebeb2,[p(a+.076,yy(lean[0]),lean[0]),p(b,yy(lean[0]),lean[0]),p(b,yy(lean[1]),lean[1]),p(a+.076,yy(lean[1]),lean[1])]);
  }
- for(const side of [-1,1]){const v=side*1.957;photo(4,[p(v,.025,-4.255),p(v,.025,-2.74),p(v,2.08,-2.74),p(v,1.81,-4.255)],0xd5d0c0);
-  for(const z of [-4.25,-3.70,-3.17,-2.76])beam(p(side*1.975,.03,z),p(side*1.975,pitch(z)-.15,z),.023,.029,0xc9c9b9);}
  photo(4,[p(-1.94,0,-4.275),p(1.94,0,-4.275),p(1.94,1.80,-4.275),p(-1.94,1.80,-4.275)],0xd3cfc2);
  tag('fitted lean-to roofs');
- // The three split lengths on the family print are worn bare spruce. Sample
- // only the logs and the sandy clearing; no people or portraits are used.
+ // Original generated spruce and mineral swatches supply local fine detail.
  const atlas=tex('landmark-elevations.webp');
  function sampleMaterial(mesh,kind){if(!mesh)return;const old=mesh.material,mat=old.clone();
   mat.onBeforeCompile=s=>{
@@ -404,14 +695,23 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
     const cf=s.fragmentShader;
     const header='uniform sampler2D campPrint;varying vec3 campLocal;\n';
     const light=kind==='ground'?`
-     float fade=1.-smoothstep(4.,12.,length(vec2(campLocal.x,campLocal.z-3.1)));
-     float direct=.40+.60*smoothstep(-.10,3.1,campLocal.z+.07*campLocal.x);
-     float under=(1.-smoothstep(1.70,2.43,abs(campLocal.x)))*(1.-smoothstep(2.64,3.12,campLocal.z));
-     float stepAO=.20*(1.-smoothstep(.12,.82,length(vec2(max(0.,abs(campLocal.x)-1.66),campLocal.z-3.38))));
-     vec2 uv=vec2(.5+campLocal.x/9.5,(campLocal.z+3.80)/11.2);
-     uv=1.-abs(mod(uv,2.)-1.);
-     vec3 soil=texture2D(campPrint,vec2((1544.+495.*uv.x)/2048.,1.-(520.+239.*(1.-uv.y))/768.)).rgb;
-     diffuseColor.rgb=mix(diffuseColor.rgb,soil*(.76+.18*direct)*(1.-.60*under-stepAO),.70*fade);
+     float fade=1.-smoothstep(4.8,13.3,length(vec2(campLocal.x,(campLocal.z-3.4)*.82)));
+     float lateral=campLocal.x-(.10+.28*sin((campLocal.z-3.40)*.42));
+     float pathWidth=.78+.14*sin(campLocal.z*.81)+.25*smoothstep(3.2,5.3,campLocal.z);
+     float pair=1.-smoothstep(pathWidth,pathWidth+.80,abs(lateral));
+     vec2 uv=fract(vec2(campLocal.x/3.4,campLocal.z/2.1)+vec2(.18,.43));
+     vec2 vm=fract(vec2(campLocal.x/8.3,campLocal.z/7.5)-vec2(.02,.15));
+     vec3 grain=texture2D(campPrint,vec2((1544.+495.*uv.x)/2048.,1.-(520.+239.*(1.-uv.y))/768.)).rgb;
+     vec3 macro=texture2D(campPrint,vec2((1544.+495.*vm.x)/2048.,1.-(520.+239.*(1.-vm.y))/768.)).rgb;
+     float moss=smoothstep(.08,.35,diffuseColor.g-diffuseColor.r*.74);
+     float pathLengthMask=smoothstep(2.5,3.7,campLocal.z)*(1.-smoothstep(8.4,12.,campLocal.z));
+     float track=pathLengthMask*pair;
+     vec3 mineral=.77*grain+.23*macro;
+     vec3 soil=mix(mineral*vec3(.88,.87,.80),mineral*vec3(1.30,1.28,1.17),track);
+     float under=(1.-smoothstep(1.83,2.28,abs(campLocal.x)))*(1.-smoothstep(2.66,3.07,campLocal.z));
+     float nosing=(1.-smoothstep(.10,.63,abs(campLocal.z-3.33+.025*sin(campLocal.x*3.6))))*(1.-smoothstep(1.66,2.09,abs(campLocal.x+.20)));
+     soil*=1.-.61*under-.47*nosing;
+     diffuseColor.rgb=mix(diffuseColor.rgb,soil,fade*(.72+.20*track)*(1.-moss*.12));
     `:kind==='log'?`
      if(campLocal.z>2.6&&campLocal.z<3.68&&abs(campLocal.x)<2.10){
       float len=clamp((campLocal.x+2.00)/4.00,0.,1.);
@@ -427,7 +727,7 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(end,vec3(.265,.222,.165),.45)*(.52+.31*smoothstep(1.24,2.75,campLocal.z)),.44);
      }`;
     s.fragmentShader=header+cf.replace('#include <color_fragment>','#include <color_fragment>\n'+light);
-  };mat.customProgramCacheKey=()=> 'labrador-print-v4-'+kind;
+  };mat.customProgramCacheKey=()=> 'labrador-surface-v5-'+kind;
   originals.push({apply:on=>mesh.material=on?mat:old,dispose:()=>mat.dispose()});}
  for(const n of ['Compacted mineral landing under the porch steps','Sandy cabin clearing'])sampleMaterial(house.getObjectByName(n),'ground');
  sampleMaterial(house.getObjectByName('Cabin log'),'log');sampleMaterial(house.getObjectByName('Cabin wood'),'deck');
@@ -451,41 +751,236 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex})=>{
   if(name==='Cabin log')foot-=.38;
   for(let i=0;i<v.count;i++){const x=v.getX(i),z=v.getZ(i);if(name==='Cabin log'&&(x<2.4||z<4.61))continue;
    const r=Math.hypot(x-2.95,z-5.18),w=Math.max(0,1-r/1.25);v.setXYZ(i,2.95+(x-2.95)*(1+.22*w),v.getY(i)+(v.getY(i)-foot)*.86*w,5.18+(z-5.18)*(1+.22*w));}
+  if(name==='Cabin log'){
+   const keep=[];for(let i=0;i<v.count;i+=3){const j=i+1,k=i+2;
+    const isTread=[i,j,k].every(n=>Math.abs(v.getX(n))<2.18&&v.getZ(n)>2.60&&v.getZ(n)<3.83&&v.getY(n)<.06);
+    if(!isTread)keep.push(i,j,k);
+   }geo.setIndex(keep);
+  }
   geo.computeVertexNormals();geo.computeBoundingSphere();originals.push({apply:on=>m.geometry=on?geo:old,dispose:()=>geo.dispose()});
  }
- tag('photographed peeled-log stair courses',3);tag('photo-registered camp clearing');tag('raised deck underframe');
+ tag('worn mineral path');tag('raised deck underframe');
 };
 
-models.moosehead=({scene,world,elevation,face,beam,box,tag})=>{
- const footprints=[[[ -219.0,1727.7],[-215.6,1717.0],[-229.0,1712.7],[-232.4,1723.4]],[[-277.1,1763.1],[-287.4,1760.2],[-290.7,1771.8],[-280.4,1774.7]]];
- const datum=world.waterLevel??312.23;
- for(const b of footprints){
-  const center=[0,1].map(j=>b.reduce((s,p)=>s+p[j]/4,0));const [x,z]=center;
-  const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const j=len(b[0],b[1])>=len(b[0],b[3])?1:3,l=len(b[0],b[j]),w=len(b[0],b[4-j]);
-  const dx=(b[j][0]-b[0][0])/l,dz=(b[j][1]-b[0][1])/l, p=(u,y,v)=>[x+dx*u-dz*v,y,z+dz*u+dx*v];
-  const rand=Math.abs(Math.sin(x*19.3+z*53.1)*4798)%1,base=Math.max(datum+.18,...b.map(([xx,zz])=>elevation(xx,zz)));
-  let eave=base+3.1+rand*1.5-.1,peak=eave+.16+Math.min(4.2,w*(.17+.12*rand)),L=l/2+.385,W=w/2+.335;
-  // Collect the stock visible roof binding in case the native systematic
-  // fitting differs from the footprint's original box height.
-  for(const name of ['Lakeside roof','Lakeside metal','Lake survey · shingles']){const m=scene.getObjectByName(name);if(!m)continue;const a=m.geometry.getAttribute('position'),ys=[];
-   for(let k=0;k<a.count;k++){const px=a.getX(k)-x,pz=a.getZ(k)-z,u=px*dx+pz*dz,v=-px*dz+pz*dx;if(Math.abs(u)<L+.20&&Math.abs(v)<W+.20&&a.getY(k)>base+1.3)ys.push(a.getY(k));}
-   if(ys.length>=6){eave=Math.min(...ys);peak=Math.max(...ys);break;}
-  }
-  for(let s of [-1,1]){const panels=Math.ceil(2*L/.425);
-   for(let k=0;k<panels;k++){const a=-L+2*L*k/panels,b=-L+2*L*(k+1)/panels,shade=[0x415f59,0x476861,0x395d54,0x43665e,0x48655d][k%5];
-    face('metal',shade,[p(a,eave+.032,s*W),p(b,eave+.032,s*W),p(b,peak+.032,0),p(a,peak+.032,0)]);
-    const outer=p(a,eave+.053,s*W),inner=p(a,peak+.074,0);beam(outer,inner,.045,.064,0x4e7069,'metal');tag('standing-seam roof pans');
-   }beam(p(-L,eave+.01,s*W),p(L,eave+.01,s*W),.16,.16,0x45605c,'metal');
-  }
-  beam(p(-L-.045,peak+.078,0),p(L+.045,peak+.078,0),.21,.15,0x4d7166,'metal');tag('registered harbor roofs');
+// Rockwood waterfront elevations, independently reconstructed from measured
+// roof returns, orthophotos, and two opposing oblique site views.
+function rockwoodParcel(row) {
+ const p=row[0][0];
+ return (p[0]===-219&&p[1]===1727.7)||(p[0]===-277.1&&p[1]===1763.1);
+}
+window.splitRockwoodBuildings=function(T,scene,data,elevation,waterLevel,build){
+ const sites=data.buildings.filter(rockwoodParcel),other=data.buildings.filter(row=>!rockwoodParcel(row));
+ // Preserve the caller's survey rows for world replay and other observers.
+ const rest=build(T,scene,{...data,buildings:other,rockwoodPart:true},elevation,waterLevel);
+ const legacy=new T.Scene();legacy.name='Rockwood previous footprints';legacy.userData.buildingLight=scene.userData.buildingLight;
+ const oldRoof=build(T,legacy,{buildings:sites,piers:[],rockwoodPart:true},elevation,waterLevel);
+ scene.add(legacy);
+ const previous=scene.onBeforeRender;
+ scene.onBeforeRender=function(renderer,renderScene,camera,...args){
+   previous.call(this,renderer,renderScene,camera,...args);
+   if(legacy.visible)legacy.onBeforeRender(renderer,renderScene,camera,...args);
+ };
+ // Tree planting and shrub placement query native clearance before the
+ // visible architecture group exists. Expose the actual footprints here.
+ function footprint(x,z){
+  const a=x+224,b=z-1720.2,u=-.95217632*a-.30554912*b,v=.30554912*a-.95217632*b;
+  if(u>=-2.65&&u<=9&&v>=-8.75&&v<=5.94)return 320.3;
+  if(u>=-6.98&&u<=-2.23&&v>=-5.16&&v<=2.36)return 318.46;
+  const dx=x+287.4,dz=z-1767.9,U=.9738*dx+.2274*dz,V=-.2274*dx+.9738*dz;
+  return Math.abs(U)<=6.36&&Math.abs(V)<=4.58?elevation(x,z)+4.6:-Infinity;
  }
- // The 2022 photo shows the continuous waterside landing from the paved
- // turnaround. Small parts beneath the existing deck read as an actual float.
- const f=facade([-256.65,1674.8],[-248.55,1655.55]),deck=datum+.58;
- for(let i=0;i<7;i++){const u=(i+.6)*f.L/7;
-  for(const s of [-1,1]){box(f.p,u,s*.83,deck-.62,deck-.225,2.13,.57,0x383e3b);beam(f.p(u-1.10,deck-.26,s*.80),f.p(u+1.10,deck-.26,s*.80),.105,.12,0x777b71,'metal');}
-  tag('paired float pontoons');
+ legacy.visible=false;
+ // The surveyed approaches occupy the exposed remainder of the two old
+ // rectangles. Keep the existing treeless driveway during initial planting.
+ const state={legacy,height:(x,z)=>Math.max(footprint(x,z),oldRoof(x,z))};scene.userData.rockwoodBuildingState=state;
+ return (x,z)=>Math.max(rest(x,z),legacy.visible?oldRoof(x,z):state.height(x,z));
+};
+window.splitRockwoodBuildings.accepts=data=>data.buildings.some(rockwoodParcel);
+models.moosehead=({scene,world,elevation,face,beam,box,tag,originals})=>{
+ const state=scene.userData.rockwoodBuildingState;
+ // The native generator runs before architecture installation during launch.
+ // Retain the complete native scene when called on a pre-existing world.
+ if(!state)return;
+ state.legacy.visible=false;
+ originals.push({apply:on=>{state.legacy.visible=!on;}});
+ const collision=[],water=world.waterLevel??312.23;
+ const at=(x,z,ex,ez)=>(u,y,v)=>[x+ex*u-ez*v,y,z+ez*u+ex*v];
+ const house=at(-224,1720.2,-.95217632,-.30554912);
+ const garage=at(-287.4,1767.9,.9738,.2274);
+ const roofTints=[0x3d6356,0x476f5e,0x416755,0x3f6457,0x496d5d,0x426957];
+ const woodTints=[0xb48259,0xb17b53,0xab7853,0xad7953,0xb58057,0xac7851];
+ function record(points){
+  if(points.length===4)collision.push([points[0],points[2],points[3]]);
+  collision.push(points.slice(0,3));
  }
+ function skin(low,high,start,end){
+  const v=nrm(sub(end,start)),normal=[v[2],0,-v[0]],len=Math.hypot(...sub(end,start));
+  // Real stagger and a short projecting drip lip give each individual course
+  // its own sun- and shade-facing surface, even without texture derivatives.
+  let i=0;for(let y=low;y<high-.001;y+=.205,i++){
+   const top=Math.min(high,y+.205);
+   const pos=(u,h,d)=>[start[0]+v[0]*u+normal[0]*d,h,start[2]+v[2]*u+normal[2]*d];
+   const tint=woodTints[i%woodTints.length],offset=(i*1.67)%4.8,sy=(i%14)/14;
+   face('wood',tint,[pos(0,y,.044),pos(len,y,.044),pos(len,top,.012),pos(0,top,.012)],
+    [[offset,sy+.006],[offset+len/4.8,sy+.006],[offset+len/4.8,sy+.063],[offset,sy+.063]]);
+   face('paint',0x68503b,[pos(0,y,.006),pos(len,y,.006),pos(len,y,.044),pos(0,y,.044)]);
+  }
+ }
+ function wall(p,u0,u1,v0,v1,floor,eave){
+  const corners=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]],base=floor-.34;
+  box(p,(u0+u1)/2,(v0+v1)/2,base-1.65,base,u1-u0,v1-v0,0x939086,'stone');
+  for(let i=0;i<4;i++){
+   const a=corners[i],b=corners[(i+1)%4];
+   skin(base,eave,p(a[0],0,a[1]),p(b[0],0,b[1]));
+   beam(p(a[0],base-.02,a[1]),p(a[0],eave+.02,a[1]),.125,.135,0x6e503b,'paint');
+  }
+ }
+ function gable(p,u0,u1,e0,e1,v0,v1,ridge,h){
+  for(const u of [u0,u1]){
+   const s=u===u0?-.018:.018;
+   face('wood',0xb48158,[p(u+s,e0,v0),p(u+s,h,ridge),p(u+s,e1,v1)],[[0,e0/2.85],[(ridge-v0)/4.8,h/2.85],[(v1-v0)/4.8,e1/2.85]]);
+   for(let y=Math.min(e0,e1)+.14;y<h-.08;y+=.20){
+    const a=v0+(ridge-v0)*Math.max(0,(y-e0)/(h-e0));
+    const b=v1+(ridge-v1)*Math.max(0,(y-e1)/(h-e1));
+    beam(p(u+s,y,a),p(u+s,y,b),.022,.025,0x795237,'paint');
+   }
+  }
+ }
+ function roof(p,u0,u1,v0,y0,v1,y1,style=0){
+  const n=Math.ceil((u1-u0)/.515);
+  const ends=[p(u0,y0,v0),p(u1,y0,v0),p(u1,y1,v1),p(u0,y1,v1)];
+  record(ends);face('paint',0x524e40,ends.map(v=>[v[0],v[1]-.105,v[2]]));
+  for(let i=0;i<n;i++){
+   const a=u0+(u1-u0)*i/n,b=u0+(u1-u0)*(i+1)/n;
+   face('metal',roofTints[(i+style)%roofTints.length],[p(a,y0,v0),p(b,y0,v0),p(b,y1,v1),p(a,y1,v1)]);
+   beam(p(a,y0+.027,v0),p(a,y1+.027,v1),.046,.047,0x527765,'metal');
+  }
+  for(const u of [u0,u1])beam(p(u,y0-.045,v0),p(u,y1-.045,v1),.145,.135,0x587063,'paint');
+  beam(p(u0,y0-.06,v0),p(u1,y0-.06,v0),.16,.165,0x476658,'paint');
+  tag('surveyed solid roof pitches');
+ }
+ function windows(p,u,v,sgn,lo,w,h,variant){
+  const s=sgn,y=lo+h;
+  box(p,u,v+s*.064,lo-.045,y+.06,w+.17,.115,0x67513d,'paint');
+  box(p,u,v+s*.13,lo,y,w,.058,0xc4b69a,'paint');
+  const pane=(a,b,j)=>{
+   const z=v+s*.168,low=lo+.09,high=y-.09;
+   const dark=[0x354849,0x354340,0x435750,0x424b42][(variant+j)%4];
+   face('metal',dark,[p(a,low,z),p(b,low,z),p(b,high,z),p(a,high,z)]);
+   const split=low+(high-low)*(.33+.16*((variant+j)%3));
+   face('metal',0x58716e,[p(a,split,z+s*.004),p(b,split+.085,z+s*.004),p(b,high-.015,z+s*.004),p(a,high-.015,z+s*.004)]);
+  };
+  pane(u-w/2+.075,u-.035,0);pane(u+.035,u+w/2-.075,1);
+  box(p,u,v+s*.184,lo+.64*h,lo+.64*h+.044,w-.11,.048,0xaba991,'paint');
+  box(p,u,v+s*.12,lo-.085,lo-.008,w+.25,.235,0xc5bca6,'paint');tag('individually framed glazed openings');
+ }
+ function landing(p,u0,u1,v0,v1,y){
+  box(p,(u0+u1)/2,(v0+v1)/2,y-.17,y-.045,u1-u0,v1-v0,0x615343,'paint');
+  const boards=Math.ceil((u1-u0)/.18);
+  for(let i=0;i<boards;i++){
+   const a=u0+(u1-u0)*(i+.5)/boards,sh=[0x947b5d,0x9e8364,0x92765c,0x947d61][i%4];
+   box(p,a,(v0+v1)/2,y-.048,y,(u1-u0)/boards-.008,v1-v0,sh,'paint');
+  }record([p(u0,y,v0),p(u1,y,v0),p(u1,y,v1),p(u0,y,v1)]);
+ }
+ function post(p,u,v,lo,hi,w=.15){beam(p(u,lo,v),p(u,hi,v),w,w,0x806449,'paint');}
+ const floor=315.82;
+ // Plane heights and breaks from the older NOAA roof returns, retained on
+ // the same roof in the 2022 orthophoto. The shaded southeast extension
+ // is a separate open-sided canopy in the 2025 site view.
+ wall(house,-2.2,8.55,-5.75,4.98,floor,317.85);
+ gable(house,-2.2,8.55,317.95,318.0,-6.02,5.24,-1.48,320.30);
+ roof(house,-2.65,9.00,-6.05,318.21,-1.48,320.30);
+ roof(house,-2.65,9.00,1.95,318.81,-1.48,320.30,2);
+ roof(house,-2.65,9.00,5.94,317.92,1.95,318.81,3);
+ beam(house(-2.71,320.34,-1.48),house(9.08,320.34,-1.48),.16,.14,0x5e7b6b,'metal');
+ // Street-side glazed veranda, lower roof and timber landing.
+ landing(house,-1.94,8.50,-8.78,-5.78,floor+.10);
+ roof(house,-2.06,9.00,-8.75,317.98,-5.74,318.52,1);
+ for(const u of [-1.75,.79,3.27,5.8,8.25]){
+  post(house,u,-8.38,floor+.11,317.99,.16);
+  post(house,u,-7.84,314.80,floor+.02,.16);
+ }
+ beam(house(-1.96,317.85,-8.38),house(8.53,317.85,-8.38),.19,.15,0x855e42,'paint');
+ for(const [u,w] of [[1.12,1.8],[3.27,1.85],[5.43,1.79],[7.55,1.43]])windows(house,u,-5.75,-1,floor+.59,w,1.52,Math.abs(Math.round(u*3)));
+ box(house,-.88,-5.85,floor+.1,floor+2.18,1.05,.16,0xc5b497);
+ box(house,-.88,-5.96,floor+.12,floor+2.09,.88,.07,0x6a7257);
+ box(house,-.88,-6.01,floor+.96,floor+1.94,.65,.04,0x4b6462,'metal');
+ box(house,-1.20,-6.046,floor+.91,floor+1.01,.037,.046,0xa69b79,'metal');
+ for(let i=0;i<3;i++)landing(house,1.54,4.18,-9.94+i*.37,-9.57+i*.37,floor-.30+i*.135);
+ for(const [a,b] of [[-1.75,1.48],[4.25,8.25]]){
+  for(let u=a;u<=b+.01;u+=.80)post(house,u,-8.47,floor+.12,floor+.925,.075);
+  beam(house(a,floor+.925,-8.47),house(b,floor+.925,-8.47),.095,.09,0x9e7752,'paint');
+ }
+ for(const u of [-.73,2.75,6.62])windows(house,u,4.98,1,floor+.70,1.77,1.31,Math.round(Math.abs(u)*3));
+ const sideP=(u,y,v)=>house(v,y,-u);
+ windows(sideP,-.36,8.56,1,floor+.66,2.02,1.30,2);
+ // Open roof on the parking side, visible edge-on in the low oblique.
+ roof(house,-6.98,-2.23,-5.16,317.80,2.36,318.46,4);
+ for(const v of [-4.87,-1.41,2.03]){
+  const [x,,z]=house(-6.57,0,v);post(house,-6.57,v,elevation(x,z)-.20,317.93+(v+4.87)*.09,.20);
+ }
+ beam(house(-6.58,317.71,-4.97),house(-6.58,318.32,2.13),.19,.19,0x6d624a,'paint');
+ box(house,4.37,-1.83,320.15,320.86,.33,.37,0x50524a,'metal');
+ box(house,4.37,-1.83,320.85,320.97,.47,.49,0x3c423d,'metal');
+ record([house(4.13,320.97,-2.08),house(4.61,320.97,-2.08),house(4.61,320.97,-1.58),house(4.13,320.97,-1.58)]);
+ tag('lakefront veranda and open parking canopy');
+ // Upland building. Its service door is visible in the opposite oblique.
+ // This east-west ridge is at right angles to the old generic rectangle.
+ const gf=Math.max(elevation(-287.4,1767.9),315.0)+.10,edge=gf+2.86,peak=edge+1.77;
+ wall(garage,-5.92,5.92,-4.28,4.28,gf,edge);
+ gable(garage,-5.92,5.92,edge,edge,-4.28,4.28,.30,peak);
+ roof(garage,-6.36,6.36,-4.58,edge-.035,.30,peak,3);
+ roof(garage,-6.36,6.36,4.58,edge-.035,.30,peak,1);
+ beam(garage(-6.43,peak+.04,.30),garage(6.43,peak+.04,.30),.165,.145,0x5a7c69,'metal');
+ const end=(u,y,v)=>garage(v,y,-u);
+ function overhead(p,center,z,w){
+  box(p,center,z+.07,gf-.02,gf+2.61,w+.28,.13,0x755c43);
+  box(p,center,z+.15,gf,gf+2.47,w,.09,0xd6d2bb);
+  for(let i=0;i<5;i++){
+   const lo=gf+.04+i*.476;
+   box(p,center,z+.21,lo+.04,lo+.411,w-.16,.024,i===4?0xbebdae:0xc7c7b4);
+   for(const dx of [-.375,-.125,.125,.375])box(p,center+dx*w,z+.232,lo+.11,lo+.35,w*.199,.014,i===4?0x6a7772:0xd9d6c0);
+  }
+  box(p,center,z+.18,gf+2.47,gf+2.61,w+.27,.22,0xc2ae8e);
+ }
+ overhead(end,-.12,5.94,4.24);
+ windows(garage,-3.64,4.28,1,gf+.93,1.24,1.10,1);
+ box(garage,3.62,4.34,gf-.01,gf+2.15,1.01,.10,0x795e43);
+ box(garage,3.62,4.40,gf+.025,gf+2.02,.86,.06,0x8d7354);
+ tag('independent service building with sectional door');
+ // Seasonal narrow finger, separately visible in both summer surveys.
+ // Its direction and reach are read from the USGS orthophoto. The large
+ // pale object moored on the 2018 west side is deliberately not modeled.
+ const dock=facade([-218.1,1711.95],[-211.3,1699.85]);
+ const p=dock.p,shore=water+.71,float=water+.42;
+ const n=74;
+ for(let i=0;i<n;i++){
+  const a=dock.L*i/n,b=dock.L*(i+1)/n-.014,ya=shore+(float-shore)*Math.min(a/4.5,1),yb=shore+(float-shore)*Math.min(b/4.5,1);
+  const poly=[p(a,ya,-.50),p(b,yb,-.50),p(b,yb,.50),p(a,ya,.50)];
+  face('paint',[0xb1a58b,0xaa9e85,0xa99c82,0xb5aa91][i%4],poly);record(poly);
+ }
+ for(const s of [-1,1]){
+  beam(p(0,shore-.12,s*.45),p(4.5,float-.12,s*.45),.125,.22,0x807663);
+  beam(p(4.5,float-.12,s*.45),p(dock.L,float-.12,s*.45),.13,.22,0x8e826a);
+ }
+ for(const u of [5.9,8.4,10.9,13.0])box(p,u,0,float-.52,float-.18,1.7,.82,0x454944);
+ tag('registered seasonal finger and gangway');
+ // Previously modeled public float retained on its independent mapped line.
+ const pub=facade([-256.65,1674.8],[-248.55,1655.55]),deck=water+.58;
+ for(let i=0;i<7;i++){const u=(i+.6)*pub.L/7;for(const s of [-1,1]){
+  box(pub.p,u,s*.83,deck-.62,deck-.225,2.13,.57,0x383e3b);
+  beam(pub.p(u-1.1,deck-.26,s*.8),pub.p(u+1.1,deck-.26,s*.8),.105,.12,0x777b71,'metal');
+ }tag('paired public float pontoons');}
+ state.height=(x,z)=>{
+  if(x<-301||x>-207||z<1697||z>1778)return -Infinity;
+  let max=-Infinity;
+  for(const [a,b,c] of collision){
+   const dx=x-a[0],dz=z-a[2],ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],det=ux*vz-uz*vx;
+   if(!det)continue;const s=(dx*vz-dz*vx)/det,t=(ux*dz-uz*dx)/det;
+   if(s>=-.001&&t>=-.001&&s+t<=1.001)max=Math.max(max,a[1]+s*(b[1]-a[1])+t*(c[1]-a[1]));
+  }return max;
+ };
+ previews.moosehead={mark:'Rockwood public landing',look:[-226.8,317.7,1722.3],eye:[-239.4,323.3,1745.7]};
 };
 
 models.surry=({T,world,scene,face,beam,box,tag,originals,elevation,group})=>{

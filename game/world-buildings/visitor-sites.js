@@ -124,6 +124,14 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
             if(booth||(!rest&&k===best)){face('glass',[F(c-.5,floor+1.13,-.022),F(c+.5,floor+1.13,-.022),F(c+.5,floor+2.35,-.022),F(c-.5,floor+2.35,-.022)]);beam('metal',F(c-.56,floor+1.09,-.041),F(c+.56,floor+1.09,-.041),.069);}
           }
         });}
+        if(!rest&&!booth&&!alaska){
+          const u=(lo+hi)/2,front=near-.07;
+          face('stone',[P(lo,front,floor-.12),P(hi,front,floor-.12),P(hi,front,floor+.51),P(lo,front,floor+.51)]);
+          face('dark',[P(u-.6,front-.03,floor+.05),P(u+.6,front-.03,floor+.05),P(u+.6,front-.03,floor+2.40),P(u-.6,front-.03,floor+2.40)]);
+          face('wood',[P(u-.48,front-.047,floor+.14),P(u+.48,front-.047,floor+.14),P(u+.48,front-.047,floor+2.28),P(u-.48,front-.047,floor+2.28)]);
+          face('redRoof',[P(u-1.34,front,floor+2.75),P(u+1.34,front,floor+2.75),P(u+1.34,front-.90,floor+2.44),P(u-1.34,front-.90,floor+2.44)]);
+          for(const sign of [-1,1])beam('steel',P(u+sign*1.1,front,floor+2.15),P(u+sign*1.1,front-.76,floor+2.46),.09);
+        }
         if(rest){const u=(lo+hi)/2;face('dark',[P(u-.48,near-.035,floor),P(u+.48,near-.035,floor),P(u+.48,near-.035,floor+2.24),P(u-.48,near-.035,floor+2.24)]);
           beam('metal',P(u+.26,near-.060,floor+1.05),P(u+.40,near-.060,floor+1.05),.045);
           beam('vent',P(hi-.52,far-.40,floor+h+.24),P(hi-.52,far-.40,floor+h+1.36),.22);}
@@ -138,7 +146,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
       top=floor+h+rise;
     }
     const after=Array.from(surfaces.values()).reduce((v,m)=>v+m.p.length/9,0);
-    receipts.push({source:'osm/way/'+b.id,name:b.name||b.use,triangles:after-before,center:[cx,cz],top});
+    receipts.push({source:'osm/'+(b.sourceType||'way')+'/'+b.id,name:b.name||b.use,triangles:after-before,center:[cx,cz],top});
     heights.push({ring:r,x:cx,z:cz,principal,radius:Math.max(...r.map(([x,z])=>Math.hypot(x-cx,z-cz)))+1,top});
   }
   for(const b of data.buildings)surveyBuilding(b);
