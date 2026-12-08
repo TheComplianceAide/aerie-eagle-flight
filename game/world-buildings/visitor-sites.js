@@ -13,13 +13,13 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     steel:0x684738, rust:0x93684e, bench:0xa98c67, sand:0xcd9d6d, plaster:0xb39274,
     redRoof:0x845c45, dark:0x45423b, wood:0x826344, logEnd:0xaf9876, vent:0x53564f};
   const vec=p=>new T.Vector3(...p);
-  function face(key,pts){
+  function face(key,pts,texCoords){
     let list=surfaces.get(key);
     if(!list){list={p:[],u:[]};surfaces.set(key,list);}
     const ab=vec(pts[1]).sub(vec(pts[0])),ac=vec(pts[2]).sub(vec(pts[0]));
     const norm=ab.clone().cross(ac).normalize(),up=Math.abs(norm.y)>.68;
     for(const i of pts.length===3?[0,1,2]:[0,1,2,0,2,3]){
-      const p=pts[i];list.p.push(...p);list.u.push(up?p[0]/3:(p[0]*ab.x+p[2]*ab.z)/(Math.max(.001,Math.hypot(ab.x,ab.z))*3),up?p[2]/3:p[1]/3);
+      const p=pts[i];list.p.push(...p);if(texCoords){list.u.push(...texCoords[i]);continue;}list.u.push(up?p[0]/3:(p[0]*ab.x+p[2]*ab.z)/(Math.max(.001,Math.hypot(ab.x,ab.z))*3),up?p[2]/3:p[1]/3);
     }
   }
   function beam(key,a,b,w,d=w){
@@ -43,6 +43,13 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   const metal=load('lakeside-metal.webp');metal.wrapS=metal.wrapT=T.RepeatWrapping;metal.colorSpace=T.SRGBColorSpace;materials.redRoof.map=metal;materials.redRoof.color.setHex(0xc39878);
   const grain=load('building-boards.webp');grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.colorSpace=T.SRGBColorSpace;
   for(const key of ['wood','bench'])materials[key].map=grain;
+  if(alaska){
+    const windows=load('world-buildings/mendenhall-window-band.webp');windows.colorSpace=T.SRGBColorSpace;windows.anisotropy=8;
+    materials.photoGlass=new T.MeshBasicMaterial({map:windows,color:0xd1d6d9,side:T.DoubleSide});
+    materials.stone.color.setRGB(.24,.27,.28);
+    materials.concrete.color.setRGB(.33,.35,.36);
+    materials.coping.color.setRGB(.42,.44,.45);
+  }
   function surveyBuilding(b){
     const r=b.pts,baseHeights=r.map(([x,z])=>level(x,z)).sort((a,b)=>a-b);
     const cx=r.reduce((v,p)=>v+p[0],0)/r.length,cz=r.reduce((v,p)=>v+p[1],0)/r.length;
@@ -61,7 +68,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
       for(let k=0;k<r.length;k++){const a=r[k],bb=r[(k+1)%r.length];
         contour(a,bb,eave,(len,P)=>{
           const eave=Math.min(survey.roof(...a),survey.roof(...bb))-.28;
-          const lower=Math.min(level(...a),level(...bb))-.8;
+          const lower=Math.min(level(...a),level(...bb))-3.0;
           face('stone',[P(0,lower),P(len,lower),P(len,floor),P(0,floor)]);
           const glazed=(k>=7&&k<=12)||(k>=15&&k<=19)||k===22||k===24;
           if(glazed){
@@ -70,7 +77,11 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
             const bays=Math.max(1,Math.round(len/2.05));
             for(let n=0;n<bays;n++){
               const u0=n*len/bays+.07,u1=(n+1)*len/bays-.07;
-              face('glass',[P(u0,floor+.56,-.085),P(u1,floor+.56,-.085),P(u1,eave-.16,-.23),P(u0,eave-.16,-.23)]);
+              const pane=[P(u0,floor+.56,-.085),P(u1,floor+.56,-.085),P(u1,eave-.16,-.23),P(u0,eave-.16,-.23)];
+              if(k>=7&&k<=12){
+                const left=(k-7+n/bays)/6,right=(k-7+(n+1)/bays)/6;
+                face('photoGlass',pane,[[left,0],[right,0],[right,1],[left,1]]);
+              }else face('glass',pane);
               beam('coping',P(u0-.06,floor+.52,-.12),P(u0-.06,eave-.05,-.27),.11,.15);
             }
             beam('concrete',P(0,floor+.26,-.09),P(len,floor+.26,-.09),.44,.47);
