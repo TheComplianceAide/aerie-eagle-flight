@@ -214,13 +214,8 @@
       vec2 station=approachUV(p.xz);
       approach=approachWeight(station);
       if(approach>0.){
+        // Keep ground photographs fixed. Rooted crowns supply their own parallax.
         vec4 local=approachPhoto(station);
-        if(closure>.08){
-          float normalAngle=max(.29,dot(n,-ray)/max(.3,n.y));
-          vec2 apparent=-ray.xz*min(60.,heightMetres/normalAngle);
-          vec3 canopy=approachPhoto(station+landscapeStation.z*apparent).rgb;
-          local.rgb=mix(local.rgb,canopy,closure*.69*smoothstep(28.,180.,d));
-        }
         float water=smoothstep(.035,.19,local.b-local.r)*smoothstep(.008,.11,local.b-local.g);
         observation.rgb=mix(observation.rgb,local.rgb,approach*(1.-shore*water));
       }
@@ -231,14 +226,6 @@
       if(nearPhoto>0.){
         vec4 local=departurePhoto(flightUV);
         float bankWater=smoothstep(.035,.19,local.b-local.r)*smoothstep(.008,.11,local.b-local.g);
-        float angle=max(.25,dot(n,-ray)/max(.32,n.y));
-        vec2 onCrown=flightUV-ray.xz*min(52.,heightMetres/angle)*departureWindow.z;
-        if(closure>.08){
-          vec4 above=departurePhoto(onCrown);
-          // Actual crown gaps expose the forest floor behind the crown line.
-          float fullness=clamp((above.a-.52)/.47,0.,1.);
-          local.rgb=mix(local.rgb,above.rgb,closure*(.48+.49*fullness)*smoothstep(20.,115.,d));
-        }
         observation.rgb=mix(observation.rgb,local.rgb,nearPhoto*(1.-bankWater*shore));
       }
 
@@ -273,6 +260,10 @@
       #endif
       float regional=coverage*mix(.14+.71*smoothstep(26.,380.,d),.54+.36*smoothstep(45.,390.,d),approach);
       regional=mix(regional,.89,nearPhoto*(1.-.55*cliff));
+      // The original terrain carries higher resolution ridge and shore samples.
+      // Use the broader photograph for its color as the view opens.
+      float distanceBlend=smoothstep(650.,2700.,d);
+      regional=mix(regional,min(regional,.34),distanceBlend);
       vec3 ground=mix(native,photo,regional*protection);
       // Features below the map's sampling interval retain their original
       // materials. Cavity, crowns and lithology remain visible at ridge distance.
@@ -284,7 +275,7 @@
       vec3 leafLight=landscapeSky*(.38+.52*treeField.b)+landscapeBeam*incidence*(.12+.36*exposed);
       vec3 forestFloor=pow(max(raw,vec3(.001)),vec3(2.2))*leafLight;
       forestFloor*=.78+.32*clamp(.8*leaves.r+.42*leaves.b,-.65,.8);
-      ground=mix(ground,forestFloor,stand*(.46+.45*smoothstep(34.,250.,d)));
+      ground=mix(ground,forestFloor,stand*mix(.46+.39*smoothstep(34.,250.,d),.28,distanceBlend));
       float crownShadow=1.-clamp((treeField.a*255.-150.)/105.,0.,1.);
       float beamShare=(.18+.55*incidence)*(.28+.72*exposed);
       ground*=mix(vec3(1.),vec3(.31,.37,.48),coverage*protection*crownShadow*beamShare);
@@ -308,11 +299,8 @@
       #ifdef LANDSCAPE_KINEO
       ground=kineoWall(ground,p,n,sun);
       #endif
-      // Additional optical depth between overlapping ridges. The photographed
-      // sky and the mirror see the same landscape from their own eye position.
-      float forward=pow(max(0.,dot(ray,sun)),3.);
-      float air=(1.-exp(-max(0.,d-160.)*.000088))*(.51+.32*forward);
-      return mix(ground,landscapeAir,air*protection);
+      // Each world already applies aerial perspective after this material pass.
+      return ground;
     }
   `;
 
@@ -380,11 +368,9 @@
       vec2 sourceUV=.01+.98*(1.-abs(2.*fract(.5*(crownPhase*1.17+crownFrame.xy*.19))-1.));
       vec3 clusters=texture2D(landscapeSheet,landscapeScale*vec2((1.+sourceUV.x)*.25,1.+sourceUV.y*.25)).rgb*2.-1.;
       foliage*=mix(1.,shape,.80-.28*dist)*(1.+clamp(.79*clusters.r+.41*clusters.b,-.51,.72)*(1.-.48*dist));`:''}
-      float air=.43*(1.-exp(-max(0.,crownFrame.z-160.)*.000088));
-      foliage=mix(foliage,landscapeAir,air);
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
-    mat.fragmentShader=vary+'uniform vec3 landscapeAir,landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
+    mat.fragmentShader=vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
     Object.assign(mat.uniforms,params);mat.userData.landscapeLit=true;mat.needsUpdate=true;
     return true;
   }

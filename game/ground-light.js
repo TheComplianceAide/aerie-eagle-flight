@@ -72,18 +72,19 @@ window.aerieGroundLight=`
     float underSky=(.46+.54*max(0.,dot(measured,skyAxis)))*(.38+.62*skyView);
     float beam=max(0.,dot(measured,sun))*site.b;
     vec3 observed=landscapeSky*(.16+.98*underSky)*occlusion+landscapeBeam*(.035+1.58*beam);
-    vec3 relative=clamp((observed+vec3(.12))/(previousLight+vec3(.12)),vec3(.50),vec3(1.78));
+    vec3 relative=clamp((observed+vec3(.12))/(previousLight+vec3(.12)),vec3(.58),vec3(1.53));
     float l=dot(colour,vec3(.24,.61,.15));
     vec3 mineral=vec3(l)*mix(vec3(1.),colour/max(.05,l),.30);
     vec3 albedo=pow(max(raw,vec3(.003)),vec3(2.2));
     vec3 photographic=albedo*observed;
     float sideWall=smoothstep(.21,.68,slope);
-    vec3 substrate=mix(old*relative,photographic,(.55+.17*forest)*(1.-.73*sideWall));
+    float photoWeight=(.32+.14*forest)*(1.-.73*sideWall)*(1.-.75*smoothstep(450.,2400.,distanceToEye));
+    vec3 substrate=mix(old*relative,photographic,photoWeight);
     vec3 physical=substrate*pow(max(vec3(.035),mineral),vec3(1.52));
     // Ground already carries registered aerial colour. A small diffuse component
     // preserves terrain form in shadow without tinting the lake or the sky.
     vec3 bounce=pow(max(raw,vec3(.001)),vec3(2.2))*landscapeSky*.07*(1.-site.b)*(.35+.65*skyView);
-    float strength=coverage*protectedWeight*(.93-.40*forest);
+    float strength=coverage*protectedWeight*(.82-.40*forest)*mix(1.,.38,smoothstep(800.,3000.,distanceToEye));
     return mix(old,physical+bounce,strength);
   }
 `;

@@ -84,7 +84,8 @@
       return (base*(1-shoreW)+deposits*shoreW)*(1-stoneW)+stoneW*(.12+amplitude*bed**1.6)*h;
     }
     const material=new T.ShaderMaterial({
-      uniforms,transparent:true,depthWrite:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      // This is a blended veneer. Keep the opaque survey and solid rocks in the depth buffer.
+      uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:`attribute vec4 landMask;attribute vec2 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
         void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon;
@@ -124,6 +125,7 @@
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y;
         shade*=mix(vec3(.49,.60,.71),vec3(1.),localLight);
+        shade*=1.-.19*mask.x*(1.-smoothstep(.03,.34,sun.y));
         gl_FragColor=vec4(clamp(base*shade,0.,1.),alpha);
       }`
     });

@@ -16,6 +16,7 @@
   function switchCamera(){
     if(!started||paused)return;
     cameraMode=cameraMode==="shoulder"?"chase":"shoulder";
+    camera.near=cameraMode==="shoulder"?.035:.16;
     resetCamera(dynamics.state);updateCameraButton();
   }
   cameraButton?.addEventListener("click",switchCamera);
@@ -578,7 +579,7 @@
     recoverGraphics(renderer.domElement);
     renderer.setPixelRatio(Math.min(devicePixelRatio,pixelRatioLimit));renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
-    scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(76,1,.035,["winnipesaukee","moosehead","surry"].includes(region)?83000:49000);
+    scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(76,1,cameraMode==="shoulder"?.035:.16,["winnipesaukee","moosehead","surry"].includes(region)?83000:49000);
     camera.layers.enable(1); // Sediment, prints and the water surface itself belong in the direct view.
     if(wantsMountMajor){
       try{scene.userData.mountMajorFocus=await window.prepareMountMajorFocus?.(THREE,renderer.capabilities);}

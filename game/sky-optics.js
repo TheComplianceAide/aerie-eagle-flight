@@ -119,8 +119,8 @@ window.addAtmosphericOptics=function addAtmosphericOptics(T,scene,w){
         float rise=degrees(y-sy),width=mix(.96,.46,smoothstep(0.,10.,rise));
         float core=opticBell(degrees(az),width)*exp(-max(.0,rise)*.164);
         float outer=opticBell(degrees(az),width*2.9)*exp(-max(0.,rise)*.23);
-        float pillar=(.58*core+.21*outer)*smoothstep(-2.9,.20,rise)*(1.-smoothstep(7.,14.,rise));
-        scatter+=vec3(.97,.695,.375)*pillar*(.80+.2*cos(rise*1.2+az*7.));
+        float pillar=(.31*core+.085*outer)*smoothstep(-2.9,.20,rise)*(1.-smoothstep(7.,14.,rise));
+        scatter+=vec3(.97,.695,.375)*pillar;
       `:''}
       ${w.region==='dixville'||w.region==='yosemite'?`
         float anti=${w.region==='yosemite'?'1.':'0.'};
