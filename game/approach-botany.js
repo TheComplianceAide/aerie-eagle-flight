@@ -1,0 +1,121 @@
+// Branches are solid wood. Leaf and needle sprays bend across two planes, so a
+// banking camera sees into a crown and the individual clusters occlude each other.
+window.makeApproachSpecimen=function(T,form,variant,autumn){
+  const positions=[],uvs=[],normals=[],surface=[],indices=[];
+  let seed=(variant+11)*5171+form.charCodeAt(0)*67;
+  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const vec=(x,y,z)=>new T.Vector3(x,y,z);
+  const tau=Math.PI*2;
+  function vertex(p,n,u,v,tile,shade,flex){
+    const i=positions.length/3;positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);
+    uvs.push(u,v);surface.push(tile,shade,flex);return i;
+  }
+  function limb(a,b,r0,r1,shade,sides=5){
+    const axis=b.clone().sub(a).normalize(),right=vec(0,1,0).cross(axis);
+    if(right.lengthSq()<.00001)right.set(1,0,0);else right.normalize();
+    const up=axis.clone().cross(right).normalize(),start=positions.length/3;
+    for(let j=0;j<2;j++)for(let k=0;k<=sides;k++){
+      const angle=k*tau/sides,n=right.clone().multiplyScalar(Math.cos(angle)).addScaledVector(up,Math.sin(angle));
+      vertex((j?b:a).clone().addScaledVector(n,j?r1:r0),n,k/sides,j,12,shade,.005);
+    }
+    for(let k=0;k<sides;k++){const q=start+k;indices.push(q,q+sides+1,q+1,q+1,q+sides+1,q+sides+2);}
+  }
+  function spray(base,tip,side,width,camber,tile,shade,bend){
+    const along=tip.clone().sub(base),across=side.clone().normalize();
+    const normal=along.clone().cross(across).normalize();
+    if(normal.y<0)normal.multiplyScalar(-1);
+    const start=positions.length/3;
+    for(let row=0;row<3;row++){
+      const t=row*.5;
+      const mid=base.clone().addScaledVector(along,t);mid.y+=Math.sin(Math.PI*t)*camber;
+      for(let col=0;col<3;col++){
+        const x=col-1,p=mid.clone().addScaledVector(across,x*width);
+        p.y-=Math.abs(x)*camber*(.32+.32*t);
+        const n=normal.clone().addScaledVector(across,.29*x).normalize();
+        vertex(p,n,col*.5,t,tile,shade*(.86+.14*t),bend*(.45+.55*t));
+      }
+    }
+    for(let y=0;y<2;y++)for(let x=0;x<2;x++){const j=start+3*y+x;indices.push(j,j+3,j+1,j+1,j+3,j+4);}
+  }
+  const dir=(ang)=>vec(Math.cos(ang),0,Math.sin(ang));
+  function conifer(){
+    const pine=form==='pine',y0=pine?.29+.12*rnd():.085+.10*rnd(),lean=(rnd()-.5)*.23;
+    const trunk=y=>vec(lean*y*y,y,.065*Math.sin(y*4+variant)*y);
+    let prev=trunk(-.03);
+    for(let i=1;i<=6;i++){const y=i/6,cur=trunk(y);limb(prev,cur,.065*(1-(i-1)/6)+.008,.065*(1-y)+.004,.77,7);prev=cur;}
+    const tiers=pine?6:9;
+    for(let k=0;k<tiers;k++){
+      const h=(k+.25*rnd())/tiers,y=y0+(1-y0)*h;
+      const spread=pine?(1.02-.7*h)*(.7+.3*Math.sin(Math.PI*(h+.03))):Math.pow(1-h,.73);
+      const count=pine?5:5+((k+variant)%2);
+      const az=k*2.39996+rnd()*.47;
+      for(let j=0;j<count;j++){
+        const a=az+(j+(rnd()-.5)*.42)*tau/count,r=spread*(.65+.44*rnd());
+        const d=dir(a),side=dir(a+Math.PI/2),root=trunk(y);
+        const joint=root.clone().addScaledVector(d,r*.45);
+        joint.y+=pine?.025:-(.023+.045*(1-h));
+        const tip=root.clone().addScaledVector(d,r);tip.y+=pine?.065+.05*rnd():-.015+.06*rnd();
+        limb(root,joint,.022*(1-h)+.006,.012,.67,4);
+        const start=root.clone().lerp(joint,.60);
+        const tile=form==='pine'&&j%3===0?1:0;
+        spray(start,tip,side,r*(.20+.11*rnd()),.055+.052*(1-h),tile,.65+.3*h+.1*rnd(),.051);
+        const wing=joint.clone().addScaledVector(side,r*(j%2?.25:-.25)).addScaledVector(d,.43*r);wing.y+=.05;
+        spray(joint,wing,dir(a+1.1),r*.16,.037,tile,.72+.17*h,.062);
+      }
+    }
+  }
+  function hardwood(){
+    const brush=form==='shrub',y0=brush?.10:.26,stem=vec((rnd()-.5)*.16,y0,(rnd()-.5)*.14);
+    limb(vec(0,-.035,0),stem,brush?.035:.078,brush?.025:.055,.78,7);
+    const leaders=brush?8:12;
+    for(let j=0;j<leaders;j++){
+      const a=j*2.39996+rnd()*.48,d=dir(a),side=dir(a+Math.PI/2);
+      const radius=.36+.57*rnd(),start=stem.clone().multiplyScalar(.4+.59*rnd());
+      const shoulder=start.clone().addScaledVector(d,radius*.39);shoulder.y=.29+.20*rnd();
+      const fork=shoulder.clone().addScaledVector(d,radius*.41);fork.y=.57+.21*rnd();
+      limb(start,shoulder,brush?.022:.043,.023,.78,5);limb(shoulder,fork,.025,.013,.78,4);
+      for(let k=0;k<5;k++){
+        const ang=a+(k-1.5)*.65+(.45*rnd()-.225),forward=dir(ang),across=dir(ang+Math.PI/2);
+        const twig=fork.clone().addScaledVector(forward,.19+.23*rnd());twig.y+=.09+.11*rnd();
+        limb(fork,twig,.014,.005,.77,4);
+        const tip=twig.clone().addScaledVector(forward,.16+.26*rnd());tip.y+=.095+.15*rnd();
+        const tile=brush?(k%2?5:11):autumn?(j%3?4:3):j%3?2:3;
+        const width=(brush?.095:.13)+.085*rnd(),shade=.68+.27*rnd();
+        const subRoot=fork.clone().lerp(twig,.46);
+        spray(subRoot,tip,across,width,.073,tile,shade,.055);
+        const outside=tip.clone().addScaledVector(side,k%2?.13:-.13);outside.y-=.13;
+        spray(twig,outside,vec(.62*across.x,.64,.62*across.z),width*.83,.04,tile,shade,.06);
+      }
+    }
+  }
+  function groundPlant(){
+    const grass=['sedge','grass'].includes(form),tile={sedge:10,grass:7,fern:8,heath:6,sapling:9,willow:5}[form];
+    const blades=grass?6:form==='sapling'?7:8;
+    for(let k=0;k<blades;k++){
+      const a=k*2.39996+1.1*rnd(),d=dir(a),side=dir(a+Math.PI/2),r=.33+.66*rnd();
+      const foot=d.clone().multiplyScalar(.03+.18*rnd());foot.y=-.035;
+      const tip=d.clone().multiplyScalar(r);tip.y=.39+.61*rnd();
+      if(form==='sapling'){foot.y=k*.09;tip.y=.29+k*.09;tip.multiplyScalar(1-.30*k/blades);}
+      spray(foot,tip,side,(grass?.28:.35)+.14*rnd(),.07,tile,.78+.19*rnd(),.08);
+    }
+  }
+  function stone(){
+    const id=form==='sandstone'?14:13,n=8,rot=rnd()*tau,radii=Array.from({length:n},()=>.72+.28*rnd());
+    const levels=[[-.33,.81],[.06,1],[.62,.83],[.85,.48]],start=positions.length/3;
+    for(let j=0;j<levels.length;j++)for(let i=0;i<n;i++){
+      const a=rot+i*tau/n,r=radii[i]*levels[j][1],x=Math.cos(a)*r,z=Math.sin(a)*r;
+      const y=levels[j][0]+.095*Math.sin(2*a+variant);
+      vertex(vec(x,y,z),vec(x,.38+j*.25,z).normalize(),.5+.44*x,.5+.44*z,id,.72+.09*j,0);
+    }
+    for(let j=0;j<3;j++)for(let i=0;i<n;i++){
+      const a=start+j*n+i,b=start+j*n+(i+1)%n;indices.push(a,b,a+n,b,b+n,a+n);
+    }
+    for(let i=1;i<n-1;i++)indices.push(start+3*n,start+3*n+i,start+3*n+i+1);
+  }
+  if(form==='fir'||form==='pine')conifer();else if(form==='broad'||form==='shrub')hardwood();
+  else if(form==='stone'||form==='sandstone')stone();else groundPlant();
+  const g=new T.InstancedBufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('organ',new T.Float32BufferAttribute(surface,3));g.setIndex(indices);
+  return g;
+};

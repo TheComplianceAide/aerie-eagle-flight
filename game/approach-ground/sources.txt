@@ -1,0 +1,10 @@
+Approach substrates use these CC0 photographic materials from Poly Haven. They represent material classes and are not site surveys. Albedo and displacement are packed in RGB and alpha.
+https://polyhaven.com/license
+https://polyhaven.com/a/coast_sand_rocks_02
+https://polyhaven.com/a/forest_floor
+https://polyhaven.com/a/forest_ground_04
+https://polyhaven.com/a/forest_ground_06
+https://polyhaven.com/a/lichen_rock
+https://polyhaven.com/a/mossy_rock
+https://polyhaven.com/a/red_sand
+https://polyhaven.com/a/sandstone_cracks

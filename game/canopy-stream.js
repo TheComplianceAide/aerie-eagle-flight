@@ -199,7 +199,7 @@
     varying vec3 canopyLocal;
     #endif
     uniform sampler2D envelope;
-    uniform float envRows, clock, nativeRadius[9], lightSpan, useSurveyLight;
+    uniform float envRows, clock, nativeRadius[9], lightSpan, useSurveyLight, approachStrength;uniform vec4 approachRoot;
     uniform sampler2D terrainIllumination;
     attribute float surface;
     ${window.aerieCloseTreeDetail.shootAttributes||''}
@@ -227,6 +227,7 @@
       vec4 traits=vec4(rootTransform[1].y,rootProps.x,rootProps.y,rootProps.z);
       float coverageLow=rootProps.w;
       #endif
+      if(approachStrength*approachRoot.w>.9&&distance(anchor.xz,approachRoot.xz)<.55){gl_Position=vec4(2.,2.,2.,1.);return;}
       #ifdef REGIONAL_SPECIMEN
       vec3 localPosition=position*(1./22000.);
       vec2 materialUV=uv*(1./8192.);
@@ -629,7 +630,8 @@
     for(const map of [envelope,mask]){map.unpackAlignment=1;map.needsUpdate=true;}
     const maskStep=mobile?1:2,maskWorld=maskSide*maskStep,maskStart={value:new T.Vector2()},maskEnabled={value:0};
     const sunlight=new T.Color(.69,.57,.38).lerp(new T.Color(.58,.64,.67),rangeFade(.15,.60,sun.y));
-    const common={...wind.uniforms,...squall?.uniforms,...shadows,envelope:{value:envelope},envRows:{value:5*envCapacity},
+    const approach=window.aerieApproachSurface?.controls(T,world)||{approachStrength:{value:0},approachRoot:{value:new T.Vector4()}};
+    const common={approachStrength:approach.approachStrength,approachRoot:approach.approachRoot,...wind.uniforms,...squall?.uniforms,...shadows,envelope:{value:envelope},envRows:{value:5*envCapacity},
       leafSeason:{value:surveyRegion==='dixville'?1:surveyRegion==='surry'?2:0},clock:{value:0},photo:{value:null},relief:{value:null},sunVector:{value:sun},sunlight:{value:sunlight},
       terrainIllumination:{value:world.sunMask||null},lightSpan:{value:world.forestLightSpan||8000},useSurveyLight:{value:world.sunMask?1:0},
       aerialTint:{value:scene.fog?.color.clone()||new T.Color(.6,.64,.68)},fogStrength:{value:scene.fog?.density?Math.min(.001,scene.fog.density*.65):.00029}};
@@ -652,11 +654,12 @@
       const old=material.onBeforeCompile,oldKey=material.customProgramCacheKey,oldId=oldKey.call(material);
       material.onBeforeCompile=function(shader,engine){
         old.call(this,shader,engine);
-        Object.assign(shader.uniforms,{regionalMask:{value:mask},regionalMaskStart:maskStart,regionalMaskOn:maskEnabled});
+        Object.assign(shader.uniforms,{approachStrength:approach.approachStrength,approachRoot:approach.approachRoot,regionalMask:{value:mask},regionalMaskStart:maskStart,regionalMaskOn:maskEnabled});
         const main=/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
         const maskLookup=`
-          uniform sampler2D regionalMask;uniform vec2 regionalMaskStart;uniform float regionalMaskOn;
+          uniform sampler2D regionalMask;uniform vec2 regionalMaskStart;uniform float regionalMaskOn,approachStrength;uniform vec4 approachRoot;
           float regionalRootCover(vec2 root){
+            if(approachStrength*approachRoot.w>.9&&distance(root,approachRoot.xz)<.55)return 1.;
             if(regionalMaskOn<.5)return 0.;
             vec2 grid=(root-regionalMaskStart)/${maskStep.toFixed(1)};
             if(all(greaterThanEqual(grid,vec2(0.)))&&all(lessThan(grid,vec2(${maskSide}.)))){

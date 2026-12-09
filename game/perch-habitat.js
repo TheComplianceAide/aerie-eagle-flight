@@ -21,6 +21,7 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
   const bark=new T.MeshStandardMaterial({map:texture('shore-bark.webp'),roughness:.92,vertexColors:true});
   const rock=new T.MeshStandardMaterial({map:texture(dryRock?'atlas-bedded-rock.webp':'atlas-jointed-rock.webp'),
     normalMap:texture(dryRock?'cliff-strata-normal.jpg':'granite-normal.jpg',true),normalScale:new T.Vector2(.30,.30),roughness:.92,vertexColors:true});
+  window.aerieApproachSurface?.setupRock(T,rock,world);
   const local=new T.Group();local.name='Perch habitat';scene.add(local);
   const slots=Array.from({length:capacity},()=>{
     const mesh=new T.Mesh(new T.BufferGeometry(),rock);mesh.visible=false;local.add(mesh);return mesh;
@@ -545,6 +546,8 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
       const dx=x-p.x,dz=z-p.z,u=dx*p.direction.z-dz*p.direction.x,v=dx*p.direction.x+dz*p.direction.z;
       const box=mesh.geometry.boundingBox;
       if(u<box.min.x||u>box.max.x||v<box.min.z||v>box.max.z)continue;
+      const fitted=mesh.userData.approachContact;
+      if(fitted&&fitted.id===p.id){highest=Math.max(highest,p.y+fitted.height(u,v));continue;}
       for(const t of mesh.geometry.userData.topSurfaces){
         const du=u-t[0],dv=v-t[1],a=du*t[2]+dv*t[3],b=du*t[4]+dv*t[5];
         if(a>=-.000001&&b>=-.000001&&a+b<=1.000001)highest=Math.max(highest,p.y+t[6]+a*t[7]+b*t[8]+(mesh.geometry.userData.branch?.drawn||0)*(t[9]+a*t[10]+b*t[11]));
@@ -571,5 +574,5 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
     return best;
   }
   return {update,flexBranch,choices,pick,select,resolveRoute,clearance,dispose,surface,wet,nearestTree,
-    branchShaderMesh:()=>new T.Mesh(slots[0].geometry,bark)};
+    exposureSlots:()=>slots,branchShaderMesh:()=>new T.Mesh(slots[0].geometry,bark)};
 };

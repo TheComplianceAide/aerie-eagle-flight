@@ -1,0 +1,240 @@
+// Supplement the native trees at their own roots. Regional ground cover follows
+// mapped land and the rendered terrain, never an eagle-relative scatter plane.
+window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,touch,outcrops){
+  const cell=64,reach=touch?232:318,rings=Math.ceil(reach/cell)+1,region=world.region;
+  const profile=window.aerieCanopyProfile(world),wind=window.getCanopyWind(T,scene);
+  const group=new T.Group();group.name='Approach canopy and forest floor';scene.add(group);
+  const ledges=params.approachGround.value?window.makeApproachLedges(T,world,group,outcrops,params,touch):null;
+  const texture=new T.Texture(image);texture.flipY=false;texture.premultiplyAlpha=true;
+  texture.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
+  const clock={value:0},baseUniforms={...params,...wind.uniforms,plantAtlas:{value:texture},plantClock:clock,plantReach:{value:reach}};
+  const msaa=!!renderer.getContext().getContextAttributes()?.antialias;
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,alphaToCoverage:msaa,
+    vertexShader:wind.flowGLSL+`
+      uniform float plantClock,plantReach;uniform vec3 landscapeSun;
+      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec2 treeLight;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;
+      void main(){
+        float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
+        vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
+        float dist=distance(cameraPosition,treeAnchor.xyz);
+        float fade=1.-smoothstep(plantReach*.72,plantReach,dist);
+        vec2 flow=localFront(treeAnchor.xz);
+        float t=plantClock-dot(treeAnchor.xz,canopyDownwind)*.029+treeAnchor.w;
+        float sway=(.17+.46*flow.x)*sin(1.75*t+position.y*2.)+.48*flow.x;
+        p.xz+=canopyDownwind*organ.z*min(treeBody.y,14.)*sway*max(.07,position.y);
+        vec2 n=rot*normal.xz;leafNormal=normalize(vec3(n.x,normal.y*min(1.7,treeBody.x/max(.15,treeBody.y)),n.y)+vec3(0.,.0001,0.));
+        plantInfo=vec4(organ.x,organ.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
+        plantWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;
+      void main(){
+        float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
+        vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
+        vec4 texel=texture2D(plantAtlas,st);float foliage=1.-step(11.5,id);
+        float aperture=1.;
+        if(approachSeat.w>.5&&foliage>.5){
+          vec3 rel=plantWorld-approachSeat.xyz;
+          float run=dot(rel.xz,approachAxis),lateral=abs(dot(rel.xz,vec2(approachAxis.y,-approachAxis.x)));
+          float clear=1.-smoothstep(1.45,2.25,lateral);
+          clear*=smoothstep(-1.3,-.37,run)*(1.-smoothstep(6.,9.,run));
+          clear*=smoothstep(-.70,-.32,rel.y)*(1.-smoothstep(1.95,3.3,rel.y));
+          aperture-=clear;
+        }
+        float alpha=texel.a*plantInfo.z*aperture;
+        float edge=max(.042,fwidth(alpha)*.70);
+        float cov=smoothstep(.19-edge,.19+edge,alpha);
+        if(cov<.02)discard;
+        vec3 albedo=texel.rgb/max(.015,texel.a);
+        float l=dot(albedo,vec3(.25,.61,.14));
+        albedo=mix(albedo,mix(vec3(l),albedo,.73)*vec3(.92,.98,.87),foliage*.60);
+        float y=dot(albedo,vec3(.25,.60,.15));
+        vec3 chroma=clamp((albedo+.03)/(y+.03),vec3(.66),vec3(1.38));
+        float leafY=.035+.35*pow(clamp(y/.66,0.,1.18),.86);
+        albedo=mix(albedo,leafY*mix(vec3(1.),chroma,.64),foliage);
+        albedo*=vec3(1.+.085*pigment.x,1.+.023*pigment.x,1.-.08*pigment.x)*pigment.y;
+        float rawDot=dot(normalize(leafNormal),landscapeSun);
+        float sun=mix(max(0.,rawDot),.20+.58*max(0.,rawDot)+.17*abs(rawDot),foliage);
+        float facing=.5+.5*abs(leafNormal.y);
+        vec3 light=landscapeSky*(.45+.48*facing)+landscapeBeam*(.09+1.27*sun)*plantInfo.w;
+        gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,cov);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`});
+  const nativeGrid=world.treeGrid,ownBins=new Map(),tiles=new Map(),forms=new Map();
+  const firs=!nativeGrid&&world.firTrees?new WeakSet(world.firTrees):null;
+  const key=(i,j)=>i+','+j;
+  const hash=(x,z,n=0)=>{
+    let s=Math.imul(Math.round(x*5)^1627,0x45d9f3b)^Math.imul(Math.round(z*5)^n,0x27d4eb2d);
+    s=Math.imul(s^(s>>>15),0x85ebca6b);return ((s^(s>>>13))>>>0)/4294967296;
+  };
+  if(!nativeGrid?.cell)for(const t of world.trees||[]){
+    if(!Number.isFinite(t.y))continue;
+    const k=key(Math.floor(t.x/cell),Math.floor(t.z/cell));let a=ownBins.get(k);
+    if(!a)ownBins.set(k,a=[]);a.push(t);
+  }
+  function original(i,j){
+    if(!nativeGrid?.cell)return ownBins.get(key(i,j))||[];
+    const result=[],x=i*cell,z=j*cell,size=nativeGrid.size;
+    for(let a=Math.floor(x/size);a<Math.ceil((x+cell)/size);a++)for(let b=Math.floor(z/size);b<Math.ceil((z+cell)/size);b++){
+      const trees=nativeGrid.cells.get(nativeGrid.cell((a+.5)*size,(b+.5)*size));
+      for(const t of trees||[])if(t.x>=x&&t.x<x+cell&&t.z>=z&&t.z<z+cell)result.push(t);
+    }
+    return result;
+  }
+  const floor=world.elevation||world.height,water=world.habitat;
+  const ecology={
+    alaska:['fern','willow','sapling'],yosemite:['sedge','fern','sapling'],crater:['sapling','heath','grass'],
+    moosehead:['fern','sedge','sapling'],winnipesaukee:['fern','willow','sedge'],surry:['sedge','fern','willow'],
+    canyon:['grass','heath','grass'],lofoten:['heath','sedge','willow'],swiss:['sedge','sapling','heath'],
+    dixville:['fern','willow','sapling'],yellowstone:['grass','sapling','sedge'],labrador:['heath','sapling','willow'],acadia:['heath','fern','sedge']
+  }[region];
+  function groundAt(x,z){
+    const g=floor(x,z);if(!Number.isFinite(g)||water.wet(x,z,g)||world.openRoadAt?.(x,z,.55))return null;
+    const y=water.surface(x,z);
+    if(!Number.isFinite(y)||Math.abs(y-g)>2.6||(world.buildings?.clearance(x,z)??-Infinity)>y+.15)return null;
+    return y;
+  }
+  function instance(form,x,y,z,r,h,seed,light,gain=1,az){
+    return {form,variant:Math.floor(seed*3),x,y,z,r,h,seed,light,gain,az:az??seed*85.37};
+  }
+  function tree(t,anchor=false,label=''){
+    const seed=hash(t.x,t.z,31),conifer=t.conifer??(firs?firs.has(t):!['surry','winnipesaukee','dixville','lofoten','canyon'].includes(region));
+    const spec=profile.species(t,seed,conifer),name=(spec?.name||'').toLowerCase();
+    let form=spec?.family==='shrub'?'shrub':spec?.family==='needle'?(/pine|larch/.test(name)?'pine':'fir'):'broad';
+    if(!spec)form=conifer?'fir':'broad';
+    if(anchor&&/spruce|conifer/.test(label.toLowerCase()))form='fir';
+    if(anchor&&/pine/.test(label.toLowerCase()))form='pine';
+    if(region==='canyon')form='shrub';
+    const width=Math.max(1,t.width||t.height*.49),r=width*(anchor?.48:.53)*(.90+.24*seed);
+    return instance(form,t.x,t.y-.06,t.z,r,t.height*(anchor?1.00:.97+.07*seed),seed,survey?.lightAt(t.x,t.z)??.8,.82+.30*seed);
+  }
+  function scatter(out,x,z,spread,number,patch,rock=false){
+    for(let k=0;k<number;k++){
+      const a=hash(x,z,45+k*123)*Math.PI*2, rr=spread*Math.sqrt(hash(x,z,553+k*5));
+      const px=x+rr*Math.cos(a),pz=z+rr*Math.sin(a),y=groundAt(px,pz);
+      if(y===null)continue;
+      const seed=hash(px,pz,109),slope=Math.hypot(floor(px+1,pz)-floor(px-1,pz),floor(px,pz+1)-floor(px,pz-1))*.5;
+      if(slope>1.15)continue;
+      const q=profile.zone(px,pz);if(q.submerged||q.ice||q.developed||world.blocksLooseStone?.(px,pz))continue;
+      const light=survey?.lightAt(px,pz)??.8;
+      if(rock&&seed<.46){
+        const radius=(.17+.68*hash(px,pz,202))*patch;
+        out.push(instance(region==='canyon'?'sandstone':'stone',px,y-.04,pz,radius,radius*(.19+.42*seed),seed,light, .84+.23*seed));continue;
+      }
+      if(q.rock&&(!rock||seed<.68))continue;
+      const form=ecology[Math.min(2,Math.floor(seed*3))];
+      let h=(form==='sapling'?1.25:form==='willow'?1.03:form==='sedge'?.58:form==='grass'?.49:.69)*(.50+1.12*hash(px,pz,77))*patch;
+      if(q.rock||q.alpine>.70)h*=.62;
+      out.push(instance(form,px,y-.025,pz,h*(form==='sapling'?.68:.82+.45*seed),h,seed,light,.94+.12*seed));
+    }
+  }
+  function tile(i,j){
+    const out=[],x=i*cell,z=j*cell;
+    const all=original(i,j).filter(t=>t.height>=1.1&&Number.isFinite(t.y));
+    all.sort((a,b)=>hash(a.x,a.z,111)-hash(b.x,b.z,111));
+    const limit=touch?4:8,selected=all.slice(0,limit);
+    if(selected.length<limit&&survey){
+      const surveyTrees=[];
+      survey.addInBlock(x,z,x+cell,z+cell,(px,pz,r)=>all.some(t=>(t.x-px)**2+(t.z-pz)**2<r*r),
+        (px,py,pz,h,w,needle)=>{if(h>=3)surveyTrees.push({x:px,y:py,z:pz,height:h,width:w,conifer:needle});});
+      surveyTrees.sort((a,b)=>hash(a.x,a.z,111)-hash(b.x,b.z,111));selected.push(...surveyTrees.slice(0,limit-selected.length));
+    }
+    for(const t of selected){
+      if((world.buildings?.clearance(t.x,t.z)??-Infinity)>t.y+1)continue;
+      const stem=tree(t);out.push(stem);
+      if(hash(t.x,t.z,988)>.49)scatter(out,t.x,t.z,Math.min(8,stem.r*1.9+2),touch?2:4,1.15);
+    }
+    for(let k=0;k<(touch?3:6);k++){
+      const px=x+cell*hash(x,z,119+k*3),pz=z+cell*hash(x,z,889+k*7);
+      if(groundAt(px,pz)===null)continue;
+      const q=profile.zone(px,pz);if(q.ice||q.submerged||q.developed)continue;
+      if(region==='surry'&&!selected.length)continue;
+      const open=['canyon','lofoten','acadia','swiss','yellowstone','crater'].includes(region);
+      if(open||selected.length||q.cover>.24)scatter(out,px,pz,6+8*hash(px,pz,28),touch?3:6,1.32,open&&q.rock);
+    }
+    return out;
+  }
+  function landing(t){
+    if(!t)return [];
+    const out=[],branch=t.type==='branch',x=branch?t.tree.x:t.x,z=branch?t.tree.z:t.z;
+    if(branch)out.push(tree(t.tree,true,t.label));
+    if(!branch){
+      // Broken stone at the base of an existing shelf. Keep the bearing face and
+      // the incoming wingspan clear, and bury each piece into the sampled ground.
+      for(let i=0;i<65;i++){
+        const a=i*2.39996+.7*hash(x,z,i),d=1.9+10.5*hash(x,z,231+i)**1.35;
+        const px=x+d*Math.cos(a),pz=z+d*Math.sin(a),y=groundAt(px,pz);
+        if(y===null||world.openRoadAt?.(px,pz,.38))continue;
+        const v=hash(px,pz,122),r=.12+.50*v*v,light=survey?.lightAt(px,pz)??.75;
+        out.push(instance(region==='canyon'?'sandstone':'stone',px,y-.06,pz,r*1.45,r*.47,v,light,.75+.28*v));
+        if(i%4===0&&Math.hypot(floor(px+1,pz)-floor(px,pz),floor(px,pz+1)-floor(px,pz))<.69){
+          const f=region==='canyon'?'grass':region==='lofoten'||region==='acadia'?'heath':ecology[0];
+          out.push(instance(f,px+.12,y-.035,pz+.16,.23+.39*v,.19+.31*v,v,light,.82));
+        }
+      }
+    }
+    const isTown=region==='surry';
+    if(!isTown){
+      for(let k=0;k<22;k++){
+        const a=k*2.39996+.4*hash(x,z,k),r=3+24*Math.sqrt((k+.5)/22);
+        const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+        if((px-t.x)*t.direction.x+(pz-t.z)*t.direction.z>0&&Math.abs((px-t.x)*t.direction.z-(pz-t.z)*t.direction.x)<2.5)continue;
+        scatter(out,px,pz,2.6+2.8*hash(x,z,73*k),touch?4:8,1.15,!branch);
+      }
+    }
+    return out;
+  }
+  let centerI=Infinity,centerJ=Infinity,selectedId=null,landingItems=[],total=0,treeCount=0,lowCount=0;
+  function rebuild(i,j,t){
+    const keep=new Set(),byForm=new Map();
+    function add(obj){
+      const id=obj.form+obj.variant;let rows=byForm.get(id);if(!rows)byForm.set(id,rows=[]);rows.push(obj);
+    }
+    for(let b=j-rings;b<=j+rings;b++)for(let a=i-rings;a<=i+rings;a++){
+      if(Math.hypot(Math.max(0,Math.abs(a-i)-1)*cell,Math.max(0,Math.abs(b-j)-1)*cell)>reach)continue;
+      const k=key(a,b);keep.add(k);let items=tiles.get(k);if(!items){items=tile(a,b);tiles.set(k,items);}
+      for(const row of items)if(!(t?.tree&&Math.abs(row.x-t.tree.x)<.05&&Math.abs(row.z-t.tree.z)<.05))add(row);
+    }
+    for(const k of tiles.keys())if(!keep.has(k))tiles.delete(k);
+    for(const row of landingItems)add(row);
+    for(const [k,batch] of forms)if(!byForm.has(k))batch.mesh.visible=false;
+    total=0;treeCount=0;lowCount=0;
+    for(const [id,items] of byForm){
+      const first=items[0];let batch=forms.get(id);
+      if(!batch){
+        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville');
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+' · approach';mesh.frustumCulled=false;group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
+      }
+      if(batch.cap<items.length){
+        if(batch.cap)batch.geo.dispose();
+        batch.cap=2**Math.ceil(Math.log2(Math.max(8,items.length)));
+        for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',2]]){
+          const attr=new T.InstancedBufferAttribute(new Float32Array(batch.cap*n),n);attr.setUsage(T.DynamicDrawUsage);batch.geo.setAttribute(name,attr);
+        }
+      }
+      const anchor=batch.geo.getAttribute('treeAnchor'),body=batch.geo.getAttribute('treeBody'),lighting=batch.geo.getAttribute('treeLight');
+      items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXY(k,o.light,o.gain);});
+      anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;total+=items.length;
+      if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
+    }
+  }
+  return {group,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
+    update(position,seconds,target){
+      ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id||null;
+      if(id!==selectedId){
+        selectedId=id;landingItems=landing(target);centerI=Infinity;
+        const root=params.approachRoot.value,seat=params.approachSeat.value;
+        if(target?.type==='branch'){
+          root.set(target.tree.x,target.tree.y,target.tree.z,1);seat.set(target.x,target.y,target.z,1);
+          params.approachAxis.value.set(target.direction.x,target.direction.z);
+        }else{root.w=0;seat.w=0;}
+      }
+      if(i!==centerI||j!==centerJ){centerI=i;centerJ=j;rebuild(i,j,target);}
+    },
+    get counts(){return {stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},
+    dispose(){ledges?.dispose();scene.remove(group);for(const b of forms.values())b.geo.dispose();mat.dispose();texture.dispose();tiles.clear();forms.clear();}
+  };
+};

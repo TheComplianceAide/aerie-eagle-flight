@@ -227,5 +227,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
     }
     return high;
   }
-  return {update,clearance,dispose};
+  return {update,clearance,dispose,
+    perchSpecimen(){const u=materials[1]?.uniforms;return u&&contacts[1]?{surface:contacts[1],tint:u.mineralTint.value}:null;}
+  };
 };
