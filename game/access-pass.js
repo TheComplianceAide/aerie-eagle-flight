@@ -260,6 +260,7 @@
             alaska:['aerie-alaska-entry', /^alaska-world-v[0-9]{4,8}\.js$/],
             swiss:['aerie-swiss-entry', /^world-v[0-9]{4,8}\.js$/],
             canyon:['aerie-canyon-entry', /^canyon-v[0-9]{4,8}\.js$/],
+            dixville:['aerie-dixville-entry', /^atlas-dixville-survey-v[0-9]{4,8}\.js$/],
             yellowstone:['aerie-yellowstone-entry', /^yellowstone-world-v[0-9]{4,8}\.js$/]
           }[region];
           const versioned = stagedEntry && document.querySelector('meta[name="'+stagedEntry[0]+'"]')?.content;
