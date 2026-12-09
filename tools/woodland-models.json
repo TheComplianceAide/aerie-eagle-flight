@@ -1,0 +1,58 @@
+[
+  {
+    "asset": "sugar-maple",
+    "mesh": "sugar-maple",
+    "sourceTriangles": 23394,
+    "sourceHeightM": 17.571,
+    "url": "https://tevy.dev/models/sugar-maple"
+  },
+  {
+    "asset": "european-beech",
+    "mesh": "european-beech",
+    "sourceTriangles": 38648,
+    "sourceHeightM": 25.007,
+    "url": "https://tevy.dev/models/european-beech"
+  },
+  {
+    "asset": "silver-birch",
+    "mesh": "silver-birch",
+    "sourceTriangles": 34726,
+    "sourceHeightM": 18.204,
+    "url": "https://tevy.dev/models/silver-birch"
+  },
+  {
+    "asset": "aspen",
+    "mesh": "aspen",
+    "sourceTriangles": 20358,
+    "sourceHeightM": 15.609,
+    "url": "https://tevy.dev/models/aspen"
+  },
+  {
+    "asset": "norway-spruce",
+    "mesh": "norway-spruce",
+    "sourceTriangles": 41432,
+    "sourceHeightM": 20.595,
+    "url": "https://tevy.dev/models/norway-spruce"
+  },
+  {
+    "asset": "young-spruce",
+    "mesh": "young-spruce",
+    "sourceTriangles": 7259,
+    "sourceHeightM": 3.622,
+    "url": "https://tevy.dev/models/young-spruce"
+  },
+  {
+    "asset": "fir_tree_01",
+    "mesh": "NurbsPath.001",
+    "sourceTriangles": 4176819,
+    "sourceHeightM": 18.925,
+    "url": "https://polyhaven.com/a/fir_tree_01"
+  },
+  {
+    "asset": "scots-pine",
+    "mesh": "scots-pine",
+    "sourceTriangles": 46910,
+    "sourceHeightM": 20.901,
+    "url": "https://tevy.dev/models/scots-pine"
+  }
+]

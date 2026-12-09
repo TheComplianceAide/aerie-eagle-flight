@@ -1,0 +1,924 @@
+{
+  "source": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Meta and World Resources Institute (WRI), 2026, Version 2 High Resolution Canopy Height Maps. Source imagery for CHM \u00a9 2016 Vantor.",
+  "method": "Modeled canopy heights in metres, reprojected into Aerie east/south coordinates. Green stores neighborhood closure. Blue stores modeled crown exposure. Alpha records light reaching the terrain through the canopy, tracing rays up to 200 metres along the local sun or moon direction using the regional elevation survey.",
+  "worlds": {
+    "acadia": {
+      "world": "acadia",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -4800,
+            -4800,
+            4800,
+            4800
+          ],
+          "metresPerPixel": [
+            9.375,
+            9.375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 308930,
+          "maximumHeightM": 28,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331121.tif",
+              "etag": "c3d22ca30bfcf04840d724bdb4d1eef3-31",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331121.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331130.tif",
+              "etag": "f7ac8dd023c09f8e585d172170623a92-25",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331130.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331123.tif",
+              "etag": "ea9c87ca885f3c83dac3014900f78810-12",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331123.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331132.tif",
+              "etag": "dbc67dbbc7bf3b339e60fa070e83f1ea",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331132.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -1230,
+            -970,
+            1470,
+            1730
+          ],
+          "metresPerPixel": [
+            2.63671875,
+            2.63671875
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 303249,
+          "maximumHeightM": 25,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331123.tif",
+              "etag": "ea9c87ca885f3c83dac3014900f78810-12",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331123.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302331132.tif",
+              "etag": "dbc67dbbc7bf3b339e60fa070e83f1ea",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302331132.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "3489f7a425df260c7b610ef8bcbb0814b8188bd392b8bd3f8967bb18001cbe38",
+        "bytes": 1596408
+      },
+      "touch": {
+        "sha256": "10dd80a9ffab8859f59fe1364bed81209b86eaafca2d5ca9e977ada4b0d028d3",
+        "bytes": 483648
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "740c1e00d30144a6f188bba82efa4585485c795bc8d03a04f7fccb864c791f6c"
+      }
+    },
+    "alaska": {
+      "world": "alaska",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -7200,
+            -7200,
+            7200,
+            7200
+          ],
+          "metresPerPixel": [
+            14.0625,
+            14.0625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 417367,
+          "maximumHeightM": 56,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220002.tif",
+              "etag": "f603720908863ab5032b4062a3a78e16-24",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220002.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220003.tif",
+              "etag": "bd8cae4ee115b2c62c51fe691eade844-4",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220003.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220020.tif",
+              "etag": "ef513c1b87b45a77562ccf53226a2459-18",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220020.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0210220021.tif",
+              "etag": "1ebc9ff6a5c0a3f1f2f57c85e3b497a2-25",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0210220021.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "7aaea88481f992ba9a545fbfc0edc3c22092b8fa470f4a854718aebc5bf56825",
+        "bytes": 1283458
+      },
+      "touch": {
+        "sha256": "7ceb9a24f054c5a97e5715a3a4b740116276a295e8befc3ae7c54a2a3e0b8b63",
+        "bytes": 377402
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=519311.000%2C6469809.000%2C533711.000%2C6484209.000&bboxSR=32608&imageSR=32608&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "ffc9b39bbb02f427f11737bd7944bc4fab144bce0ca8e9d541e5b893b23f4fc7"
+      }
+    },
+    "canyon": {
+      "world": "canyon",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -3500,
+            -3500,
+            3500,
+            3500
+          ],
+          "metresPerPixel": [
+            6.8359375,
+            6.8359375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 1847,
+          "maximumHeightM": 34,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231002230.tif",
+              "etag": "6f68317eda62ef7b1ff027f034cbcb61-2",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231002230.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231002232.tif",
+              "etag": "a4dfeae6f453891f04acc98b1669bf30-3",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231002232.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -1785,
+            -1445,
+            1065,
+            1405
+          ],
+          "metresPerPixel": [
+            2.783203125,
+            2.783203125
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 1802,
+          "maximumHeightM": 27,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231002230.tif",
+              "etag": "6f68317eda62ef7b1ff027f034cbcb61-2",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231002230.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231002232.tif",
+              "etag": "a4dfeae6f453891f04acc98b1669bf30-3",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231002232.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "9b3ea5c85504286501f5278ec25ac2b58b71469865631847e9455214ddf8cfe3",
+        "bytes": 547212
+      },
+      "touch": {
+        "sha256": "4aa8c353e58090ee177a80af5e322dc24dc8259319b6773af2f044f2714a487d",
+        "bytes": 191650
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "677212cd94e1b4f26619ce260fcbdd695c93a0af596fad7021fbd59c538823fb"
+      }
+    },
+    "crater": {
+      "world": "crater",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -7400,
+            -7100,
+            7500,
+            7150
+          ],
+          "metresPerPixel": [
+            14.55078125,
+            13.916015625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 422298,
+          "maximumHeightM": 41,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212322100.tif",
+              "etag": "26aa5462d05a2d96d9f2815f68ca82c0-53",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0212322100.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -4585,
+            -535,
+            -1235,
+            2815
+          ],
+          "metresPerPixel": [
+            3.271484375,
+            3.271484375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 122166,
+          "maximumHeightM": 49,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212322100.tif",
+              "etag": "26aa5462d05a2d96d9f2815f68ca82c0-53",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0212322100.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "5e676bd6fde58c7b6d48c66546b2849f18dbc93f61a0f7b1dbc4fb58a6878d0e",
+        "bytes": 2628694
+      },
+      "touch": {
+        "sha256": "b4b674abd9e968cfcd825cd0bc330e659fc313c8a2231708b57b456894d504e3",
+        "bytes": 765466
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "a55da7452e408ecc3cf37f45b839ca80cc4295e2d506376f6270330b4747d584"
+      }
+    },
+    "dixville": {
+      "world": "dixville",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -4400,
+            -4400,
+            4400,
+            4400
+          ],
+          "metresPerPixel": [
+            8.59375,
+            8.59375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 850545,
+          "maximumHeightM": 26,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330101.tif",
+              "etag": "897f8d6ea15fce3aa0ac65c864542c53-43",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330101.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330103.tif",
+              "etag": "f91f37b32014d24ff06781f49a969702-40",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330103.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -1530,
+            -1175,
+            1070,
+            1425
+          ],
+          "metresPerPixel": [
+            2.5390625,
+            2.5390625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 912484,
+          "maximumHeightM": 27,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330101.tif",
+              "etag": "897f8d6ea15fce3aa0ac65c864542c53-43",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330101.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "6a46a90c5b929aff86a3a329269de3904002fb6e35554c96b69bafbd78ec840a",
+        "bytes": 2761768
+      },
+      "touch": {
+        "sha256": "877fc9cbc244494082ec1feb6b39149619af7a1edf1a3caa7ae0b8d1dcad0783",
+        "bytes": 853642
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=313630.000%2C4966379.000%2C322430.000%2C4975179.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "dc9f66a019c7aa1d87d03fb449e8e05eff4e75f4dfdad165ea3cc7456fa123d2"
+      }
+    },
+    "labrador": {
+      "world": "labrador",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -4800,
+            -4800,
+            4800,
+            4800
+          ],
+          "metresPerPixel": [
+            9.375,
+            9.375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 370533,
+          "maximumHeightM": 21,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302131322.tif",
+              "etag": "f0df527521a93821e6d66db26b5b1d03-32",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302131322.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302131323.tif",
+              "etag": "ae28c58737ce71acecb347db3914cbab-34",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302131323.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302133100.tif",
+              "etag": "f4bf5a3934b19c4debb4632080bf2b74-31",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302133100.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302133101.tif",
+              "etag": "5fbc38d82b1e8349530b345236f649a3-40",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302133101.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "a238ac6150eb364fdcc6790e6d32c7b7ed22a838532b17ae3deba4487554b48c",
+        "bytes": 1350992
+      },
+      "touch": {
+        "sha256": "b6d101210df27f270f82eb0d0334c6c4586efb838820a366845ebaf7d865476e",
+        "bytes": 380512
+      },
+      "groundSurvey": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif",
+            "sha256": "aeba1594420a03ab8098fb3c19685edd2f625f40435039548bce9fc679cd0d27"
+          }
+        ],
+        "sha256": "8108ac56ea5d1eebec5975a59293cd26c974f3b364fd32feaa267d41fc734af6"
+      }
+    },
+    "lofoten": {
+      "world": "lofoten",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -6500,
+            -6500,
+            6500,
+            6500
+          ],
+          "metresPerPixel": [
+            12.6953125,
+            12.6953125
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 8735,
+          "maximumHeightM": 26,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1022320300.tif",
+              "etag": "8c35fbeb07d4e4601a0e2a5a47916ebf-7",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1022320300.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1022320301.tif",
+              "etag": "7df720f4c0742c2b83a1ebabf9056eeb-2",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1022320301.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1022320302.tif",
+              "etag": "ee6d443cfb67a20663b807f307d3680d-3",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1022320302.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1022320303.tif",
+              "etag": "4fda3e74768f5ea934cd729352eb6d6f-2",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1022320303.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "9f9a79b98e574edfafb64a0f4034ae06e10292f944d4074f8d544072cfe2f708",
+        "bytes": 420376
+      },
+      "touch": {
+        "sha256": "5d65ea04c01b9c8ca5b5ee5e0319a4f535a892404d935682cbd2c2c49067b56a",
+        "bytes": 132116
+      },
+      "groundSurvey": {
+        "url": "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=411391.409%2C7534545.927%2C424391.409%2C7547545.927&bboxSR=25833&imageSR=25833&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation",
+        "sha256": "632427838b315f7cf831eec86b505b631ae0a745906ce55eb812e0f9cef49fb7"
+      }
+    },
+    "moosehead": {
+      "world": "moosehead",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -9300,
+            -8800,
+            18200,
+            12400
+          ],
+          "metresPerPixel": [
+            26.85546875,
+            20.703125
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 626934,
+          "maximumHeightM": 34,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313203.tif",
+              "etag": "71176cccff84e27ed9a41cbfa7dc8586-32",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313203.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313212.tif",
+              "etag": "8784b7e3b460def4eb2955e4ee618c54-38",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313212.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313221.tif",
+              "etag": "8dfbd3224802cbad131640c4871a421b-40",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313221.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313230.tif",
+              "etag": "dd4bf304cf4cbe0da6bc739b68f90b74-41",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313230.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -640,
+            -1660,
+            2160,
+            1140
+          ],
+          "metresPerPixel": [
+            2.734375,
+            2.734375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 428308,
+          "maximumHeightM": 34,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302313203.tif",
+              "etag": "71176cccff84e27ed9a41cbfa7dc8586-32",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302313203.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "b84cebdfe34c9eac3e5c069ec692b25989a3861a666365258ec52c746e84441b",
+        "bytes": 2151854
+      },
+      "touch": {
+        "sha256": "a29bd60d78dbbd554cc8c1d8aa88bc87c9cf4bd88337e7e5c2d0ac1b2afc06b5",
+        "bytes": 661714
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "730708ea35991005e7fb8aea9f656dac945ac13ce6dfa74c646b0d4ed341ea9d"
+      }
+    },
+    "surry": {
+      "world": "surry",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -9200,
+            -6600,
+            6600,
+            9400
+          ],
+          "metresPerPixel": [
+            15.4296875,
+            15.625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 864698,
+          "maximumHeightM": 34,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302332010.tif",
+              "etag": "fe12b29d7d0bc456841f39da7bf2a855-39",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302332010.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -1750,
+            -3590,
+            950,
+            -890
+          ],
+          "metresPerPixel": [
+            2.63671875,
+            2.63671875
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 796191,
+          "maximumHeightM": 37,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302332010.tif",
+              "etag": "fe12b29d7d0bc456841f39da7bf2a855-39",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302332010.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "be0fc74cd59a8b8e9ab7ef3b59e66d644d7995e201f63c133d7ce1c0572d3aad",
+        "bytes": 2951560
+      },
+      "touch": {
+        "sha256": "9208a2c2fa777ca843415799b811e78cdeb7af1d026c22488918ac8e7ccec30b",
+        "bytes": 929678
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "7efb16db1b9364414beb2e7fbe436845225f3c2352f557019af2619335b5ad2f"
+      }
+    },
+    "swiss": {
+      "world": "swiss",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -5000,
+            -5000,
+            5000,
+            5000
+          ],
+          "metresPerPixel": [
+            9.765625,
+            9.765625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 139453,
+          "maximumHeightM": 45,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212121.tif",
+              "etag": "7ab83d11f995e12f4893142e203d5446-16",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212121.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212130.tif",
+              "etag": "73de61bc2ae31a757cc5fa22457366a7-12",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212130.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -920,
+            -1160,
+            1640,
+            1400
+          ],
+          "metresPerPixel": [
+            2.5,
+            2.5
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 85751,
+          "maximumHeightM": 39,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212121.tif",
+              "etag": "7ab83d11f995e12f4893142e203d5446-16",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212121.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202212130.tif",
+              "etag": "73de61bc2ae31a757cc5fa22457366a7-12",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1202212130.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "899d0a20ea77e551cbecff1ebceb73e2baaca5498df9a832ffbe14acda928f05",
+        "bytes": 1198130
+      },
+      "touch": {
+        "sha256": "154cf311a555560744713f8d2ad967cf3cf055e7e1e550033f9d87b4cca678af",
+        "bytes": 411796
+      },
+      "groundSurvey": {
+        "inputs": [
+          {
+            "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif",
+            "sha256": "426e3d1492d94e4f23d444843f852ff5be675da5c4c14e661b5642006864047d"
+          }
+        ],
+        "sha256": "fc43b7bc93e75102fe445d92e2d950802ca1c8789d19831667025e24bed9b366"
+      }
+    },
+    "winnipesaukee": {
+      "world": "winnipesaukee",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -17700,
+            -10400,
+            12200,
+            8400
+          ],
+          "metresPerPixel": [
+            29.19921875,
+            18.359375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 582625,
+          "maximumHeightM": 30,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330302.tif",
+              "etag": "4b54b7184101485c086c21147f5bdfff-36",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330302.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330303.tif",
+              "etag": "72cfaced433aca168a1f22b14cf771d2-37",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330303.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330320.tif",
+              "etag": "917f6db4cf08bbe34cac0c51c6ae194a-38",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330320.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330321.tif",
+              "etag": "79552263ec9461bbbb80c8f1da6ba77a-38",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330321.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -310,
+            5640,
+            2530,
+            8480
+          ],
+          "metresPerPixel": [
+            2.7734375,
+            2.7734375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 936501,
+          "maximumHeightM": 27,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0302330321.tif",
+              "etag": "79552263ec9461bbbb80c8f1da6ba77a-38",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0302330321.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "58afbd298c01a6437e8613662b9a323cefc960757c7021d98bb75e1ffc5fb920",
+        "bytes": 2664358
+      },
+      "touch": {
+        "sha256": "da5bf1a362228fbd153fed9191dd574ad5a541e2aca83a95338ff5332507e94d",
+        "bytes": 835058
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1edd9b0b5dcac4ce1a39ffd9b713139d849cc41172cdbc4fe664df5441a3dc2e"
+      }
+    },
+    "yellowstone": {
+      "world": "yellowstone",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -6200,
+            -12200,
+            6200,
+            6300
+          ],
+          "metresPerPixel": [
+            12.109375,
+            18.06640625
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 347362,
+          "maximumHeightM": 15,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0213220120.tif",
+              "etag": "0defbf3f63d64c99f7c908a3f270ef07-34",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0213220120.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -1700,
+            -1610,
+            1000,
+            1090
+          ],
+          "metresPerPixel": [
+            2.63671875,
+            2.63671875
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 182203,
+          "maximumHeightM": 19,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0213220120.tif",
+              "etag": "0defbf3f63d64c99f7c908a3f270ef07-34",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0213220120.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "b42a0512cf3f543d9c81ad826492e70106326e8b54d7f5bcbae5b39693f2581e",
+        "bytes": 3711692
+      },
+      "touch": {
+        "sha256": "2c7bdd8b5471dfaac7a7faf81216811b3c4c060e2376596530814e8d77915114",
+        "bytes": 1083616
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "1fcfc69a0fc724a004ce4c9e69c6e727841da314bd97e9ddeed0d38d32644e82"
+      }
+    },
+    "yosemite": {
+      "world": "yosemite",
+      "catalog": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "accessed": "2026-12-01",
+      "panels": [
+        {
+          "size": 1024,
+          "bounds": [
+            -6100,
+            -5900,
+            6100,
+            5900
+          ],
+          "metresPerPixel": [
+            11.9140625,
+            11.5234375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 587371,
+          "maximumHeightM": 47,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103033.tif",
+              "etag": "19bad0263649b8edd0295514c2e2f6c0-46",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103033.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103211.tif",
+              "etag": "da84233cf1d35b9f09885735b45c82ef-55",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103211.geojson"
+            }
+          ]
+        },
+        {
+          "size": 1024,
+          "bounds": [
+            -5220,
+            -440,
+            -1780,
+            3000
+          ],
+          "metresPerPixel": [
+            3.359375,
+            3.359375
+          ],
+          "validPixels": 1048576,
+          "pixelsOverFourMetres": 650659,
+          "maximumHeightM": 54,
+          "files": [
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103033.tif",
+              "etag": "19bad0263649b8edd0295514c2e2f6c0-46",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103033.geojson"
+            },
+            {
+              "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0230103211.tif",
+              "etag": "da84233cf1d35b9f09885735b45c82ef-55",
+              "observationMetadata": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0230103211.geojson"
+            }
+          ]
+        }
+      ],
+      "desktop": {
+        "sha256": "c165fcf4cc5ff7fa24cb09265fece711092cb01e1a5613a42dc49d2bfb97277f",
+        "bytes": 4152250
+      },
+      "touch": {
+        "sha256": "42f03cbb622b78ef12e940132b3aad5bdf7c9605c90868c17429303ab2970bde",
+        "bytes": 1228870
+      },
+      "groundSurvey": {
+        "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=262578.000%2C4173536.000%2C274778.000%2C4185336.000&bboxSR=32611&imageSR=32611&size=2048%2C2048&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D",
+        "sha256": "6cf759adf3a393bab261cb8607c126dc7f8857e071972d0c0a0cfaa01b510a8e"
+      }
+    }
+  }
+}
