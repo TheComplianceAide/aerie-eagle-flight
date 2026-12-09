@@ -29,7 +29,7 @@ window.aerieWoodland=(()=>{
     g.setIndex(faces);return g;
   }
   function material(T,world,params,surveyGLSL,textures,reach){
-    return new T.ShaderMaterial({side:T.DoubleSide,alphaToCoverage:true,
+    return new T.ShaderMaterial({side:T.DoubleSide,
       uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+`
@@ -75,7 +75,10 @@ window.aerieWoodland=(()=>{
           vec4 sampleTree=texture2D(woodlandColour,sampleUV);
           float edge=smoothstep(.08,.83,axisWeight);
           float alpha=sampleTree.a*edge*visibility;
-          if(alpha<.015)discard;
+          // Keep the leaf edge attached to its photographed section. Filtered alpha
+          // retains smaller branches in the more distant mip levels.
+          float leafCut=mix(.24,.12,smoothstep(180.,950.,range));
+          if(alpha<leafCut)discard;
           vec4 observedNormal=texture2D(woodlandNormals,sampleUV);
           vec3 n=observedNormal.rgb/max(.002,observedNormal.a)*2.-1.;
           vec2 horizontal=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*n.xz;
@@ -96,7 +99,7 @@ window.aerieWoodland=(()=>{
           float sky=.50+.27*(.5+.5*n.y)+.20*incident.z;
           vec3 color=base*(landscapeSky*sky+landscapeBeam*(.11+1.31*diffuse)*incident.x);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
-          gl_FragColor=vec4(color,alpha);
+          gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`

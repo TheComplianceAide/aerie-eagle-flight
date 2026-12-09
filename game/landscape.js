@@ -346,7 +346,12 @@
     mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+(reach?window.aerieWoodland.rangeGLSL+'attribute float pairedCrown;\n':'')+vary+
       mat.vertexShader.slice(0,projection)+vertex+mat.vertexShader.slice(projection);
     const fragment=`
-      {${reach?`if(woodlandReplacement>0.&&woodlandReplacement>fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))))discard;`:''}
+      {${reach?`if(woodlandReplacement>0.){
+        // Contract the old silhouette as the replacement tree takes over.
+        // This mask follows the crown during a pan or a bank.
+        float crownInterior=1.-max(abs(crownFrame.x),abs(crownFrame.y));
+        if(crownInterior<woodlandReplacement)discard;
+      }`:''}
       vec3 native=${linear?'gl_FragColor.rgb':'pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2))'};
       vec3 obs=crownObservation.rgb;
       float y=dot(native,vec3(.24,.61,.15)),oy=dot(obs,vec3(.24,.61,.15));
