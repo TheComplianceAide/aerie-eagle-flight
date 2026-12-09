@@ -49,7 +49,7 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
       float path=min(dist,29000.);
       float change=clamp(ray.y*path/345.,-10.,10.);
       float column=abs(change)<.015 ? 1.-change*.5 : (1.-exp(-change))/change;
-      float aerosol=.00029*exp(clamp((166.-eye.y)/345.,-8.,.55))*path*column;
+      float aerosol=.00015*exp(clamp((166.-eye.y)/345.,-8.,.55))*path*column;
       float facing=pow(max(0.,dot(ray,keeneDaySun)),2.4);
       vec3 air=mix(vec3(.431,.479,.518),vec3(.613,.566,.477),facing);
       return mix(color,air,1.-exp(-min(.47*density+aerosol,7.)));

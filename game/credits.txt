@@ -1043,3 +1043,6 @@ Mount Kineo photographed rock
 Mt Kineo by Tkessler at English Wikipedia shows the Moosehead Lake cliff from the water. The cropped field texture in game/ground/kineo-wall.webp and its touch edition are adaptations under CC BY-SA 3.0. Aerie registered the photograph to the terrain and canopy skyline, masked the exposed rock and adjusted its lighting.
 https://commons.wikimedia.org/wiki/File:Mt_Kineo.jpg
 https://creativecommons.org/licenses/by-sa/3.0/
+
+Distant scenery prototype. Contains modified Copernicus Sentinel data 2024. The regional surface models use Copernicus DEM GLO-30, USGS 3DEP and Kartverket DTM. Flight approach photography uses USDA NAIP, swisstopo SWISSIMAGE and the regional imagery credited above. Data sources, acquisition dates, geographic bounds and cloud-mask coverage are recorded in distant-scenery/sources.json.
+Distant scenery relief produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

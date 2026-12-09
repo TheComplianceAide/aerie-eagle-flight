@@ -43,7 +43,7 @@ window.makeLandscapeSheet=(()=>{
     }
     return best;
   }
-  return function(T,renderer,image,light,approach,forest,mineral,ground){
+  return function(T,renderer,image,light,approach,forest,mineral,ground,distance){
     const source=light?.image,max=renderer.capabilities.maxTextureSize;
     const sunlight=ground?.light,scans=ground?.materials;
     const panels=forest?forest.height/forest.width:0;
@@ -55,7 +55,10 @@ window.makeLandscapeSheet=(()=>{
       const canopy=forest?dim(Math.min(forest.width,image.width*.38)):0,rock=mineral?dim(Math.min(mineral.width,768)):0;
       const face=scans?dim(scans.width/4):0;
       const ns=sunlight?dim(sunlight.width):0,fs=sunlight?dim(sunlight.height-sunlight.width):0;
+      const sizes=img=>distance?Math.min(dim(img.width),width):0;
+      const wide=sizes(distance?.wide),core=sizes(distance?.core),flight=sizes(distance?.approach);
       const parts=[{id:'image',w:width,h:Math.round(image.height*width/image.width)},
+        {id:'flightPhoto',w:flight,h:2*flight},{id:'distance',w:wide,h:2*wide},{id:'slope',w:core,h:2*core},
         {id:'light',w:dim((source?.width||0)*originalScale),h:dim((source?.height||0)*originalScale)},
         {id:'inset',w:dim(approach?.width||0),h:dim(approach?.width||0)},
         {id:'forest',w:panels*canopy,h:canopy},{id:'mineral',w:rock,h:rock},
@@ -68,7 +71,7 @@ window.makeLandscapeSheet=(()=>{
     const {width,height,places}=plan,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d');
     const paint=(id,img)=>{const r=places[id];if(r)ctx.drawImage(img,r.x,r.y,r.w,r.h);};
-    paint('image',image);paint('light',source);paint('inset',approach);paint('mineral',mineral);paint('photo',ground?.photograph);paint('wall',ground?.wall);
+    paint('image',image);paint('distance',distance?.wide);paint('slope',distance?.core);paint('flightPhoto',distance?.approach);paint('light',source);paint('inset',approach);paint('mineral',mineral);paint('photo',ground?.photograph);paint('wall',ground?.wall);
     const wood=places.forest;
     if(wood)for(let i=0;i<panels;i++)ctx.drawImage(forest,0,i*forest.width,forest.width,forest.width,wood.x+i*wood.h,wood.y,wood.h,wood.h);
     if(sunlight){
@@ -96,7 +99,7 @@ window.makeLandscapeSheet=(()=>{
       const r=places.light;
       lightReader='vec4 previousSurveyLight(vec2 uv){vec2 pixel=clamp(vec2(uv.x,1.-uv.y)*vec2('+r.w+'.0,'+r.h+'.0),vec2(.5),vec2('+(r.w-.5)+','+(r.h-.5)+'));return texture2D(landscapeSheet,(pixel+vec2('+r.x+'.0,'+r.y+'.0))/vec2('+width+'.0,'+height+'.0));}\n';
     }
-    return {tex,scale,lightReader,inset:rect('inset'),forestRect:rect('forest',wood?.h),mineralRect:rect('mineral'),
+    return {tex,scale,lightReader,distance:rect('distance',places.distance?.w),slope:rect('slope',places.slope?.w),flightPhoto:rect('flightPhoto',places.flightPhoto?.w),inset:rect('inset'),forestRect:rect('forest',wood?.h),mineralRect:rect('mineral'),
       photo:rect('photo'),wall:rect('wall'),near:rect('near'),far:rect('far'),scans:rect('scans',places.scans?.h/2)};
   };
 })();

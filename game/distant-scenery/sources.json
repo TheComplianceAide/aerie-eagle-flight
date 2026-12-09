@@ -1,0 +1,869 @@
+{
+ "attribution": "Contains modified Copernicus Sentinel data 2024. Copernicus DEM GLO-30. USGS 3DEP and USDA NAIP, Kartverket DTM, Swiss Federal Office of Topography swisstopo, and the regionally credited Aerie land and canopy surveys.",
+ "sentinel": "https://registry.opendata.aws/sentinel-2-l2a-cogs/",
+ "glo30": "https://registry.opendata.aws/copernicus-dem/",
+ "regions": {
+  "winnipesaukee": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W073_00_DEM/Copernicus_DSM_COG_10_N43_00_W073_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W072_00_DEM/Copernicus_DSM_COG_10_N43_00_W072_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W071_00_DEM/Copernicus_DSM_COG_10_N43_00_W071_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W073_00_DEM/Copernicus_DSM_COG_10_N44_00_W073_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W072_00_DEM/Copernicus_DSM_COG_10_N44_00_W072_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W071_00_DEM/Copernicus_DSM_COG_10_N44_00_W071_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 56000,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.999791259765625,
+    "scenes": [
+     {
+      "id": "S2A_19TCJ_20240903_0_L2A",
+      "date": "2024-09-03T15:50:56.765000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CJ/2024/9/S2A_19TCJ_20240903_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CJ/2024/9/S2A_19TCJ_20240903_0_L2A/SCL.tif",
+      "pixels": 855444
+     },
+     {
+      "id": "S2A_18TYP_20240913_0_L2A",
+      "date": "2024-09-13T15:50:59.090000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/9/S2A_18TYP_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/9/S2A_18TYP_20240913_0_L2A/SCL.tif",
+      "pixels": 515774
+     },
+     {
+      "id": "S2B_19TCH_20240915_0_L2A",
+      "date": "2024-09-15T15:41:13.554000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CH/2024/9/S2B_19TCH_20240915_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CH/2024/9/S2B_19TCH_20240915_0_L2A/SCL.tif",
+      "pixels": 156576
+     },
+     {
+      "id": "S2A_18TYN_20240903_0_L2A",
+      "date": "2024-09-03T15:51:15.278000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YN/2024/9/S2A_18TYN_20240903_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YN/2024/9/S2A_18TYN_20240903_0_L2A/SCL.tif",
+      "pixels": 92701
+     },
+     {
+      "id": "S2A_18TYP_20240814_0_L2A",
+      "date": "2024-08-14T15:51:02.222000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/8/S2A_18TYP_20240814_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/8/S2A_18TYP_20240814_0_L2A/SCL.tif",
+      "pixels": 17563
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=296343.000%2C4819403.000%2C326243.000%2C4838203.000&bboxSR=32619&imageSR=32619&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     21.235795454545453,
+     13.352272727272727
+    ],
+    "photo": "game/landscape/winnipesaukee.webp",
+    "photoSha256": "875a60f4daee079a9f97077dd0e84736d2a20a9b84784cd1298f92db83abcb58"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -1300,
+     -600,
+     8700,
+     9400
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=312743%2C4818403%2C322743%2C4828403&bboxSR=32619&imageSR=32619&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "508b38cbc539ba82d2b455934be1991dee8216b3afd16ebe0db5027a9ad3e202"
+   }
+  },
+  "canyon": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_W112_00_DEM/Copernicus_DSM_COG_10_N36_00_W112_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W112_00_DEM/Copernicus_DSM_COG_10_N37_00_W112_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.999619140625,
+    "scenes": [
+     {
+      "id": "S2B_12SVF_20240913_0_L2A",
+      "date": "2024-09-13T18:24:04.760000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/S/VF/2024/9/S2B_12SVF_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/S/VF/2024/9/S2B_12SVF_20240913_0_L2A/SCL.tif",
+      "pixels": 1233161
+     },
+     {
+      "id": "S2A_12SVG_20240730_0_L2A",
+      "date": "2024-07-30T18:23:52.831000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/S/VG/2024/7/S2A_12SVG_20240730_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/S/VG/2024/7/S2A_12SVG_20240730_0_L2A/SCL.tif",
+      "pixels": 404615
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=451017.000%2C4078078.000%2C458017.000%2C4085078.000&bboxSR=32612&imageSR=32612&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     4.971590909090909,
+     4.971590909090909
+    ],
+    "photo": "game/landscape/canyon.webp",
+    "photoSha256": "c4a8f726148a3ccb07351beeb7c1b845401fede959155aa4cbb54c8b77cb7c13"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -3450,
+     -3650,
+     1650,
+     1450
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=451067%2C4080128%2C456167%2C4085228&bboxSR=32612&imageSR=32612&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "3b944a0bede67e99b6fe59cfd007b217f16f0a69f923d5a89eb86b77bb60fbec"
+   }
+  },
+  "lofoten": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N67_00_E012_00_DEM/Copernicus_DSM_COG_10_N67_00_E012_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N67_00_E013_00_DEM/Copernicus_DSM_COG_10_N67_00_E013_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N68_00_E012_00_DEM/Copernicus_DSM_COG_10_N68_00_E012_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N68_00_E013_00_DEM/Copernicus_DSM_COG_10_N68_00_E013_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.999986572265625,
+    "scenes": [
+     {
+      "id": "S2A_32WPA_20240721_0_L2A",
+      "date": "2024-07-21T11:02:03.341000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/W/PA/2024/7/S2A_32WPA_20240721_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/W/PA/2024/7/S2A_32WPA_20240721_0_L2A/SCL.tif",
+      "pixels": 1623079
+     },
+     {
+      "id": "S2A_32WPA_20240807_0_L2A",
+      "date": "2024-08-07T10:52:04.540000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/W/PA/2024/8/S2A_32WPA_20240807_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/W/PA/2024/8/S2A_32WPA_20240807_0_L2A/SCL.tif",
+      "pixels": 15299
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?bbox=411391.409%2C7534545.927%2C424391.409%2C7547545.927&bboxSR=25833&imageSR=25833&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     9.232954545454545,
+     9.232954545454545
+    ],
+    "photo": "game/landscape/lofoten.webp",
+    "photoSha256": "5cce3a9b10181a6fe357a19d7ea9bfbed7409661cdf85d8f01707eb33b6b276e"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -1800,
+     -3100,
+     5000,
+     3700
+    ],
+    "source": "Packaged geographically registered regional aerial or satellite imagery",
+    "sha256": ""
+   }
+  },
+  "yosemite": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W121_00_DEM/Copernicus_DSM_COG_10_N37_00_W121_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W120_00_DEM/Copernicus_DSM_COG_10_N37_00_W120_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_W121_00_DEM/Copernicus_DSM_COG_10_N38_00_W121_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_W120_00_DEM/Copernicus_DSM_COG_10_N38_00_W120_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.9998760986328125,
+    "scenes": [
+     {
+      "id": "S2B_11SKB_20240704_0_L2A",
+      "date": "2024-07-04T18:54:09.197000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/11/S/KB/2024/7/S2B_11SKB_20240704_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/11/S/KB/2024/7/S2B_11SKB_20240704_0_L2A/SCL.tif",
+      "pixels": 1281070
+     },
+     {
+      "id": "S2A_11SKC_20240828_0_L2A",
+      "date": "2024-08-28T18:53:49.408000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/11/S/KC/2024/8/S2A_11SKC_20240828_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/11/S/KC/2024/8/S2A_11SKC_20240828_0_L2A/SCL.tif",
+      "pixels": 357127
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W120_00_DEM/Copernicus_DSM_COG_10_N37_00_W120_00_DEM.tif"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     8.664772727272727,
+     8.380681818181818
+    ],
+    "photo": "game/landscape/yosemite.webp",
+    "photoSha256": "ae4a3cffb5f136167486c5fdca0cc4017123585f40b8c40067ae2b027d1d5b70"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -5800,
+     -650,
+     1000,
+     6150
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=262878%2C4173286%2C269678%2C4180086&bboxSR=32611&imageSR=32611&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "2b83bb999e8cc1e317406bf63502613ee9f541e703f25c5e363035938fc98930"
+   }
+  },
+  "moosehead": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N45_00_W071_00_DEM/Copernicus_DSM_COG_10_N45_00_W071_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N45_00_W070_00_DEM/Copernicus_DSM_COG_10_N45_00_W070_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_W071_00_DEM/Copernicus_DSM_COG_10_N46_00_W071_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_W070_00_DEM/Copernicus_DSM_COG_10_N46_00_W070_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 56000,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.9999969482421875,
+    "scenes": [
+     {
+      "id": "S2B_19TDL_20240915_0_L2A",
+      "date": "2024-09-15T15:40:26.448000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/DL/2024/9/S2B_19TDL_20240915_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/DL/2024/9/S2B_19TDL_20240915_0_L2A/SCL.tif",
+      "pixels": 1237380
+     },
+     {
+      "id": "S2B_19TDM_20240905_0_L2A",
+      "date": "2024-09-05T15:40:15.821000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/DM/2024/9/S2B_19TDM_20240905_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/DM/2024/9/S2B_19TDM_20240905_0_L2A/SCL.tif",
+      "pixels": 207739
+     },
+     {
+      "id": "S2B_19TCL_20240915_0_L2A",
+      "date": "2024-09-15T15:40:29.873000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CL/2024/9/S2B_19TCL_20240915_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CL/2024/9/S2B_19TCL_20240915_0_L2A/SCL.tif",
+      "pixels": 165492
+     },
+     {
+      "id": "S2B_19TCM_20240829_0_L2A",
+      "date": "2024-08-29T15:50:16.713000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CM/2024/8/S2B_19TCM_20240829_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CM/2024/8/S2B_19TCM_20240829_0_L2A/SCL.tif",
+      "pixels": 27784
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=433472.000%2C5047690.000%2C460972.000%2C5068890.000&bboxSR=32619&imageSR=32619&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     19.53125,
+     15.056818181818182
+    ],
+    "photo": "game/landscape/moosehead.webp",
+    "photoSha256": "e007b16845cb13f7c0ccb2c03292b9bed4adfe190a17471da4a884df2da6f6c8"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -3850,
+     -7650,
+     4150,
+     350
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=438922%2C5059740%2C446922%2C5067740&bboxSR=32619&imageSR=32619&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "17b05375b9b179cd73b0b4a91cce835fbddfb043003765f457de81b5af3f3892"
+   }
+  },
+  "alaska": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_W136_00_DEM/Copernicus_DSM_COG_10_N58_00_W136_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_W135_00_DEM/Copernicus_DSM_COG_10_N58_00_W135_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_W134_00_DEM/Copernicus_DSM_COG_10_N58_00_W134_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.994031982421875,
+    "scenes": [
+     {
+      "id": "S2A_8VNK_20240808_0_L2A",
+      "date": "2024-08-08T20:28:45.255000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240808_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240808_0_L2A/SCL.tif",
+      "pixels": 1138266
+     },
+     {
+      "id": "S2A_8VNL_20240808_0_L2A",
+      "date": "2024-08-08T20:28:31.453000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240808_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240808_0_L2A/SCL.tif",
+      "pixels": 234583
+     },
+     {
+      "id": "S2A_8VMK_20240805_0_L2A",
+      "date": "2024-08-05T20:18:53.456000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/MK/2024/8/S2A_8VMK_20240805_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/MK/2024/8/S2A_8VMK_20240805_0_L2A/SCL.tif",
+      "pixels": 182698
+     },
+     {
+      "id": "S2A_8VML_20240805_0_L2A",
+      "date": "2024-08-05T20:18:39.660000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/ML/2024/8/S2A_8VML_20240805_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/ML/2024/8/S2A_8VML_20240805_0_L2A/SCL.tif",
+      "pixels": 41301
+     },
+     {
+      "id": "S2A_8VNL_20240818_0_L2A",
+      "date": "2024-08-18T20:28:30.424000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240818_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240818_0_L2A/SCL.tif",
+      "pixels": 18613
+     },
+     {
+      "id": "S2A_8VNL_20240805_0_L2A",
+      "date": "2024-08-05T20:18:35.157000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240805_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2A_8VNL_20240805_0_L2A/SCL.tif",
+      "pixels": 6390
+     },
+     {
+      "id": "S2B_8VNL_20240803_0_L2A",
+      "date": "2024-08-03T20:28:32.321000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2B_8VNL_20240803_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NL/2024/8/S2B_8VNL_20240803_0_L2A/SCL.tif",
+      "pixels": 3529
+     },
+     {
+      "id": "S2A_8VNK_20240818_0_L2A",
+      "date": "2024-08-18T20:28:44.220000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240818_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240818_0_L2A/SCL.tif",
+      "pixels": 1781
+     },
+     {
+      "id": "S2A_8VNK_20240815_0_L2A",
+      "date": "2024-08-15T20:18:48.706000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240815_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2A_8VNK_20240815_0_L2A/SCL.tif",
+      "pixels": 943
+     },
+     {
+      "id": "S2B_8VNK_20240803_0_L2A",
+      "date": "2024-08-03T20:28:46.119000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2B_8VNK_20240803_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/8/V/NK/2024/8/S2B_8VNK_20240803_0_L2A/SCL.tif",
+      "pixels": 518
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=519311.000%2C6469809.000%2C533711.000%2C6484209.000&bboxSR=32608&imageSR=32608&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     10.227272727272727,
+     10.227272727272727
+    ],
+    "photo": "game/landscape/alaska.webp",
+    "photoSha256": "619770dd5aabae392f45eb829b1ef712dac4036b8810f4b7c13dba18aa03ae13"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -5150,
+     -3050,
+     1650,
+     3750
+    ],
+    "source": "Packaged geographically registered regional aerial or satellite imagery",
+    "sha256": ""
+   }
+  },
+  "labrador": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W070_00_DEM/Copernicus_DSM_COG_10_N50_00_W070_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W068_00_DEM/Copernicus_DSM_COG_10_N50_00_W068_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N51_00_W070_00_DEM/Copernicus_DSM_COG_10_N51_00_W070_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N51_00_W069_00_DEM/Copernicus_DSM_COG_10_N51_00_W069_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N51_00_W068_00_DEM/Copernicus_DSM_COG_10_N51_00_W068_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.983592529296875,
+    "scenes": [
+     {
+      "id": "S2B_19UES_20240829_0_L2A",
+      "date": "2024-08-29T15:48:56.725000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/U/ES/2024/8/S2B_19UES_20240829_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/U/ES/2024/8/S2B_19UES_20240829_0_L2A/SCL.tif",
+      "pixels": 1504503
+     },
+     {
+      "id": "S2B_19UER_20240829_0_L2A",
+      "date": "2024-08-29T15:49:10.800000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/U/ER/2024/8/S2B_19UER_20240829_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/U/ER/2024/8/S2B_19UER_20240829_0_L2A/SCL.tif",
+      "pixels": 107015
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N50_00_W069_00_DEM/Copernicus_DSM_COG_10_N50_00_W069_00_DEM.tif"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     6.818181818181818,
+     6.818181818181818
+    ],
+    "photo": "game/landscape/labrador.webp",
+    "photoSha256": "50f25b477741e30dc2ebdd50e7bc3f3b69552eeb7bd64a3cd47daa2899572ab0"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -3800,
+     -3500,
+     3000,
+     3300
+    ],
+    "source": "Packaged geographically registered regional aerial or satellite imagery",
+    "sha256": ""
+   }
+  },
+  "crater": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_W123_00_DEM/Copernicus_DSM_COG_10_N42_00_W123_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_W122_00_DEM/Copernicus_DSM_COG_10_N42_00_W122_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W123_00_DEM/Copernicus_DSM_COG_10_N43_00_W123_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W122_00_DEM/Copernicus_DSM_COG_10_N43_00_W122_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 1.0,
+    "scenes": [
+     {
+      "id": "S2B_10TEN_20240829_0_L2A",
+      "date": "2024-08-29T19:12:41.473000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/T/EN/2024/8/S2B_10TEN_20240829_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/T/EN/2024/8/S2B_10TEN_20240829_0_L2A/SCL.tif",
+      "pixels": 1638400
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=564064.000%2C4748040.000%2C578964.000%2C4762290.000&bboxSR=32610&imageSR=32610&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     10.582386363636363,
+     10.120738636363637
+    ],
+    "photo": "game/landscape/crater.webp",
+    "photoSha256": "f8802b75ca317c47f27986256a8d1d26caaa8d9475d6fa246df09b8cfebf176e"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -4100,
+     -3150,
+     5700,
+     6650
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=567364%2C4748540%2C577164%2C4758340&bboxSR=32610&imageSR=32610&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "9270e69c971fb7faf41ee8d9c929eceb51dd9ffa4bbb11bbb36da216039e279b"
+   }
+  },
+  "surry": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_W074_00_DEM/Copernicus_DSM_COG_10_N42_00_W074_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_W073_00_DEM/Copernicus_DSM_COG_10_N42_00_W073_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_W072_00_DEM/Copernicus_DSM_COG_10_N42_00_W072_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W074_00_DEM/Copernicus_DSM_COG_10_N43_00_W074_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W073_00_DEM/Copernicus_DSM_COG_10_N43_00_W073_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W072_00_DEM/Copernicus_DSM_COG_10_N43_00_W072_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 56000,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.9977520751953125,
+    "scenes": [
+     {
+      "id": "S2A_18TYN_20240903_0_L2A",
+      "date": "2024-09-03T15:51:15.278000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YN/2024/9/S2A_18TYN_20240903_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YN/2024/9/S2A_18TYN_20240903_0_L2A/SCL.tif",
+      "pixels": 939495
+     },
+     {
+      "id": "S2A_18TXN_20240903_0_L2A",
+      "date": "2024-09-03T15:51:18.485000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/XN/2024/9/S2A_18TXN_20240903_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/XN/2024/9/S2A_18TXN_20240903_0_L2A/SCL.tif",
+      "pixels": 441597
+     },
+     {
+      "id": "S2A_18TYP_20240913_0_L2A",
+      "date": "2024-09-13T15:50:59.090000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/9/S2A_18TYP_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YP/2024/9/S2A_18TYP_20240913_0_L2A/SCL.tif",
+      "pixels": 171914
+     },
+     {
+      "id": "S2A_18TXP_20240903_0_L2A",
+      "date": "2024-09-03T15:51:04.014000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/XP/2024/9/S2A_18TXP_20240903_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/XP/2024/9/S2A_18TXP_20240903_0_L2A/SCL.tif",
+      "pixels": 81711
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=710971.000%2C4752065.000%2C726771.000%2C4768065.000&bboxSR=32618&imageSR=32618&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     11.221590909090908,
+     11.363636363636363
+    ],
+    "photo": "game/landscape/surry.webp",
+    "photoSha256": "e51b43e576d8b404c67d53a5c2998e6c02cedf5a9b30e747598f6073b89df6c6"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -6900,
+     -3900,
+     2100,
+     5100
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=713271%2C4756365%2C722271%2C4765365&bboxSR=32618&imageSR=32618&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "7de4205601b5fc80c35280afe2052aaaf9e18847758d0d90627959cffcd35764"
+   }
+  },
+  "swiss": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E008_00_DEM/Copernicus_DSM_COG_10_N46_00_E008_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.99733154296875,
+    "scenes": [
+     {
+      "id": "S2B_32TLS_20240915_0_L2A",
+      "date": "2024-09-15T10:38:03.313000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/LS/2024/9/S2B_32TLS_20240915_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/LS/2024/9/S2B_32TLS_20240915_0_L2A/SCL.tif",
+      "pixels": 929717
+     },
+     {
+      "id": "S2B_32TMS_20240915_0_L2A",
+      "date": "2024-09-15T10:37:58.598000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/MS/2024/9/S2B_32TMS_20240915_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/MS/2024/9/S2B_32TMS_20240915_0_L2A/SCL.tif",
+      "pixels": 631848
+     },
+     {
+      "id": "S2A_32TLS_20240811_0_L2A",
+      "date": "2024-08-11T10:38:05.913000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/LS/2024/8/S2A_32TLS_20240811_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/LS/2024/8/S2A_32TLS_20240811_0_L2A/SCL.tif",
+      "pixels": 54155
+     },
+     {
+      "id": "S2B_32TMS_20240704_0_L2A",
+      "date": "2024-07-04T10:28:07.073000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/MS/2024/7/S2B_32TMS_20240704_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/MS/2024/7/S2B_32TMS_20240704_0_L2A/SCL.tif",
+      "pixels": 18308
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E007_00_DEM/Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     7.1022727272727275,
+     7.1022727272727275
+    ],
+    "photo": "game/landscape/swiss.webp",
+    "photoSha256": "e004a9f7075dc63dd3520f2c145c014c9d6e844ce6e0a62d42ada6a6d932fe13"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -4600,
+     -4300,
+     2200,
+     2500
+    ],
+    "source": "https://wms.geo.admin.ch/?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=ch.swisstopo.swissimage&STYLES=&SRS=EPSG%3A2056&BBOX=2617400%2C1147500%2C2624200%2C1154300&WIDTH=1792&HEIGHT=1792&FORMAT=image%2Fjpeg",
+    "sha256": "c1a9d202af90e05e15fdb0ff5e5c03d557ad89dca98577b3a3f66c8bb8ebe52a"
+   }
+  },
+  "dixville": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W072_00_DEM/Copernicus_DSM_COG_10_N44_00_W072_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W071_00_DEM/Copernicus_DSM_COG_10_N44_00_W071_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N45_00_W072_00_DEM/Copernicus_DSM_COG_10_N45_00_W072_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N45_00_W071_00_DEM/Copernicus_DSM_COG_10_N45_00_W071_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.9951800537109375,
+    "scenes": [
+     {
+      "id": "S2A_19TCK_20240913_0_L2A",
+      "date": "2024-09-13T15:50:40.967000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CK/2024/9/S2A_19TCK_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CK/2024/9/S2A_19TCK_20240913_0_L2A/SCL.tif",
+      "pixels": 1026668
+     },
+     {
+      "id": "S2A_18TYQ_20240913_0_L2A",
+      "date": "2024-09-13T15:50:44.407000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/9/S2A_18TYQ_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/9/S2A_18TYQ_20240913_0_L2A/SCL.tif",
+      "pixels": 333540
+     },
+     {
+      "id": "S2A_18TYR_20240913_0_L2A",
+      "date": "2024-09-13T15:50:29.977000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YR/2024/9/S2A_18TYR_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YR/2024/9/S2A_18TYR_20240913_0_L2A/SCL.tif",
+      "pixels": 133876
+     },
+     {
+      "id": "S2A_19TCK_20240824_0_L2A",
+      "date": "2024-08-24T15:50:40.518000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CK/2024/8/S2A_19TCK_20240824_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CK/2024/8/S2A_19TCK_20240824_0_L2A/SCL.tif",
+      "pixels": 68615
+     },
+     {
+      "id": "S2A_19TCL_20240913_0_L2A",
+      "date": "2024-09-13T15:50:26.698000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CL/2024/9/S2A_19TCL_20240913_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/CL/2024/9/S2A_19TCL_20240913_0_L2A/SCL.tif",
+      "pixels": 36611
+     },
+     {
+      "id": "S2A_18TYQ_20240824_0_L2A",
+      "date": "2024-08-24T15:50:43.948000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/8/S2A_18TYQ_20240824_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/8/S2A_18TYQ_20240824_0_L2A/SCL.tif",
+      "pixels": 21560
+     },
+     {
+      "id": "S2A_18TYQ_20240814_0_L2A",
+      "date": "2024-08-14T15:50:47.552000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/8/S2A_18TYQ_20240814_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/T/YQ/2024/8/S2A_18TYQ_20240814_0_L2A/SCL.tif",
+      "pixels": 9633
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W072_00_DEM/Copernicus_DSM_COG_10_N44_00_W072_00_DEM.tif"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     6.25,
+     6.25
+    ],
+    "photo": "game/landscape/dixville.webp",
+    "photoSha256": "c26a71430a16f44a684e59a8e6666f43ce276e5bf43209d16f8c3923a12d6006"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -3200,
+     -5850,
+     3600,
+     950
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=314830%2C4969829%2C321630%2C4976629&bboxSR=32619&imageSR=32619&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "7c78398b99c54eaf4095fa3d7950c84c06f17d76efe3a5ff05f6580d1e079f6c"
+   }
+  },
+  "yellowstone": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W112_00_DEM/Copernicus_DSM_COG_10_N44_00_W112_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W111_00_DEM/Copernicus_DSM_COG_10_N44_00_W111_00_DEM.tif"
+    ],
+    "coverage": 1.0,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 1.0,
+    "scenes": [
+     {
+      "id": "S2A_12TWQ_20240901_0_L2A",
+      "date": "2024-09-01T18:31:46.585000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/WQ/2024/9/S2A_12TWQ_20240901_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/WQ/2024/9/S2A_12TWQ_20240901_0_L2A/SCL.tif",
+      "pixels": 1075604
+     },
+     {
+      "id": "S2B_12TVQ_20240827_0_L2A",
+      "date": "2024-08-27T18:31:53.036000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/VQ/2024/8/S2B_12TVQ_20240827_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/VQ/2024/8/S2B_12TVQ_20240827_0_L2A/SCL.tif",
+      "pixels": 478316
+     },
+     {
+      "id": "S2A_12TWP_20240829_0_L2A",
+      "date": "2024-08-29T18:22:03.843000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/WP/2024/8/S2A_12TWP_20240829_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/WP/2024/8/S2A_12TWP_20240829_0_L2A/SCL.tif",
+      "pixels": 58475
+     },
+     {
+      "id": "S2B_12TVP_20240817_0_L2A",
+      "date": "2024-08-17T18:32:08.220000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/VP/2024/8/S2B_12TVP_20240817_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/12/T/VP/2024/8/S2B_12TVP_20240817_0_L2A/SCL.tif",
+      "pixels": 26005
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=507800.000%2C4916700.000%2C520200.000%2C4935200.000&bboxSR=32612&imageSR=32612&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     8.806818181818182,
+     13.139204545454545
+    ],
+    "photo": "game/landscape/yellowstone.webp",
+    "photoSha256": "60b59d0884a5b451e34abb6d5f7be108c3701adbf7b51eb1153e1278c75b3761"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -4200,
+     -12800,
+     2600,
+     -6000
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=509800%2C4929000%2C516600%2C4935800&bboxSR=32612&imageSR=32612&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "a5363e40f9e97006a93ecc3415909bb01dea0de424c878a697d7f30d7ccc84f7"
+   }
+  },
+  "acadia": {
+   "outerElevation": {
+    "sources": [
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W069_00_DEM/Copernicus_DSM_COG_10_N43_00_W069_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W069_00_DEM/Copernicus_DSM_COG_10_N44_00_W069_00_DEM.tif",
+     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N44_00_W068_00_DEM/Copernicus_DSM_COG_10_N44_00_W068_00_DEM.tif"
+    ],
+    "coverage": 0.995098876953125,
+    "half": 36500,
+    "n": 1280
+   },
+   "outerImagery": {
+    "coverage": 0.9999322509765625,
+    "scenes": [
+     {
+      "id": "S2B_19TEK_20240905_0_L2A",
+      "date": "2024-09-05T15:40:40.885000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/EK/2024/9/S2B_19TEK_20240905_0_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/EK/2024/9/S2B_19TEK_20240905_0_L2A/SCL.tif",
+      "pixels": 1211991
+     },
+     {
+      "id": "S2B_19TEJ_20240915_1_L2A",
+      "date": "2024-09-15T15:40:51.330000Z",
+      "visual": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/EJ/2024/9/S2B_19TEJ_20240915_1_L2A/TCI.tif",
+      "classification": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/EJ/2024/9/S2B_19TEJ_20240915_1_L2A/SCL.tif",
+      "pixels": 426298
+     }
+    ]
+   },
+   "innerTerrain": {
+    "sources": [
+     "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=559851.000%2C4902968.000%2C569451.000%2C4912568.000&bboxSR=32619&imageSR=32619&size=1408%2C1408&adjustAspectRatio=false&f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D"
+    ],
+    "demCoverage": 1.0,
+    "metresPerSample": [
+     6.818181818181818,
+     6.818181818181818
+    ],
+    "photo": "game/landscape/acadia.webp",
+    "photoSha256": "285afc35d576ef6fe6a5d536c44fec050d2aa6373e90c57e657fd336960cef67"
+   },
+   "approachPhotography": {
+    "bounds": [
+     -1100,
+     -4450,
+     3700,
+     350
+    ],
+    "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=563551%2C4907418%2C568351%2C4912218&bboxSR=32619&imageSR=32619&size=1792%2C1792&adjustAspectRatio=false&format=jpg&f=image&bandIds=0%2C1%2C2&compressionQuality=95",
+    "sha256": "9d373357e251c3a7485ff87f190a52986fb24576b8135bd51f00c3372d54df42"
+   }
+  }
+ },
+ "elevationCredit": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+}

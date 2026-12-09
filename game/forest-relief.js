@@ -86,6 +86,7 @@ window.makeForestSurvey = function(world, image, bounds, site, measured) {
     return p.offset+Math.floor((z-p.z)/p.dz)*side+Math.floor((x-p.x)/p.dx);
   }
   return {addInBlock,
+    heightAt(x,z){const i=fieldIndex(x,z);return i<0?0:heights[i];},
     lightAt(x,z){const i=fieldIndex(x,z);return i<0 ? .7 : exposure[i]/255;},
     closureAt(x,z){const i=fieldIndex(x,z);return i<0?0:closure[i]/255;}
   };
