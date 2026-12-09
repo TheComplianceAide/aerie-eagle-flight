@@ -90,7 +90,7 @@ async function checkRegion(region) {
   const packed = name => name.startsWith('canopy-data/regional-packed-v1/');
   const counts = [];
   for (const protocol of ['https:', 'file:']) {
-    window.location.protocol = protocol;
+    window.location = new URL(protocol === 'https:' ? 'https://aerie-test.invalid/index.html' : 'file:///aerie-test/index.html');
     read.clear();
     let count = 0;
     for (const region of regions) count += await checkRegion(region);
