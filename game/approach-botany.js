@@ -1,6 +1,6 @@
 // Branches are solid wood. Leaf and needle sprays bend across two planes, so a
 // banking camera sees into a crown and the individual clusters occlude each other.
-window.makeApproachSpecimen=function(T,form,variant,autumn){
+window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false){
   const positions=[],uvs=[],normals=[],surface=[],indices=[];
   let seed=(variant+11)*5171+form.charCodeAt(0)*67;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -43,7 +43,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn){
     const trunk=y=>vec(lean*y*y,y,.065*Math.sin(y*4+variant)*y);
     let prev=trunk(-.03);
     for(let i=1;i<=6;i++){const y=i/6,cur=trunk(y);limb(prev,cur,.065*(1-(i-1)/6)+.008,.065*(1-y)+.004,.77,7);prev=cur;}
-    const tiers=pine?6:9;
+    const tiers=contactNeedles?(pine?9:10):(pine?7:8);
     for(let k=0;k<tiers;k++){
       const h=(k+.25*rnd())/tiers,y=y0+(1-y0)*h;
       const spread=pine?(1.02-.7*h)*(.7+.3*Math.sin(Math.PI*(h+.03))):Math.pow(1-h,.73);
@@ -51,16 +51,29 @@ window.makeApproachSpecimen=function(T,form,variant,autumn){
       const az=k*2.39996+rnd()*.47;
       for(let j=0;j<count;j++){
         const a=az+(j+(rnd()-.5)*.42)*tau/count,r=spread*(.65+.44*rnd());
-        const d=dir(a),side=dir(a+Math.PI/2),root=trunk(y);
-        const joint=root.clone().addScaledVector(d,r*.45);
-        joint.y+=pine?.025:-(.023+.045*(1-h));
-        const tip=root.clone().addScaledVector(d,r);tip.y+=pine?.065+.05*rnd():-.015+.06*rnd();
-        limb(root,joint,.022*(1-h)+.006,.012,.67,4);
-        const start=root.clone().lerp(joint,.60);
-        const tile=form==='pine'&&j%3===0?1:0;
-        spray(start,tip,side,r*(.20+.11*rnd()),.055+.052*(1-h),tile,.65+.3*h+.1*rnd(),.051);
-        const wing=joint.clone().addScaledVector(side,r*(j%2?.25:-.25)).addScaledVector(d,.43*r);wing.y+=.05;
-        spray(joint,wing,dir(a+1.1),r*.16,.037,tile,.72+.17*h,.062);
+        const d=dir(a),root=trunk(y+(rnd()-.5)*.063);
+        const joint=root.clone().addScaledVector(d,r*.48);
+        joint.y-=r*(pine?.019:.035);
+        const tip=root.clone().addScaledVector(d,r);
+        tip.y+=r*((pine?.064:.042)*h-.033+.035*(rnd()-.5));
+        limb(root,joint,.019*(1-h)+.004,.008,.70,5);
+        limb(joint,tip,.009,.0025,.76,4);
+        // Keep the bow of a spray proportional to its branch length. A constant
+        // fraction of overall tree height folds the topmost needles into peaks.
+        const tufts=contactNeedles?4:2;
+        for(let tuft=0;tuft<tufts;tuft++){
+          const progress=.24+.58*tuft/tufts,sign=(tuft+j)%2?1:-1;
+          const axis=a+sign*(.25+.39*rnd()),outward=dir(axis),across=dir(axis+Math.PI/2);
+          const base=root.clone().lerp(tip,progress);
+          base.y-=.014*r*Math.sin(Math.PI*progress);
+          const tuftLength=r*((contactNeedles?.24:.37)+.17*rnd());
+          const end=base.clone().addScaledVector(outward,tuftLength);
+          end.y+=tuftLength*(-.047+.102*rnd());
+          const tilted=vec(across.x,sign*(.39+.51*rnd()),across.z);
+          const tile=pine&&(tuft+j)%3===0?1:0;
+          spray(base,end,tilted,tuftLength*(.29+.11*rnd()),tuftLength*(.012+.016*rnd()),tile,.75+.18*h+.09*rnd(),.047);
+        }
+
       }
     }
   }
@@ -82,9 +95,9 @@ window.makeApproachSpecimen=function(T,form,variant,autumn){
         const tile=brush?(k%2?5:11):autumn?(j%3?4:3):j%3?2:3;
         const width=(brush?.095:.13)+.085*rnd(),shade=.68+.27*rnd();
         const subRoot=fork.clone().lerp(twig,.46);
-        spray(subRoot,tip,across,width,.073,tile,shade,.055);
+        spray(subRoot,tip,across,width,.027,tile,shade,.055);
         const outside=tip.clone().addScaledVector(side,k%2?.13:-.13);outside.y-=.13;
-        spray(twig,outside,vec(.62*across.x,.64,.62*across.z),width*.83,.04,tile,shade,.06);
+        spray(twig,outside,vec(.62*across.x,.64,.62*across.z),width*.83,.018,tile,shade,.06);
       }
     }
   }

@@ -53,6 +53,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float y=dot(albedo,vec3(.25,.60,.15));
         vec3 chroma=clamp((albedo+.03)/(y+.03),vec3(.66),vec3(1.38));
         float leafY=.035+.35*pow(clamp(y/.66,0.,1.18),.86);
+        leafY+=(1.-step(1.5,id))*(.056+.026*sqrt(max(y,0.)));
         albedo=mix(albedo,leafY*mix(vec3(1.),chroma,.64),foliage);
         albedo*=vec3(1.+.085*pigment.x,1.+.023*pigment.x,1.-.08*pigment.x)*pigment.y;
         float rawDot=dot(normalize(leafNormal),landscapeSun);
@@ -109,7 +110,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     if(anchor&&/pine/.test(label.toLowerCase()))form='pine';
     if(region==='canyon')form='shrub';
     const width=Math.max(1,t.width||t.height*.49),r=width*(anchor?.48:.53)*(.90+.24*seed);
-    return instance(form,t.x,t.y-.06,t.z,r,t.height*(anchor?1.00:.97+.07*seed),seed,survey?.lightAt(t.x,t.z)??.8,.82+.30*seed);
+    const specimen=instance(form,t.x,t.y-.06,t.z,r,t.height*(anchor?1.00:.97+.07*seed),seed,survey?.lightAt(t.x,t.z)??.8,.82+.30*seed);
+    specimen.contactNeedles=anchor&&(form==='pine'||form==='fir');
+    return specimen;
   }
   function scatter(out,x,z,spread,number,patch,rock=false){
     for(let k=0;k<number;k++){
@@ -191,7 +194,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   function rebuild(i,j,t){
     const keep=new Set(),byForm=new Map();
     function add(obj){
-      const id=obj.form+obj.variant;let rows=byForm.get(id);if(!rows)byForm.set(id,rows=[]);rows.push(obj);
+      const id=obj.form+obj.variant+(obj.contactNeedles?'Perch':'');let rows=byForm.get(id);if(!rows)byForm.set(id,rows=[]);rows.push(obj);
     }
     for(let b=j-rings;b<=j+rings;b++)for(let a=i-rings;a<=i+rings;a++){
       if(Math.hypot(Math.max(0,Math.abs(a-i)-1)*cell,Math.max(0,Math.abs(b-j)-1)*cell)>reach)continue;
@@ -205,7 +208,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     for(const [id,items] of byForm){
       const first=items[0];let batch=forms.get(id);
       if(!batch){
-        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville');
+        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
         const mesh=new T.Mesh(geo,mat);mesh.name=first.form+' · approach';mesh.frustumCulled=false;group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
       }
       if(batch.cap<items.length){
@@ -228,7 +231,10 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         selectedId=id;landingItems=landing(target);centerI=Infinity;
         const root=params.approachRoot.value,seat=params.approachSeat.value;
         if(target?.type==='branch'){
-          root.set(target.tree.x,target.tree.y,target.tree.z,1);seat.set(target.x,target.y,target.z,1);
+          // Preserve the fine outer needles of the regional specimen. The
+          // new woody limbs fill its interior at the same surveyed root.
+          const needle=landingItems[0]?.form==='pine'||landingItems[0]?.form==='fir';
+          root.set(target.tree.x,target.tree.y,target.tree.z,needle?0:1);seat.set(target.x,target.y,target.z,1);
           params.approachAxis.value.set(target.direction.x,target.direction.z);
         }else{root.w=0;seat.w=0;}
       }
