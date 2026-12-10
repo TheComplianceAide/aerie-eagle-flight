@@ -610,7 +610,12 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
     geo.computeVertexNormals();geo.computeBoundingSphere();
-    const mesh=new T.Mesh(geo,materials[kind]);mesh.name='Keene '+kind;scene.add(mesh);
+    const mesh=new T.Mesh(geo,materials[kind]);mesh.name='Keene '+kind;
+    mesh.userData.streetLightReceiver=true;
+    if(/brick|roof|shingle|siding|masonry|churchBoards|streetPhoto|colonySlate/i.test(kind))mesh.userData.structureCaster=true;
+    const vertices=geo.attributes.position,relative=new Float32Array(vertices.count);
+    for(let v=0;v<vertices.count;v++)relative[v]=vertices.getY(v)-height(vertices.getX(v),vertices.getZ(v));
+    geo.setAttribute('streetHeight',new T.BufferAttribute(relative,1));scene.add(mesh);
   }
   const clearance=(x,z) => {
     let floor=colony.collision(x,z);

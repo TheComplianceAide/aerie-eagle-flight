@@ -14,7 +14,7 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
   const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...params,scanTint:{value:scan.tint}},
     vertexShader:`varying vec3 wp,wn;
       void main(){wp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:window.aerieApproachSurface.common+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
+    fragmentShader:window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
       varying vec3 wp,wn;
       void main(){
         vec3 n=normalize(wn);
@@ -22,7 +22,7 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
         vec3 regional=mix(vec3(dot(sampleColor,vec3(.25,.61,.14))),sampleColor,.75);
         vec3 rock=pow(max(regional,vec3(.001)),vec3(2.2))*scanTint;
         vec3 light=landscapeSky*(.48+.44*max(0.,n.y))+landscapeBeam*(.08+.92*max(0.,dot(n,landscapeSun)));
-        gl_FragColor=vec4(rock*light,1.);
+        gl_FragColor=vec4(standGroundLight(rock*light,wp),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});

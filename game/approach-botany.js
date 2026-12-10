@@ -112,6 +112,18 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
       spray(foot,tip,side,(grass?.28:.35)+.14*rnd(),.07,tile,.78+.19*rnd(),.08);
     }
   }
+  function sward(){
+    const count=18,tile={reeds:10,drymeadow:7,heathbed:6,meadow:8}[form];
+    for(let j=0;j<count;j++){
+      const r=.94*Math.sqrt((j+.42*rnd())/count),a=j*2.39996+.42*rnd();
+      const root=dir(a).multiplyScalar(r),h=.41+.52*rnd(),w=.095+.055*rnd();
+      for(let k=0;k<2;k++){
+        const axis=dir(a+k*1.97+.52*rnd()),side=dir(a+k*1.97+Math.PI/2);
+        const tip=root.clone().addScaledVector(axis,w*(.70+.42*rnd()));tip.y=h*(1-.16*k);
+        spray(root,tip,side,w,.05,tile,.84+.18*rnd(),.11);
+      }
+    }
+  }
   function stone(){
     const id=form==='sandstone'?14:13,n=8,rot=rnd()*tau,radii=Array.from({length:n},()=>.72+.28*rnd());
     const levels=[[-.33,.81],[.06,1],[.62,.83],[.85,.48]],start=positions.length/3;
@@ -126,7 +138,8 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     for(let i=1;i<n-1;i++)indices.push(start+3*n,start+3*n+i,start+3*n+i+1);
   }
   if(form==='fir'||form==='pine')conifer();else if(form==='broad'||form==='shrub')hardwood();
-  else if(form==='stone'||form==='sandstone')stone();else groundPlant();
+  else if(form==='stone'||form==='sandstone')stone();
+  else if(['meadow','drymeadow','reeds','heathbed'].includes(form))sward();else groundPlant();
   const g=new T.InstancedBufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('organ',new T.Float32BufferAttribute(surface,3));g.setIndex(indices);

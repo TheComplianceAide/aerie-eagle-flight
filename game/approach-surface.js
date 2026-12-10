@@ -5,6 +5,7 @@ window.aerieApproachSurface=(()=>{
     alaska:'conifer',crater:'conifer',yosemite:'conifer',swiss:'conifer'}[id]||'forest');
   function controls(T,world){
     return world.approachMaterial||(world.approachMaterial={
+      standFieldBounds:{value:new T.Vector4()},standFieldUV:{value:new T.Vector4()},
       approachGround:{value:null},approachStrength:{value:0},
       approachRoot:{value:new T.Vector4(0,0,0,0)},approachSeat:{value:new T.Vector4(0,0,0,0)},approachAxis:{value:new T.Vector2(0,1)}
     });

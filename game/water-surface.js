@@ -275,7 +275,22 @@
           float soundings=step(127.75,shore.a*255.)*interior;
           float tidalDepth=clamp((shore.a*255.-128.)/126.,0.,1.);`)
           .replace('float shallow=exp(-.47*waterDepth);', `
-            waterDepth=mix(waterDepth,max(.065,24.*tidalDepth*tidalDepth),soundings);
+            // The coverage sentinel and the shallowest measured value differ
+            // by one byte. Interpolating those as depth creates a false shoal
+            // along the survey boundary. Blend wet soundings in metres.
+            float sourceDepth=24.*tidalDepth*tidalDepth;
+            float shoreFloor=min(6.,.105*max(0.,bank-3.));
+            float validBed=soundings*smoothstep(.07,.86,sourceDepth);
+            float shoalDepth=mix(waterDepth,max(shoreFloor,sourceDepth),validBed);
+            float bedSum=4.*shoalDepth;
+            for(int axis=0;axis<4;axis++){
+              vec2 offset=axis==0?vec2(1.,0.):axis==1?vec2(-1.,0.):axis==2?vec2(0.,1.):vec2(0.,-1.);
+              float code=texture2D(shoreField,basin+offset*shoreTexel*2.).a*255.;
+              float normalized=clamp((code-128.)/126.,0.,1.);
+              float nearby=24.*normalized*normalized;
+              bedSum+=mix(waterDepth,max(shoreFloor,nearby),interior*smoothstep(.07,.86,nearby));
+            }
+            waterDepth=mix(waterDepth,bedSum*.125,1.-smoothstep(32.,68.,bank));
             // The NOAA offshore cell is wider than the fissure. Use a bounded
             // low-tide channel depth where both walls enclose the water.
             waterDepth=mix(waterDepth,max(waterDepth,1.15),gorge);

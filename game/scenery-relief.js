@@ -1,0 +1,165 @@
+// Local light is stored with the existing material sheet. Keep the same sample
+// coordinates on the terrain, on a fitted ledge, and in every reflected view.
+window.aerieSceneryRelief=(()=>{
+  const fieldSource=`
+    uniform vec4 standFieldBounds,standFieldUV;
+    vec4 localStandField(vec2 p,out float weight){
+      vec2 st=(p-standFieldBounds.xy)*standFieldBounds.z;
+      vec2 edge=min(st,1.-st);
+      weight=standFieldBounds.w*standFieldUV.w*smoothstep(.025,.155,min(edge.x,edge.y));
+      if(weight<.001)return vec4(0.,0.,.5,0.);
+      return texture2D(approachGround,standFieldUV.xy+clamp(st,0.,1.)*standFieldUV.z);
+    }
+    vec3 standGroundLight(vec3 color,vec3 point){
+      float w;vec4 f=localStandField(point.xz,w);
+      vec3 shadow=mix(vec3(1.),vec3(.41,.50,.60),f.r);
+      return color*mix(vec3(1.),shadow*(1.-.30*f.g),w);
+    }`;
+  function terrain(region){
+    const sandstone=region==='canyon',thermal=region==='yellowstone',coast=['lofoten','acadia','alaska','swiss','crater'].includes(region);
+    return `
+      vec3 landformRelief(vec3 base,vec3 p,vec3 n,vec3 sun,float trees,float wall,float woody,float protect,float d){
+        float weight;vec4 field=localStandField(p.xz,weight);
+        float near=1.-smoothstep(680.,2000.,d);
+        if(approachStrength<.01||near<.001||protect<.01)return base;
+        float shore=(1.-smoothstep(2.,45.,abs(field.b-.5)*192.))*weight;
+        float cliff=smoothstep(.15,.76,1.-n.y);
+        float dry=(1.-smoothstep(.17,.63,woody))*(1.-trees);
+        float rock=clamp(max(wall*.72,cliff)+dry*${sandstone?'.93':thermal?'.48':'.37'}+shore*${coast?'.43':'.16'},0.,1.);
+        vec3 result=base;
+        if(rock>.055){
+          vec3 a=abs(n);vec2 uv=p.xz;vec2 dir=sun.xz,eye=normalize(cameraPosition-p).xz;
+          if(a.x>a.y&&a.x>a.z){uv=vec2(p.z,-p.y);dir=vec2(sun.z,-sun.y);eye=vec2(cameraPosition.z-p.z,p.y-cameraPosition.y)/max(1.,d);}
+          else if(a.z>a.y){uv=vec2(p.x,-p.y);dir=vec2(sun.x,-sun.y);eye=vec2(cameraPosition.x-p.x,p.y-cameraPosition.y)/max(1.,d);}
+          vec2 q=uv*${sandstone?'.047':'.068'};
+          vec4 macro=approachTex(q,0.);
+          vec4 face=approachTex(q+eye*(macro.a-.48)*.11,0.);
+          float difference=face.a-approachTex(q+dir*.025,0.).a;
+          float scale=clamp(1.+2.15*difference,.55,1.49);
+          float brightness=dot(face.rgb,vec3(.26,.59,.15));
+          scale*=clamp(.74+.66*brightness,.68,1.27);
+          ${sandstone?`
+          float strata=p.y*.27+p.x*.007-p.z*.013+1.24*(macro.a-.5);
+          float ridge=sin(strata*6.28318)+.41*sin(strata*2.73+.6)+.25*sin(strata*12.56);
+          float seam=1.-smoothstep(.055,.36+min(.28,fwidth(strata)),abs(ridge+.48));
+          float lip=smoothstep(.16,.90,ridge);
+          scale*=1.-.34*seam+.19*lip;
+          result*=mix(vec3(1.),mix(vec3(.93,.80,.70),vec3(1.09,1.045,1.),lip),near*rock*.64);
+          `:`
+          float crack=1.-smoothstep(.07,.36,face.a);
+          scale*=1.-.23*crack;
+          `}
+          result*=mix(1.,scale,near*rock*protect*.94);
+        }
+        float meadow=(1.-rock)*(1.-smoothstep(.22,.73,trees))*(1.-cliff);
+        vec2 soil=mat2(.93,.368,-.368,.93)*p.xz;
+        float sward=approachTex(soil*.055,2.).a;
+        float tuft=approachTex((soil+vec2(sward*3.,0.))*vec2(.26,.089),1.).a;
+        result*=mix(1.,.79+.36*sward+.17*(tuft-.5),meadow*near*protect*.81);
+        float damp=shore*(1.-smoothstep(.6,5.,max(0.,p.y-landscapeLevel)));
+        result*=mix(vec3(1.),vec3(.62,.73,.77),damp*protect*near*.8);
+        return standGroundLight(result,p);
+      }`;
+  }
+  const windSource=`
+    float surfaceNoise(vec2 p){
+      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      vec3 j=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));
+      j+=dot(j,j.yzx+19.19);float a=fract((j.x+j.y)*j.z);
+      vec2 k=i+vec2(1.,0.);vec3 h=fract(vec3(k.xyx)*vec3(.1031,.1030,.0973));h+=dot(h,h.yzx+19.19);float b=fract((h.x+h.y)*h.z);
+      k=i+vec2(0.,1.);h=fract(vec3(k.xyx)*vec3(.1031,.1030,.0973));h+=dot(h,h.yzx+19.19);float c=fract((h.x+h.y)*h.z);
+      k=i+1.;h=fract(vec3(k.xyx)*vec3(.1031,.1030,.0973));h+=dot(h,h.yzx+19.19);float e=fract((h.x+h.y)*h.z);
+      return mix(mix(a,b,f.x),mix(c,e,f.x),f.y);
+    }
+    uniform vec2 reachWind;
+    vec2 windBreaks(vec2 p,float t,float pixel,out float patchWeight){
+      vec2 wind=normalize(reachWind+vec2(.0001)),crosswind=vec2(-wind.y,wind.x);
+      vec2 along=vec2(dot(p,wind),dot(p,crosswind));
+      float broad=surfaceNoise(along*vec2(.007,.014)-vec2(.007*t,0.));
+      patchWeight=smoothstep(.25,.78,.70*broad+.30*surfaceNoise(along*vec2(.021,.039)-vec2(.013*t,0.)));
+      float wave=sin(along.x*.55+along.y*.12-2.22*t+5.*broad);
+      float crossWave=sin(along.x*1.32-along.y*.64-3.48*t+3.*surfaceNoise(along*.038));
+      float wide=sin(along.y*.12+along.x*.095-.84*t+4.*broad);
+      return wind*(.10*wave*(1.-smoothstep(.8,3.3,pixel))+.040*wide)+
+         (.069*wind-.040*crosswind)*crossWave*(1.-smoothstep(.35,1.8,pixel));
+    }`;
+  function streetLight(scene,params){
+    const seen=new Set(),previous=[];
+    scene.traverse(mesh=>{
+      const m=mesh.material;
+      if(!mesh.userData.streetLightReceiver||!m?.isMeshStandardMaterial||seen.has(m))return;
+      seen.add(m);
+      const compile=m.onBeforeCompile,key=m.customProgramCacheKey,base=key.call(m);
+      previous.push([m,compile,key]);m.customProgramCacheKey=()=>base+'|street-tree-light';
+      m.onBeforeCompile=function(shader,...args){
+        compile.call(this,shader,...args);
+        for(const n of ['approachGround','standFieldBounds','standFieldUV'])shader.uniforms[n]=params[n];
+        shader.vertexShader='attribute float streetHeight;varying vec3 streetPoint;varying float aboveStreet;\n'+
+          shader.vertexShader.replace('#include <project_vertex>',
+            '#include <project_vertex>\nstreetPoint=(modelMatrix*vec4(transformed,1.)).xyz;aboveStreet=streetHeight;');
+        shader.fragmentShader='uniform sampler2D approachGround;varying vec3 streetPoint;varying float aboveStreet;\n'+fieldSource+shader.fragmentShader;
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float localWeight;vec4 stand=localStandField(streetPoint.xz,localWeight);
+          float low=1.-smoothstep(.8,10.,aboveStreet);
+          // On the street the crown interrupts direct sunlight. Enclosure at
+          // the foot of a facade diminishes continuously with height.
+          vec3 directShade=mix(vec3(1.),vec3(.47,.56,.68),stand.r*low*localWeight);
+          outgoingLight*=directShade*(1.-.27*stand.g*localWeight*(.25+.75*low));
+          #include <opaque_fragment>`);
+      };
+      m.needsUpdate=true;
+    });
+    return ()=>{for(const [m,c,k] of previous){m.onBeforeCompile=c;m.customProgramCacheKey=k;m.needsUpdate=true;}};
+  }
+  function water(T,scene,world){
+    const id=world.region,glacial=['swiss','alaska'].includes(id),ocean=['lofoten','acadia'].includes(id);
+    const body=glacial?'vec3(.069,.174,.163)':id==='crater'?'vec3(.022,.075,.152)':ocean?'vec3(.041,.090,.107)':'vec3(.056,.102,.078)';
+    const bed=glacial?'vec3(.155,.271,.227)':id==='crater'?'vec3(.083,.222,.199)':ocean?'vec3(.126,.173,.153)':'vec3(.179,.172,.093)';
+    let receivers=0;
+    scene.traverse(mesh=>{
+      const m=mesh.material;if(!mesh.isWater||!m?.uniforms?.mirrorSampler||m.userData.standWater)return;
+      const atlas=m.fragmentShader.includes('gl_FragColor=vec4(radiance,alpha);');
+      const classic=m.fragmentShader.includes('gl_FragColor = vec4( outgoingLight, alpha );');
+      if(!atlas&&!classic)return;
+      m.userData.standWater=true;receivers++;
+      m.uniforms.reachWind=window.getCanopyWind(T,scene).uniforms.canopyDownwind;
+      let s=m.fragmentShader;
+      if(atlas)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
+        float depthWindPatch;vec2 lakeBreaks=windBreaks(p,time,footprint,depthWindPatch);
+        slope=slope*mix(.48,1.24,depthWindPatch)+lakeBreaks*depthWindPatch*${ocean?'1.15':'.87'};
+        vec3 n=normalize(vec3(slope.x,1.,slope.y));`).replace('gl_FragColor=vec4(radiance,alpha);',`
+        float bankClear=exp(-waterDepth*${glacial?'.19':ocean?'.28':'.22'})*(1.-smoothstep(55.,125.,bank));
+        float flecks=surfaceNoise(p*.086+v.xz*min(5.,waterDepth));
+        vec3 waterMineral=mix(${body},${bed}*(.65+.61*flecks),bankClear);
+        float skyPower=clamp(dot(skyVeil,vec3(.23,.62,.15)),.045,.84);
+        waterMineral*=${id==='acadia'?'(.17+.34*skyPower)*(.72+.28*daylight)':'.30+.72*daylight+.47*skyPower'};
+        float polar=(1.-fresnel)*(.24+.48*bankClear);
+        radiance=mix(radiance,waterMineral+reflectLight*fresnel*.82,polar);
+        radiance+=reflectLight*(depthWindPatch-.45)*.13*(1.-fresnel);
+        ${ocean?`
+        float runup=bank-3.5*sin(.61*time+.075*dot(p,vec2(.52,.85)))+2.4*(flecks-.5);
+        float spilling=(1.-smoothstep(1.2,7.,abs(runup-4.2)))*smoothstep(.22,.72,depthWindPatch+.25*fetch);
+        float train=(1.-smoothstep(.0,.15+min(.10,.075*footprint),abs(fract(.108*bank-.105*time+.23*surfaceNoise(p*.073))-.53)));
+        float breakerCoverage=spilling*train*(.18+.48*surfaceNoise(p*.39))*shoreExposure*(1.-smoothstep(1.7,4.,footprint));
+        radiance=mix(radiance,clamp(.22*skyVeil+.46*reflectLight,vec3(.038),vec3(.76)),breakerCoverage);
+        `:''}
+        gl_FragColor=vec4(radiance,alpha);`);
+      if(classic)s=s.replace('vec3 surfaceNormal=normalize',`
+        float depthWindPatch;vec2 lakeBreaks=windBreaks(surface,time,pixel,depthWindPatch);
+        slope=slope*mix(.46,1.23,depthWindPatch)+depthWindPatch*lakeBreaks;
+        vec3 surfaceNormal=normalize`).replace('gl_FragColor = vec4( outgoingLight, alpha );',`
+        float bankClear=clamp(nearShore,0.,1.);
+        float flecks=surfaceNoise(surface*.083);
+        vec3 mineral=mix(${body},${bed}*(.73+.46*flecks),bankClear);
+        outgoingLight=mix(outgoingLight,mineral+reflectionSample*reflectance*.8,(1.-reflectance)*(.30+.34*bankClear));
+        outgoingLight+=reflectionSample*(depthWindPatch-.45)*.105;
+        gl_FragColor = vec4( outgoingLight, alpha );`);
+      const wind=ocean?windSource.replace('float wave=sin(',`
+        float chop=surfaceNoise(along*vec2(.063,.031)-vec2(t*.021,0.));
+        float wave=sin(6.2*chop+`).replace('float crossWave=sin(', 'float crossWave=sin(4.7*chop+').replace('.040*wide','.024*wide'):windSource;
+      m.fragmentShader=wind+'\n'+s;m.needsUpdate=true;
+    });
+    return receivers;
+  }
+  return {fieldSource,terrain,water,streetLight};
+})();

@@ -12,11 +12,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,alphaToCoverage:msaa,
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
-      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec2 treeLight;
+      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec2 treeLight,groundGrade;
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;
       void main(){
         float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
         vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
+        p.y+=dot(p.xz-treeAnchor.xz,groundGrade);
         float dist=distance(cameraPosition,treeAnchor.xyz);
         float fade=1.-smoothstep(plantReach*.72,plantReach,dist);
         vec2 flow=localFront(treeAnchor.xz);
@@ -134,6 +135,30 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       out.push(instance(form,px,y-.025,pz,h*(form==='sapling'?.68:.82+.45*seed),h,seed,light,.94+.12*seed));
     }
   }
+  // Swath-sized groups have separate rooted tussocks. Use two terrain tangents to
+  // keep the outer plants on the slope as the camera moves sideways.
+  function meadow(out,x,z){
+    const dry=region==='canyon'||region==='yellowstone'||region==='yosemite';
+    const count=touch?3:4,spacing=cell/count;
+    for(let j=0;j<count;j++)for(let i=0;i<count;i++){
+      const px=x+(i+.18+.64*hash(x+i,z+j,286))*spacing,pz=z+(j+.18+.64*hash(x+i,z+j,799))*spacing;
+      const land=profile.landAt(px,pz);
+      if(![2,3,9,11].includes(land))continue;
+      const q=profile.zone(px,pz);
+      if(q.ice||q.submerged||q.developed||q.rock)continue;
+      const band=.5+.29*Math.sin(.041*px+.013*pz)+.21*Math.sin(.024*pz-.021*px);
+      const seed=hash(px,pz,326);if(seed>.36+.62*band)continue;
+      const r=2.8+4.0*hash(px,pz,207),y=groundAt(px,pz);if(y===null)continue;
+      const left=groundAt(px-r,pz),right=groundAt(px+r,pz),back=groundAt(px,pz-r),front=groundAt(px,pz+r);
+      if([left,right,back,front].includes(null))continue;
+      const gx=(right-left)/(2*r),gz=(front-back)/(2*r);
+      if(Math.hypot(gx,gz)>.84||Math.abs(y-(right+left+back+front)*.25)>.37)continue;
+      const type=land===9?'reeds':dry?'drymeadow':land===2||land===11?'heathbed':'meadow';
+      const h=(type==='reeds'?1.30:type==='heathbed'?.73:1.02)*(.62+.53*seed);
+      const plant=instance(type,px,y-.05,pz,r,h,seed,survey?.lightAt(px,pz)??.82,.97+.12*seed);
+      plant.gradeX=gx;plant.gradeZ=gz;out.push(plant);
+    }
+  }
   function tile(i,j){
     const out=[],x=i*cell,z=j*cell;
     const all=original(i,j).filter(t=>t.height>=1.1&&Number.isFinite(t.y));
@@ -158,6 +183,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const open=['canyon','lofoten','acadia','swiss','yellowstone','crater'].includes(region);
       if(open||selected.length||q.cover>.24)scatter(out,px,pz,6+8*hash(px,pz,28),touch?3:6,1.32,open&&q.rock);
     }
+    meadow(out,x,z);
     return out;
   }
   function landing(t){
@@ -214,13 +240,13 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(batch.cap<items.length){
         if(batch.cap)batch.geo.dispose();
         batch.cap=2**Math.ceil(Math.log2(Math.max(8,items.length)));
-        for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',2]]){
+        for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',2],['groundGrade',2]]){
           const attr=new T.InstancedBufferAttribute(new Float32Array(batch.cap*n),n);attr.setUsage(T.DynamicDrawUsage);batch.geo.setAttribute(name,attr);
         }
       }
-      const anchor=batch.geo.getAttribute('treeAnchor'),body=batch.geo.getAttribute('treeBody'),lighting=batch.geo.getAttribute('treeLight');
-      items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXY(k,o.light,o.gain);});
-      anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;total+=items.length;
+      const anchor=batch.geo.getAttribute('treeAnchor'),body=batch.geo.getAttribute('treeBody'),lighting=batch.geo.getAttribute('treeLight'),grade=batch.geo.getAttribute('groundGrade');
+      items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXY(k,o.light,o.gain);grade.setXY(k,o.gradeX||0,o.gradeZ||0);});
+      grade.needsUpdate=anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;total+=items.length;
       if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
     }
   }

@@ -74,6 +74,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       return false;
     });
     survey?.addInBlock(left,top,right,bottom,containsNative,append);
+    window.addStandInterior(world,survey,left,top,span,touch,roots,append);
     if(!roots.length)return null;
     const geo=new T.InstancedBufferGeometry();
     for(const name of ['position','uv','section'])geo.setAttribute(name,base.attributes[name]);
@@ -98,6 +99,13 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         if(!blocks.has(key))blocks.set(key,block(i,j));
       }
       for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}
+    },
+    visit(x0,z0,x1,z1,fn){
+      for(let j=Math.floor(z0/span);j<=Math.floor(z1/span);j++)for(let i=Math.floor(x0/span);i<=Math.floor(x1/span);i++){
+        const mesh=blocks.get(i+','+j);if(!mesh)continue;
+        const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
+        for(let k=0;k<a.length;k+=4)if(a[k]>=x0&&a[k]<x1&&a[k+2]>=z0&&a[k+2]<z1)fn(a[k],a[k+1],a[k+2],b[k],b[k+1],b[k+2]);
+      }
     },
     reach,
     dispose(){for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();}

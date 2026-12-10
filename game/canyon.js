@@ -635,6 +635,14 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         ${atlas?`
         river+=max(reflected,vec3(.12,.25,.24))*separated*.26;
         `:''}
+        // Submerged gravel fans alternate with deeper runs along the surveyed
+        // bank. Their fixed bed remains visible through an advecting surface.
+        float gravelFan=(1.-smoothstep(1.,23.,bankMeters))*(1.-smoothstep(.6,5.2,surveyDepth));
+        float gravel=riverGrain(here*.13+wn.xz*.76);
+        vec3 sandLight=vec3(.36,.32,.195)*(.61+.49*gravel)*(.50+.55*sunVisibility);
+        river=mix(river,mix(sandLight,reflected,fres),gravelFan*(1.-fres)*.65);
+        float currentStrip=channelNoise(vec2(dot(here,dir)*.018-clock*.011,dot(here,across)*.139));
+        river+=((currentStrip-.48)*.17)*reflected*channel*(1.-fres);
         color=mix(color,river,wet);
       }
       /* landscape canyon */

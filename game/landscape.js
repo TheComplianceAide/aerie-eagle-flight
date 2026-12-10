@@ -301,6 +301,7 @@
       #endif
       // Shade distant surfaces in world space before the region applies aerial perspective.
       ground=localSurface(ground,p,n,closure,cliff,woody,protection,d);
+      ground=landformRelief(ground,p,n,sun,closure,cliff,woody,protection,d);
       return surveyedDistance(ground,p,n,sun,protection);
     }
   `;
@@ -447,7 +448,7 @@
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const geology=(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
-      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
+      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});
@@ -473,19 +474,23 @@
     const stands=window.makeLandscapeCanopy(T,scene,world,params,uniforms,touch,textures,survey);
     const approachCanopy=botany?window.makeApproachCanopy(T,renderer,scene,world,params,survey,botany,touch,outcrops):null;
     world.approachCanopy=approachCanopy;
+    const standLight=window.makeStandLightField(T,renderer,world,params,survey,stands,touch);
+    const waterReceivers=window.aerieSceneryRelief.water(T,scene,world);
+    const restoreStreetLight=window.aerieSceneryRelief.streetLight(scene,params);
+    world.standLight=standLight;
     const raster=new T.Vector2();
     const outer=distanceData?window.aerieDistanceScenery.extend(T,scene,world,distanceData,params):null;
     const farStands=outer?window.aerieDistanceScenery.addStands(T,outer.group,world,box,survey,params,touch):null;
     const result={materials:mats.size,crowns:0,texture:pack.tex,
       distant:outer?{regionalMaterials:mats.size,outerTriangles:outer.facets,standTriangles:farStands?.triangles||0,approach:rect,halfWidth:distanceData.half}:null,
-      outcrops,woodland:stands,measured,
+      outcrops,woodland:stands,measured,waterReceivers,
       update(player,camera,seconds,target){
         approachCanopy?.update(player,seconds,target);
         const height=renderer.getDrawingBufferSize(raster).y;
         const focal=.5*height/Math.tan(camera.fov*Math.PI/360);
-        stands?.update(camera);outcrops?.update(camera.position,focal);
+        stands?.update(camera);standLight.update(player);outcrops?.update(camera.position,focal);
       },
-      dispose(){groundSlot.approachStrength.value=0;groundSlot.approachGround.value?.dispose();groundSlot.approachGround.value=null;approachCanopy?.dispose();world.approachCanopy=null;if(outer){scene.remove(outer.group);outer.group.traverse(o=>o.geometry?.dispose());outer.material?.dispose();farStands?.material?.dispose();}outcrops?.dispose();stands?.dispose();textures?.forEach(tex=>tex.dispose());pack.tex.dispose();},
+      dispose(){restoreStreetLight();standLight.dispose();world.standLight=null;groundSlot.approachStrength.value=0;groundSlot.approachGround.value?.dispose();groundSlot.approachGround.value=null;approachCanopy?.dispose();world.approachCanopy=null;if(outer){scene.remove(outer.group);outer.group.traverse(o=>o.geometry?.dispose());outer.material?.dispose();farStands?.material?.dispose();}outcrops?.dispose();stands?.dispose();textures?.forEach(tex=>tex.dispose());pack.tex.dispose();},
       crown(mat,root,card=false){
         const linear=mat.fragmentShader?.includes('#include <colorspace_fragment>');
         if(lightCrown(mat,params,root,card,linear,region==='dixville'))result.crowns++;

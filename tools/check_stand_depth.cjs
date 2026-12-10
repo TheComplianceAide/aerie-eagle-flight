@@ -1,0 +1,47 @@
+// The two new scenery paths share real terrain, building and canopy data.
+const test=require('node:test'),assert=require('node:assert/strict');
+const T=require('../game/three.min.js');
+global.window=global;
+require('../game/stand-depth.js');
+const stableCover={landAt:(x,z)=>x<17?8:x<30?5:1};
+global.aerieCanopyProfile=()=>stableCover;
+const survey={heightAt:()=>19,closureAt:()=>.92};
+test('forest infill respects mapped openings, roads, roofs, ice and native crowns',()=>{
+  const world={region:'swiss',height:()=>4,habitat:{wet:(x,z)=>z<15},glacierDistance:(x,z)=>z>95?1:-1,
+    openRoadAt:(x,z)=>x>64&&x<82,buildings:{clearance:(x,z)=>z>36&&z<49?18:-Infinity}};
+  function populate(){
+    const positions=[];addStandInterior(world,survey,0,0,128,false,[53,4,64,0],(...tree)=>positions.push(tree));
+    return positions;
+  }
+  const points=populate();assert.ok(points.length>12);assert.deepEqual(points,populate());
+  for(const [x,y,z,h,w] of points){
+    assert.ok(x>=30&&z>=15&&z<=95&&!(x>64&&x<82)&&!(z>36&&z<49));
+    assert.ok(Math.hypot(x-53,z-64)>=Math.max(3.4,Math.min(11,w*.53)));
+    assert.equal(y,4);assert.ok(h>10&&h<26);
+  }
+});
+test('cast shade follows the sun and roofing while shoreline coordinates stay on the terrain',()=>{
+  const sun=new T.Vector3(1,.30,0).normalize(),world={height:()=>0,sunDirection:sun,waterLevel:0,region:'swiss',
+    buildings:{clearance:(x,z)=>x>55&&x<85?30:-Infinity},habitat:{wet:()=>false}};
+  const canvas=new EventTarget(),host={image:{width:1024}},controls={
+    standFieldBounds:{value:new T.Vector4()},standFieldUV:{value:new T.Vector4()},approachGround:{value:host}};
+  let copy=0,data;const renderer={domElement:canvas,copyTextureToTexture(pos,src,dst){
+    assert.equal(dst,host);assert.ok(pos.x>=512&&pos.y>=512);copy++;data=src.image.data.slice();}};
+  const light=makeStandLightField(T,renderer,world,controls,null,null,false);
+  const eye={x:100,z:0};light.update(eye);
+  function at(x,z,channel){const b=controls.standFieldBounds.value,n=192;
+    const u=Math.floor((x-b.x)*b.z*n),v=Math.floor((z-b.y)*b.z*n);return data[(v*n+u)*4+channel];}
+  assert.ok(at(39,0,0)>200);assert.ok(at(120,0,0)<20);
+  assert.ok(at(0,0,2)>128&&at(40,0,2)<128);
+  light.update(eye);assert.equal(copy,1);
+  sun.set(-1,.3,0).normalize();light.update(eye);
+  assert.ok(at(39,0,0)<20&&at(115,0,0)>200);
+  canvas.dispatchEvent(new Event('webglcontextrestored'));light.update(eye);assert.equal(copy,3);
+  light.dispose();assert.equal(controls.standFieldBounds.value.w,0);
+});
+test('optional missing ground atlas allocates no shadow map',()=>{
+  const controls={approachGround:{value:null},standFieldUV:{value:new T.Vector4(0,0,0,1)},standFieldBounds:{value:new T.Vector4(0,0,0,1)}};
+  const light=makeStandLightField(T,null,null,controls,null,null,false);
+  light.update({x:0,z:0});assert.equal(light.stats.cells,0);
+  assert.equal(controls.standFieldUV.value.w,0);assert.equal(controls.standFieldBounds.value.w,0);light.dispose();
+});

@@ -76,7 +76,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
       g.setAttribute('scanRim',new T.BufferAttribute(edges,1,true));
     }
     for(const t of [map,norm]){t.flipY=false;t.anisotropy=touch?2:4;t.needsUpdate=true;}
-    const shader=new T.ShaderMaterial({uniforms:{...params,scan:{value:map},scanNormal:{value:norm},
+    const shader=new T.ShaderMaterial({alphaToCoverage:true,uniforms:{...params,scan:{value:map},scanNormal:{value:norm},
       footprint:{value:halfSpans[k]},mineralTint:{value:new T.Vector3(...tint).multiplyScalar(regionDark)}},
       vertexShader:`
         varying vec2 st;varying vec3 wp,wn;varying float seam;
@@ -97,8 +97,8 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
         void main(){
           vec3 dx=dFdx(wp),dy=dFdy(wp),actual=normalize(cross(dx,dy));
           vec3 n=normalize(mix(actual,normalize(wn),.60*seam));
-          float cut=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-          if(cut>smoothstep(.045,.34,seam))discard;
+          float coverage=smoothstep(.045,.32,seam);
+          if(coverage<.04)discard;
           vec2 u=dFdx(st),v=dFdy(st);
           vec3 a=cross(dy,n),b=cross(n,dx),s=a*u.x+b*v.x,t=a*u.y+b*v.y;
           float inv=inversesqrt(max(1.e-12,max(dot(s,s),dot(t,t))));
@@ -109,7 +109,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           float occ=.58+.36*max(0.,n.y),sun=max(0.,dot(n,landscapeSun));
           vec3 c=stone*(landscapeSky*(.56+.37*occ)+landscapeBeam*(.09+.85*sun));
           float d=length(cameraPosition-wp);
-          gl_FragColor=vec4(mix(c,landscapeAir,.35*(1.-exp(-d*.00017))),1.);
+          gl_FragColor=vec4(mix(c,landscapeAir,.35*(1.-exp(-d*.00017))),coverage);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});
@@ -173,6 +173,26 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
       const base=y-vertical*(cliff?.112:.093);
       const matrix=new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(width,vertical,depth)).setPosition(x,base,z);
       rocks.push({x,y:base,z,width,vertical,depth,c,s,kind,matrix,support,lod:-1});
+      // Rockfall accumulates below the mapped break in slope. A group shares a
+      // source face and fall line; each boulder has independent fit and collision.
+      if(cliff||land===6&&slope>.13&&r(47)>.36){
+        const count=cliff?5:3,downX=-dx/Math.max(.02,slope),downZ=-dz/Math.max(.02,slope);
+        for(let n=0;n<count;n++){
+          const dist=(cliff?width*.32:3)+2+11*r(51+4*n),spread=(r(52+4*n)-.5)*(cliff?width*.95:15);
+          const tx=x+downX*dist-downZ*spread,tz=z+downZ*dist+downX*spread;
+          if(Math.floor(tx/block)!==i||Math.floor(tz/block)!==j)continue;
+          const ty=height(tx,tz),w=(cliff?2.0:1.3)+(cliff?6.5:3.9)*r(53+4*n)**1.6;
+          if(!Number.isFinite(ty)||managed(tx,tz,ty,w))continue;
+          const a=r(54+4*n)*6.28318,cs=Math.cos(a),sn=Math.sin(a),h=w*(.54+.31*r(91+n)),d=w*(.75+.31*r(98+n)),patch=[];
+          for(let iz=-1;iz<=1;iz++)for(let ix=-1;ix<=1;ix++){
+            const u=ix*halfSpans[1].x*w,v=iz*halfSpans[1].y*d;
+            patch.push(height(tx+cs*u+sn*v,tz-sn*u+cs*v));
+          }
+          if(Math.abs((patch[0]+patch[2]+patch[6]+patch[8])*.25-ty)>.22*w)continue;
+          const bed=ty-h*.093,transform=new T.Matrix4().makeRotationY(a).scale(new T.Vector3(w,h,d)).setPosition(tx,bed,tz);
+          rocks.push({x:tx,y:bed,z:tz,width:w,vertical:h,depth:d,c:cs,s:sn,kind:1,matrix:transform,support:patch,lod:-1});
+        }
+      }
     }
     return rocks;
   }

@@ -129,14 +129,17 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
   scene.updateMatrixWorld(true);
   scene.traverse(mesh=>{
     if(!mesh.isMesh)return;
-    if(mesh.userData.terrainCaster){
+    const roof=mesh.userData.structureCaster||/roof|fa[çc]ade|masonry wall/i.test(mesh.name)&&!mesh.isInstancedMesh&&
+      !mesh.isSkinnedMesh&&!mesh.material?.transparent&&mesh.geometry?.attributes.position?.count>=6;
+    if(mesh.userData.terrainCaster||roof){
       const depth=Array.isArray(mesh.material)?mesh.material.map(depthMaterial):depthMaterial(mesh.material);
       const proxy=new T.Mesh(mesh.geometry,depth);
       proxy.matrixAutoUpdate=false;proxy.matrix.copy(mesh.matrixWorld);casters.add(proxy);sources.push(mesh);
     }
     for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
-      if(mesh.userData.terrainCaster||mesh.userData.terrainReceiver||mat.uniforms?.mirrorSampler||
-         mat.uniforms?.surveyLight||mat.uniforms?.terrainLight&&mat.uniforms?.lightSpan)receive(mat,!!(mesh.userData.terrainCaster||mesh.userData.terrainReceiver));
+      if(mesh.userData.terrainCaster||mesh.userData.terrainReceiver||mesh.userData.streetLightReceiver||mat.uniforms?.mirrorSampler||
+         mat.uniforms?.surveyLight||mat.uniforms?.terrainLight&&mat.uniforms?.lightSpan||
+         !mesh.isInstancedMesh&&/pavement|sidewalk|road surface|street surface/i.test(mesh.name))receive(mat,!!(mesh.userData.terrainCaster||mesh.userData.terrainReceiver));
     }
   });
   function draw(cam,anchor,column,matrix){
