@@ -3,22 +3,37 @@ const THREE=require('../game/three.min.js'),root=path.join(__dirname,'../game');
 global.window=global;
 global.fetch=async file=>new Response(fs.readFileSync(path.join(root,file)));
 require('../game/flight-object-forms.js');
+require('../game/woodland.js');
 require('../game/flight-outcrops.js');
 const T={...THREE,TextureLoader:class {async loadAsync(){return new THREE.Texture();}}};
 global.aerieCanopyProfile=world=>({landAt:world.landAt});
 
-test('crown meshes contain woody stems and cutout foliage at both resolutions',async()=>{
-  const models=await aerieFlightForms.read(T,'forest-forms','crown');
-  assert.equal(models.length,16);assert.equal(models.envelope.length,512);
-  for(let k=0;k<models.length;k++){
-    const g=models[k],p=g.attributes.position,uv=g.attributes.uv;
-    assert.ok(g.boundingBox.max.x-g.boundingBox.min.x>1&&g.boundingBox.max.z-g.boundingBox.min.z>1);
-    const surface=Array.from({length:p.count},(_,i)=>uv.getY(i));
-    assert.ok(surface.some(v=>v>2/3)&&surface.some(v=>v<2/3));
-    assert.ok([...g.index.array].every(i=>i<p.count));
-    if(k%2===0)assert.ok(g.index.count>models[k+1].index.count*2.5);
+test('photographed crowns have six textured depth layers along each of three axes',()=>{
+  const g=aerieWoodland.geometry(T);
+  const p=g.getAttribute('position'),section=g.getAttribute('section');
+  assert.equal(p.count,3*6*4);
+  for(let axis=0;axis<3;axis++)for(let layer=0;layer<6;layer++){
+    const start=(axis*6+layer)*4,coord=[2,0,1][axis];
+    for(let i=start;i<start+4;i++){
+      assert.equal(section.getX(i),axis);assert.equal(section.getY(i),layer);
+      assert.ok(Math.abs(p.array[i*3+coord]-((layer+.5)/3-1))<1e-6);
+    }
+    const faceStart=(axis*6+layer)*6;
+    const corners=new Set(g.index.array.subarray(faceStart,faceStart+6));
+    assert.deepEqual(corners,new Set([start,start+1,start+2,start+3]));
   }
-  for(const g of models)g.dispose();
+  g.dispose();
+});
+
+test('desktop and touch crown colour and normal sheets have matching RGBA WebP grids',()=>{
+  for(const [folder,size] of [['',2304],['touch',1152]]){
+    for(const channel of ['colour','normals']){
+      const bytes=fs.readFileSync(path.join(root,'flight-objects',folder,'woodland-'+channel+'.webp'));
+      assert.equal(bytes.toString('ascii',8,16),'WEBPVP8X');
+      assert.ok(bytes[20]&16,'the cutout alpha channel is present');
+      assert.equal(bytes.readUIntLE(24,3)+1,size);assert.equal(bytes.readUIntLE(27,3)+1,size);
+    }
+  }
 });
 
 test('scanned outcrops follow the full sloping footprint and share the flight contact surface',async()=>{

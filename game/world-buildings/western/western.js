@@ -12,7 +12,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     if(repeat)map.wrapS=map.wrapT=T.RepeatWrapping;textures.push(map);return map;
   }
   let yellow=null,reinePhotos=null,roofImage=null;
-  const loads=[image('/building-boards.webp',true),image('/building-shingles.webp',true),image('/building-fieldstone.webp',true)];
+  const loads=[image('building-boards.webp',true),image('building-shingles.webp',true),image('building-fieldstone.webp',true)];
   if(region==='yellowstone'){loads.push(json('yellowstone.json'),image(url('yellowstone-real-roofs.webp')),json('yellowstone-lidar.json'));}
   if(region==='lofoten'){loads.push(json('reine-roofs.json'),image(url('reine-roofs.webp')));}
   const [woodMap,roofMap,stoneMap,records,registered,lidar]=await Promise.all(loads);
@@ -370,7 +370,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     if(east.length+west.length!==239)throw Error('Incomplete Reine building sources');
     const all=east.concat(west);
     const [metalSample,wallRecords,wallMap,island,sakrisMap]=await Promise.all([
-      image('/lakeside-metal.webp',true),
+      image('lakeside-metal.webp',true),
       json('reine-walls.json'),image(url('reine-walls.webp')),json('sakris-buildings.json'),image(url('sakris-materials.webp'))
     ]);
     const paintedElevations=mat({map:wallMap,roughness:.92});

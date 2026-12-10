@@ -396,10 +396,11 @@
     if(!mats.size)throw Error('The region has no registered photographic terrain material: '+region);
     const touch=matchMedia('(pointer: coarse)').matches||renderer.capabilities.maxTextureSize<4096;
     const file='landscape/'+(touch?'touch/':'')+region+'.webp';
+    const assetVersion=document.querySelector('meta[name="application-version"]')?.content||'0';
     async function openImage(name){
       const image=new Image(),resolved=window.aerieAssetURL?.(name)||name;
       if(resolved.includes('://'))image.crossOrigin='anonymous';
-      image.src=resolved===name?name+'?v=0.40.1.1':resolved;
+      image.src=resolved===name?name+'?v='+encodeURIComponent(assetVersion):resolved;
       await image.decode();return image;
     }
     const [image,approach,forest,mineral,distanceData]=await Promise.all([openImage(file),approaches[region]?

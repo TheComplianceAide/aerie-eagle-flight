@@ -216,7 +216,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     }
     return out;
   }
-  let centerI=Infinity,centerJ=Infinity,selectedId=null,landingItems=[],total=0,treeCount=0,lowCount=0;
+  let centerI=Infinity,centerJ=Infinity,selectedSite=null,landingItems=[],total=0,treeCount=0,lowCount=0;
   function rebuild(i,j,t){
     const keep=new Set(),byForm=new Map();
     function add(obj){
@@ -251,10 +251,10 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     }
   }
   return {group,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
-    update(position,seconds,target){
-      ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id||null;
-      if(id!==selectedId){
-        selectedId=id;landingItems=landing(target);centerI=Infinity;
+    update(position,seconds=clock.value,target=selectedSite){
+      ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id;
+      if(id!==selectedSite?.id){
+        landingItems=landing(target);centerI=Infinity;
         const root=params.approachRoot.value,seat=params.approachSeat.value;
         if(target?.type==='branch'){
           // Preserve the fine outer needles of the regional specimen. The
@@ -264,6 +264,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           params.approachAxis.value.set(target.direction.x,target.direction.z);
         }else{root.w=0;seat.w=0;}
       }
+      selectedSite=target;
       if(i!==centerI||j!==centerJ){centerI=i;centerJ=j;rebuild(i,j,target);}
     },
     get counts(){return {stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},

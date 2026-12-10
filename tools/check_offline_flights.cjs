@@ -5,6 +5,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.AERIE_PLAYWRIGHT || 'playwright');
 const regions = require('./landscape-sources.json');
+const landscapeReviewAssets = require('./landscape-review-assets.cjs');
 const args = process.argv.slice(2);
 const launches = {winnipesaukee:'mount-major', yellowstone:'faithful', dixville:'dawn', labrador:'rainbow'};
 
@@ -37,6 +38,10 @@ async function check(context, player, world, output) {
     const url = pathToFileURL(player);
     url.hash = new URLSearchParams({world, launch: launches[world] || 'lake'}).toString();
     await page.goto(url.href, {waitUntil:'domcontentloaded', timeout:200000});
+    const embedded = await page.evaluate(() => Array.from(document.querySelectorAll('script[id^="offline:"]'), el => el.id.slice(8)));
+    const packaged = new Set(embedded);
+    const depthRenderer = packaged.has('stand-depth.js');
+    const layeredWoodland = packaged.has('woodland.js');
     await page.locator('#fly').click();
     await page.waitForFunction(() => window.aerieDiag?.() || window.aerieLaunchFailure, null, {timeout:200000});
     const start = await page.evaluate(() => window.aerieDiag?.()?.t || 0);
@@ -46,15 +51,16 @@ async function check(context, player, world, output) {
     }, start, {timeout:160000});
     const version=await page.locator('meta[name=application-version]').getAttribute('content');
     const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp'];
-    if(['0.41.1','0.42.0'].includes(version))assets.push('flight-objects/woodland-colour.webp','flight-objects/woodland-normals.webp');
+    if(layeredWoodland)assets.push('flight-objects/woodland-colour.webp','flight-objects/woodland-normals.webp');
     else assets.push('landscape/crowns.webp');
-    if(['0.41.0','0.41.1','0.42.0'].includes(version)){
+    if(layeredWoodland||['0.41.0','0.41.1','0.42.0'].includes(version)){
       const ids=['canyon','crater','yellowstone','yosemite'].includes(world)?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
       const models=['forest-forms.bin','branch-sprays.webp',(world==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp'];
       for(const id of ids)for(const suffix of ['.bin','.webp','-normal.webp'])models.push(id+suffix);
-      assets.push(...models.filter(name=>version==='0.41.0'||!['forest-forms.bin','branch-sprays.webp'].includes(name)).map(name=>'flight-objects/'+name));
+      assets.push(...models.filter(name=>!layeredWoodland||!['forest-forms.bin','branch-sprays.webp'].includes(name)).map(name=>'flight-objects/'+name));
     }
-    if(version==='0.42.0'){
+    if(depthRenderer)assets.push(...landscapeReviewAssets(world,false));
+    if(depthRenderer||version==='0.42.0'){
       assets.push('ground/windows.json','ground/departure-windows.json','ground/'+world+'-height.png','ground/'+world+'-light.webp','ground/ground-materials.webp');
       if(world!=='lofoten')assets.push('ground/'+world+'-departure.webp');
       if(world!=='canyon')assets.push('ground/'+world+'-crowns.png');
@@ -63,6 +69,7 @@ async function check(context, player, world, output) {
     }
     if (regions[world].approach) assets.push('landscape/' + world + '-approach.webp');
     if (regions[world].ridgeGrid) assets.push('landscape/' + world + '-ridges.bin');
+    for(const name of assets)assert.ok(packaged.has(name),'Missing from the standalone player: '+name);
     Object.assign(flight, await page.evaluate(assets => ({
       version: document.querySelector('meta[name=application-version]').content,
       mode: document.getElementById('app').dataset.mode,

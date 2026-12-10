@@ -9,6 +9,7 @@ function required(key) {
   if(!argument)throw Error('Missing --'+key+'=PATH');
   return path.resolve(argument.slice(key.length+3));
 }
+const landscapeReviewAssets=require('./landscape-review-assets.cjs');
 const touch=args.includes('--touch'),alt=args.includes('--alt'),perf=true,failureTest=args.includes('--missing');
 const out=required('output'),profile=required('profile');
 const poseSource=args.some(item=>item.startsWith('--poses='))?required('poses'):null;
@@ -78,7 +79,7 @@ async function main(){
  const urls={before:await start(roots.before),after:await start(roots.after)};
  const ctx=await chromium.launchPersistentContext(profile,{
   executablePath:process.env.AERIE_CHROME,headless:true,viewport:touch?{width:844,height:390}:{width:1280,height:720},deviceScaleFactor:1,
-  hasTouch:touch,isMobile:touch,ignoreDefaultArgs:['--disable-gpu'],args:['--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=d3d11','--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
+  hasTouch:touch,isMobile:touch,ignoreDefaultArgs:['--disable-gpu'],args:['--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle',...(process.platform==='darwin'?['--use-angle=metal']:process.platform==='win32'?['--use-angle=d3d11']:[]),'--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
  const errors=[];
  try{
   const home=ctx.pages()[0];await home.goto(urls.after+'/?play=1',{waitUntil:'domcontentloaded'});
@@ -91,7 +92,7 @@ async function main(){
    if(!pose&&args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
    for(const side of (failureTest||missingWoodland||args.includes('--only-after')?['after']:args.includes('--only-before')?['before']:['before','after'])){
     const hash=require('node:crypto').createHash('sha256');
-    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','woodland.js','moosehead-crowns.js','forest.js','regional-forest.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js','flight-ground.js','flight-crown-survey.js','ground-light.js','landscape-sheet.js']){
+    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','woodland.js','distant-scenery.js','stand-depth.js','scenery-relief.js','approach-botany.js','approach-canopy.js','approach-ledges.js','approach-surface.js','moosehead-crowns.js','forest.js','regional-forest.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js','flight-ground.js','flight-crown-survey.js','ground-light.js','landscape-sheet.js']){
      if(fs.existsSync(path.join(roots[side],file)))hash.update(fs.readFileSync(path.join(roots[side],file)));
     }
     const page=await ctx.newPage(),record={region,side,touch,engineHash:hash.digest('hex'),errors:[],warnings:[],missing:[],landscapeRequests:[]};
@@ -102,7 +103,7 @@ async function main(){
       if(m.type()==='error'&&!m.text().includes('Failed to load resource'))record.errors.push(m.text());
       if(m.type()==='warning'&&/original land|native ground|native slope lighting|wider departure photography|wider regional photography|previous departure crown survey|original sandstone registration|previous terrain relief|previous native forest|previous tree shapes|previous rock geometry|previous exposed rock surface|regional elevation|Shader Error|uniform|WebGL/.test(m.text()))record.warnings.push(m.text());
      });
-     page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(name.startsWith('/ground/'))(record.groundRequests??=[]).push([name,r.status()]);if(name.startsWith('/flight-objects/'))(record.objectRequests??=[]).push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
+     page.on('response',r=>{const name=new URL(r.url()).pathname;if(r.status()>=400)record.missing.push([name,r.status()]);if(/^\/(distant-scenery\/|approach-(ground\/|botany.*\.webp$))/.test(name))(record.approachRequests??=[]).push([name,r.status()]);if(name.startsWith('/ground/'))(record.groundRequests??=[]).push([name,r.status()]);if(name.startsWith('/flight-objects/'))(record.objectRequests??=[]).push([name,r.status()]);if(name.startsWith('/landscape/'))record.landscapeRequests.push([name,r.status()]);});
      if(failureTest)await page.route('**/landscape/**',r=>r.fulfill({status:404,body:'QA missing optional survey'}));
      if(missingWoodland)await page.route(url=>url.pathname.endsWith('/woodland-'+missingWoodland+'.webp'),r=>r.fulfill({status:404,body:'QA missing optional tree texture'}));
      const launch=(alt?alternates:launches)[region]||'lake';
@@ -163,7 +164,9 @@ async function main(){
         mappedCrowns,peakLocations:world.landscape?.measured?.total||0,peakSpacing:world.landscape?.measured?.spacing||0,
         near:ground.near,far:ground.far,stats:ground.stats,refinedVisible,refinedDrawnFaces,surfaceShaders,
         textureSize:[world.landscape?.texture?.image?.width,world.landscape?.texture?.image?.height]}:null;
-      return {registered,objects,woodlandReach:world.landscape?.woodland?.reach,pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,surveyCrowns,nativeRoots,pairedNativeMaterials,
+      const approach={reach:world.landscape?.distant?.halfWidth||0,field:world.standLight?.stats||null,
+        canopyInstalled:!!world.approachCanopy,instances:world.approachCanopy?.counts.instances||0,groundActive:world.approachMaterial?.approachStrength.value===1};
+      return {approach,registered,objects,woodlandReach:world.landscape?.woodland?.reach,pose:packet,actual,elapsed:dynamics.state.elapsed,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,standRoots,standBlocks,surveyCrowns,nativeRoots,pairedNativeMaterials,
        terrain:world.landscape?.materials||0,crowns:world.landscape?.crowns||0,ridges:typeof scene.userData.flightRidges==='function',
        raster:renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),times,gl:gl.getError(),lost:gl.isContextLost(),
        renderer:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:document.querySelector('meta[name=application-version]').content,
@@ -175,7 +178,7 @@ async function main(){
      if(record.gl||record.lost||record.errors.length||(!failureTest&&side==='after'&&!record.terrain))throw Error(JSON.stringify({gl:record.gl,errors:record.errors.map(x=>x.slice(0,900)),terrain:record.terrain}));
      if(side==='after'&&!failureTest){
       const prefix='/landscape/'+(touch?'touch/':'');
-      for(const file of [region+'.webp',region+'-forest.webp',...(['0.41.1','0.42.0'].includes(record.version)?[]:['crowns.webp'])]){
+      for(const file of [region+'.webp',region+'-forest.webp']){
        if(!record.landscapeRequests.some(([name,status])=>name===prefix+file&&status===200))throw Error('Missing in-flight asset: '+prefix+file);
       }
      }
@@ -185,15 +188,17 @@ async function main(){
         !(record.nativeRoots>0&&record.crowns>0&&record.objects.rockInstances>0)||!record.warnings.some(w=>w.includes('previous native forest')))
         throw Error('Missing woodland texture did not keep the previous forest and the scanned rocks');
      }
-     if(side==='after'&&!failureTest&&!missingWoodland&&['0.41.1','0.42.0'].includes(record.version)){
+     if(side==='after'&&!failureTest&&!missingWoodland){
       const prefix='/flight-objects/'+(touch?'touch/':'');
       for(const channel of ['colour','normals'])if(!record.objectRequests?.some(([name,code])=>name===prefix+'woodland-'+channel+'.webp'&&code===200))throw Error('Missing woodland '+channel);
       if(!record.woodlandReach||record.warnings.some(w=>/previous native forest|previous rock geometry/.test(w)))throw Error('The woodland or rocks fell back');
+      for(const file of landscapeReviewAssets(region,touch)){
+        if(!record.approachRequests?.some(([name,code])=>name==='/'+file&&code===200))throw Error('Missing landscape asset '+file);
+      }
+      if(!record.approach.canopyInstalled||!record.approach.groundActive||record.approach.reach<=0||!record.approach.field?.updates||!record.approach.field.cells)
+        throw Error('The distant survey, approach canopy or local light field did not reach the rendered scene');
      }
-     if(side==='after'&&!failureTest&&record.version==='0.41.0'){
-      if(record.warnings.some(w=>/previous tree shapes|previous rock geometry|previous exposed rock surface/.test(w))||record.objectRequests?.filter(([,status])=>status===200).length!==9)throw Error('Incomplete scanned rock or crown assets: '+JSON.stringify(record.objectRequests));
-     }
-     if(side==='after'&&record.version==='0.42.0'&&!failureTest){
+     if(side==='after'&&!failureTest){
       const prefix='/ground/'+(touch?'touch/':'');
       for(const f of [prefix+region+'-height.png',prefix+region+'-light.webp',prefix+'ground-materials.webp','/ground/windows.json'])
         if(!record.groundRequests?.some(([name,status])=>name===f&&status===200))throw Error('Missing ground survey '+f);
