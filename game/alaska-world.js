@@ -208,7 +208,8 @@ class Water extends Mesh {
           float width=150.+.32*max(0.,along);
           float crossStream=dot(fromIce,vec2(.883,.47));
           float eddy=52.*sin(along*.006+1.8*swell.x)+21.*sin(along*.014);
-          float flour=exp(-pow((crossStream-eddy)/width,2.))
+          float plumeOffset=(crossStream-eddy)/width;
+          float flour=exp(-plumeOffset*plumeOffset)
               *exp(-max(0.,along)/1090.)*smoothstep(-210.,-15.,along);
           vec3 silty=vec3(.117,.147,.142)*(.79+.24*theta+.10*wind);
           scattered=mix(scattered,silty,.84*flour);

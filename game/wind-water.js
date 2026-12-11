@@ -138,7 +138,15 @@ window.addReadableWindWater=function(T,scene,world){
             base*=mix(vec3(.24,.47,.86),vec3(.88,1.13,.89),clarity);
             base+=vec3(.31,.175,.061)*smoothstep(.81,.99,edge+.085*band)*(.57+.56*gravel);
           }
-          if(stream>.5)base*=vec3(.63,.84,.81)*(.84+.42*band);
+          if(stream>.5){
+            // Keep the spring pigments separate from the flowing Firehole.
+            base*=vec3(.55,.85,.82)*(.79+.49*band);
+            float runDepth=smoothstep(.07,.91,1.-shallow);
+            float blueCone=.12+.20*riverWind;
+            vec3 deepRun=mix(vec3(.014,.064,.058),sky,blueCone);
+            base=mix(base,deepRun,.58*runDepth*(1.-fresnel));
+            glare*=.89+.64*runDepth*riverWind;
+          }
           vec3 surfaceRGB=mix(base,sky,`);
     }else if(mesh.isWater && m.uniforms.shoreField){
       const stamp=rockContacts(m.uniforms);if(stamp)wetEdges.push(stamp);
@@ -242,6 +250,13 @@ window.addReadableWindWater=function(T,scene,world){
           float plume=channelNoise(here*.038+vec2(reach,channel));
           float suspendedLoad=channel*smoothstep(.18,3.4,mix(bankMeters,surveyDepth,surveyWeight));
           river+=vec3(.006,.080,.088)*(.45+.55*openSky)*suspendedLoad*(.57+.72*plume)*(1.-fres);
+          // A high bank reflects in the channel even when the water
+          // itself is shaded. Keep the red gravel visible at both edges.
+          float bankMirror=(.08+.34*pow(1.-clamp(eye.y,0.,1.),2.))*
+                 (.61+.39*openSky)*(1.-.46*front);
+          vec3 greenRun=mix(vec3(.023,.117,.120),vec3(.107,.232,.165),sunVisibility);
+          vec3 depthView=mix(greenRun*(.76+.47*plume),reflected,bankMirror);
+          river=mix(river,depthView,.52*suspendedLoad*(1.-fres));
           color=mix(color,river*(1.-.24*front),wet);`);
     }else if(mesh.name==='Ashuelot River below Surry Dam'){
       shader=shader.replace('vec3 N=normalize(vec3(slope.x,1.,slope.y));',`
@@ -261,6 +276,10 @@ window.addReadableWindWater=function(T,scene,world){
           // Cool, clear pools alternate with aerated runs in the Merced.
           body=mix(body,body*vec3(.43,.89,.94)+vec3(.003,.016,.025),
                    mainFlow*smoothstep(.13,.96,depth));
+          // Slow bends reflect the valley. Keep the transmitted stones
+          // and the brighter tint of the shallows on either side.
+          float basinPool=mainFlow*pool*smoothstep(.09,.85,depth);
+          body=mix(body,skyLight,.30*basinPool*(1.-.58*front));
           float cosine=max(0.,dot(v,n));`)
         .replace('vec4(mix(c,vec3(.65,.70,.65)', 'vec4(mix(c*(1.-.21*front),vec3(.65,.70,.65)');
     }else return;
