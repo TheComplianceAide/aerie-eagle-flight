@@ -166,6 +166,7 @@ window.installAhwahnee = async function installAhwahnee(T,root,world,record,grou
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(bin.p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(bin.u,2));geo.setAttribute('color',new T.Float32BufferAttribute(bin.c,3));
     geo.computeVertexNormals();geo.computeBoundingSphere();
     const material=new T.MeshStandardMaterial({map:maps[name]||null,vertexColors:true,side:T.DoubleSide,roughness:name==='glass'?.38:.87});
+    if(name==='glass')material.userData.aerieOpening='mapped';
     const mesh=new T.Mesh(geo,material);mesh.name='Ahwahnee · '+name;mesh.receiveShadow=true;group.add(mesh);
   }
   record.clear=(x,z)=>ground+roof(x-cx,z-cz)+.12;

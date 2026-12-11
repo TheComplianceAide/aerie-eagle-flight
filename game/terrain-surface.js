@@ -338,6 +338,6 @@
     }
     forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}
-    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,dispose(){forms.dispose();shade.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
+    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
   };
 })();

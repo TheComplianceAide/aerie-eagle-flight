@@ -68,6 +68,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     const m=new T.MeshStandardMaterial({color:hex,roughness:key==='glass'?.24:.86,metalness:key==='glass'?.24:key==='metal'?.28:0,side:T.DoubleSide});
     materials[key]=m;
   }
+  materials.glass.userData.aerieOpening='public';
   const roughStone=load('building-fieldstone.webp');roughStone.wrapS=roughStone.wrapT=T.RepeatWrapping;roughStone.colorSpace=T.SRGBColorSpace;
   materials.stone.map=roughStone;materials.stone.color.setHex(0xbcb2a1);
   const metal=load('lakeside-metal.webp');metal.wrapS=metal.wrapT=T.RepeatWrapping;metal.colorSpace=T.SRGBColorSpace;materials.redRoof.map=metal;materials.redRoof.color.setHex(0xc39878);
@@ -76,6 +77,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   if(!alaska){
     const tones={darkMetal:0x464744,darkGlass:0x465654,redBlock:0xbd816b,sandFabric:0xdbc9a1,canopyLiner:0x837a68,curb:0xbeb8a8,gravel:0xad9279,seam:0x81868a,laneGreen:0x64a378,laneRed:0xd25748};
     for(const [key,color] of Object.entries(tones))materials[key]=new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:key==='darkGlass'?.29:.81});
+    materials.darkGlass.userData.aerieOpening='public';
     // The booths are surrounded by desert sky on four sides. The low metal stops
     // inside the mullions separate the cashier windows from their glazed transoms.
     const sky=world.skyTexture;
@@ -101,6 +103,30 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   if(alaska){
     const windows=load('world-buildings/mendenhall-window-band.webp');windows.colorSpace=T.SRGBColorSpace;windows.anisotropy=8;
     materials.photoGlass=new T.MeshBasicMaterial({map:windows,color:0xd1d6d9,side:T.DoubleSide});
+    // The panoramic gallery's photo already contains the mullions and
+    // interior. Reflect the lake and sky on the dark pane areas alone.
+    if(world.skyTexture?.isTexture){
+      const glass=materials.photoGlass;
+      glass.customProgramCacheKey=()=>'mendenhall-gallery-reflection';
+      glass.onBeforeCompile=shader=>{
+        shader.uniforms.gallerySky={value:world.skyTexture};
+        const vars='varying vec3 galleryPoint,galleryPlane;\n';
+        shader.vertexShader=vars+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+          galleryPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+          galleryPlane=normalize(mat3(modelMatrix)*normal);`);
+        shader.fragmentShader=vars+'uniform sampler2D gallerySky;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 toEye=normalize(cameraPosition-galleryPoint);
+          vec3 axis=normalize(galleryPlane);
+          vec3 ray=reflect(-toEye,axis);
+          vec2 skyUV=vec2(.5+atan(ray.z,ray.x)*.15915494,.5+asin(clamp(ray.y,-1.,1.))*.31830989);
+          vec3 reflected=texture2D(gallerySky,skyUV).rgb;
+          reflected=mix(vec3(.035,.097,.108),reflected,smoothstep(-.23,.16,ray.y));
+          float clear=1.-smoothstep(.052,.30,dot(outgoingLight,vec3(.21,.72,.07)));
+          float grazing=pow(1.-clamp(abs(dot(axis,toEye)),0.,1.),4.);
+          outgoingLight=mix(outgoingLight,reflected,clear*(.31+.61*grazing));
+          #include <opaque_fragment>`);
+      };
+    }
     const facade=load('world-buildings/mendenhall-gallery-cladding.webp');
     facade.wrapS=facade.wrapT=T.RepeatWrapping;facade.colorSpace=T.SRGBColorSpace;facade.anisotropy=4;
     const masonry=load('world-buildings/mendenhall-foundation.webp');
@@ -301,15 +327,25 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           // Restore the pavement that the aerial image's canopy conceals. Feather
           // into the original entrance road and avoid the photographed shoulders.
           float road=(1.-smoothstep(gateHalf-.2,gateHalf+1.1,abs(u)))*smoothstep(-10.,-5.,v)*(1.-smoothstep(23.,30.,v));
-          vec2 scale=xy*12.;
-          float grain=fract(sin(dot(floor(scale),vec2(12.9898,78.233)))*43758.5)-.5;
-          grain*=1.-smoothstep(.3,1.4,max(fwidth(scale.x),fwidth(scale.y)));
-          vec3 asphalt=vec3(.241,.245,.226)+grain*.030;
-          float trackDistance=(abs(mod(u+3.1,6.2)-3.1)-1.6)/.43;
-          float tireTrack=exp(-trackDistance*trackDistance);
-          asphalt*=1.-.045*tireTrack;
-          float doubleLine=1.-smoothstep(.037,.095+fwidth(u),abs(abs(u)-.147));
-          asphalt=mix(asphalt,vec3(.73,.61,.34),doubleLine*smoothstep(18.4,20.2,v)*.86);
+          // Wheel paths pass between splitter islands. Windblown sand
+          // accumulates at curb toes and across the shoulders.
+          float spacing=.69*gateHalf;
+          float lateral=abs(mod(u,spacing)-.5*spacing);
+          float rim=spacing*.5-lateral-mix(1.01,.08,smoothstep(3.87,18.,v));
+          float tracks=exp(-pow(abs(lateral-.84)/.40,2.));
+          float dust=max(smoothstep(gateHalf-1.6,gateHalf+.5,abs(u)),
+                         (1.-smoothstep(.01,.81,rim))*(1.-smoothstep(14.,20.,v)));
+          vec2 q=xy/vec2(620.,652.);
+          vec3 gravel=texture2D(siteOrtho,vec2(.27,.34)+.40*q).rgb;
+          float gritValue=dot(gravel,vec3(.24,.62,.14));
+          vec3 asphalt=vec3(.281,.282,.264)*(.79+.46*gritValue);
+          asphalt*=1.-.26*tracks-.17*(1.-smoothstep(.01,.31,rim));
+          asphalt=mix(asphalt,vec3(.56,.438,.315),dust*(.45+.27*gritValue));
+          float px=max(.016,.46*fwidth(u));
+          float doubleLine=1.-smoothstep(.065-px,.065+px,abs(abs(u)-.147));
+          float shoulder=1.-smoothstep(.08-px,.08+px,abs(abs(u)-gateHalf+.56));
+          float paint=max(doubleLine*smoothstep(18.4,20.2,v),shoulder);
+          asphalt=mix(asphalt,vec3(.86,.73,.41),paint*(.62+.25*gritValue)*(1.-smoothstep(.14,.39,px)));
           color=mix(color,asphalt,road);
           gl_FragColor=vec4(color*clamp(.89+.18*up,.75,1.05),.90*f);
         }`});

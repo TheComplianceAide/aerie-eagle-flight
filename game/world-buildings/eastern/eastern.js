@@ -141,6 +141,7 @@
     };
     joins.customProgramCacheKey=()=>'eastern-open-window-surround';
     mats.glass=new T.MeshStandardMaterial({roughness:.23,vertexColors:true,side:T.DoubleSide});
+    mats.glass.userData.aerieOpening='sash';
     scene.userData.buildingLight?.glaze(mats.glass,1.16);
     const roofGrain=wallTexture('roof relief',swatchPath+'eastern-roof-relief.webp');
     roofGrain.colorSpace=T.NoColorSpace;

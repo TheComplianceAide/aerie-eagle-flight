@@ -322,7 +322,29 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     };
     m.needsUpdate=true;
   }
+  // Only the builders that emit independent window quads opt into this.
+  // Keep their existing atlas coordinates and glass reflection shaders.
+  // Each bay has a local aperture, true aspect ratio, and one fixed seed.
+  function windowBays(g){
+    if(g.attributes.bayOpening)return;
+    const p=g.attributes.position,bays=new Float32Array(4*p.count);
+    const corners=[0,1,2,0,2,3];
+    for(let i=0;i+5<p.count;i+=6){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const w=Math.hypot(p.getX(i+1)-x,p.getZ(i+1)-z),h=p.getY(i+5)-y;
+      if(w<.15||h<.22||Math.abs(p.getY(i+1)-y)>.01)continue;
+      const seed=Math.sin(x*3.91+z*5.71+y*7.33)*1812.29;
+      for(let j=0;j<6;j++){
+        const k=(i+j)*4,c=corners[j];
+        bays[k]=c===1||c===2?1:0;bays[k+1]=c>=2?1:0;
+        bays[k+2]=seed-Math.floor(seed);bays[k+3]=w/h;
+      }
+    }
+    g.setAttribute('bayOpening',new T.BufferAttribute(bays,4));
+  }
   function install(m,mesh){
+    const opening=m.userData.aerieOpening;
+    if(opening)windowBays(mesh.geometry);
     if(receivers.has(m))return;
     const prev=m.onBeforeCompile,cache=m.customProgramCacheKey,key=cache.call(m);
     const customGlass=key.includes('-buildingGlass-')||key.includes('horseshoe-booth-sky');
@@ -340,7 +362,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const raised=/lakeside-metal|ribbed metal|roofMetal|campZinc/i.test(skin);
     const roof=raised||/roof|shingle|asphalt|slate/i.test(skin);
     const detail=!shine||glazing?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
-    const finish=detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const finish=(opening||'')+detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -348,7 +370,9 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       Object.assign(s.uniforms,uniforms);
       if(texture)s.uniforms.finishScan={value:mineral};
       const varying='varying vec3 builtPoint;\n'+(detail?'flat varying vec3 builtPlane;\n':'');
-      s.vertexShader=varying+finishMain(s.vertexShader,`
+      const bayVarying=opening?'varying vec4 aperture;\n':'';
+      s.vertexShader=(opening?'attribute vec4 bayOpening;\n':'')+bayVarying+varying+finishMain(s.vertexShader,`
+        ${opening?'aperture=bayOpening;':''}
         vec3 eyeBuilt=vec3((gl_Position.xy+projectionMatrix[2].xy*gl_Position.w)/
           vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-gl_Position.w);
         builtPoint=cameraPosition+eyeBuilt*mat3(viewMatrix);
@@ -442,12 +466,66 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           return mix(base,response,attenuation);
         }
       `:'';
+      // Project the viewing ray past the jamb, through curtains and onto
+      // the floor or far wall. All coordinates move with the pane itself.
+      const interior=opening?`
+        vec3 roomBehindGlass(vec3 outside,vec3 n,vec3 pigment) {
+          vec2 st=aperture.xy;
+          float seed=aperture.z;
+          float width=max(.24,aperture.w);
+          vec3 viewRay=normalize(cameraPosition-builtPoint);
+          float facing=clamp(dot(viewRay,n),0.,1.);
+          vec2 across=vec2(n.z,-n.x)*(gl_FrontFacing?1.:-1.);
+          vec2 ray=-vec2(dot(viewRay.xz,across)/width,viewRay.y)/max(.15,facing);
+          vec2 footprint=max(fwidth(st),vec2(.002));
+          float px=max(footprint.x,footprint.y);
+          float visible=(1.-smoothstep(.13,.37,px))*smoothstep(.09,.43,facing)*step(.01,aperture.w);
+          vec2 gap=min(st,1.-st);
+          float rim=min(gap.x*width,gap.y);
+          float trim=smoothstep(.002,.055+px*.37,rim);
+          vec2 drape=st+ray*.105;
+          float left=.023+.30*seed,right=.97-.27*fract(seed*15.);
+          float curtain=1.-smoothstep(-px*.6,.018+px*.6,min(drape.x-left,right-drape.x));
+          float folds=.81+.19*cos(63.*drape.x)*(1.-smoothstep(.02,.12,footprint.x));
+          float shadeTop=.99-.53*pow(fract(seed*7.9),2.);
+          float blind=smoothstep(shadeTop-px*.5,shadeTop+.015+px*.5,drape.y);
+          float slats=.88+.12*cos(138.*drape.y)*(1.-smoothstep(.01,.052,footprint.y));
+          // Intersect a ray with a room wider than the opening. Side and
+          // floor hits stay continuous even when the eagle crosses a bay.
+          vec2 reach=(mix(vec2(-.52,-.58),vec2(1.52,1.46),step(vec2(0.),ray))-st)/
+                     (mix(vec2(-1.),vec2(1.),step(vec2(0.),ray))*max(abs(ray),vec2(.0001)));
+          float depth=min(1.8,min(reach.x,reach.y));
+          vec2 hit=st+ray*depth;
+          float floorHit=1.-smoothstep(-.58,-.48,hit.y);
+          float day=(.42+.52*seed)*exp(-depth*.91)*(.50+.57*floorHit);
+          vec3 fabric=mix(vec3(.15,.19,.19),vec3(.64,.47,.31),fract(seed*8.3));
+          vec3 room=mix(vec3(.061,.050,.043)*day,fabric*folds*.34,curtain);
+          room=mix(room,vec3(.24,.203,.157)*slats,blind);
+          ${world.region==='acadia'?`
+          // The original light mask alone decides which windows are occupied.
+          float lamp=exp(-3.7*length(hit-vec2(.1+.91*seed,.35)));
+          room=outside*(.57+.33*curtain*folds+.41*blind*slats+1.38*lamp);`:`
+          room+=outside*(.19+.32*(1.-facing));
+          room*=.65+.35*trim;`}
+          ${opening==='public'?`
+          // Leave the transaction booths and visitor gallery unobstructed.
+          room=outside*(.72+.25*trim)+vec3(.043,.045,.051)*day;`:''}
+          ${opening==='mapped'?`
+          // Preserve photographed surrounds and crossing mullions.
+          visible*=smoothstep(.075,.16,min(gap.x,gap.y))*
+            (1.-smoothstep(.15,.44,dot(pigment,vec3(.21,.72,.07))));`:''}
+          ${opening==='sash'?`
+          float rail=1.-smoothstep(.007,.026+footprint.y*.45,abs(st.y-.49));
+          room=mix(room,vec3(.40,.37,.30),rail*min(1.,.05/footprint.y));`:''}
+          return mix(outside,room,.84*visible);
+        }
+      `:'';
       const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.15,.175,.205)';
       const fill=lit?'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
         (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb);\n':''):'';
       if(s.fragmentShader.includes(slot)){
-        s.fragmentShader=varying+glsl+surface+horizon+"\n"+s.fragmentShader.replace(slot,
-          fill+'outgoingLight*='+light+';\n'+slot);
+        s.fragmentShader=bayVarying+varying+glsl+surface+horizon+interior+"\n"+s.fragmentShader.replace(slot,
+          fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+slot);
       }else{
         s.fragmentShader=varying+glsl+surface+"\n"+finishMain(s.fragmentShader,'gl_FragColor.rgb*=sqrt('+light+');');
       }

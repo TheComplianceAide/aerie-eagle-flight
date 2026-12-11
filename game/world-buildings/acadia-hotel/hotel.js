@@ -6,6 +6,7 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
   roofMap.colorSpace=T.SRGBColorSpace;roofMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   const root=new T.Group();root.name='Bar Harbor · Acadia Hotel Main House and Boat House';const mat=(o={})=>new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.85,...o});
   const paint=mat(),glass=mat({roughness:.22,metalness:.12}),litGlass=mat({roughness:.38,emissive:0xffce8c,emissiveIntensity:.79}),softGlass=mat({roughness:.42,emissive:0xe8b97c,emissiveIntensity:.32}),roof=mat({map:roofMap}),metal=mat({metalness:.28,roughness:.54}),warm=mat({color:0xffe5ba,emissive:0xffd89e,emissiveIntensity:1.1});
+  for(const pane of [glass,litGlass,softGlass])pane.userData.aerieOpening='clear';
   const bags=new Map(),color=new T.Color(),[ox,oz]=data.origin,[ux,uz]=data.axis,vx=-uz,vz=ux,y0=world.elevation(-1376.28,-7404.13);
   const P=(u,v,h)=>[ox+u*ux+v*vx,y0+h,oz+u*uz+v*vz],tri=[];
   const shades={white:0xe3dfd3,gray:0xa5a6a2,trim:0xe6e3dc,charcoal:0x555659,stone:0x8a897f,glass:0x3b4c50,porch:0xaa9e8c};

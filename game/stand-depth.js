@@ -56,7 +56,7 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
   const size=touch?144:192,step=touch?7.5:6.25,tile=24,extent=size*step;
   const height=world.elevation||world.height,cover=window.aerieCanopyProfile(world);
   const count=size*size,base=new Float32Array(count),solid=new Float32Array(count);
-  const tree=new Float32Array(count),density=new Float32Array(count),wet=new Uint8Array(count);
+  const tree=new Float32Array(count),density=new Float32Array(count),wet=new Uint8Array(count),built=new Uint8Array(count);
   const dist=new Float32Array(count),pixels=new Uint8Array(4*count),tiles=new Map();
   const data=new T.DataTexture(pixels,size,size,T.RGBAFormat);
   data.magFilter=data.minFilter=T.LinearFilter;data.flipY=false;data.needsUpdate=true;
@@ -65,7 +65,7 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
   const pos=new T.Vector2(),sun=new T.Vector3();
   function groundTile(i,j){
     const key=i+','+j;let a=tiles.get(key);if(a)return a;
-    a={g:new Float32Array(tile*tile),s:new Float32Array(tile*tile),w:new Uint8Array(tile*tile)};
+    a={g:new Float32Array(tile*tile),s:new Float32Array(tile*tile),w:new Uint8Array(tile*tile),built:new Uint8Array(tile*tile)};
     for(let v=0;v<tile;v++)for(let u=0;u<tile;u++){
       const x=(i*tile+u+.5)*step,z=(j*tile+v+.5)*step,k=v*tile+u;
       const y=height(x,z),land=cover.landAt(x,z);a.g[k]=Number.isFinite(y)?y:0;
@@ -73,6 +73,7 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       const channel=world.channelWater?.(x,z);
       a.w[k]=Number.isFinite(channel)||(land===8&&(!Number.isFinite(world.waterLevel)||y<world.waterLevel+1.7))||
         (water&&world.habitat?.wet(x,z,y))?1:0;
+      a.built[k]=land===5?1:0;
       let roof=a.g[k];
       if(!a.w[k]){
         const v=world.buildings?.clearance(x,z);
@@ -93,6 +94,7 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       for(let row=0;row<tile;row++){
         const k=(v*tile+row)*size+u*tile,n=row*tile;
         base.set(a.g.subarray(n,n+tile),k);solid.set(a.s.subarray(n,n+tile),k);wet.set(a.w.subarray(n,n+tile),k);
+        built.set(a.built.subarray(n,n+tile),k);
       }
     }
     for(const k of tiles.keys())if(!keep.has(k))tiles.delete(k);
@@ -135,7 +137,9 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       pixels[k*4+1]=Math.round(255*bounded(.18*sky+.24*density[k],1));
       pixels[k*4+2]=Math.round(255*(.5+(wet[k]?1:-1)*Math.min(.5,dist[k]*step/192)));
       const measured=Number.isFinite(world.waterLevel)?Math.max(0,world.waterLevel-base[k]):0;
-      pixels[k*4+3]=Math.round(255*(1-Math.exp(-Math.min(60,measured)/8)));
+      // Negative signed distance (blue below .5) selects the dry
+      // building footprint field. Keep the water column on the wet side.
+      pixels[k*4+3]=wet[k]?Math.round(255*(1-Math.exp(-Math.min(60,measured)/8))):255*built[k];
     }
     region.set(x0,z0,1/extent,1);data.needsUpdate=true;
     const width=host.image.width;pos.set(Math.floor(width*.5)+3,Math.floor(width*.5)+3);

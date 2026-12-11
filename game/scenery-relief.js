@@ -58,6 +58,22 @@ window.aerieSceneryRelief=(()=>{
         result*=mix(1.,.79+.36*sward+.17*(tuft-.5),meadow*near*protect*.81);
         float damp=shore*(1.-smoothstep(.6,5.,max(0.,p.y-landscapeLevel)));
         result*=mix(vec3(1.),vec3(.62,.73,.77),damp*protect*near*.8);
+        // WorldCover developed cells are wider than a street. Confine the
+        // aggregate response to neutral, open ground on the dry side.
+        float built=weight*field.a*(1.-smoothstep(.464,.496,field.b));
+        float paved=built*smoothstep(.83,.985,n.y)*(1.-smoothstep(.16,.68,max(trees,woody)));
+        paved*=1.-smoothstep(115.,295.,d);
+        if(paved>.012){
+          vec4 chips=approachTex(soil*.77,0.);
+          vec4 weather=approachTex(mat2(.61,-.79,.79,.61)*p.xz*.092,0.);
+          float grain=clamp((chips.a-.48)*1.06+(chips.g-.43)*.82+
+                            (weather.a-.50)*.68+(weather.g-.43)*.81,-.54,.60);
+          float y=dot(base,vec3(.23,.65,.12));
+          float green=(base.g-.5*(base.r+base.b))/(y+.035);
+          float plain=1.-smoothstep(.14,.41,abs(green));
+          vec3 binder=mix(base,vec3(.94,.966,1.)*y,.24);
+          result=mix(result,binder*(.72+grain),paved*plain*.88);
+        }
         return standGroundLight(result,p);
       }`;
   }
@@ -136,9 +152,36 @@ window.aerieSceneryRelief=(()=>{
         vec3 waterMineral=mix(${body},${bed}*(.65+.61*flecks),bankClear);
         float skyPower=clamp(dot(skyVeil,vec3(.23,.62,.15)),.045,.84);
         waterMineral*=${id==='acadia'?'(.17+.34*skyPower)*(.72+.28*daylight)':'.30+.72*daylight+.47*skyPower'};
-        float polar=(1.-fresnel)*(.24+.48*bankClear);
-        radiance=mix(radiance,waterMineral+reflectLight*fresnel*.82,polar);
+        {
+        // A brown bed can be seen near the edge. As the path through
+        // water lengthens, scattered skylight replaces those warm tones.
+        // Resolve the moving facets against the cloud and hillside mirror.
+        float littoral=(1.-smoothstep(125.,335.,viewDistance))*(1.-smoothstep(.52,2.4,footprint));
+        vec2 covePos=p*.007;
+        vec2 coveNoise=texture2D(normalSampler,covePos+vec2(.62,.154)).rg-.498;
+        float channel=smoothstep(.22,.69,bankClear+.20*coveNoise.x);
+        vec3 bedHue=waterMineral*mix(vec3(.60,.84,.92),vec3(1.23,1.11,.87),channel);
+        vec3 bandColor=bedHue*(.54+.40*flecks+.16*coveNoise.x);
+        float polar=(1.-fresnel)*(.24+.48*bankClear)*(1.-.76*littoral);
+        radiance=mix(radiance,mix(waterMineral,bandColor,littoral)+reflectLight*fresnel*.82,polar);
         radiance+=reflectLight*(depthWindPatch-.45)*.13*(1.-fresnel);
+        vec2 gustNormal=texture2D(normalSampler,p*vec2(.018,.009)-time*vec2(.008,.003)).rg-.498;
+        vec2 crossNormal=texture2D(normalSampler,p.yx*vec2(.041,.029)+time*vec2(.006,.019)).gr-.498;
+        float waveShade=clamp(.50+1.6*gustNormal.y+.90*crossNormal.x,0.,1.);
+        vec2 facetUV=mirrorUV+screenSlope*.084+(gustNormal+crossNormal*.46)*vec2(.011,.044);
+        vec3 coveMirror=texture2D(mirrorSampler,clamp(facetUV,.002,.998),-.45).rgb;
+        float mirrorWeight=clamp(.13+.28*(1.-cosV)+.25*waveShade+.13*depthWindPatch,.12,.71);
+        float bankFade=(1.-smoothstep(16.,118.,bank))*littoral;
+        float bedSight=bankFade*exp(-waterDepth*.18)*(1.-fresnel);
+        vec3 waterTint=mix(vec3(.29,.72,.84),vec3(.73,1.,.85),channel);
+        vec3 column=mix(radiance*waterTint,bandColor,.27*bankClear);
+        column*=.75+.52*waveShade;
+        radiance=mix(radiance,column,bedSight*.93);
+        radiance=mix(radiance,coveMirror,mirrorWeight*littoral*(1.-fresnel)*.83);
+        // Small backlit crinkles collect into patches in the reflected sky.
+        float glitterCrest=smoothstep(.52,.99,waveShade)*(.5+.5*depthWindPatch);
+        radiance+=vec3(.056,.075,.079)*glitterCrest*littoral*daylight*visibleSun;
+        }
         ${ocean?`
         float runup=bank-3.5*sin(.61*time+.075*dot(p,vec2(.52,.85)))+2.4*(flecks-.5);
         float spilling=(1.-smoothstep(1.2,7.,abs(runup-4.2)))*smoothstep(.22,.72,depthWindPatch+.25*fetch);

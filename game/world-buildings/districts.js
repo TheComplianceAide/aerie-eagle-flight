@@ -484,6 +484,8 @@
       solid.warm=new T.MeshStandardMaterial({map:paneMap,emissive:0xffffff,emissiveMap:emission,
         emissiveIntensity:.94,roughness:.40,side:T.DoubleSide});
     }
+    solid.window.userData.aerieOpening='mapped';
+    if(solid.warm)solid.warm.userData.aerieOpening='mapped';
     for(const site of sites){
       const ortho=await new T.TextureLoader().loadAsync(resolve(site.photo));ortho.colorSpace=T.SRGBColorSpace;ortho.anisotropy=8;
       const [l,t,r,b]=site.bounds,uv=(x,z)=>[(x-l)/(r-l),1-(z-t)/(b-t)],roofMat=new T.MeshStandardMaterial({map:ortho,vertexColors:true,side:T.DoubleSide,roughness:.84});

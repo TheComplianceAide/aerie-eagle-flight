@@ -20,6 +20,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
   const mat=(options={})=>{const m=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.78,...options});materials.add(m);return m;};
   const wood=mat({map:woodMap}),slate=mat({map:roofMap}),stone=mat({map:stoneMap}),metal=mat({roughness:.55,metalness:.19}),paint=mat(),glazing=mat({roughness:.19,metalness:.18});
   const roofPhoto=roofImage?mat({map:roofImage}):null;
+  glazing.userData.aerieOpening='clear';
   if(scene.userData.buildingLight?.glaze)scene.userData.buildingLight.glaze(glazing,.78);
   const color=new T.Color(),vec=new T.Vector3(),up=new T.Vector3(0,1,0);
   const colors={pine:0x755743,aged:0x796b56,eave:0x7a6351,coal:0x3e4443,white:0xe6dfd0,cream:0xdbd3b9,glass:0x426071,wooden:0x9b7e60,stone:0x82796b,rust:0x945c42};

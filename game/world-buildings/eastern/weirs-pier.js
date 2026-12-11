@@ -11,6 +11,7 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
     return new T.MeshStandardMaterial({map,roughness,metalness,side:T.DoubleSide,vertexColors:true});
   }
   const materials={paint:material(null,.81),boards:material('building-clapboard.webp',.9),deck:material('building-boards.webp',.92),glass:material(null,.31,.14),steel:material(null,.61,.18)};
+  materials.glass.userData.aerieOpening='clear';
   // The lakeside settlement already owns the corrugated metal photograph.
   // Share its repeat sampler without changing the trim or rooftop equipment.
   const roofSheet=waterfront.parent?.getObjectByName('Lakeside metal')?.material?.map;

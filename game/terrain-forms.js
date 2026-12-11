@@ -102,6 +102,51 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         add(i,x,z,p,scale,scale*.67,rng(k+2)*6.28,.90+.28*rng(k),models[i].size[1]*scale*.19,1.04);
       }
     }
+    // Resolve the wet edge from the elevation field itself. The land-cover
+    // map can be tens of metres from the actual shore on a small island.
+    // Work only in cells crossed by the waterline. Clusters run along the
+    // contour, with a wet, low toe and drier blocks higher on the bank.
+    if(Number.isFinite(localLevel)&&region!=='yellowstone'&&region!=='canyon'){
+      const sea=region==='acadia'||region==='lofoten';
+      const samples=new Float32Array(49);
+      for(let v=0;v<=6;v++)for(let u=0;u<=6;u++)
+        samples[v*7+u]=ground(ox+u*8,oz+v*8)-localLevel;
+      for(let v=0;v<6;v++)for(let u=0;u<6;u++){
+        const a=v*7+u,b=a+1,d=a+7,e=d+1;
+        const lo=Math.min(samples[a],samples[b],samples[d],samples[e]);
+        const hi=Math.max(samples[a],samples[b],samples[d],samples[e]);
+        if(!(lo<.26&&hi>.16&&hi-lo>.18))continue;
+        const k=5000+a*130;
+        const gx=(samples[b]+samples[e]-samples[a]-samples[d])/16;
+        const gz=(samples[d]+samples[e]-samples[a]-samples[b])/16;
+        const slope=Math.hypot(gx,gz);
+        if(slope<.018||slope>1.15)continue;
+        const px=ox+8*u+4,pz=oz+8*v+4;
+        const band=.46+.26*Math.sin(px*.16+pz*.11)+.21*Math.sin(pz*.35-px*.17);
+        if(rng(k)>(sea?.7:.24)+band*.59)continue;
+        const nx=gx/slope,nz=gz/slope;
+        const rise=(.12-(ground(px,pz)-localLevel))/slope;
+        const core=Math.min(3.9,Math.max(-3.9,rise));
+        const n=Math.floor((sea?3:2)+band*(sea?5:4));
+        for(let t=0;t<n;t++){
+          const j=k+1+t*7,along=(rng(j)-.5)*8;
+          const across=core+(rng(j+1)-.38)*(t<2?1.7:3.6);
+          const x=px+nx*across-nz*along,z=pz+nz*across+nx*along;
+          const base=ground(x,z),h=base-localLevel;
+          if(!(h>-.34&&h<1.36))continue;
+          const width=(t<2?.58+.78*rng(j+2):.12+.50*rng(j+2))*(sea?1:.81);
+          if(h<-.35*width||world.openRoadAt?.(x,z,width)||world.blocksLooseStone?.(x,z)||
+             (world.buildings?.clearance(x,z)??-Infinity)>base+.1||
+             (world.landscape?.outcrops?.clearance(x,z)??-Infinity)>base+.12)continue;
+          const i=Math.floor(3*rng(j+3)),heading=Math.atan2(nz,nx);
+          const wet=Math.max(0,Math.min(1,1-h*1.65));
+          const shade=(.68+.37*rng(j+4))*(1-.55*wet);
+          add(i,x,z,{h:base},width,width*(.49+.25*rng(j+5)),heading+rng(j+6)-.5,shade,
+            models[i].size[1]*width*.23,.75+.33*rng(j+1));
+          objects[objects.length-1].bank=true;
+        }
+      }
+    }
     if(region==='canyon')return objects;
     for(let cl=0;cl<8;cl++){
       const k=400+cl*92,x=ox+rng(k)*cell,z=oz+rng(k+1)*cell,p=local(x,z);
@@ -122,7 +167,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
   }
   function rebuild(cx,cz) {
     for(const [key,val] of entries)if(Math.abs(val.tx-cx)>4||Math.abs(val.tz-cz)>4)entries.delete(key);
-    neighbors.clear();stones.length=0;stats.rock=0;stats.grass=0;for(const m of models)m.mesh.count=0;
+    neighbors.clear();stones.length=0;stats.rock=0;stats.grass=0;stats.bank=0;stats.revision=(stats.revision||0)+1;for(const m of models)m.mesh.count=0;
     const candidates=[];
     for(let j=cz-4;j<=cz+4;j++)for(let i=cx-4;i<=cx+4;i++){
       const key=i+','+j;if(!entries.has(key))entries.set(key,{tx:i,tz:j,objects:tile(i,j)});
@@ -136,10 +181,12 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       m.mesh.setMatrixAt(index,matrix);
       const tint=m.grass?grassTone:rockTone;
       color.setRGB(stain*(.52+1.03*tint[0]),stain*(.52+1.03*tint[1]),stain*(.52+1.03*tint[2]));
+      if(o.bank){color.r*=.64;color.g*=.84;color.b*=.94;}
       if(m.grass&&region==='yosemite')color.multiply(new T.Color(0xffdfa0));
       m.mesh.setColorAt(index,color);m.mesh.count++;
       if(m.grass){stats.grass++;continue;}
-      stats.rock++;stones.push({x,z,width:m.size[0]*sx,depth:m.size[2]*sz,height:m.size[1]*sy*.69});
+      if(o.bank)stats.bank++;
+      stats.rock++;stones.push({x,z,bank:o.bank,width:m.size[0]*sx,depth:m.size[2]*sz,height:m.size[1]*sy*.69});
       const r=Math.hypot(m.size[0]*sx,m.size[2]*sz)*.5;
       for(let iz=Math.floor((z-r)/12);iz<=Math.floor((z+r)/12);iz++)for(let ix=Math.floor((x-r)/12);ix<=Math.floor((x+r)/12);ix++){
         const key=ix+','+iz;if(!neighbors.has(key))neighbors.set(key,[]);neighbors.get(key).push(o);

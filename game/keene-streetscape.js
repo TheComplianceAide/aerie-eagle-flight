@@ -45,7 +45,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
   const roadway=[[-5,128,-20.3,21.9],[128,157.2,-17.8,19.2],[157.2,199,-14.0,17.4],
     [199,210,-13.6,16.8],[210,286,-13.6,16.8],[286,302,-13.1,17.3],[302,369,-12.9,16.2],
     [369,445,-12.0,15.8],[445,501,-11.3,15.3]];
-  const breaks=[[-10,7,'both',65],[126,134,'west',28],[133,142,'east',31],
+  const breaks=[[-10,7,'both',65],[126,134,'west',28],[138.22,146.52,'east',3.93],
     [198.2,207.2,'both',35],[246.6,252.7,'west',28],[286.8,303.2,'both',51],
     [358,367,'both',42],[391,401.3,'west',36],[430,438.4,'east',32],[483.0,492.3,'east',20]];
   function sidewalk(side,outer,s0,s1){
@@ -75,6 +75,39 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
   for(const [s0,s1,left,right] of roadway){
     surface(left,right,s0,s1,'asphalt',roadColor,.168);
     sidewalk('west',left,s0,s1);sidewalk('east',right,s0,s1);
+  }
+  // East of Main, follow the actual crosswalk, pull-in bays and curb
+  // lines visible in keene-downtown-ortho. Distances are in local metres.
+  // Keep the same drape and materials as the adjoining Main Street mesh.
+  {
+    const origin=streetside(23.13,142.37),ux=dz,uz=-dx;
+    const point=(s,t,h)=>{
+      const x=origin[0]+ux*s-uz*t,z=origin[1]+uz*s+ux*t;
+      return [x,height(x,z)+h,z];
+    };
+    function ribbon(a,b,left,right,h,kind,tint,skew=0){
+      const rows=Math.ceil((b-a)/1.8),cols=Math.ceil((right-left)/1.8);
+      for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+        const corners=[[i,j],[i,j+1],[i+1,j+1],[i+1,j]].map(([u,v])=>
+          point(a+(b-a)*u/rows+skew*v/cols,left+(right-left)*v/cols,h));
+        face(kind,tint,corners,corners.map(kind==='asphalt'?asphaltUV:([x,y,z])=>[x/2.9,z/2.9]));
+      }
+    }
+    // End the road where it narrows to a walk by the lawn.
+    ribbon(0,168,-4.15,4.15,.463,'asphalt',roadColor);
+    ribbon(168,176,-2.0,2.0,.467,'masonry',concreteTint);
+    ribbon(53,103,4.15,8.88,.463,'asphalt',roadColor);
+    for(const [a,b,t,d] of [[1,42,-4.15,-1],[45,96,-4.15,-1],[108,146,-4.15,-1],[154,167,-4.15,-1],
+                           [12,50,4.15,1],[53,103,8.88,1],[108,167,4.15,1]]){
+      ribbon(a,b,Math.min(t,t+1.7*d),Math.max(t,t+1.7*d),.595,'masonry',concreteTint);
+      ribbon(a,b,t-.11,t+.11,.61,'smooth',curbstone);
+      for(let i=a;i<b;i+=2){
+        const k=Math.min(b,i+2);
+        face('smooth',granite,[point(i,t,.452),point(k,t,.452),point(k,t,.60),point(i,t,.60)]);
+      }
+    }
+    for(let i=56;i<103;i+=3.45)ribbon(i,i+.115,4.32,8.73,.49,'smooth',laneWhite,-2.25);
+    for(let j=0;j<8;j++)ribbon(106,108.6,-3.83+j,-3.35+j,.49,'smooth',laneWhite);
   }
   // Dashes and bay dividers follow the existing two lane carriageways and angle-parking pockets.
   const crossings=[157.2,209.4,251.6,285.9,366,447];
@@ -164,6 +197,13 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     const type=['sedan','suv','sedan','suv','van','sedan','pickup'][n++%7];
     const t=across+(s>90&&across>17?-2.4:0);
     car(t,s,angle+(hash(s,4)-.5)*5,type,palette);
+  }
+
+  // Occupied bays east of Main use the same vehicle and roof-clearance
+  // routines as Main Street. Leave the last spaces by the crossing free.
+  for(const [bay,id] of [[0,7],[2,4],[3,1],[4,7],[5,2],[7,5],[8,4],[9,0],[10,1],[11,2]]){
+    const along=56.60+3.45*bay,across=6.52;
+    car(23.13+along,142.37+across,117,bay%3?'sedan':'suv',id);
   }
 
   // Street furniture uses the same collision table as the building façades.

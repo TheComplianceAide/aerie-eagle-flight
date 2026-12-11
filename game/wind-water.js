@@ -50,6 +50,16 @@ window.addReadableWindWater=function(T,scene,world){
   // gusts rather than the long wind lanes visible on open coasts.
   const alpine=world.region==='swiss'||world.region==='alaska';
   const openWater=`
+    // Short crossing wind seas with a world-space footprint.
+    vec3 wavelets(sampler2D source,vec2 p,float px,float t){
+      vec2 along=windFrontDirection,across=vec2(-along.y,along.x);
+      vec2 q=vec2(dot(p,along),dot(p,across));
+      vec2 a=texture2D(source,q*vec2(.013,.0065)-vec2(.011,.001)*t).rg-.498;
+      vec2 b=texture2D(source,mat2(.86,.51,-.51,.86)*q*.042-vec2(.027,-.012)*t).rg-.498;
+      float packet=smoothstep(-.09,.12,a.g+.40*b.r);
+      vec2 facets=a*vec2(.64,.46)+b*vec2(.36,.28);
+      return vec3((along*facets.x+across*facets.y)*(1.-smoothstep(.40,2.3,px)),packet);
+    }
     vec3 basinWind(sampler2D normals,vec2 p,float t){
       vec2 along=normalize(windFrontDirection+vec2(.0001)),across=vec2(-along.y,along.x);
       vec2 q=vec2(dot(p,along)-t*1.3,dot(p,across));
@@ -76,6 +86,34 @@ window.addReadableWindWater=function(T,scene,world){
       return clamp(fresnel*(1.-transmission)+(.027+.082*cone)*patchiness*(1.-grazing),.0,1.);
     }
   `;
+  // Reuse the bank texture's unused alpha channel. The actual rocks can
+  // shadow the water and break up the foam without another sampler.
+  function rockContacts(u){
+    const bank=u.localBank?.value;
+    if(!bank?.image?.data||bank.image.width!==bank.image.height)return;
+    const {data,width:n}=bank.image,scale=n/u.bankSpan.value;
+    let x=Infinity,z=Infinity,last=-1;
+    return ()=>{
+      const origin=u.bankOrigin.value,terrain=world.flightTerrain;
+      if(!terrain||origin.x===1e7)return;
+      if(x===origin.x&&z===origin.y&&last===terrain.stats.revision)return;
+      x=origin.x;z=origin.y;last=terrain.stats.revision;
+      for(let i=3;i<data.length;i+=4)data[i]=255;
+      for(const r of terrain.stones){
+        if(!r.bank)continue;
+        const u=(r.x-x)*scale-.5,v=(r.z-z)*scale-.5;
+        const width=.48*(r.width+r.depth)*scale+.68;
+        const j0=Math.max(0,Math.ceil(v-width)),j1=Math.min(n-1,Math.floor(v+width));
+        const i0=Math.max(0,Math.ceil(u-width)),i1=Math.min(n-1,Math.floor(u+width));
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+          const k=4*(j*n+i)+3,d2=((j-v)**2+(i-u)**2)/(width*width);
+          data[k]=Math.min(data[k],Math.round(255*d2));
+        }
+      }
+      bank.needsUpdate=true;
+    };
+  }
+  const wetEdges=[];
   const seen=new Set();
   scene.traverse(mesh=>{
     const m=mesh.material;
@@ -103,6 +141,7 @@ window.addReadableWindWater=function(T,scene,world){
           if(stream>.5)base*=vec3(.63,.84,.81)*(.84+.42*band);
           vec3 surfaceRGB=mix(base,sky,`);
     }else if(mesh.isWater && m.uniforms.shoreField){
+      const stamp=rockContacts(m.uniforms);if(stamp)wetEdges.push(stamp);
       // Atlas lakes, fjords, and open coasts. Keep nearby submerged gravel visible.
       shader=shader.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         float front=windOnWater(p)*mix(.76,1.,fetch)*${world.region==='surry'?'.18':'1.'};
@@ -110,6 +149,15 @@ window.addReadableWindWater=function(T,scene,world){
         float openReach=lanes.z*(.28+.72*fetch)*smoothstep(.5,54.,bank)*min(1.,1.32*seaState);
         slope=slope*(mix(.50,1.,localExposure(p))+.73*front)*(.62+.65*lanes.z)
           +catspawSlope(p,footprint,front)+lanes.xy*(.24+.76*fetch)*seaState;
+          vec3 capillaryWaves=wavelets(normalSampler,p,footprint,time);
+          vec2 shoreUV=(p-bankOrigin)/bankSpan;
+          float boulders=(1.-texture2D(localBank,shoreUV).a)*local.y;
+          float edgeEnergy=(.24+.76*seaState)*(.37+.63*fetch);
+          float runUp=1.-smoothstep(.55,4.+5.*coast,bank);
+          float swash=sin(angle+2.1*capillaryWaves.x+1.3*boulders);
+          float edgeDetail=(1.-smoothstep(.14,.98,footprint))*runUp;
+          slope+=capillaryWaves.xy*(.32+.71*lanes.z+.65*front)*edgeEnergy;
+          slope+=edgeDetail*away*(.034+.072*coast)*(swash+.6*boulders);
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
         .replace('wind=.53+.22*sin(q.x*.0037-q.y*.009+t*.035)+.15*sin(q.y*.030+q.x*.0013+t*.071);',
           'wind=.52+clamp((texture2D(normalSampler,p*.00017).r-.498)*2.4,-.31,.32);')
@@ -131,6 +179,22 @@ window.addReadableWindWater=function(T,scene,world){
         .replace('float rough=.045+.045*fetch*seaState;', 'float rough=.045+.045*fetch*seaState+.033*front;')
         .replace('float line=sin(bank',`
           radiance*=1.-front*(.18+.13*smoothstep(1.,24.,bank));
+          // Backwash follows the existing wave packet as it breaks on rock.
+          float scatter=dot(n.xz,windFrontDirection)*.48+.5;
+          float illumination=(.32+.68*daylight)*(.47+.53*visibleSun);
+          vec3 thin=vec3(.035,.151,.135)*illumination;
+          float wrack=clamp(.34+1.65*capillaryWaves.x-1.04*capillaryWaves.y,0.,1.);
+          float nearBed=runUp*(1.-smoothstep(.35,1.45,footprint));
+          radiance=mix(radiance,thin,nearBed*(.20+.36*wrack)*(.28+.72*cosV));
+          radiance*=1.-.58*boulders*(.38+.62*wrack);
+          float lace=smoothstep(.47,.93,swash+wrack*.42);
+          float lineEdge=(.14+.86*group)*edgeDetail*edgeEnergy;
+          float shoreLace=clamp(lineEdge*(.16+.74*coast)*(lace*(.18+.79*wrack)+
+              boulders*wrack*(.42+.55*swash)),0.,.85);
+          vec3 washLight=vec3(.52,.68,.71)*(.26+.74*illumination);
+          radiance=mix(radiance,washLight,shoreLace);
+          radiance+=vec3(.031,.054,.070)*edgeEnergy*lanes.z*
+                    (.12+.88*capillaryWaves.z)*(.42+scatter)*(.3+.7*daylight);
           float line=sin(bank`);
     }else if(mesh.isWater){
       // The Swiss and Alaskan lakes have a separate refraction and reflection shader.
@@ -138,6 +202,8 @@ window.addReadableWindWater=function(T,scene,world){
         float front=windOnWater(worldPosition.xz);
         slope=slope*(mix(.55,1.,localExposure(worldPosition.xz))+.70*front)*(.51+.76*lanes.z)
           +catspawSlope(worldPosition.xz,pixel,front)+lanes.xy*(1.-nearShore*.81);
+          vec3 shortWaves=wavelets(normalSampler,worldPosition.xz,pixel,time);
+          slope+=shortWaves.xy*(.33+.46*lanes.z+.48*front);
         vec3 surfaceNormal=normalize`)
         .replace('float wind=.72+.37*noise.r+.26*sin(surface.y*.0027+surface.x*.006);',
           'vec3 lanes=basinWind(normalSampler,worldPosition.xz,time);float wind=.37+.66*lanes.z+.19*noise.r;')
@@ -152,6 +218,7 @@ window.addReadableWindWater=function(T,scene,world){
           float sediment=texture2D(normalSampler,driftFlour*.00019).g;
           vec3 scatterTint=${world.region==='swiss'?'vec3(.29,1.11,1.10)':'vec3(.74,1.04,1.06)'};
           scattered*=mix(scatterTint,vec3(1.),nearShore)*(.54+.80*sediment);
+          scattered*=.83+.36*shortWaves.z;
           reflectance=brokenMirror(reflectance,theta,lanes.z,pixel);
           vec3 outgoingLight=(1.-.30*front)*mix(scattered,reflectionSample,reflectance)`);
     }else if(world.region==='canyon' && m.uniforms.bankRadiance && m.uniforms.photo){
@@ -216,5 +283,5 @@ window.addReadableWindWater=function(T,scene,world){
   // Each lake advances its wave clock at a regional rate. Air and its moving
   // surface footprint both use the absolute flight clock, including while perched.
   const update=world.update.bind(world);
-  world.update=(dt,t,player)=>{clock.value=t;flow.update(field,player,t);world.waterfalls?.update(field,t,player);update(dt,t,player);};
+  world.update=(dt,t,player)=>{clock.value=t;flow.update(field,player,t);world.waterfalls?.update(field,t,player);update(dt,t,player);for(const stamp of wetEdges)stamp();};
 };
