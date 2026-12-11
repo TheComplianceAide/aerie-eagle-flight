@@ -37,7 +37,13 @@
       vec3 shade=mix(vec3(.54,.66,.78),vec3(1.34,1.21,.99),beam);
       float screenSize=1.-smoothstep(.012,.050,length(fwidth(uv)));
       relief*=mix(vec3(1.),shade,screenSize*.83);
-      return mix(land,relief*(.59+.65*open),w);
+      // Sky exposure and sunlit tips continue across the transition from
+      // individual trees to the broad canopy. The source controls treeline.
+      float exposure=smoothstep(-.04,.22,sun.y)*smoothstep(.15,.54,landscapeSky.g);
+      vec3 ambient=vec3(.018,.031,.034)*open;
+      vec3 tips=vec3(.049,.054,.023)*beam*open*sunSide;
+      relief=relief*(.53+.72*open)+(ambient+tips)*exposure;
+      return mix(land,relief,w);
     }
   `;
   const slopeSource=crownSource+`

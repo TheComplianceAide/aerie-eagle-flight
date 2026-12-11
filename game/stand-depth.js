@@ -60,7 +60,12 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
   const count=size*size,base=new Float32Array(count),solid=new Float32Array(count);
   const tree=new Float32Array(count),density=new Float32Array(count),wet=new Uint8Array(count),built=new Uint8Array(count);
   const dist=new Float32Array(count),pixels=new Uint8Array(4*count),tiles=new Map();
-  const data=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+  // Keep the coarser survey for water depth, buildings and sky exposure.
+  // Fill the available atlas quadrant with finer, sun-aligned silhouettes.
+  // Each ground-tile shift is an integer number of texels on both devices.
+  const resolution=touch?240:480,metres=extent/resolution;
+  const fine=new Uint8Array(4*resolution*resolution);
+  const data=new T.DataTexture(fine,resolution,resolution,T.RGBAFormat);
   data.magFilter=data.minFilter=T.LinearFilter;data.flipY=false;data.needsUpdate=true;
   const region=params.standFieldBounds.value,packed=params.standFieldUV.value;
   let ix=Infinity,iz=Infinity,solarX=Infinity,solarY=Infinity,solarZ=Infinity,builds=0,closed=0;
@@ -84,6 +89,56 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       a.s[k]=roof;
     }
     tiles.set(key,a);return a;
+  }
+  // Resample the four survey channels at texel centres. In particular, do
+  // not blend building occupancy into water depth across the bank.
+  const lo=new Int32Array(resolution),hi=new Int32Array(resolution),mix=new Float32Array(resolution);
+  for(let i=0;i<resolution;i++){
+    const s=Math.max(0,Math.min(size-1,(i+.5)*size/resolution-.5));
+    lo[i]=Math.floor(s);hi[i]=Math.min(size-1,lo[i]+1);mix[i]=s-lo[i];
+  }
+  function projectCrowns(x0,z0,dx,dz,tan){
+    for(let j=0;j<resolution;j++)for(let i=0;i<resolution;i++){
+      const a=(lo[j]*size+lo[i])*4,b=(lo[j]*size+hi[i])*4,c=(hi[j]*size+lo[i])*4,d=(hi[j]*size+hi[i])*4;
+      const out=(j*resolution+i)*4;
+      for(let ch=0;ch<3;ch++){
+        const top=pixels[a+ch]+mix[i]*(pixels[b+ch]-pixels[a+ch]);
+        const bottom=pixels[c+ch]+mix[i]*(pixels[d+ch]-pixels[c+ch]);
+        fine[out+ch]=Math.round(top+mix[j]*(bottom-top));
+      }
+      const nearest=(mix[j]<.5?(mix[i]<.5?a:b):(mix[i]<.5?c:d));
+      fine[out+3]=pixels[nearest+3];
+    }
+    if(!stands||sun.y<=.015)return;
+    // Step down-sun from the root. Correct the apparent solar elevation
+    // using the local ground gradient, so uphill shadows are shorter.
+    const stride=1/metres;
+    stands.visit(x0-120,z0-120,x0+extent+120,z0+extent+120,(x,y,z,h,width,id)=>{
+      if(h<3||width<1)return;
+      const px=(x-x0)*stride-.5,pz=(z-z0)*stride-.5;
+      const u=Math.max(1,Math.min(size-2,Math.floor((x-x0)/step)));
+      const v=Math.max(1,Math.min(size-2,Math.floor((z-z0)/step))),k=v*size+u;
+      const grade=((base[k+1]-base[k-1])*dx+(base[k+size]-base[k-size])*dz)/(2*step);
+      const length=Math.min(118,h/Math.max(.13,tan-grade))*stride;
+      const fir=id>=4,spread=Math.min(5.2,Math.max(.55,width*stride*(fir?.48:.54)));
+      const count=Math.max(1,Math.ceil(length/Math.max(.92,spread*.55)));
+      for(let n=0;n<=count;n++){
+        const t=n/count;
+        const arc=fir?Math.min(1,.19+3.8*t)*(1.-.82*t*t):Math.sqrt(Math.max(0,1-((t-.63)/.42)**2));
+        const r=.69+spread*Math.max(.095,arc);
+        const cx=px-dx*t*length,cz=pz-dz*t*length;
+        const top=Math.max(0,Math.ceil(cz-r)),end=Math.min(resolution-1,Math.floor(cz+r));
+        const start=Math.max(0,Math.ceil(cx-r)),right=Math.min(resolution-1,Math.floor(cx+r));
+        const opacity=(n===0?.76:.34+.56*arc)*(1.-.15*t);
+        for(let j=top;j<=end;j++)for(let i=start;i<=right;i++){
+          const q=((i-cx)**2+(j-cz)**2)/(r*r);
+          if(q>=1)continue;
+          const a=4*(j*resolution+i);
+          const dark=opacity*Math.min(1,(1.-q)*1.7);
+          fine[a]=Math.max(fine[a],Math.round(255*dark));
+        }
+      }
+    });
   }
   function update(point){
     const side=size/tile,i=Math.floor(point.x/(step*tile))-Math.floor(side/2),j=Math.floor(point.z/(step*tile))-Math.floor(side/2);
@@ -129,7 +184,7 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       for(const [du,dv,d] of probes){
         const a=u+du,b=v+dv;if(a<0||b<0||a>=size||b>=size)break;
         const n=b*size+a,ray=h+d*tan;
-        shade=Math.max(shade,bounded((solid[n]-ray)/(1.3+.021*d),1),density[n]*bounded((tree[n]-ray)/(1.7+.028*d),1));
+        shade=Math.max(shade,bounded((solid[n]-ray)/(1.3+.021*d),1),.48*density[n]*bounded((tree[n]-ray)/(1.7+.028*d),1));
       }
       for(const [du,dv] of [[3,0],[-3,0],[0,3],[0,-3]]){
         const n=bounded(v+dv,size-1)*size+bounded(u+du,size-1);
@@ -143,9 +198,10 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       // building footprint field. Keep the water column on the wet side.
       pixels[k*4+3]=wet[k]?Math.round(255*(1-Math.exp(-Math.min(60,measured)/8))):255*built[k];
     }
+    projectCrowns(x0,z0,dx,dz,tan);
     region.set(x0,z0,1/extent,1);data.needsUpdate=true;
     const width=host.image.width;pos.set(Math.floor(width*.5)+3,Math.floor(width*.5)+3);
-    packed.set((pos.x+.5)/width,(pos.y+.5)/width,(size-1)/width,1);
+    packed.set(pos.x/width,pos.y/width,resolution/width,1);
     renderer.copyTextureToTexture(pos,data,host);
   }
   function restored(){ix=Infinity;}

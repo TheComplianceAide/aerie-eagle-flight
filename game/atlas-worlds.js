@@ -1048,10 +1048,10 @@ class Water extends Mesh {
       float vein=clamp((bands-.49)*1.72+(scales-.49)*1.09,-.72,.55);
       float stoneRange=smoothstep(60.,265.,d)*(1.-smoothstep(4650.,9600.,d));
       float stain=1.-smoothstep(.25,.52,bands);
-      sunwardStone*=mix(vec3(1.),exp2(vein)*mix(vec3(1.03,.997,.95),vec3(.62,.71,.82),stain),stoneRange);
+      sunwardStone*=mix(vec3(1.),exp2(vein*1.28)*mix(vec3(1.03,.997,.95),vec3(.62,.71,.82),stain),stoneRange);
       // A soft highlight rolloff preserves texture on pale sun-facing stone.
       float bright=max(sunwardStone.r,max(sunwardStone.g,sunwardStone.b));
-      sunwardStone/=1.+.64*max(0.,bright-.51);
+      sunwardStone/=1.+.85*max(0.,bright-.69);
       c=mix(c,sunwardStone,wallMask);
       // Sedges follow the floodplain, cottonwood/willow strips follow mapped
       // watercourses and dry summer meadow grasses pick up grazing sunlight.

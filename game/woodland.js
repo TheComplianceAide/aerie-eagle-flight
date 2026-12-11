@@ -10,6 +10,30 @@ window.aerieWoodland=(()=>{
       float d=distance(cameraPosition,root);
       return mix(1.,smoothstep(36.,126.,d),paired)*(1.-smoothstep(reach*(.57+.07*phase),reach*(.86+.11*phase),d));
     }`;
+  // Both the full branch mesh and the sliced scans use this same profile.
+  // The root picks a persistent growth habit. Neighbouring trees share a
+  // little of the same exposure, without repeating an entire silhouette.
+  const growthGLSL=`
+    vec3 crownHabit(vec2 root){
+      vec3 seed=fract(vec3(root.xyx)*vec3(.1031,.1030,.0973));
+      seed+=dot(seed,seed.yzx+31.32);
+      return fract((seed.xxy+seed.yzz)*seed.zyx);
+    }
+    vec2 grownBranch(vec2 branch,float t,vec3 habit,float conifer){
+      // t is the fraction of the original survey height. A leaning leader
+      // never lifts the root, and the vertical span is unchanged.
+      float skirt=1.-smoothstep(.17,.64,t);
+      float shoulder=1.-smoothstep(.0,.38,abs(t-.64));
+      float tip=smoothstep(.55,1.,t);
+      float lower=mix(.69,1.50,habit.x);
+      float upper=mix(.73,1.40,habit.y);
+      float radius=mix(1.,lower,skirt)+shoulder*(upper-1.);
+      radius*=mix(1.,mix(.70,1.15,habit.z),tip*conifer);
+      vec2 ecc=vec2(habit.z,habit.x)-.5;
+      vec2 bend=(ecc*(.42*t+.26*tip)+(.5-habit.yz)*.19*shoulder)*conifer;
+      return branch*radius*(1.+.36*ecc)+bend;
+    }
+  `;
   function geometry(T){
     const positions=[],uvs=[],sections=[],faces=[];
     for(let axis=0;axis<3;axis++)for(let slice=0;slice<6;slice++){
@@ -17,7 +41,9 @@ window.aerieWoodland=(()=>{
       // The two upright sections that contain the trunk straddle its axis.
       // Give them a short lower segment so only their stems converge at grade.
       const stem=axis!==2&&(slice===2||slice===3);
-      const rows=stem?[-1,-.58,1]:[-1,1];
+      // The shoulder and skirt rows let all vertical sections follow the
+      // same taper as the horizontal layers. Keep the central stem joint.
+      const rows=axis===2?[-1,1]:stem?[-1,-.58,-.25,.34,1]:[-1,-.25,.34,1];
       for(const y of rows)for(const x of [-1,1]){
         if(axis===0)positions.push(x,y,depth);
         else if(axis===1)positions.push(depth,y,x);
@@ -39,7 +65,7 @@ window.aerieWoodland=(()=>{
     return new T.ShaderMaterial({side:T.DoubleSide,
       uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
-      vertexShader:surveyGLSL+rangeGLSL+`
+      vertexShader:surveyGLSL+rangeGLSL+growthGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;
         attribute vec4 treeRoot,crownSize;attribute vec3 standExposure;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
@@ -58,7 +84,9 @@ window.aerieWoodland=(()=>{
           sunInCrown=normalize(vec3(localSun.x/max(r,.1),landscapeSun.y/max(.5*h,.1),localSun.y/max(r,.1)));
           // Uneven branch spread and a small lean, anchored at the same root.
           vec2 lean=vec2(fract(phase*27.83),fract(phase*61.17))-.5;
-          vec2 foot=spin*(position.xz*(1.+.32*lean)+lean*.19*(position.y+1.))*r;
+          vec3 habit=crownHabit(treeRoot.xz);
+          vec2 shape=grownBranch(position.xz,.5+.5*position.y,habit,needle);
+          vec2 foot=spin*(shape+lean*.15*(position.y+1.))*r;
           float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
           foot*=1.-.95*root;
           vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*position.y)*h-.26*root,foot.y);
@@ -82,7 +110,12 @@ window.aerieWoodland=(()=>{
           float l=dot(field.rgb,vec3(.24,.61,.15));
           vec3 regional=clamp((field.rgb+.03)/(l+.03),vec3(.57),vec3(1.51));
           vec3 family=mix(vec3(1.03,1.04,.86),vec3(.89,1.,.98),needle);
-          pigment=mix(family,regional,.47);
+          // Age and moisture vary by stand. Preserve photographed colour,
+          // including autumn broadleaf stands, in the more distant view.
+          float standAge=.5+.23*sin(dot(treeRoot.xz,vec2(.013,.021)))+
+                              .17*sin(dot(treeRoot.xz,vec2(.047,-.018)))+.10*(habit.y-.5);
+          vec3 needles=mix(vec3(.78,.95,1.08),vec3(1.16,1.13,.78),standAge);
+          pigment=mix(family,regional,.47)*mix(vec3(1.),needles,needle);
           reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
@@ -166,6 +199,12 @@ window.aerieWoodland=(()=>{
           color*=mix(vec3(.83,.95,.96),vec3(1.27,1.22,.93),needle*cap*opening);
           color*=1.+.16*needle;
           // Even on a shaded hillside a needle cluster sees scattered sky.
+          // A branch near the top sees blue sky even if its trunk is
+          // behind a ridge. Lower needles receive a warmer ground bounce.
+          vec3 skylight=mix(vec3(.45,.62,.54),vec3(.88,1.08,1.12),height);
+          float topLight=cap*(.23+.77*flank)*(.38+.62*opening);
+          float availableLight=mix(.17,1.,smoothstep(.15,.54,landscapeSky.g));
+          color+=base*availableLight*(skylight*(.14+.34*tier)+vec3(.74,.61,.32)*topLight);
           float indirect=needle*max(.0,.022-dot(color,vec3(.23,.62,.15)));
           color+=landscapeSky*vec3(.67,1.,.92)*indirect*(.31+.67*tier);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
@@ -175,5 +214,5 @@ window.aerieWoodland=(()=>{
         }`
     });
   }
-  return {geometry,material,rangeGLSL};
+  return {geometry,material,rangeGLSL,growthGLSL};
 })();

@@ -29,7 +29,7 @@ test('cast shade follows the sun and roofing while shoreline coordinates stay on
     assert.equal(dst,host);assert.ok(pos.x>=512&&pos.y>=512);copy++;data=src.image.data.slice();}};
   const light=makeStandLightField(T,renderer,world,controls,null,null,false);
   const eye={x:100,z:0};light.update(eye);
-  function at(x,z,channel){const b=controls.standFieldBounds.value,n=192;
+  function at(x,z,channel){const b=controls.standFieldBounds.value,n=480;
     const u=Math.floor((x-b.x)*b.z*n),v=Math.floor((z-b.y)*b.z*n);return data[(v*n+u)*4+channel];}
   assert.ok(at(39,0,0)>200);assert.ok(at(120,0,0)<20);
   assert.ok(at(0,0,2)>128&&at(40,0,2)<128);
@@ -44,4 +44,32 @@ test('optional missing ground atlas allocates no shadow map',()=>{
   const light=makeStandLightField(T,null,null,controls,null,null,false);
   light.update({x:0,z:0});assert.equal(light.stats.cells,0);
   assert.equal(controls.standFieldUV.value.w,0);assert.equal(controls.standFieldBounds.value.w,0);light.dispose();
+});
+
+for(const touch of [false,true])test('a spruce shadow follows the sun across atlas refreshes on '+(touch?'touch':'desktop'),()=>{
+  const sun=new T.Vector3(1,.5,0).normalize(),world={height:()=>15,sunDirection:sun,region:'labrador'};
+  const width=touch?512:1024,n=touch?240:480;
+  const controls={standFieldBounds:{value:new T.Vector4()},standFieldUV:{value:new T.Vector4()},
+    approachGround:{value:{image:{width}}}};
+  let data;
+  const renderer={domElement:new EventTarget(),copyTextureToTexture(pos,src){
+    assert.equal(src.image.width,n);assert.equal(src.image.height,n);
+    for(const v of [pos.x,pos.y])assert.ok(v>width/2&&v+n<width);
+    data=src.image.data.slice();
+  }};
+  const stands={visit:(left,top,right,bottom,add)=>add(100,15,0,20,10,4)};
+  const light=makeStandLightField(T,renderer,world,controls,null,stands,touch);
+  function shadow(x){
+    const b=controls.standFieldBounds.value;
+    const i=Math.floor((x-b.x)*b.z*n),j=Math.floor(-b.y*b.z*n);
+    return data[(j*n+i)*4];
+  }
+  light.update({x:100,z:0});
+  const sample=shadow(80);
+  assert.ok(sample>125&&shadow(120)===0&&shadow(40)===0);
+  light.update({x:210,z:190});
+  assert.equal(shadow(80),sample);
+  sun.x*=-1;light.update({x:210,z:190});
+  assert.ok(shadow(80)===0&&shadow(120)>125);
+  light.dispose();
 });

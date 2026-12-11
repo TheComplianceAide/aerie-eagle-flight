@@ -19,7 +19,7 @@ test('only the two central upright sections get a separate stem segment',()=>{
     assert.ok(Math.abs(uv.getY(j)-(.5-.5*row))<1e-6);
   }
   assert.equal(slices.size,18);
-  for(const [id,n] of slices)assert.equal(n,[2,3,8,9].includes(id)?6:4);
+  for(const [id,n] of slices)assert.equal(n,id>=12?4:[2,3,8,9].includes(id)?10:8);
   for(let j=0;j<g.index.count;j+=3){
     const [a,b,c]=[0,1,2].map(i=>new T.Vector3().fromBufferAttribute(position,g.index.getX(j+i)));
     assert.ok(new T.Triangle(a,b,c).getArea()>0);
@@ -27,13 +27,13 @@ test('only the two central upright sections get a separate stem segment',()=>{
   g.dispose();
 });
 
-function tree(slope,solarX,x,width=10){
+function tree(slope,solarX,x,width=10,h=18,inspect=false){
   const scene=new T.Scene(),height=X=>120+(X-x)*slope;
   // Suppress optional infill so this test sees just the measured root.
   const world={region:'canyon',height};
   const survey={closureAt:()=>.92,heightAt:()=>18,lightAt:()=>.8,
     addInBlock(left,top,right,bottom,contains,append){
-      if(x>=left&&x<right&&top===0)append(x,height(x),160,18,width,true,true,false,'spruce',true);
+      if(x>=left&&x<right&&top===0)append(x,height(x),160,h,width,true,true,false,'spruce',true);
     }};
   const params={landscapeSun:{value:new T.Vector3(solarX,.25,0).normalize()},
     landscapeStation:{value:new T.Vector3()}};
@@ -42,8 +42,10 @@ function tree(slope,solarX,x,width=10){
   const crowns=scene.getObjectByName('Photographed forest crowns');
   assert.equal(crowns.geometry.instanceCount,1);
   const horizon=crowns.geometry.attributes.standExposure.getZ(0);
+  const {treeRoot,crownSize}=crowns.geometry.attributes;
+  const specimen=[treeRoot.getX(0),treeRoot.getY(0),treeRoot.getZ(0),crownSize.getX(0),crownSize.getZ(0)];
   canopy.dispose();
-  return horizon;
+  return inspect?specimen:horizon;
 }
 
 test('ground under the neighbouring crown changes its shadow, including across block edges',()=>{
@@ -77,4 +79,16 @@ test('a distant stand tapers into clearings and leaves the opening empty',()=>{
   }
   assert.equal(full,1);assert.equal(edge,1);
   group.children[0].geometry.dispose();result.material.dispose();
+});
+
+
+test('short spruce vary by root and keep the same scan when daylight changes',()=>{
+  const scans=new Set();
+  for(let x=2;x<300;x+=13){
+    const root=tree(0,1,x,4,7,true);
+    assert.deepEqual(root.slice(0,4),[x,120,160,7]);
+    assert.deepEqual(root,tree(0,-1,x,4,7,true));
+    scans.add(root[4]);
+  }
+  assert.deepEqual([...scans].sort(),[4,5,6]);
 });

@@ -81,7 +81,7 @@ window.addForest = function addForest(THREE, scene, world) {
     Object.assign(shader.uniforms,wind.uniforms,squall?.uniforms);
     shader.uniforms.firTime = time;
     shader.uniforms.surveyLight = {value:world.sunMask};
-    shader.vertexShader = (squall?.glsl||'')+wind.glsl+window.aerieCrownTransition+'\nattribute vec2 nearBand;varying float modelWeight;uniform float firTime;uniform sampler2D surveyLight;varying float inSun;\n' + shader.vertexShader.replace(
+    shader.vertexShader = window.aerieWoodland.growthGLSL+(squall?.glsl||'')+wind.glsl+window.aerieCrownTransition+'\nattribute vec2 nearBand;varying float modelWeight;uniform float firTime;uniform sampler2D surveyLight;varying float inSun;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        float eyeRange=distance(cameraPosition,instanceMatrix[3].xyz+vec3(0.,nearBand.y*.5,0.));
@@ -91,6 +91,9 @@ window.addForest = function addForest(THREE, scene, world) {
        ${squall?'inSun*=1.-.82*craterShade(instanceMatrix[3].xyz);':''}
        vec2 anchor=instanceMatrix[3].xz,front=plantFront(anchor),motion=plantMotion(anchor,front,firTime,.13);
        vec3 basisX=instanceMatrix[0].xyz,basisZ=instanceMatrix[2].xyz;
+       float relativeHeight=clamp(length(instanceMatrix[1].xyz)*position.y/max(nearBand.y,.01),0.,1.);
+       float spread=.26*nearBand.y/max(.01,length(basisX));
+       transformed.xz=grownBranch(position.xz/spread,relativeHeight,crownHabit(anchor),1.)*spread;
        vec2 disp=length(instanceMatrix[1].xyz)*position.y*clamp(position.y*.085,0.,1.)*.22*motion;
        transformed.x+=dot(disp,basisX.xz)/max(.001,dot(basisX,basisX));
        transformed.z+=dot(disp,basisZ.xz)/max(.001,dot(basisZ,basisZ));

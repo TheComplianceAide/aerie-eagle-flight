@@ -33,8 +33,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     const name=(typeof species==='string'?species:species?.name||'').toLowerCase();
     if(needle){
       if(name.includes('pine'))return phase<.36?7:6;
-      if(height<9)return 5;
-      if(name.includes('spruce'))return phase<.84?4:5;
+      if(height<9)return phase<.48?5:phase<.83?4:6;
+      if(name.includes('spruce'))return phase<.61?4:phase<.9?5:6;
       if(name.includes('fir')||name.includes('hemlock'))return phase<.58?4:6;
       return phase<.54?4:phase<.71?5:phase<.91?6:7;
     }
@@ -71,7 +71,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;
       const closed=T.MathUtils.smoothstep(closure,.17,.78);
-      const id=specimen(needle,height,phase-Math.floor(phase),species);
+      // Select the scan independently of the angle used to rotate it.
+      const choice=Math.sin(x*.8723-z*.3967)*739.357;
+      const id=specimen(needle,height,choice-Math.floor(choice),species);
       // Scanned spruces have an open skirt with a wide transparent border.
       // Only fill that border on inferred trees within closed stands. Retain
       // measured outlines and keep the paired native card close in size.

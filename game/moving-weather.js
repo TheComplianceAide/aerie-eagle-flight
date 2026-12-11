@@ -529,7 +529,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             float occlusion=max(0.,cloudShade);
             vec3 spectral=vec3(1.)+vec3(1.74,1.22,.63)*gap*reserve-vec3(.99,.83,.58)*occlusion;
             gl_FragColor.rgb=softened*spectral;
-            gl_FragColor.rgb=gl_FragColor.rgb*(1.-.76*airLight.a)+airLight.rgb*.76;
+            // The low fjord path already includes haze in the reflection.
+            float pathWeight=${water&&world.region==='lofoten'?'.32':'.76'};
+            gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;
           }`:'gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
             // Preserve the shadow detail already in the photograph. The
             // camera sees the illuminated column in front of the surface.
