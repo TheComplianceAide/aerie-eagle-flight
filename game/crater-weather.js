@@ -305,6 +305,13 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     float sunFace=smoothstep(-.13,.44,dot(normal,calderaSun));
     float rimBreak=clamp(.72+.86*(fissure-.5)+.73*(cliff-.48),.25,1.);
     c*=mix(vec3(.42,.58,.80),vec3(1.94,1.28,.74),sunFace*rimBreak*(1.-.66*squallShade));
+    // Restore the surveyed talus relief under the oblique storm light.
+    float flank=clamp(dot(measuredNormal,calderaSun),-.65,.86);
+    float pockets=clamp((field.b-.5)*2.,-.72,.85);
+    float outcrop=clamp(.88+.93*flank+.75*pockets,.32,1.58);
+    float lee=smoothstep(-.27,.44,flank+.3*pockets);
+    vec3 rockLight=mix(vec3(.43,.58,.79),vec3(1.18,1.02,.76),lee);
+    c*=mix(vec3(1.),rockLight*outcrop,surveyed*smoothstep(50.,325.,d)*.88);
     if(d<380.){
       float depth=stormDepth(wp.xz),side=dot(wp.xz,frontSide);
       float dry=.34+.66*localExposure(wp.xz);
@@ -365,6 +372,21 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       radiance=mix(radiance,mix(stillLake,spray,.65*exposed),reach);
       radiance+=reach*vec3(.79,.33,.087)*sunPath*facets*(.12+.61*exposed);
       radiance=mix(radiance,vec3(.108,.149,.170)*(.65+.65*facets),wet*.13);
+      // The rougher patches beneath the rain scatter the warm shelf edge.
+      // Between gusts the lee still resolves the island and the caldera rim.
+      vec2 drift=breeze*vec2(.0011,.00029)+.25*bend+.06*streak;
+      vec2 gust=texture2D(normalSampler,drift).gr-.5;
+      float comb=smoothstep(-.18,.26,1.4*gust.x+.73*gust.y+.6*ripples.x);
+      float broken=clamp(.36*wet+.39*comb+.25*exposed,0.,1.);
+      vec2 glintOffset=(.0017+.006*broken)*(gust+streak+.5*ripples);
+      vec3 calderaMirror=texture2D(mirrorSampler,clamp(mirrorUV+glintOffset,.002,.998),.38+broken).rgb;
+      vec3 cobalt=mix(vec3(.004,.022,.074),vec3(.019,.096,.175),.64*broken+.36*(1.-weatherCover));
+      float skyReturn=.14+.78*pow(1.-clamp(cosV,0.,1.),2.8);
+      vec3 calderaReturn=mix(cobalt,calderaMirror,skyReturn*(1.-.55*broken));
+      float sunset=pow(max(0.,dot(reflect(-calderaSun,n),v)),30.);
+      calderaReturn+=vec3(1.36,.655,.215)*sunset*(.025+.72*comb)*(.14+.86*facets);
+      float lakeReach=smoothstep(5.,85.,bank)*smoothstep(85.,380.,viewDistance);
+      radiance=mix(radiance,calderaReturn,lakeReach*.79);
       radiance=craterRays(craterCurtain(radiance,-v,viewDistance),-v,viewDistance);
       `+waterLine);
   }
