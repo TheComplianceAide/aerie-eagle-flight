@@ -366,7 +366,8 @@
       ground=localSurface(ground,p,n,closure,cliff,woody,protection,d);
       ground=landformRelief(ground,p,n,sun,closure,cliff,woody,protection,d);
       ground=surveyedDistance(ground,p,n,sun,protection);
-      return brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
+      ground=brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
+      return woodedSlope(ground,p,n,sun,coverage*closure*protection,d);
     }
   `;
 
@@ -488,7 +489,7 @@
       distantApproachRect:{value:pack.flightPhoto},distantApproachBounds:{value:new T.Vector4(rect[0],rect[1],1/(rect[2]-rect[0]),1/(rect[3]-rect[1]))},
       distantSkyGain:{value:({alaska:.66,canyon:.57,acadia:.28,swiss:.81,lofoten:.66})[region]??.80},
       distantStandExposure:{value:({alaska:.48,acadia:.42,dixville:.81})[region]??.81},
-      distantMapRect:{value:pack.distance},distantCoreRect:{value:pack.slope},distantHalf:{value:distanceData?.half||0},
+      distantCrownRect:{value:pack.crowns},distantMapRect:{value:pack.distance},distantCoreRect:{value:pack.slope},distantHalf:{value:distanceData?.half||0},
       groundWallRect:{value:pack.wall},departurePhotoRect:{value:pack.photo},departureWindow:{value:station?new T.Vector3(station[0],station[1],1/station[2]):new T.Vector3()},
       groundNearRect:{value:pack.near},groundFarRect:{value:pack.far},groundScanRect:{value:pack.scans},
       groundScanMetres:{value:new T.Vector3(...(ground?.spans||[1,1,1]))},
@@ -546,6 +547,7 @@
     const raster=new T.Vector2();
     const outer=distanceData?window.aerieDistanceScenery.extend(T,scene,world,distanceData,params):null;
     const farStands=outer?window.aerieDistanceScenery.addStands(T,outer.group,world,box,survey,params,touch):null;
+    if(outer&&world.receiveWeather)outer.group.traverse(world.receiveWeather);
     const result={materials:mats.size,crowns:0,texture:pack.tex,
       distant:outer?{regionalMaterials:mats.size,outerTriangles:outer.facets,standTriangles:farStands?.triangles||0,approach:rect,halfWidth:distanceData.half}:null,
       outcrops,woodland:stands,measured,waterReceivers,

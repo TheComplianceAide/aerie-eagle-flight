@@ -101,7 +101,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
-    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;scene.add(mesh);
+    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);scene.add(mesh);
     return mesh;
   }
   // Survey-only roots have no native branch model. Give those nearest the

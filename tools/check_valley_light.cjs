@@ -1,0 +1,72 @@
+// Exercise the runtime shader hooks without a display. The real flight checks
+// separately cover shader compilation in Chrome across the regional materials.
+const test=require('node:test'),assert=require('node:assert/strict');
+const T=require('../game/three.min.js');
+global.window=global;
+global.matchMedia=()=>({matches:false});
+require('../game/moving-weather.js');
+require('../game/landscape-sheet.js');
+
+async function flight(advanced,region='surry'){
+  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture();}}};
+  const scene=new T.Scene(),sun=new T.DirectionalLight();
+  function mesh(){
+    return new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
+      vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=vec4(position,1.);}',
+      fragmentShader:'varying vec3 ray;void main(){gl_FragColor=vec4(1.);\n#include <colorspace_fragment>\n}'
+    }));
+  }
+  const sky=mesh(),ground=mesh(),water=mesh();water.isWater=true;
+  sky.renderOrder=-1000;scene.add(sky,ground,water,sun);
+  const world={region,spawn:{x:0,y:30,z:0},sunDirection:new T.Vector3(.8,.6,0),
+    windField:{phase:.3,direction:{x:.8,z:.6},advection:4}};
+  const tick=await makeMovingWeather(three,scene,world,advanced);
+  const compile=({material:m})=>{
+    const shader={vertexShader:m.vertexShader,fragmentShader:m.fragmentShader,uniforms:{...m.uniforms}};
+    m.onBeforeCompile(shader);return shader;
+  };
+  const stand=mesh();
+  world.receiveWeather?.(stand);
+  world.receiveWeather?.(stand);
+  return {tick,sky:compile(sky),ground:compile(ground),stand:compile(stand),water:compile(water)};
+}
+test('one advected volume feeds sky, ground, reflected view and streamed stands',async()=>{
+  const {tick,sky,ground,stand,water}=await flight(true);
+  const volume=sky.uniforms.valleyVapour.value;
+  assert.equal(volume.image.data.length,64**3);
+  assert.equal(volume.wrapR,T.RepeatWrapping);
+  assert.ok(new Set(volume.image.data).size>225);
+  for(const material of [ground,stand,water]){
+    assert.equal(material.uniforms.valleyVapour.value,volume);
+    assert.equal(material.uniforms.valleyDrift,sky.uniforms.valleyDrift);
+  }
+  assert.equal(stand.vertexShader.match(/float valleyCover\(/g).length,1);
+  assert.match(water.fragmentShader,/valleyCover\(valleyFoot\)/);
+  tick(10);const first=sky.uniforms.valleyDrift.value;
+  tick(16);assert.ok(ground.uniforms.valleyDrift.value>first);
+  tick(10);assert.equal(sky.uniforms.valleyDrift.value,first);
+  assert.deepEqual((await flight(true,'acadia')).sky.uniforms.valleyVapour.value.image.data,volume.image.data);
+});
+test('fallback retains cirrus without 3D sampling',async()=>{
+  const {sky,ground,water}=await flight(false);
+  assert.match(sky.fragmentShader,/scatterCirrus/);
+  for(const shader of [sky,ground,water])assert.doesNotMatch(shader.vertexShader+shader.fragmentShader,/sampler3D/);
+});
+test('crown atlas wraps inside its margin and keeps the survey dimensions',()=>{
+  let tile;
+  global.document={createElement:()=>({getContext:()=>({
+    drawImage(){},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+    putImageData:image=>{tile=image.data;}
+  })})};
+  const square={width:512,height:512};
+  const params=makeLandscapeSheet(T,{capabilities:{maxTextureSize:4096,getMaxAnisotropy:()=>4}},
+    {width:1024,height:1280},null,null,square,null,null,{wide:square,core:square,approach:square});
+  assert.equal(Math.round(params.scale.x*params.tex.image.width),1024);
+  assert.ok(params.crowns.z>0);
+  const pixel=(i,j)=>4*(i+384*j);
+  for(let i=0;i<384;i++)for(let j=0;j<64;j++){
+    for(const [a,b] of [[pixel(i,j),pixel(i,j+320)],[pixel(j,i),pixel(j+320,i)]]){
+      for(let c=0;c<4;c++)assert.equal(tile[a+c],tile[b+c]);
+    }
+  }
+});

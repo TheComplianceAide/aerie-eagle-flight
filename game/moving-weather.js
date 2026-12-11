@@ -1,6 +1,6 @@
 // Distances are survey metres. Each cloud that crosses the sun has a matching
 // footprint on the landscape, water and eagle, including in the lake mirror.
-window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world) {
+window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world, advanced=false) {
   const precipitation = '/* before local precipitation */';
   const loader = new THREE.TextureLoader();
   const cirrusImage = loader.loadAsync('high-cirrus.webp').catch(error => {
@@ -8,6 +8,109 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
     return null;
   });
   const night = world.region === 'acadia';
+  // A repeatable humidity volume shared by the sky, the lake reflection and
+  // the sunlight crossing the canopy. Keep weather independent of flight RNG.
+  function cloudVolume(){
+    const size=64,mask=size-1,total=size**3;
+    const out=new Uint8Array(total),humidity=new Float32Array(total);
+    let seed=7613;
+    for(let pitch=16;pitch>=1;pitch/=2){
+      const field=new Float32Array(total);
+      for(let z=0;z<size;z+=pitch)for(let y=0;y<size;y+=pitch)for(let x=0;x<size;x+=pitch){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        field[x+size*(y+size*z)]=(seed/4294967296-.5)*Math.pow(pitch/16,.67);
+      }
+      // Separable periodic cubic interpolation along each lattice axis.
+      for(const step of [1,size,size*size]){
+        for(let i=0;i<total;i++){
+          const lane=(Math.floor(i/step)&mask),fraction=lane%pitch;
+          if(!fraction)continue;
+          const lo=i-fraction*step;
+          const hi=lo+step*(lane>=size-pitch?pitch-size:pitch);
+          const u=fraction/pitch,t=u*u*(3-2*u);
+          field[i]=field[lo]*(1-t)+field[hi]*t;
+        }
+      }
+      for(let i=0;i<total;i++)humidity[i]+=field[i];
+    }
+    for(let i=0;i<total;i++)out[i]=Math.max(0,Math.min(255,128+humidity[i]*186));
+    const tex=new THREE.Data3DTexture(out,size,size,size);
+    tex.format=THREE.RedFormat;
+    tex.wrapS=tex.wrapT=tex.wrapR=THREE.RepeatWrapping;
+    tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;
+    tex.generateMipmaps=true;tex.needsUpdate=true;
+    return tex;
+  }
+  const volume=advanced&&THREE.Data3DTexture?cloudVolume():null;
+  const mobile=matchMedia('(pointer: coarse)').matches;
+  const cloudBase=({acadia:1250,crater:3170,alaska:2690,swiss:2990,yosemite:3540,
+    canyon:1920,lofoten:1110,surry:1490,moosehead:1180,winnipesaukee:1450,
+    dixville:1570,yellowstone:1860,labrador:1040})[world.region]||2150;
+  const windXZ=world.windField.direction;
+  const lowLayer={
+    valleyVapour:{value:volume},valleyBase:{value:cloudBase},valleySun:{value:world.sunDirection},
+    valleyWind:{value:new THREE.Vector2(windXZ.x,windXZ.z)},valleyDrift:{value:0}
+  };
+  const densitySource=volume?`
+    uniform highp sampler3D valleyVapour;
+    uniform float valleyBase,valleyDrift;
+    uniform vec2 valleyWind;
+    uniform vec3 valleySun;
+    vec3 bankUV(vec2 p,float h){
+      vec2 q=(p-valleyWind*(valleyDrift+h*145.))/7100.;
+      // Low-frequency wind shear breaks up repeated banks at long range.
+      q+=.063*sin(q.yx*vec2(3.08,2.39)+q*vec2(.58,1.27));
+      return vec3(q.x,.24+h*.12,q.y);
+    }
+    float valleyCover(vec2 point){
+      return textureLod(valleyVapour,bankUV(point,.36),.7).r;
+    }`:'';
+  const billows=volume?densitySource+`
+    // Integrate from the flat condensation base to the ragged top. Filter
+    // small eddies by the length of the step, especially near the horizon.
+    vec3 brokenCumulus(vec3 sky,vec3 ray){
+      float rise=valleyBase-cameraPosition.y;
+      if(ray.y<.012||rise<=0.)return sky;
+      float path=rise/ray.y;
+      if(path>29000.)return sky;
+      float costheta=max(0.,dot(ray,valleySun));
+      float late=1.-smoothstep(.07,.39,valleySun.y);
+      float phase=pow(costheta,6.);
+      vec3 cool=mix(vec3(.090,.133,.206),vec3(.155,.102,.156),late);
+      vec3 warm=mix(vec3(1.04,1.00,.87),vec3(1.32,.575,.253),late);
+      float trans=1.;
+      vec3 scatter=vec3(0.);
+      const int steps=${mobile?8:15};
+      float depth=435./max(ray.y,.13);
+      float mip=clamp(log2(depth/(float(steps)*95.)),0.,2.);
+      vec2 bottom=cameraPosition.xz+path*ray.xz;
+      for(int i=0;i<steps;i++){
+        float h=(float(i)+.5)/float(steps);
+        vec3 uv=bankUV(bottom+ray.xz*(depth*h),h);
+        float field=textureLod(valleyVapour,uv,mip).r;
+        float envelope=.225*h*h+.105*exp(-15.*h);
+        float coarse=field-.534-envelope;
+        if(coarse<-.26)continue;
+        vec3 swirl=uv.zxy*4.13+uv.yzx*.87;
+        float detail=textureLod(valleyVapour,swirl,mip-.12).r-.5;
+        float curl=textureLod(valleyVapour,uv.yzx*13.+swirl,mip+.29).r-.5;
+        float density=smoothstep(-.061,.106,coarse+.255*detail+.132*curl);
+        float ahead=textureLod(valleyVapour,uv+valleySun*.045,mip).r;
+        float sunward=max(0.,ahead-.47-envelope+.26*detail+.11*curl);
+        float lit=exp(-sunward*7.2-.52*density);
+        float rim=smoothstep(.02,.24,field-ahead);
+        float integral=1.-exp(-density*(4.6/float(steps))*(1.45-.64*ray.y));
+        vec3 source=cool*(.71+.76*h)+warm*(.63+.56*phase+.45*rim)*lit;
+        ${night?'source*=vec3(.019,.032,.059)*(.65+1.7*phase);':''}
+        scatter+=source*(integral*trans);
+        trans*=1.-integral;
+        if(trans<.018)break;
+      }
+      float optical=smoothstep(.033,.157,ray.y)*(1.-smoothstep(13500.,29000.,path))*smoothstep(0.,350.,rise);
+      optical*=1.-.84*smoothstep(.98,1.,costheta);
+      return mix(sky,sky*trans+scatter,optical*${night?'.57':world.region==='crater'?'.49':'.82'});
+    }
+  `:'';
   if (night) return installCirrus(await cirrusImage);
   // Layer height in survey coordinates, pattern span, cloud threshold, shadow
   // strength, upper-wind multiplier, and elongation across the prevailing wind.
@@ -115,6 +218,12 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
     shade=smoothstep(.25,.78,broad)*smoothstep(0.,240.,belowCloud);`:''}
     float distanceFade=1.-.72*smoothstep(4200.,21000.,length(cloudWorld-cameraPosition));
     cloudShade=shade*cloudStrength*distanceFade;
+    ${volume?`
+    float deckDistance=max(0.,valleyBase+150.-cloudWorld.y);
+    vec2 valleyFoot=cloudWorld.xz+valleySun.xz*(deckDistance/max(.11,valleySun.y));
+    float beneath=smoothstep(0.,320.,deckDistance)*distanceFade;
+    float sunbreak=smoothstep(.36,.76,valleyCover(valleyFoot));
+    cloudShade=.78*cloudShade+(.34*sunbreak-.125)*beneath;`:''}
   `;
   // Wind shears the tops of the same clouds that shade the ground. March a
   // shallow column with a rounded top and nearly level condensation surface.
@@ -186,14 +295,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
   // Project photographed ice filaments onto a high layer in survey coordinates.
   // Shore reflections use their own camera position and see the same cloud bank.
   function installCirrus(image) {
-    if (!image) return () => {};
+    if (!image) return elapsed => {lowLayer.valleyDrift.value=elapsed*world.windField.advection*1.82;};
     image.wrapS = image.wrapT = THREE.RepeatWrapping;
     const sky = scene.children.find(object => object.renderOrder === -1000).material;
     const wind = world.windField;
     const span = 43000; // metres along wind per repeat of the photographed field
     const offset = new THREE.Vector2(.37 * wind.phase, .61 * wind.phase);
     const sun = scene.children.find(object => object.isDirectionalLight);
-    Object.assign(sky.uniforms, {
+    Object.assign(sky.uniforms, lowLayer, {
       cirrusMap: {value:image}, cirrusOffset: {value:offset},
       cirrusWind: {value:new THREE.Vector2(wind.direction.x, wind.direction.z)},
       cirrusHeight: {value:9000 - (world.altitudeOffset || 0)},
@@ -209,6 +318,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
     const marker = source.includes(precipitation) ? precipitation : output;
     const composed = source.includes(marker) ? source.replace(marker, apply + '\n' + marker) : appendMain(source, apply);
     sky.fragmentShader = `
+      ${billows}
       uniform sampler2D cirrusMap;
       uniform vec2 cirrusWind, cirrusOffset;
       uniform vec3 cirrusSun, cirrusLight;
@@ -253,18 +363,22 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
         scattered *= .85 + .35 * forwardLight;
         `}
         vec3 lit = mix(scattered, skyLight, exp(-column));
+        ${volume?'lit=brokenCumulus(lit,sight);':''}
         return ${linear ? 'lit' : 'pow(max(lit, vec3(0.)), vec3(1./2.2))'};
       }
     ` + composed;
     sky.needsUpdate = true;
-    return elapsed => { offset.x = .37 * wind.phase - (elapsed * wind.advection * 2.8 / span) % 1; };
+    return elapsed => {
+      lowLayer.valleyDrift.value=(elapsed*wind.advection*1.82);
+      offset.x = .37 * wind.phase - (elapsed * wind.advection * 2.8 / span) % 1;
+    };
   }
   // Near-field rain and its rainbow scatter light in front of the cloud deck.
   function lightSurface(fragment, lighting){
     return fragment.includes(precipitation) ? fragment.replace(precipitation,lighting) : appendMain(fragment,lighting);
   }
   const seen = new Set();
-  scene.traverse(object => {
+  function receiveWeather(object){
     if(!object.isMesh)return;
     const sky=object.renderOrder===-1000;
     for(const material of Array.isArray(object.material)?object.material:[object.material]){
@@ -277,7 +391,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
       const water=!!object.isWater;
       material.onBeforeCompile=function(shader,renderer){
         prior.call(this,shader,renderer);
-        Object.assign(shader.uniforms,uniforms);
+        Object.assign(shader.uniforms,uniforms,lowLayer);
         if(penumbra&&!sky)shader.uniforms.cloudField=penumbra;
         if(sky){
           if (photographedDeck) {
@@ -308,11 +422,11 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
             // Large lake quads need per-fragment projection across their span.
             const varying='varying vec3 cloudWorld;\n';
             shader.vertexShader=varying+appendMain(shader.vertexShader,worldPosition.replace('vec3 cloudWorld=','cloudWorld='));
-            shader.fragmentShader=varying+cloudSampling+appendMain(shader.fragmentShader,
+            shader.fragmentShader=varying+densitySource+cloudSampling+appendMain(shader.fragmentShader,
               'float cloudShade;'+projectedCover+'cloudShade*=.46;'+shadeRGB);
           }else{
             const varying='varying float cloudShade;\n';
-            shader.vertexShader=varying+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
+            shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
             shader.fragmentShader=varying+lightSurface(shader.fragmentShader,shadeRGB);
           }
         }
@@ -320,7 +434,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
       material.customProgramCacheKey=()=>key+(sky?':cloud-sky':water?':cloud-water':':cloud-ground');
       material.needsUpdate=true;
     }
-  });
+  }
+  scene.traverse(receiveWeather);
+  world.receiveWeather=receiveWeather;
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);
   return function updateWeather(elapsed){
     moveCirrus(elapsed);

@@ -2,6 +2,42 @@
 // texture unit on hardware with sixteen fragment samplers.
 window.makeLandscapeSheet=(()=>{
   const pad=6;
+  // The height survey can describe a stand without resolving its leaves.
+  // Construct a periodic field of crowns for the sub-grid relief, in metres.
+  // This is a shading normal and a sky aperture, never a new tree location.
+  function crownRelief(ctx,rect){
+    const n=320,pad=32,stride=n+2*pad;
+    const height=new Float32Array(n*n);
+    let seed=17087;
+    function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+    function lobe(x,z,r,h,depth){
+      for(let j=Math.ceil(z-r);j<=z+r;j++)for(let i=Math.ceil(x-r);i<=x+r;i++){
+        const t=((i-x)**2+(j-z)**2)/(r*r);
+        if(t>=1)continue;
+        const k=((j+n)%n)*n+(i+n)%n;
+        height[k]=Math.max(height[k],h-depth*(1-Math.sqrt(1-t)));
+      }
+    }
+    for(let i=0;i<2100;i++){
+      const x=random()*n,z=random()*n,r=3+random()*4,h=10+random()*9;
+      lobe(x,z,r,h,r*1.4);
+      for(let j=0;j<5;j++){
+        const a=j*1.2566+random(),s=r*(.29+.41*random());
+        lobe(x+s*Math.sin(a),z+s*Math.cos(a),r*.46,h-.62*s+1.6*random(),r*.7);
+      }
+    }
+    const tile=ctx.createImageData(stride,stride);
+    const at=(i,j)=>height[((j+n)%n)*n+(i+n)%n];
+    for(let z=-pad;z<n+pad;z++)for(let x=-pad;x<n+pad;x++){
+      const dx=at(x-1,z)-at(x+1,z),dz=at(x,z-1)-at(x,z+1);
+      const k=4*((z+pad)*stride+x+pad),len=Math.hypot(2.4,dx,dz);
+      tile.data[k]=127.5+127.5*dx/len;
+      tile.data[k+1]=127.5+127.5*dz/len;
+      tile.data[k+2]=(at(x,z)-6)*18;
+      tile.data[k+3]=255;
+    }
+    ctx.putImageData(tile,rect.x,rect.y);
+  }
   function layout(parts,maxWidth,maxHeight){
     const sized=parts.filter(p=>p.w&&p.h);
     const sorted=[sized[0],...sized.slice(1).sort((a,b)=>Math.max(b.h,b.w)-Math.max(a.h,a.w)||b.w*b.h-a.w*a.h)];
@@ -65,7 +101,15 @@ window.makeLandscapeSheet=(()=>{
         {id:'photo',w:dim(ground?.photograph?.width||0),h:dim(ground?.photograph?.height||0)},
         {id:'wall',w:dim(ground?.wall?.width||0),h:dim(ground?.wall?.height||0)},
         {id:'near',w:ns,h:ns},{id:'far',w:fs,h:fs},{id:'scans',w:face*3,h:face*2}];
-      plan=choose(parts,max);if(plan)break;
+      // Use room in the existing sheet only. Never trade away survey resolution.
+      plan=choose(parts,max);
+      if(plan){
+        if(forest&&distance){
+          const expanded=choose([...parts,{id:'crowns',w:384,h:384}],max);
+          if(expanded&&expanded.width*expanded.height-plan.width*plan.height<1400000)plan=expanded;
+        }
+        break;
+      }
     }
     if(!plan)throw Error('The regional terrain textures exceed the available GPU atlas');
     const {width,height,places}=plan,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
@@ -99,7 +143,12 @@ window.makeLandscapeSheet=(()=>{
       const r=places.light;
       lightReader='vec4 previousSurveyLight(vec2 uv){vec2 pixel=clamp(vec2(uv.x,1.-uv.y)*vec2('+r.w+'.0,'+r.h+'.0),vec2(.5),vec2('+(r.w-.5)+','+(r.h-.5)+'));return texture2D(landscapeSheet,(pixel+vec2('+r.x+'.0,'+r.y+'.0))/vec2('+width+'.0,'+height+'.0));}\n';
     }
-    return {tex,scale,lightReader,distance:rect('distance',places.distance?.w),slope:rect('slope',places.slope?.w),flightPhoto:rect('flightPhoto',places.flightPhoto?.w),inset:rect('inset'),forestRect:rect('forest',wood?.h),mineralRect:rect('mineral'),
+    const crowns=rect('crowns');
+    if(places.crowns){
+      crownRelief(ctx,places.crowns);
+      crowns.set(crowns.x+32/width,crowns.y+32/height,320/width,320/height);
+    }
+    return {tex,scale,crowns,lightReader,distance:rect('distance',places.distance?.w),slope:rect('slope',places.slope?.w),flightPhoto:rect('flightPhoto',places.flightPhoto?.w),inset:rect('inset'),forestRect:rect('forest',wood?.h),mineralRect:rect('mineral'),
       photo:rect('photo'),wall:rect('wall'),near:rect('near'),far:rect('far'),scans:rect('scans',places.scans?.h/2)};
   };
 })();

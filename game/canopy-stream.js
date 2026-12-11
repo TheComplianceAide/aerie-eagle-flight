@@ -140,13 +140,17 @@
       vec3 uv=(regionalCanopyTransform*vec4(point,1.)).xyz*.5+.5;
       float margin=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
       if(margin<=.002||uv.z<=0.||uv.z>=1.)return 1.;
-      vec2 d=regionalCanopyTexel*.85;
+      // Interpolate four *comparisons* at texel centres. Sampling raw depth
+      // across a gap in a spray would cast a solid shadow through the gap.
+      vec2 pixel=uv.xy/regionalCanopyTexel-.5;
+      vec2 base=(floor(pixel)+.5)*regionalCanopyTexel,f=fract(pixel);
       float receiver=uv.z-bias;
-      float lit=step(receiver,texture2D(regionalCanopyDepth,uv.xy+vec2(-d.x,-d.y)).r)
-               +step(receiver,texture2D(regionalCanopyDepth,uv.xy+vec2(d.x,-d.y)).r)
-               +step(receiver,texture2D(regionalCanopyDepth,uv.xy+vec2(-d.x,d.y)).r)
-               +step(receiver,texture2D(regionalCanopyDepth,uv.xy+d).r);
-      return mix(1.,lit*.25,smoothstep(.015,.1,margin));
+      float a=step(receiver,texture2D(regionalCanopyDepth,base).r);
+      float b=step(receiver,texture2D(regionalCanopyDepth,base+vec2(regionalCanopyTexel.x,0.)).r);
+      float c=step(receiver,texture2D(regionalCanopyDepth,base+vec2(0.,regionalCanopyTexel.y)).r);
+      float d=step(receiver,texture2D(regionalCanopyDepth,base+regionalCanopyTexel).r);
+      float lit=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+      return mix(1.,lit,smoothstep(.015,.1,margin));
     }`;
   const screenHash='fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))';
   const branchCoverage=window.aerieCanopyBranchCoverage=`
@@ -393,6 +397,15 @@
       #ifdef MENDENHALL_SITKA
       if(abs(barkUV.z-4.)<.1)c=albedo.rgb*vec3(1.50,1.08,.70);
       #endif
+      #ifdef REGIONAL_NEEDLES
+      // A spray carries needles on both faces. Use the outward, upward lobe
+      // of the bough instead of flipping the whole card as the eye passes it.
+      if(barkUV.w>.5){
+        vec3 lobe=normalize(vec3(canopyLocal.x,.085+.09*lighting.x,canopyLocal.z));
+        vec3 axis=n*dot(n,lobe);
+        n=normalize(lobe+.66*axis);
+      }
+      #endif
       float lit=regionalCanopySun(wp+n*.05,.00034)*mix(.12,1.,lighting.w);
       #ifdef LOFOTEN_LEAF_ON
       // July birch and willow in Reine's field photograph have a cool dark
@@ -455,6 +468,19 @@
         vec3 ambient=mix(vec3(.31,.39,.52),vec3(.69,.77,.86),shell)*(.81+.28*sky);
         vec3 direct=sunlight*lit*(.13+.87*shell)*(.17+.65*edgeSun+.80*max(.0,cosine)+.26*rim);
         vec3 transmitted=lit*shell*vec3(1.35,1.02,.48)*(.22+.78*edgeSun)*(.16+.73*trans);
+        #ifdef REGIONAL_NEEDLES
+        // Needles shade one another inside the whorl. Give exposed outer
+        // tips more light without turning an entire tier into a white fan.
+        float tips=smoothstep(.25,.95,lighting.y);
+        float coverage=smoothstep(canopyAlphaCut,.95,albedo.a);
+        float exposure=.60+.24*tips+.16*lighting.x;
+        float shelter=.67+.25*tips+.08*coverage;
+        float compression=1./(1.+1.27*max(0.,value-.19));
+        pigment*=mix(vec3(.81,.93,.99),vec3(.98,1.,.89),exposure*edgeSun)*compression;
+        ambient*=.82+.18*exposure;
+        direct*=shelter*exposure*(.72+.22*coverage);
+        transmitted*=.54*exposure;
+        #endif
         crown=pigment*(ambient+direct+transmitted);
         #ifdef LOCAL_LEAF_SPRAY
         vec3 blush=mix(vec3(.83,.90,.98),vec3(1.12,1.07,.98),edgeSun*shell);
@@ -883,6 +909,7 @@
           if(maine)defines.MAINE_CROWN=1;
           if(maine&&(regional?.sheet==='moosehead-birch'||(regional?.sheet==='moosehead-mature'&&regional.cell===13)))defines.MAINE_PAPER_BIRCH=1;
           if(regional?.family==='broad')defines.REGIONAL_BROADLEAF=1;
+          if(regional&&regional.family!=='brush'&&regional.family!=='broad')defines.REGIONAL_NEEDLES=1;
           if(scene.userData.hardwoodBoughs&&(regional?.family==='broad'||!regional&&record.m===0)){
             defines.LOCAL_LEAF_SPRAY=1;
             uniforms.leafSpray=scene.userData.hardwoodBoughs.closeMat.uniforms.leaves;
@@ -1302,6 +1329,12 @@
       if(seconds-lastShadow<(mobile ? .65 : .37)||(!moved&&seconds-lastShadow<1.0))return;
       const focus=eye.clone();focus.y-=7;
       camera.position.copy(focus).addScaledVector(sun,130);camera.lookAt(focus);camera.updateMatrixWorld();
+      // Snap the orthographic light grid to world space. A small camera
+      // translation must not resample every needle when the shadow updates.
+      const cell=(camera.right-camera.left)/size,view=camera.matrixWorldInverse.elements;
+      camera.translateX(view[12]-Math.round(view[12]/cell)*cell);
+      camera.translateY(view[13]-Math.round(view[13]/cell)*cell);
+      camera.updateMatrixWorld();
       shadows.regionalCanopyTransform.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const previousTarget=renderer.getRenderTarget(),clear=renderer.autoClear;
       try{

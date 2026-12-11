@@ -675,7 +675,7 @@
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
       if(region==="surry")window.lightKeeneStreet(THREE,renderer,scene,world,eagle.object);
-      updateWeather=await window.makeMovingWeather(THREE,scene,world);
+      updateWeather=await window.makeMovingWeather(THREE,scene,world,advancedMaterials);
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);

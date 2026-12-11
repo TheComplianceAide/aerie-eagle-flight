@@ -3,7 +3,34 @@
 (()=>{
   const eastern=new Set(['winnipesaukee','moosehead','surry']);
   const reaches={alaska:18000,canyon:12800,swiss:16000};
-  const slopeSource=`
+  const crownSource=`
+    uniform vec4 distantCrownRect;
+    vec3 canopyTexture(vec2 uv){
+      vec2 scale=distantCrownRect.zw;
+      // The periodic margin and unwrapped gradients preserve the mip across seams.
+      return textureGrad(landscapeSheet,distantCrownRect.xy+fract(uv)*scale,
+        dFdx(uv)*scale,dFdy(uv)*scale).rgb;
+    }
+    vec3 woodedSlope(vec3 land,vec3 p,vec3 n,vec3 sun,float cover,float d){
+      float w=cover*smoothstep(510.,1390.,d)*(1.-smoothstep(5700.,11400.,d));
+      if(distantCrownRect.z<=0.)return land;
+      vec2 uv=p.xz/320.;
+      // Offset a second, coarser stand in a different orientation, so the
+      // sunlit sides of both sets of crowns point up the same valley.
+      mat2 spin=mat2(.6,.8,-.8,.6);
+      vec3 a=canopyTexture(uv);
+      vec3 b=canopyTexture(spin*uv*.537+.41);
+      vec2 slope=(a.xy-.5)*1.64+(b.xy-.5)*spin*1.06;
+      vec3 normal=normalize(n+vec3(slope.x,.28,slope.y));
+      float high=.66*a.z+.34*b.z;
+      float sunSide=max(0.,dot(normal,sun));
+      float open=smoothstep(.25,.90,high);
+      float warm=clamp((sunSide-max(0.,dot(n,sun)))*1.19+.63*(open-.52),-.88,1.1);
+      vec3 relief=land*mix(vec3(.41,.52,.66),vec3(1.56,1.59,1.41),smoothstep(-.70,.74,warm));
+      return mix(land,relief*(.59+.65*open),w);
+    }
+  `;
+  const slopeSource=crownSource+`
     uniform vec4 distantMapRect,distantCoreRect;
     uniform float distantHalf;
     uniform vec4 distantApproachRect,distantApproachBounds;
@@ -186,6 +213,7 @@
         uniform sampler2D landscapeSheet;uniform vec4 distantCoreRect,landscapeBounds;
         uniform vec3 landscapeSun,landscapeSky,landscapeBeam,landscapeAir;
         uniform vec4 distantApproachRect,distantApproachBounds;uniform float distantStandExposure;
+        ${crownSource}
         varying vec3 place;varying float amount;
         void main(){
           if(amount<.019)discard;
@@ -204,7 +232,8 @@
           vec3 light=landscapeSky*(.44+.35*n.y)+landscapeBeam*(.08+.95*exposure);
           vec3 land=pow(max(capture,.003),vec3(2.2))*light*distantStandExposure;
           float d=distance(place,cameraPosition);
-          gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000030)),1.);
+          land=woodedSlope(land,place,n,landscapeSun,1.,d);
+          gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000020)),1.);
           #include <colorspace_fragment>
         }`
     });
