@@ -328,6 +328,15 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
           float siteWeight=smoothstep(0.,.055,siteEdge)*smoothstep(.53,.88,n.y);
           rgb=mix(rgb,siteRgb*(.81+.30*clamp(dot(rgb,vec3(.25,.59,.16))/.40,.30,1.17)),siteWeight*(.85*openCourt+.52*(1.-openCourt)*grassy));
         }
+        // Continue the walk where the base terrain rises through the
+        // gravel. Keep the underlying mottling on the worn surface.
+        float pathRun=wp.z-406.;
+        if(pathRun>0.&&pathRun<46.){
+          float lateral=wp.x+855.-.68*pathRun-2.4*sin(.21*pathRun);
+          float shoulder=1.-smoothstep(1.17,1.86,abs(lateral));
+          float worn=shoulder*smoothstep(0.,2.,pathRun)*(1.-smoothstep(36.,46.,pathRun));
+          rgb=mix(rgb,vec3(.54,.45,.33)*(.49+dot(rgb,vec3(.6,1.1,.3))),worn*.86);
+        }
         vec2 hotelStageUV=(wp.xz-vec2(-920.,275.))/vec2(330.,195.);
         float hotelStageEdge=min(min(hotelStageUV.x,hotelStageUV.y),min(1.-hotelStageUV.x,1.-hotelStageUV.y));
         if(hotelStageEdge>0.&&wp.x> -835.&&wp.y>-.18&&wp.y<8.2){
@@ -346,6 +355,7 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
     // At low lake stage the recorded shoreline here is bare gravel. Keep the
     // forest above the exposed band and the movable berths free of vegetation.
     if(x> -739&&x< -640&&z>299&&z<357&&elevation(x,z)<3.0)return true;
+    if(z>=406&&z<=452&&Math.abs(x+855-.68*(z-406)-2.4*Math.sin(.21*(z-406)))<1.9)return true;
     if(x< -917||x> -770||z<328||z>425)return false;
     return blocks.some(loop=>inside(x,z,loop))||data.footprints.some(loop=>inside(x,z,loop));
   }
@@ -357,12 +367,20 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
     }
   }
   function clearance(x,z,base){
-    if(x< -920||x> -662||z<308||z>425)return base;
+    if(x< -920||x> -662||z<308||z>452)return base;
     for(const tri of roofGrid.get(key(x,z))||[]){
       const [a,b,c]=tri,bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],det=bx*cz-bz*cx;
       if(Math.abs(det)<.00001)continue;
       const dx=x-a[0],dz=z-a[2],u=(dx*cz-dz*cx)/det,v=(bx*dz-bz*dx)/det;
       if(u>=0&&v>=0&&u+v<=1)base=Math.max(base,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+    }
+    const s=z-406;
+    if(s>=0&&s<=46){
+      const w=x+855-.68*s-2.4*Math.sin(s*.21);
+      if(Math.abs(w)<1.85){
+        const rail=s>=2.9&&s<=30.1&&Math.abs(w+1.7)<.19;
+        base=Math.max(base,elevation(x,z)+(rail?1.15:.36));
+      }
     }
     for(const [cx,cz,r]of data.umbrellas)if(Math.abs(x-cx)<r&&Math.abs(z-cz)<r){
       const d=Math.hypot(x-cx,z-cz);if(d<r)base=Math.max(base,elevation(cx,cz)+2.64-.51*d/r);}

@@ -43,8 +43,73 @@ window.installMendenhallGround=async function(T,group,world){
   return {surface,roof,surveyedRoof};
 };
 
+// Carry the lookout's sloping glass and projecting slab down to the rock.
+// Keep the existing survey footprint and gallery floor, including the
+// recessed foundation and the cantilever on the lake side.
+function mendenhallGalleryDetails(ground,face,beam){
+  const ring=window.aerieVisitorSites.alaska.buildings.find(b=>b.id===227450525).pts;
+  const floor=16.55;
+  for(let k=2;k<=13;k++){
+    const a=ring[k],b=ring[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const dx=(b[0]-a[0])/len,dz=(b[1]-a[1])/len;
+    // Positive projection faces outside.
+    const P=(u,y,p)=>[a[0]+dx*u+dz*p,y,a[1]+dz*u-dx*p];
+    const run=(key,y,p,w,d,u=.09,v=len-.09)=>beam(key,P(u,y,p),P(v,y,p),w,d);
+    const post=(key,u,p,lo,hi,w)=>beam(key,P(u,lo,p),P(u,hi,p),w);
+    if(k>=7&&k<=12){
+      const bays=Math.max(1,Math.round(len/2.05));
+      run('rail',floor-.055,.59,.15,.15);
+      run('coping',floor+.57,.59,.15,.078);
+      run('metal',floor+3.29,.50,.094,.084);
+      for(let i=0;i<bays;i++){
+        const u=(i+.5)*len/bays;
+        const foot=P(u,0,-.60),bottom=Math.min(floor-2,ground(foot[0],foot[2])-.48);
+        // Piers have a broad foot, a narrower stem and a projecting steel shoe.
+        post('stairStone',u,-.71,bottom,floor-.24,.54);
+        post('concrete',u,-.69,bottom,bottom+1.02,.72);
+        run('concrete',floor-.29,-.50,.86,.35,u-.38,u+.38);
+        for(const t of [-.135,.135]){
+          beam('rail',P(u+t,floor-1.78,-.5),P(u+t,floor-.20,.42),.115,.20);
+        }
+        run('rail',floor-.165,.16,.69,.13,u-.25,u+.25);
+        run('wood',floor+.26,.602,.09,.36,u-len/(2*bays)+.1,u+len/(2*bays)-.1);
+        for(const t of [-.35,.35]){
+          run('coping',floor+.26,.666,.044,.057,u+t-.032,u+t+.032);
+        }
+      }
+      // Recessed louver panels between the piers in the lower masonry wall.
+      for(let i=1;i<bays;i++){
+        const u=i*len/bays;
+        face('interior',[P(u-.52,14.63,-.84),P(u+.52,14.63,-.84),P(u+.52,15.84,-.84),P(u-.52,15.84,-.84)]);
+        for(let j=0;j<7;j++)run('rail',14.76+j*.16,-.76,.17,.062,u-.5,u+.5);
+        run('coping',14.58,-.77,.25,.13,u-.60,u+.60);
+      }
+    }else{
+      const opening=len>4.5,mid=len/2;
+      run('wood',floor+3.51,.14,.31,.33);
+      run('coping',floor+3.72,.15,.35,.08);
+      // Cedar fins follow the return walls and flank the west doors.
+      for(let u=.32;u<len-.15;u+=.315){
+        if(opening&&Math.abs(u-mid)<1.13)continue;
+        post('wood',u,.082,floor+.03,floor+3.39,.137);
+      }
+      if(!opening)continue;
+      for(const side of [-1,1]){
+        post('rail',mid+side*.94,.11,floor+.09,floor+2.76,.14);
+        post('coping',mid+side*.15,.18,floor+.92,floor+1.49,.046);
+        beam('steel',P(mid+side*1.23,floor+2.21,.095),P(mid+side*1.23,floor+2.88,1.11),.09,.11);
+      }
+      run('rail',floor+2.33,.095,.14,.1,mid-.92,mid+.92);
+      run('coping',floor+.19,.15,.31,.13,mid-1,mid+1);
+      run('soffit',floor+2.83,.64,1.32,.14,mid-1.46,mid+1.46);
+      run('metal',floor+2.91,1.28,.14,.19,mid-1.48,mid+1.48);
+    }
+  }
+}
+
 // Follow the mapped flights of steps up the bedrock to the west entry.
 window.addMendenhallStairs=function({lanes,ground,face,beam,cover}){
+  mendenhallGalleryDetails(ground,face,beam);
   const stairs=lanes.filter(l=>l.type==='steps'&&l.pts.some(([x,z])=>Math.hypot(x-13.54,z-1764.20)<.15));
   let count=0;
   const endHeight=ground(13.54,1764.20)+.13;
@@ -73,6 +138,8 @@ window.addMendenhallStairs=function({lanes,ground,face,beam,cover}){
         const coping=[P(0,outer,left),P(0,v,left),P(length,v,right),P(length,outer,right)];
         face('tread',coping);cover(coping,.02);
         const rv=v+sign*.09, railA=base+.94,railB=top+.94;
+        beam('wood',P(0,rv,railA+.024),P(length,rv,railB+.024),.088,.067);
+        beam('rail',P(0,rv,railA-.32),P(length,rv,railB-.32),.035,.035);
         beam('rail',P(0,rv,railA),P(length,rv,railB),.055,.055);
         cover([P(0,rv-.03,railA+.035),P(0,rv+.03,railA+.035),P(length,rv+.03,railB+.035),P(length,rv-.03,railB+.035)],.01);
         const posts=Math.max(1,Math.ceil(length/1.9));

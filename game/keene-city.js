@@ -60,7 +60,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     face(kind,tint,[a,b,b,a].map(([x,z],i)=>[x,i<2?base:top,z]),[[0,0],[length/tile,0],[length/tile,(top-base)/tile],[0,(top-base)/tile]]);
   }
   const white=color(0xe5e1ce), trim=color(0xb4aa94), black=color(0x282c29);
-  const buildingColors=[0xeadbc3,0xb9967c,0xbeb2a9,0xb4a69a,0xe1d4b1];
+  const buildingColors=[0xb9a288,0xa6785d,0x978475,0xb4a69a,0xc3b38c];
   const brickColors=[0xffffff,0xe3bfaa,0xe7bcad,0xddc6ab,0xf2eadb,0xd9b597];
   const shopColors=[0x262e29,0x45392d,0x594735,0x445556,0x713e36,0x424831];
   const roofColors=[0x776d63,0x8f7e72,0x93877d,0x7d8288,0x838683];
@@ -134,6 +134,40 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     const panel=(tint,l,r,h,k,o,kind='smooth')=>face(kind,tint,[point(l,h,o),point(r,h,o),point(r,k,o),point(l,k,o)]);
     const count=Math.min(18,Math.max(1,Math.round(length/(style==='house'?4.25:4.96))));
     const border=color(0xb6afa0), lower=color(0x393e3f), upper=color(0x76817c);
+    // Recess factory glazing between masonry piers. Keep the end
+    // bays narrower on short returns and break the band at a loading door.
+    if(style==='hall'&&length>9&&top-base>4.5){
+      const bays=Math.max(2,Math.round(length/5)),pitch=length/bays,H=top-base;
+      const levels=Math.max(1,Math.floor(H/3.3)),unit=H/levels;
+      const bronze=color(0x493f38),slate=color(0x535956),ledge=color(0xc6b9a1);
+      const shelf=(l,r,y,d,t)=>face('smooth',t,[point(l,y,0),point(r,y,0),point(r,y,d),point(l,y,d)]);
+      panel(slate,0,length,.04,.78,.032);
+      for(let k=0;k<bays;k++){
+        const l=k*pitch+.43,r=(k+1)*pitch-.43;
+        for(let j=0;j<levels;j++){
+          const door=j===0&&k===Math.floor(feel*bays);
+          const low=door?.09:j*unit+.95,high=(j+1)*unit-.8;
+          panel(bronze,l-.09,r+.09,low-.1,high+.1,.045);
+          panel([lower,lower,upper,upper],l,r,low,high,.077,'glass');
+          for(let m=1;m<3;m++){
+            const u=l+(r-l)*m/3;
+            panel(slate,u-.049,u+.049,low,high,.12);
+          }
+          panel(bronze,l,r,high-.58,high-.49,.13);
+          panel(ledge,l-.15,r+.15,high+.04,high+.25,.26);
+          shelf(l-.15,r+.15,high+.25,.26,ledge);
+          if(door){
+            const t=color(shopColors[Math.floor(feel*shopColors.length)]);
+            shelf(l-.22,r+.22,high-.35,1.35,t);
+            panel(t,l-.22,r+.22,high-.64,high-.35,1.35);
+          }else shelf(l-.09,r+.09,low,.21,trim);
+        }
+      }
+      panel(bronze,0,length,H-.52,H-.07,.08);
+      panel(ledge,0,length,H-.14,H,.19);
+      shelf(0,length,H,.19,ledge);
+      return;
+    }
     const units=top-base>6.5&&style!=='house'&&feel<.69?2:1;
     const step=style==='house'?1.49:2.13;
     for(let n=0;n<units;n++){
@@ -437,7 +471,20 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
               const a1=[a[0]*.83+b[0]*.17,a[1]*.83+b[1]*.17+(side?-.015:.015)],b1=[b[0]*.84+a[0]*.16,b[1]*.84+a[1]*.16+(side?-.015:.015)];
               for(let row=0;row<4;row++)wall('smooth',black,a1,b1,top+.16+row*.115,top+.216+row*.115);
             }
-            clearRoof(equipment,level);
+            // Vent curb, raised supply trunk and weather cap. Keep the
+            // complete assembly on this surveyed roof.
+            const duct=rectangle(cx,cz+2.06,1,0,.56,1.12);
+            if(duct.every(([u,v])=>inside(ring,u,v))){
+              frustum('smooth',color(0x626b70),duct,duct,top,top+.62);
+              horizontal('smooth',color(0xb2b7b3),duct,top+.62);
+              for(const z0 of [1.38,2.07,2.83]){
+                const strap=rectangle(cx,cz+z0,1,0,.58,.046);
+                frustum('smooth',black,strap,strap,top,top+.66);
+                horizontal('smooth',trim,strap,top+.66);
+              }
+              clearRoof(duct,top+.66);
+            }
+            clearRoof(equipment,level+.14);
           }
         }
       }

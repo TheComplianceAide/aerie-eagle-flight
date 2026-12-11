@@ -102,17 +102,34 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
   for(let x=33.7;x<45.8;x+=2.7)windowRun('z',2.55,x,3.42,1.85,1.12,2);
   // Lower, irregular business roofs: a southward-shedding silver roof adjoins
   // a flat service roof. The equipment fence and roof vents are in the aerial.
-  face('steel',0xc3c2b8,[[32,7.60,11.72],[52.75,7.60,11.72],[52.75,6.39,26.05],[32,6.39,26.05]]);
-  face('steel',0xd7d6c9,[[32,5.44,2.01],[47.75,5.44,2.01],[47.75,7.60,11.72],[32,7.60,11.72]]);
+  // Folded standing seams follow the falls of the two actual roof planes.
+  function sheetRoof(end,z0,z1,h0,h1){
+    const N=Math.ceil((end-32)/.71),run=Math.hypot(z1-z0,h1-h0)/2.4;
+    for(let j=0;j<N;j++){
+      const a=32+(end-32)*j/N,b=32+(end-32)*(j+1)/N;
+      const col=[0x9a9f9d,0x929997,0x9ca19d,0x929896,0x939a98][(j*7+Math.floor(j/4))%5];
+      face(roofSheet?'roof':'steel',col,[[a,h0,z0],[a,h1,z1],[b,h1,z1],[b,h0,z0]],
+        [[a/3.2,0],[a/3.2,run],[b/3.2,run],[b/3.2,0]]);
+      beam([a,h0+.026,z0],[a,h1+.026,z1],.046,.068,0x727d80);
+    }
+    beam([end,h0,z0],[end,h1,z1],.11,.13,0x798385);
+  }
+  sheetRoof(52.75,11.72,26.05,7.6,6.39);
+  sheetRoof(47.75,2.01,11.72,5.44,7.6);
+  box('steel',0xaab1ae,42.375,11.72,20.75,.27,7.55,7.71);
+  beam([32.17,7.67,11.72],[32.17,6.46,26.05],.20,.14,0x5a6566);
+  obstacle(32,52.85,11.57,11.86,7.72);
+  obstacle(32,32.29,11.72,26.05,(x,z)=>7.74-1.21*(z-11.72)/14.33);
   for(const x of [32.13,52.5])face('boards',0xdcd9ca,[[x,5.97,10.4],[x,5.97,25.75],[x,6.4,25.75],[x,7.57,11.72]]);
   box('steel',0xbac1ba,42.43,25.95,20.80,.15,6.20,6.40);
   box('steel',0xa6aaa2,41.7,7.9,11.35,4.4,5.89,6.12);
   for(const x of [36.1,47.3])box('steel',0x797e76,x,7.94,.085,4.42,6.11,6.83);
   for(const z of [5.78,10.11])box('steel',0x797e76,41.7,z,11.36,.082,6.11,6.83);
   for(const x of [38.2,41.7,45.1]){box('steel',0xa2a69c,x,7.9,1.04,1.02,6.07,6.75);box('steel',0xd1d1c2,x,7.9,1.25,1.17,6.75,6.86);}
-  for(const [x,z,hi] of [[35.7,18.2,7.56],[43,19,7.43],[48.9,15.7,7.84]]){box('steel',0xaaa9a0,x,z,.36,.36,hi-.39,hi);box('steel',0xd2cdba,x,z,.53,.51,hi,hi+.095);}
-  obstacle(32,52.7,10,26.05,(x,z)=>7.60-(7.60-6.39)*Math.max(0,z-11.72)/(26.05-11.72));
-  obstacle(32,47.75,2.0,11.72,(x,z)=>5.44+(7.60-5.44)*(z-2.01)/(11.72-2.01));
+  for(const [x,z,hi] of [[35.7,18.2,7.56],[43,19,7.43],[48.9,15.7,7.84]]){box('steel',0xaaa9a0,x,z,.36,.36,hi-.68,hi);box('steel',0xd2cdba,x,z,.53,.51,hi,hi+.095);obstacle(x-.27,x+.27,z-.26,z+.26,hi+.10);}
+  obstacle(36.04,47.35,5.70,10.16,6.87);
+  obstacle(32,52.84,11.72,26.05,(x,z)=>7.67-(7.60-6.39)*Math.max(0,z-11.72)/(26.05-11.72));
+  obstacle(32,47.75,2.0,11.72,(x,z)=>5.51+(7.60-5.44)*(z-2.01)/(11.72-2.01));
   // The waterfront restaurant has outdoor seating around the three blue roofs.
   // Tables are grouped against their service wall, with a walkway at the rail.
   function chair(x,z,dir){
@@ -170,6 +187,68 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
     for(const y of [-.49,.49]){const p=P(-.45,y,.58);box('paint',0xcccdc3,p[0],p[2],.67,.36,.48,.72);}
   };
   boat(-8.9,-1.25,1);boat(1.15,-.72,-1);boat(10.2,-1,1);
+  // A visiting lake cruiser, illustrative rather than a permanent survey feature.
+  // Station widths narrow at the chine and the sheer rises towards the bow.
+  const bx=61.58,bz=16.3,navy=0x17394e,bright=0xece8d9,chrome=0x9dacab;
+  const stations=[[-6.8,1.72,1.09],[-6.3,2,1.14],[-4,2.13,1.18],[0,2.16,1.25],[2.9,1.95,1.37],[5,1.46,1.57],[6.65,.55,1.81],[7.18,.025,1.91]];
+  const P=(s,d,h)=>[bx+d,h,bz+s];
+  const edge=(i,side,k)=>{
+    const [s,w,h]=stations[i],t=[-.33,.12,h-.22,h-.16,h-.08,h][k];
+    return P(s*(k===0?.91:k===1?.96:1),side*w*[.67,.85,.986,1,1,.98][k],t);
+  };
+  for(let i=1;i<stations.length;i++){
+    const Q=(a,b)=>edge(i-1,a,b),R=(a,b)=>edge(i,a,b);
+    for(const side of [-1,1]){
+      for(let k=0;k<5;k++)face('paint',[0x292e2f,navy,0xc79a58,navy,bright][k],[Q(side,k),R(side,k),R(side,k+1),Q(side,k+1)]);
+      const A=Q(side,5),B=R(side,5),lift=p=>[p[0],p[1]+.61,p[2]];
+      beam(A,B,.108,.095,bright);
+      beam(A,lift(A),.044,.044,chrome);beam(lift(A),lift(B),.044,.044,chrome);
+    }
+    face('deck',0xa8845e,[Q(-1,5),Q(1,5),R(1,5),R(-1,5)],[[0,0],[1.8,0],[1.8,1],[0,1]]);
+  }
+  for(const i of [0,stations.length-1])for(let k=0;k<5;k++)face('paint',navy,[edge(i,-1,k),edge(i,1,k),edge(i,1,k+1),edge(i,-1,k+1)]);
+  const cabin=(mat,c,s,d,w,l,lo,hi)=>box(mat,c,bx+d,bz+s,w,l,lo,hi);
+  cabin('paint',bright,-.5,0,3.54,7.68,1.09,2.04);
+  cabin('glass',0x254553,-.72,0,3.29,6.95,2.04,3.23);
+  cabin('paint',bright,-.8,0,3.77,7.67,3.23,3.42);
+  cabin('steel',chrome,-.75,0,3.33,6.98,2.22,2.29);
+  for(const side of [-1,1]){
+    for(const s of [-4.14,-2.65,-1.13,.43,1.64,2.7])cabin('paint',bright,s,side*1.637,.135,.13,2.03,3.24);
+    for(const s of [-3,-1.5,0,1.5])cabin('glass',0x253841,s,side*1.776,.026,.87,1.55,1.83);
+    cabin('deck',0x815735,-5.45,side*1.37,.65,1.89,1.14,1.52);
+    cabin('paint',cream,-5.45,side*1.37,.68,1.91,1.52,1.66);
+  }
+  face('glass',0x375c70,[P(3.27,-1.64,2.04),P(3.27,1.64,2.04),P(2.79,1.61,3.23),P(2.79,-1.61,3.23)]);
+  for(const side of [-1,1]){
+    face('glass',0x294451,[P(2.74,1.64*side,2.04),P(3.27,1.64*side,2.04),P(2.79,1.61*side,3.23)]);
+    for(const d of [.54,1.64])beam(P(3.29,d*side,2.04),P(2.81,d*side,3.23),.068,.065,bright);
+  }
+  cabin('paint',cream,4.53,0,.99,1.08,1.43,1.65);
+  cabin('glass',0x28424f,4.53,0,.80,.92,1.65,1.69);
+  cabin('steel',smoke,-.9,0,.25,.21,3.42,4.46);
+  cabin('paint',bright,-.9,0,1.7,.21,4.46,4.64);
+  for(const s of [-2.85,1.11])cabin('paint',0xc6c9bf,s,0,1.02,.91,3.42,3.68);
+  for(const s of [-4.7,3.2]){
+    const z=bz+s;
+    box('deck',0x78624e,58.79,z,.27,.29,-.32,2.81);
+    beam([58.79,2.38,z],P(s+Math.sign(s),s<0?-2:-1.67,s<0?1.13:1.53),.059,.059,0xc2b191,'deck');
+    obstacle(58.55,58.99,z-.15,z+.15,2.82);
+    obstacle(58.79,60,z-1,z+1,2.4);
+  }
+  // Follow the actual narrowing bow and rail height through low passes.
+  for(let i=1;i<stations.length;i++){
+    const [s,w,h]=stations[i-1],[t,W,H]=stations[i];
+    obstacle(bx-2.22,bx+2.22,bz+s,bz+t,(x,z)=>{
+      const u=(z-bz-s)/(t-s),width=w+(W-w)*u;
+      if(Math.abs(x-bx)>width+.05)return -Infinity;
+      return h+(H-h)*u+(Math.abs(x-bx)>width-.12?.65:.07);
+    });
+  }
+  obstacle(bx-.5,bx+.5,bz+3.99,bz+5.07,1.7);
+  for(const side of [-1,1])obstacle(bx+side*1.37-.35,bx+side*1.37+.35,bz-6.41,bz-4.49,1.67);
+  obstacle(bx-1.77,bx+1.77,bz+3.06,bz+3.35,(x,z)=>Math.max(2.04,3.23-(z-bz-2.81)*2.48));
+  obstacle(bx-1.9,bx+1.9,bz-4.64,bz+3.06,3.69);
+  obstacle(bx-.86,bx+.86,bz-1.02,bz-.78,4.65);
   for(const [mat,b] of Object.entries(bins)){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.u,2));g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,materials[mat]);mesh.name='Weirs historic pier · '+mat;mesh.receiveShadow=true;root.add(mesh);report.draws++;}
   return function pierHeight(x,z){
     const u=x-ox,v=z-oz;let y=-Infinity;
@@ -178,7 +257,7 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
         const a=terrace[i],b=terrace[j];if((a[1]>v)!==(b[1]>v)&&u<(b[0]-a[0])*(v-a[1])/(b[1]-a[1])+a[0])hit=!hit;
       }if(hit)y=2.75;
     }
-    if(u>=-5.6&&u<=58.7&&v>=-.48&&v<=34)for(const o of obstacles)if(u>=o.x0&&u<=o.x1&&v>=o.z0&&v<=o.z1)y=Math.max(y,typeof o.h==='function'?o.h(u,v):o.h);
+    if(u>=-5.6&&u<=64&&v>=-.48&&v<=34)for(const o of obstacles)if(u>=o.x0&&u<=o.x1&&v>=o.z0&&v<=o.z1)y=Math.max(y,typeof o.h==='function'?o.h(u,v):o.h);
     const dx=u-cx,dz=v-cz,along=dx*ux+dz*uz,across=-dx*uz+dz*ux;
     if(Math.abs(along)<=14.95&&Math.abs(across)<=4.4){const nearest=Math.abs(along+9.95)<4.77||Math.abs(along)<4.72||Math.abs(along-9.92)<4.74;if(nearest)y=Math.max(y,2.81+1.05*(1-(across/4.36)**2));else if(across>3.97)y=Math.max(y,.56);}
     return Number.isFinite(y)?waterLevel+y+.04:-Infinity;

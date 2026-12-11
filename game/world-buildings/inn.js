@@ -48,7 +48,7 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   }
   const shakes=shakeMap(),roof=material(0xd9d6cc);roof.map=shakes;roof.bumpMap=shakes;roof.bumpScale=.13;
   const siding=material(0x9a7960);siding.map=shakes;siding.bumpMap=shakes;siding.bumpScale=.045;
-  const photographedRoof=material(0xd4cfbf),sash=material(0xf1e8d7,.55);
+  const photographedRoof=material(0xb9a48d),sash=material(0xf1e8d7,.55);
   const [roofImage,windowImage]=photographs||[shakes,null];
   roofImage.colorSpace=T.SRGBColorSpace;roofImage.wrapS=roofImage.wrapT=T.RepeatWrapping;roofImage.anisotropy=8;
   if(windowImage){windowImage.colorSpace=T.SRGBColorSpace;windowImage.anisotropy=8;}
@@ -267,9 +267,37 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     }
   }
   poles.forEach((x,i)=>flagStrips(x,poleTop-.17,ridge,[0,2,1,2,2,1,2,2][i]));
+  // Reconstruct the turnaround from the porte-cochère, following local
+  // grade. Keep the loop clear in front of the timber columns.
+  const asphalt=material(0x504d49),curb=material(0xab9e8c),stripe=material(0xdfd4b0);
+  const pointOnGrade=(x,z,h)=>{
+    const pos=point(x,0,z);
+    return p(x,world.elevation(pos.x,pos.z)-base+h,z);
+  };
+  const path=(a,r,h)=>pointOnGrade(29*Math.cos(a)+r*Math.cos(a),-26+(22+r)*Math.sin(a),h);
+  for(let j=0;j<112;j++){
+    const a=2*Math.PI*j/112,b=2*Math.PI*(j+1)/112;
+    for(const [m,l,r,y] of [[asphalt,-3.5,0,.34],[asphalt,0,3.5,.34],[curb,-4.35,-3.5,.43],[curb,3.5,5.6,.43]]){
+      sheet(path(a,l,y),path(b,l,y),path(b,r,y),path(a,r,y),m);
+    }
+    for(const side of [-1,1]){
+      const d=side*3.5;
+      sheet(path(a,d,.30),path(b,d,.30),path(b,d,.44),path(a,d,.44),curb);
+      beam(path(a,d,.44),path(b,d,.44),.105,stone);
+    }
+    if(j%3===0)sheet(path(a,-.07,.374),path(b,-.07,.374),path(b,.07,.374),path(a,.07,.374),stripe);
+  }
+  // Follow the public walkway through the centre of the turning circle.
+  for(let i=0;i<18;i++){
+    const z=-43.5+i*1.94;
+    sheet(pointOnGrade(-1.2,z,.42),pointOnGrade(1.2,z,.42),pointOnGrade(1.2,z+1.93,.42),pointOnGrade(-1.2,z+1.93,.42),curb);
+  }
   for(const [mat,data] of skins){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data.xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));g.computeVertexNormals();
-    const m=new T.Mesh(g,mat);group.add(m);
+    const m=new T.Mesh(g,mat);
+    if(mat===asphalt||mat===curb||mat===stripe)m.name='Old Faithful · paved forecourt';
+    if(mat===photographedRoof||mat===roof)m.name='Old Faithful · cedar shingle roof';
+    group.add(m);
   }
   for(const r of rows.values()){
     const m=new T.InstancedMesh(r.geo,r.mat,r.items.length);
@@ -313,6 +341,10 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   function point(u,h,v){return p(centreX+cs*u+sn*v,base+h,centreZ-sn*u+cs*v);}
   function clearance(x,z){
     const [u,v]=local(x,z);
+    if(group.visible&&Math.abs(u)<35&&v>=-54&&v<=1.7){
+      const r=Math.hypot(u/29,(v+26)/22);
+      if(Math.abs(r-1)<.26||Math.abs(u)<1.22&&v>=-43.5&&v<=-8.5)return world.elevation(x,z)+.55;
+    }
     if(!group.visible||Math.abs(u)>span||v<front||v>back)return -Infinity;
     if(Math.abs(v-ridge)<.22&&poles.some(x=>Math.abs(x-u)<.23))return base+poleTop+.27;
     if(Math.abs(v-ridge)<1.18&&Math.abs(u)<13.56)return base+rimH+1.18;

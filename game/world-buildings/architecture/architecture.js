@@ -44,7 +44,7 @@ window.installWorldArchitecture=function(T,scene,world,renderer){
  }
  function tag(s,count=1){facilities[s]=(facilities[s]||0)+count;}
  function tex(name){if(textures.has(name))return textures.get(name);const siteMap=['berghotel-wood.webp','egg-west-keeper.webp','keene-surveyed-roofs.webp','landmark-elevations.webp'].includes(name),loc=siteMap?'world-buildings/architecture/'+name:name;const m=new T.TextureLoader().load(window.aerieAssetURL?.(loc)||loc);m.colorSpace=T.SRGBColorSpace;m.wrapS=m.wrapT=T.RepeatWrapping;m.anisotropy=Math.min(8,renderer?.capabilities.getMaxAnisotropy()||1);textures.set(name,m);return m;}
- const materials={campZinc:{map:'world-buildings/architecture/camp-sud-roof.webp',roughness:.67,metalness:.24},photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
+ const materials={shake:{map:'building-shingles.webp',roughness:.93},campZinc:{map:'world-buildings/architecture/camp-sud-roof.webp',roughness:.67,metalness:.24},photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
  if(models[region])models[region]({T,scene,world,renderer,elevation,face,photo,beam,box,tag,facilities,originals,group,tex});
  let triangles=0;
  for(const [k,b] of buckets){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(b.pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(b.col,3));geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -104,7 +104,7 @@ function architectureShadows(T,scene,world,root,target){
  const mesh=new T.Mesh(geo,mat);mesh.name='Local shadow of measured architecture';mesh.userData.archTexture=tex;mesh.renderOrder=1;root.add(mesh);target['occluder triangles']=faces;
 }
 
-models.swiss=({face,photo,beam,box,tag})=>{
+models.swiss=({face,photo,beam,box,tag,elevation})=>{
  const east=facade([-857.23,402.11],[-855.71,391.33]),south=facade([-889.76,397.22],[-857.23,402.11]);
  function courses(f,lo,hi,xs){const p=f.p;
   for(let j=0;lo+j*.205<hi;j++){
@@ -150,6 +150,76 @@ models.swiss=({face,photo,beam,box,tag})=>{
    face('paint',tone,[f.p(a,y+.049,.11),f.p(b,y+.049,.11),f.p(b,y-.49,reach),f.p(a,y-.49,reach)]);}
   tag('striped terrace canopies');
  }
+ // Timber purlin ends, rake boards and recessed knee braces at the chalet.
+ const P=east.p;
+ for(const end of [0,east.L]){
+  const peak=P(gablePeak,gy-.14,.34),heel=P(end,25.06,.34);
+  beam(heel,peak,.22,.27,0x765338,'swisswood');
+  beam(add(heel,[0,.13,0]),add(peak,[0,.13,0]),.25,.053,0xb5aa90,'metal');
+  for(let i=1;i<=4;i++){
+   const t=i/5,u=end+(gablePeak-end)*t,y=25.06+(gy-25.20)*t;
+   beam(P(u,y-.16,.01),P(u,y-.16,.58),.19,.23,0x835739,'swisswood');
+   if(i%2===1)beam(P(u,y-.69,.08),P(u,y-.24,.40),.13,.15,0x885f41,'swisswood');
+  }
+ }
+ for(let i=0;i<34;i++){
+  const u=(i+.5)*south.L/34;
+  beam(south.p(u,25.08,.02),south.p(u,24.90,.47),.15,.21,0x765339,'swisswood');
+ }
+ beam(south.p(0,24.97,.47),south.p(south.L,24.97,.47),.17,.21,0x684831,'swisswood');
+ tag('chalet eave and gable timbers');
+ // Staggered stone courses draped onto the hotel terrace in two connected runs.
+ const paving=(f,u0,u1,d0,d1)=>{
+  const n=Math.ceil((d1-d0)/.62);
+  for(let j=0;j<n;j++){
+   const d=d0+j*(d1-d0)/n,D=d+(d1-d0)/n-.014;
+   for(let i=0;i<(u1-u0)+.5;i++){
+    const u=Math.max(u0,u0+i-(j%2)*.5),U=Math.min(u1,u0+i+1-(j%2)*.5)-.014;
+    if(U<=u)continue;
+    const at=(a,b)=>{const [x,,z]=f.p(a,0,b);return [x,elevation(x,z)+.266,z];};
+    const t=random(i,j),shade=[0xbfb8a9,0xaba699,0xb6afa2,0xc8c1b5][Math.floor(t*4)];
+    face('stone',shade,[at(u,d),at(U,d),at(U,D),at(u,D)],[[t,0],[t+.3,0],[t+.3,.2],[t,.2]]);
+   }
+  }
+ };
+ paving(east,-6.4,10.9,.04,11.5);
+ paving(south,14.8,south.L,.05,6.25);
+ tag('terrace flagstone courses');
+ // The approach to the terrace is a worn gravel path through the meadow.
+ // The bend and edging are reconstructed between the shore and patio.
+ const walk=(s,w,h)=>{
+  const z=406+s,x=-855+.68*s+2.4*Math.sin(s*.21)+w;
+  const fade=Math.max(0,Math.min(1,(46-s)/8));
+  return [x,elevation(x,z)+h*fade,z];
+ };
+ for(let k=0;k<46;k++){
+  const left=-1.46-.19*random(k),right=1.46+.19*random(k+1);
+  for(const [a,b,c,d] of [[left,0,-1.46-.19*random(k+1),0],[0,right,0,1.46+.19*random(k+2)]]){
+   face('stone',0xd3c7af,[walk(k,a,.28),walk(k,b,.28),walk(k+1,d,.28),walk(k+1,c,.28)],
+     [[a*.32,k*.32],[b*.32,k*.32],[d*.32,(k+1)*.32],[c*.32,(k+1)*.32]]);
+  }
+  if(k>2&&k<31){
+   beam(walk(k,-1.7,.26),walk(k+1,-1.7,.26),.21,.22,0x8f8171,'stone');
+   if(k%3===0)beam(walk(k,-1.7,-.15),walk(k,-1.7,1.12),.15,.15,0x735237,'wood');
+   if(k>=3&&k<30)for(const h of [.59,1])beam(walk(k,-1.7,h),walk(k+1,-1.7,h),.095,.11,0x956e47,'wood');
+  }
+ }
+
+ for(const [x,z,r,kind] of window.oeschinenLandingSurvey?.umbrellas||[]){
+  const y=elevation(x,z)+2.13,tone=kind==='yellow'?0xd6a339:kind==='red'?0x96352d:0x435880;
+  const rim=a=>[x+r*Math.cos(a),y,z+r*Math.sin(a)];
+  for(let i=0;i<8;i++){
+   const a=x*.351+z*.851+i*Math.PI/4,A=rim(a),B=rim(a+Math.PI/4);
+   const low=(t,h)=>add(lerp(A,B,t),[0,-h,0]);
+   for(const t of [0,.5]){
+    face('paint',tone,[lerp(A,B,t),lerp(A,B,t+.5),low(t+.5,.1),low(t,.1)]);
+    face('paint',tone,[low(t,.1),low(t+.5,.1),low(t+.25,.17)]);
+   }
+   beam(A,B,.023,.023,0xf6e4be);
+  }
+  tag('tailored parasol skirts');
+ }
+
 };
 
 models.acadia=({T,scene,face,beam,box,tag,elevation,originals})=>{
@@ -193,6 +263,42 @@ function eggSky(copy,original=copy){
 }
 
 models.crater=({T,scene,face,photo,beam,box,tag,elevation,originals,tex})=>{
+ // Rim Village. Use actual clipped district triangles, so the shingle
+ // courses turn with the lodge roof without changing the surveyed envelope.
+ const axis=nrm([33.89,0,32.35]),across=[-axis[2],0,axis[0]];
+ scene.traverse(m=>{
+  if(m.name!=='Rim Village · roof'&&m.name!=='Rim Village · board')return;
+  const pos=m.geometry.getAttribute('position'),roof=m.name.endsWith('roof');
+  const read=i=>[pos.getX(i),pos.getY(i),pos.getZ(i)];
+  for(let i=0;i+2<pos.count;i+=3){
+   const A=read(i),B=read(i+1),C=read(i+2);
+   if(A[0]<-1387||A[0]>-1306||A[2]<3996||A[2]>4065)continue;
+   if(roof){
+    const tri=[A,B,C].map(q=>add(q,[0,.044,0]));
+    face('shake',0xbdb4a5,tri,tri.map(([x,,z])=>[(x*axis[0]+z*axis[2])/2.8,(x*across[0]+z*across[2])/2.35]));
+    tag('lodge shingle facets');
+   }else{
+    // Each existing dormer roof half starts with its low front corner,
+    // high front corner and high rear corner. Close its open cheeks.
+    if(Math.abs(B[1]-A[1]-.81)>.005||Math.abs(C[1]-B[1])>.005||Math.abs(Math.hypot(...sub(C,B))-3.05)>.005)continue;
+    const along=nrm(sub(C,B)),out=nrm([A[0]-B[0],0,A[2]-B[2]]);
+    const Q=(x,y,d)=>add(B,add(mul(out,x),add(mul(along,d),[0,y,0])));
+    face('wood',0xb49770,[Q(0,0,.25),Q(1,-.8,.25),Q(0,-.8,.25)],[[0,1],[1,0],[0,0]]);
+    face('wood',0x9b8163,[Q(1,-.8,.25),Q(1,-.8,3),Q(1,-1.2,3),Q(1,-2.94,.25)],[[0,1],[1,1],[1,.8],[0,0]]);
+    beam(A,B,.18,.15,0xb8986f,'wood');
+    beam(A,Q(1.15,-.81,3.05),.15,.17,0x6f5943,'wood');
+    beam(Q(.71,-.96,.16),Q(.71,-2.31,.16),.105,.105,0xe1c9a2);
+    for(const h of [-1,-1.67,-2.29])beam(Q(0,h,.16),Q(.82,h,.16),.096,.094,0xe4ccaa);
+    if(out[0]>0){
+     beam(Q(0,-1,.16),Q(0,-2.29,.16),.08,.08,0xdcc39c);
+     beam(Q(0,0,0),Q(0,0,3.05),.18,.11,0x625950,'metal');
+    }
+    face('shake',0xc7b8a7,[Q(0,.038,0),Q(1.15,-.772,0),Q(1.15,-.772,3.05),Q(0,.038,3.05)],
+      [[0,0],[0,.59],[1.24,.59],[1.24,0]]);
+    tag('lodge dormer cheeks');
+   }
+  }
+ });
  const p=(u,y,v)=>[-3942.83+.8311*u+.5561*v,y,379.27-.5561*u+.8311*v];
  const sides=(k,x,z,y)=>{const a=[[x,-z],[z,x],[-x,z],[-z,-x]][k];return p(a[0],y,a[1]);};
  // The hip runs from the survey's four eaves to its single measured apex.
@@ -563,6 +669,24 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
   }
  }
  for(const side of [-1,1]){for(let u=rb+.20;u<rf;u+=.57){beam(p(side*2.014,2.305,u),p(side*2.32,2.28,u),.082,.11,0x9a8d77,'wood');}beam(p(side*2.37,2.32,rb),p(side*2.37,2.32,rf),.084,.105,0xb7ae93);}
+ // Two hauled-out cedar canoes rest upside down on low cross timbers.
+ // Reconstruct the curve of each gunwale and keel rather than stretching
+ // a single photograph over both bows.
+ for(const [x,z,angle,hull] of [[-4.4,3.8,-.34,0xa63624],[4.2,1.9,.23,0x29605a]]){
+  const at=(u,y,v)=>p(x+u*Math.cos(angle)+v*Math.sin(angle),y,z+v*Math.cos(angle)-u*Math.sin(angle));
+  for(const end of [-1,1])box(at,0,end*1.41,-1.15,-.28,1.31,.18,0x765035,'wood');
+  const section=(t,i)=>{
+   const w=.49*(1-Math.pow(Math.abs(t),2.55));
+   const phi=i*Math.PI/10;
+   return at(Math.cos(phi)*w,-.205-.19*t**4+.42*Math.sin(phi)*Math.sqrt(w/.49),t*2.65);
+  };
+  for(let j=-12;j<12;j++){
+   const a=j/12,b=(j+1)/12;
+   for(let i=0;i<10;i++)face('paint',hull,[section(a,i),section(b,i),section(b,i+1),section(a,i+1)]);
+   for(const i of [0,5,10])beam(section(a,i),section(b,i),.048,.046,i===5?0x603e2d:0xc59759,'wood');
+  }
+  tag('canoes on shore');
+ }
  // The print shows open grade below weather-stained vertical cladding, with
  // timber piers in shadow. Boards follow the side sheets in native coordinates.
  for(const side of [-1,1])for(let i=0;i<17;i++){const z=-2.72+i*.235;if(z>1.25)continue;const low=.002,hi=.65+.20*random(i,side);
@@ -852,6 +976,53 @@ window.splitRockwoodBuildings=function(T,scene,data,elevation,waterLevel,build){
 };
 window.splitRockwoodBuildings.accepts=data=>data.buildings.some(rockwoodParcel);
 models.moosehead=({scene,world,elevation,face,beam,box,tag,originals})=>{
+ // Work directly from the two native roof slopes of each Rockwood camp.
+ // This excludes replaced parcels and keeps the metalwork fixed at every LOD.
+ scene.traverse(m=>{
+  if(!/^Lakeside (metal|roof)$/.test(m.name))return;
+  const pos=m.geometry.getAttribute('position'),pt=i=>[pos.getX(i),pos.getY(i),pos.getZ(i)];
+  for(let i=0;i+5<pos.count;i+=6){
+   const A=pt(i),B=pt(i+1),C=pt(i+2),D=pt(i+5),mid=lerp(C,D,.5);
+   if(Math.hypot(mid[0]+500,mid[2]-1724)>110||D[1]-A[1]<.5)continue;
+   const span=Math.hypot(...sub(B,A)),run=Math.hypot(...sub(D,A));
+   const at=(u,v,h=0)=>add(lerp(lerp(A,B,u/span),lerp(D,C,u/span),v/run),[0,h,0]);
+   const metal=m.name.endsWith('metal'),trim=metal?0xb0b7b5:0xc9bea8;
+   // Deep boxed verges, rafter tails and a continuous rain channel.
+   for(const u of [.06,span-.06]){
+    beam(at(u,0,-.09),at(u,run,-.09),.14,.24,trim);
+    beam(at(u,0,.045),at(u,run,.045),.16,.06,0x747978,'metal');
+   }
+   beam(at(0,0,-.13),at(span,0,-.13),.13,.19,0x7b7971);
+   beam(at(0,-.08,-.048),at(span,-.08,-.048),.115,.095,0x94968e,'metal');
+   const n=Math.ceil(span/.81);
+   for(let j=0;j<n;j++){
+    const u=(j+.5)*span/n;
+    beam(at(u,.02,-.24),at(u,.52,-.24),.105,.15,0x7d624d,'wood');
+   }
+   if(metal){
+    const count=Math.round(span/.53);
+    // Bent returns leave a dark reveal on one side of each upstand.
+    for(let j=0;j<count;j++){
+     const u=span*j/count,U=u+span/count;
+     const tone=[0x889695,0x919e9e,0x96a1a0,0x899696][Math.floor(4*random(i,j))];
+     face('metal',tone,[at(u,0,.083),at(U,0,.083),at(U,run-.18,.083),at(u,run-.18,.083)]);
+    }
+    for(let j=1;j<count;j++){
+     const u=span*j/count;
+     beam(at(u,.01,.096),at(u,run-.18,.096),.043,.063,0x7c898d,'metal');
+    }
+    tag('Rockwood folded metal panels',count);
+   }else{
+    // Staggered cedar starter course just below the original shingle plane.
+    const count=Math.ceil(span/.23);
+    for(let j=0;j<count;j++){
+     const a=span*j/count,b=span*(j+1)/count-.009,v=-.07-.05*random(i,j);
+     face('paint',j%3===0?0x67605b:0x766f64,[at(a,v,.052),at(b,v,.052),at(b,.04,.025),at(a,.04,.025)]);
+    }
+   }
+   tag('Rockwood boxed eaves');
+  }
+ });
  const state=scene.userData.rockwoodBuildingState;
  // The native generator runs before architecture installation during launch.
  // Retain the complete native scene when called on a pre-existing world.

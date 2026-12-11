@@ -155,6 +155,8 @@
         armor=along>22&&along<515&&Math.abs(across)>10&&Math.abs(across)<41;
         if(along>0&&along<546&&Math.abs(across)<8)return [0,0,0,0,1,1];
       }
+      if(region==='swiss'&&z>=403&&z<=452&&Math.abs(x+855-.68*(z-406)-2.4*Math.sin(.21*(z-406)))<4.6)
+        return [0,0,0,0,1,1];
       const protectedGround=land===7||land===4||land===5||world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z);
       const building=world.buildings?.clearance?.(x,z);
       const outcrop=world.landscape?.outcrops?.clearance(x,z)??-Infinity;
@@ -263,18 +265,22 @@
       let seed=Math.imul(ox+93,219829)^Math.imul(oz-347,803189);
       const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
       const feet=[],grade=[];
-      const num=onPhone?36:58;
+      // Low black-spruce understory, broken up by the existing
+      // moisture bands. Keep the worn camp landing and shore clear.
+      const boreal=region==='labrador';
+      const num=boreal?(onPhone?44:72):(onPhone?36:58);
       for(let row=0;row<num;row++)for(let col=0;col<num;col++){
         const x=(col+rand())*span/num,z=(row+rand())*span/num;
         const u=x/spacing,v=z/spacing,i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
         const reverse=fx+fz>1,sign=reverse?-1:1;
         const k=j*count+i+(reverse?count+1:0),a=k+sign,b=k+sign*count;
         const X=reverse?1-fx:fx,Z=reverse?1-fz:fz;
-        if(Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3])<.31||mask[4*k]>.38||mask[4*k+1]>.41)continue;
+        if(Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3])<(boreal?.20:.31)||mask[4*k]>.38||mask[4*k+1]>(boreal?.79:.41))continue;
         const wooded=mask[4*k+2]>.64;
         const wx=ox+x,wz=oz+z;
         const band=.5+.23*Math.sin(wx*.49+wz*.19)+.20*Math.sin(wz*.41-wx*.23)+.12*Math.sin(wz*1.26+wx*1.18);
-        if(rand()>(wooded?.42:region==='canyon'?.19:1)*(.19+.91*band))continue;
+        if(boreal&&Math.hypot(wx+28,wz-1752)<8.5)continue;
+        if(rand()>(boreal?.95:wooded?.42:region==='canyon'?.19:1)*(.19+.91*band))continue;
         const y=pos[k*3+1],dx=pos[a*3+1]-y,dz=pos[b*3+1]-y;
         if(dx*dx+dz*dz>spacing*spacing*.56)continue;
         const land=landAt(wx,wz);
@@ -282,7 +288,7 @@
         const base=y+dx*X+dz*Z;
         if(world.glacierDistance?.(wx,wz)>0||world.blockVegetationAt?.(wx,wz,base)||
            (world.buildings?.clearance(wx,wz)??-Infinity)>base+.09)continue;
-        const height=(.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
+        const height=(boreal?.26+.68*rand():.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
         feet.push(wx,base,wz,height);
         grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.16+.74*rand()));
       }

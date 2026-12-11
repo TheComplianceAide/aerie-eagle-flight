@@ -107,11 +107,84 @@ window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
     beam('seam',P(u-.806,-.57,y+1.09),P(u-.806,-.57,y+2.54),.055);
     for(const t of [-1.73,1.73])beam('steel',P(u,t,y+.16),P(u,t,roof(u,t)-.30),.16,.18);
   }
+  // Fascia, paired knee braces and the reflective guards on the splitter islands.
+  for(const v of [-depth,depth]){
+    beam('rust',P(-half,v,roof(0,v)-.24),P(half,v,roof(0,v)-.24),.21,.22);
+    beam('coping',P(-half,v,roof(0,v)-.035),P(half,v,roof(0,v)-.035),.24,.085);
+  }
+  for(const u of [-span*.345,0,span*.345]){
+    for(const v of [-1.73,1.73])for(const s of [-1,1]){
+      beam('steel',P(u,v,roof(u,v)-1.48),P(u+s*1.42,v,roof(u,v)-.38),.13,.18);
+    }
+    for(const v of [3.42,10.2]){
+      for(const s of [-1,1]){
+        const x=u+s*(v>4?.31:.69),y=surface(x,v);
+        box('darkMetal',x-.11,x+.11,v-.11,v+.11,y+.08,y+.28);
+        box('sand',x-.082,x+.082,v-.082,v+.082,y+.28,y+1.16);
+        for(const h of [.77,.98])box('coping',x-.09,x+.09,v-.09,v+.09,y+h,y+h+.083);
+      }
+    }
+  }
+  // Stationary visitor vehicles. Fit the body to the grade between the axles.
+  function vehicle(u,v,paint,height){
+    const front=surface(u,v-1.37),back=surface(u,v+1.37);
+    const pt=(x,z,y)=>P(u+x,v+z,front+(back-front)*(z+1.37)/2.74+y);
+    const belt=(w,a,b,y)=>[pt(-w,a,y),pt(w,a,y),pt(w,b,y),pt(-w,b,y)];
+    function panels(key,a,b){
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        face(key,[a[i],a[j],b[j],b[i]]);
+      }
+    }
+    const base=belt(.87,-2.17,2.14,.23),bumper=belt(.93,-2.23,2.21,.42);
+    const sill=belt(.91,-2.11,2.1,.97),glass=belt(.87,-1.29,2.02,1.03);
+    const top=belt(.74,-.53,1.69,height),cap=belt(.69,-.49,1.65,height+.068);
+    panels('interior',base,bumper);panels(paint,bumper,sill);panels(paint,sill,glass);
+    panels('darkGlass',glass,top);panels(paint,top,cap);face(paint,cap);
+    for(let i=0;i<4;i++)beam(paint,glass[i],top[i],.085);
+    for(const s of [-1,1]){
+      for(const z of [.24,1.23])beam('interior',pt(s*.88,z,1.02),pt(s*.75,z,height),.092);
+      beam('interior',pt(s*.58,-.38,height+.1),pt(s*.58,1.51,height+.1),.048,.083);
+      beam('dark',pt(s*.85,-.96,1.1),pt(s*1.08,-.92,1.16),.15,.11);
+      beam('laneRed',pt(s*.54,2.15,.79),pt(s*.91,2.15,.79),.13,.18);
+      beam('coping',pt(s*.51,-2.17,.78),pt(s*.90,-2.17,.78),.12,.13);
+      for(const z of [-1.37,1.37]){
+        const wheel=(w,r,a)=>P(u+s*w,v+z+r*Math.cos(a),surface(u+s*.9,v+z)+.345+r*Math.sin(a));
+        for(let j=0;j<12;j++){
+          const a=j*Math.PI/6,b=(j+1)*Math.PI/6;
+          face('interior',[wheel(.79,.36,a),wheel(.98,.36,a),wheel(.98,.36,b),wheel(.79,.36,b)]);
+          face('interior',[wheel(.98,.36,a),wheel(.98,.22,a),wheel(.98,.22,b),wheel(.98,.36,b)]);
+          face('metal',[wheel(.98,.22,a),wheel(1.01,0,0),wheel(.98,.22,b)]);
+        }
+      }
+    }
+    beam('interior',pt(-.49,-2.22,.61),pt(.49,-2.22,.61),.1,.25);
+    beam('coping',pt(-.18,2.19,.61),pt(.18,2.19,.61),.085,.16);
+  }
+  vehicle(-span*.173,.72,'rust',1.51);
+  vehicle(-span*.173,7.65,'coping',1.71);
+  vehicle(span*.173,2.2,'metal',1.63);
+  for(const u of [-span*.173,span*.173]){
+    const paint=(x,z)=>P(x,z,surface(x,z)+.048);
+    plate('coping',u-1.63,u+1.63,4.49,4.79,(x,z)=>surface(x,z)+.048);
+    plate('coping',u-.14,u+.14,12.7,15.1,(x,z)=>surface(x,z)+.048);
+    face('coping',[paint(u,11.25),paint(u-.83,12.7),paint(u+.83,12.7)]);
+  }
   const annex=ring.slice(0,ring.length-4),annexTop=floor+2.82;
   for(let i=0;i<annex.length;i++){
     const p=annex[i],q=annex[(i+1)%annex.length],w=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    beam('coping',[p[0],annexTop-.03,p[1]],[q[0],annexTop-.03,q[1]],.20,.14);
     face('redBlock',[[p[0],level(...p)-.25,p[1]],[q[0],level(...q)-.25,q[1]],[q[0],annexTop,q[1]],[p[0],annexTop,p[1]]],[[0,0],[w/2.6,0],[w/2.6,1.8],[0,1.8]]);
   }
+  // Shaded cashier-office door and counter on the long east elevation.
+  box('darkMetal',-13.24,-12.18,1.61,1.77,floor-.21,floor+2.26);
+  box('darkGlass',-13.12,-12.30,1.77,1.81,floor+.91,floor+2.12);
+  box('coping',-12.36,-12.31,1.77,1.86,floor+.86,floor+1.17);
+  box('darkGlass',-11.85,-9.47,1.6,1.76,floor+.98,floor+2.18);
+  for(const x of [-11.85,-10.66,-9.47])beam('darkMetal',P(x,1.79,floor+.98),P(x,1.79,floor+2.20),.07);
+  box('coping',-11.93,-9.4,1.61,1.99,floor+.94,floor+1.02);
+  box('steel',-13.51,-9.23,1.61,2.51,floor+2.3,floor+2.42);
+  for(const x of [-13.38,-9.36])beam('darkMetal',P(x,1.69,floor+1.78),P(x,2.40,floor+2.33),.07);
   return {annex,annexTop,top:roof(0,depth),street:{center,axis:[ux,uz],half}};
 };
 

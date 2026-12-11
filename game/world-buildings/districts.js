@@ -536,6 +536,43 @@
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
           for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
         }
+        if(isLodge&&site.name==='Rim Village'){
+          // Trace the two visible rows on the existing aerial photograph.
+          // Vehicle dimensions, paint and occupancy are illustrative.
+          const palette=[0xe2ddd1,0x485863,0xbbad99,0x87382e,0x293d51,0xc0c4be,0x494c43];
+          const lot=(a,b,h=0)=>{
+            const x=-1461+.793*a-.609*b,z=3980+.609*a+.793*b;
+            return [x,world.elevation(x,z)+.55+h,z];
+          };
+          for(let i=-4;i<20;i++){
+            const a=i*3;
+            for(let b=-3;b<12;b+=3){
+              const slab=[lot(a,b),lot(a+3,b),lot(a+3,b+3),lot(a,b+3)];
+              face('paint',slab,0x545659);
+              indexCover([slab[0],slab[1],slab[2]]);
+              indexCover([slab[0],slab[2],slab[3]]);
+            }
+            for(const [l,r] of [[-3,2],[7,12]]){
+              face('paint',[lot(a,l,.045),lot(a+.11,l,.045),lot(a+.11,r,.045),lot(a,r,.045)],0xddd8be);
+              if(i<0||i>=(l<0?19:15)||(i+(l<0?0:3))%7===0)continue;
+              const mid=(l+r)*.5,wide=.87+.04*(i%3),station=(i+2*l)%3!==0;
+              const height=station?1.72:1.42,tone=palette[(i*5+r)%palette.length];
+              const ring=(h,w,s,t)=>[[-w,s],[w,s],[w,t],[-w,t]].map(([x,z])=>lot(a+1.5+x,mid+z,h));
+              const body=(lower,upper,mat,col)=>{
+                for(let j=0;j<4;j++){
+                  const k=(j+1)%4;
+                  face(mat,[lower[j],lower[k],upper[k],upper[j]],col);
+                }
+                face('paint',upper,tone);
+                indexCover([upper[0],upper[1],upper[2]]);
+                indexCover([upper[0],upper[2],upper[3]]);
+              };
+              body(ring(.01,wide-.11,-2,2),ring(.37,wide,-2.16,2.16),'paint',0x2e2d2a);
+              body(ring(.37,wide,-2.16,2.16),ring(.91,wide,-2.15,2.15),'paint',tone);
+              body(ring(.91,wide-.04,-1.84,1.34),ring(height,wide-.15,station?-1.64:-1.05,.68),'glass',0x25353e);
+            }
+          }
+        }
         // Map horizontal landings and pitched porch panels across both
         // physical edges. A wall's height coordinate collapses these to a line.
         function slab(m,points,tint){

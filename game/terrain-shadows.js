@@ -296,7 +296,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       vec3 beam=(builtSun*vec4(p,1.)).xyz*.5+.5;
       float shade=coverAt(beam,0.,.72,.19);
       float contact=.49*coverAt(sky,.5,1.4,.36)+.34*coverAt(sky,.5,5.4,1.3)+.17*coverAt(sky,.5,13.,2.8);
-      return mix(vec3(1.),vec3(.38,.505,.65),shade*builtStrength)*(1.-.38*contact);
+      return mix(vec3(1.),vec3(.32,.435,.57),shade*builtStrength)*(1.-.50*contact);
     }`;
   // The terrain and its transparent relief use the same world-space lookup
   // as the walls. With no free sampler on the fragment stage, interpolate
@@ -397,7 +397,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec4 broad=textureGrad(finishScan,.008+.484*fract(b),.484*dFdx(b),.484*dFdy(b));
           float seam=clamp((close.g-.44)*1.95+(broad.g-.44)*1.48+
                            (close.a-.5)*.85+(broad.a-.5)*.82,-.65,.85);
-          return 1.+seam*${stone?'1.0':'.31'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
+          return 1.+seam*${stone?'1.0':roof?'.58':'.39'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
         }
       `:'';
       const light='builtIrradiance(builtPoint)'+(texture?'*siteFinish(builtPoint)':'');
@@ -427,7 +427,15 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float exposure=smoothstep(.01,.17,length(n.xz));
           float seam=jointProfile(v);
           float gap=jointProfile(run/.32+.5*mod(floor(v),2.));
-          return 1.-exposure*(.48*seam+.23*gap);`:detail==='brick'?`
+          // Staggered shakes have different widths and weathering. Fade
+          // grain as soon as a pixel spans more than one board.
+          float footprint=max(fwidth(run/.32),fwidth(v));
+          vec2 id=floor(vec2(run/.32+.5*mod(floor(v),2.),v));
+          vec3 h=fract(id.xyx*vec3(.1031,.1030,.0973));
+          h+=dot(h,h.yzx+33.33);
+          float grain=fract((h.x+h.y)*h.z)-.5;
+          float variation=grain*(1.-smoothstep(.12,.72,footprint));
+          return 1.-exposure*(.57*seam+.29*gap-.36*variation);`:detail==='brick'?`
           float v=p.y/.098;
           float line=jointProfile(v);
           float bond=jointProfile(run/.246+.50*mod(floor(v),2.));
@@ -461,7 +469,14 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float roof=smoothstep(.32,.88,n.y);
           float edge=mix(.18,.72,roof)*fresnel;
           response+=vec3(.11,.16,.21)*edge*builtStrength;
-          response+=diffuse*lit*vec3(.51,.26,.092)*builtStrength;`}
+          // Indirect blue skylight is strongest on upward-facing surfaces.
+          // Exposed roofs bleach less where the pitch turns away from the sun.
+          float exposure=.5+.5*n.y;
+          response*=mix(vec3(.54,.62,.70),vec3(.94,.955,.97),exposure);
+          response+=diffuse*lit*vec3(.48,.23,.08)*builtStrength;
+          // Keep directional detail in pale siding in afternoon light.
+          vec3 excess=max(vec3(0.),response-.55);
+          response-=excess*excess/(excess+.68);`}
           response+=vec3(1.,.75,.46)*shine*lit*${glazing?'1.47':'.23'}*builtStrength;
           return mix(base,response,attenuation);
         }

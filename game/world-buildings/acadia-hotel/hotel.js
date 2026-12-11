@@ -102,9 +102,73 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
   for(const s of [18.69,31.94])for(const [a,b] of [[-3.86,1.82],[1.82,9.0]])face(paint,[[s,a,10.31],[s,b,10.31],[s,b,profile('v',parts[4][3],s,b)-.11],[s,a,profile('v',parts[4][3],s,a)-.11]],0xa3a3a1);
   // A few small warm porch luminaires follow the occupied hotel's documented street entrance.
   for(const [u,v,h] of [[19.05,-8.21,2.19],[23.03,-8.21,2.19],[25.1,-3.91,2.57],[29.53,-3.91,2.57]])face(warm,[[u-.06,v,h-.12],[u+.06,v,h-.12],[u+.06,v,h+.12],[u-.06,v,h+.12]],0xffe3aa);
-  for(const [m,b] of bags){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,m);mesh.name='Acadia Hotel · architecture';root.add(mesh);}
+  // A reconstructed approach between the museum and the two hotel doors.
+  // Keep each light tied to the model so banking never moves a highlight.
+  const pavement=mat({roughness:.81}),lamps=[];
+  function grade(u,v){
+    const [x,,z]=P(u,v,0);
+    // Meet the district photograph past the last streetlight.
+    const taper=Math.min(1,Math.max(0,(Math.abs(u-9)-25)/5));
+    return world.elevation(x,z)-y0+.48-.42*taper;
+  }
+  function paving(u,v,b,w,h,tint){
+    const pt=(a,c)=>[a,c,grade(a,c)+h];
+    face(pavement,[pt(u,v),pt(u,w),pt(b,w),pt(b,v)],tint);
+  }
+  for(let i=-11;i<20;i++){
+    const a=i*2;
+    for(let lane=0;lane<6;lane++)paving(a,-21+1.5*lane,a+2,-19.5+1.5*lane,0,0x585652);
+    for(const edge of [-12,-21]){
+      const dir=edge===-12?1:-1;
+      paving(a,edge,a+2,edge+dir*2.4,.04,0x4c453b);
+      paving(a+.025,edge,a+1.975,edge+dir*2.4,.085,i%3?0xaea290:0xb3aa9e);
+      beam([a,edge,grade(a,edge)],[a+2,edge,grade(a+2,edge)],.19,.21,0xb4af9f,pavement);
+    }
+    if(i%3===0&&i!==0)paving(a,-16.55,a+1.85,-16.41,.035,0xcda973);
+  }
+  for(let j=0;j<10;j++)paving(.34,-20.8+j*.88,3.76,-20.33+j*.88,.045,0xd0cdc1);
+  for(const [a,b,end] of [[.37,3.49,-.14],[18.82,23.46,-8.07],[24.36,30.48,-7.06]]){
+    const N=Math.ceil((end+9.6)/1.4);
+    for(let j=0;j<N;j++)paving(a,-9.6+j*(end+9.6)/N,b,-9.6+(j+1)*(end+9.6)/N,.065,0x9e9485);
+  }
+  for(const [u,v] of [[-16,-21.5],[-5,-11.45],[9,-21.5],[16,-11.45],[32,-11.45]]){
+    const y=grade(u,v),at=h=>[u,v,h+y];
+    for(const [lo,hi,d] of [[0,.52,.34],[.52,3.47,.117],[3.47,3.6,.42],[4,4.1,.61],[4.1,4.24,.23]])
+      beam(at(lo),at(hi),d,d,0x373534,metal);
+    beam(at(3.6),at(4),.39,.39,0xffdd99,warm);
+    for(const s of [-.21,.21])for(const t of [-.21,.21])
+      beam([u+s,v+t,y+3.6],[u+s,v+t,y+4],.036,.036,0x302e29,metal);
+    lamps.push([u,v,y+3.8]);
+    floor(u-.21,v-.21,u+.21,v+.21,y+4.24,0x373534);
+  }
+  // Bake direct light on the stone and siding only. No transparent sprites.
+  for(const [u,v,h] of [[2,-.33,3.12],[19,-8.4,2.3],[23,-8.4,2.3],[27,-4.3,2.6]]){
+    lamps.push([u,v,h]);
+    beam([u,v,h-.15],[u,v,h+.15],.2,.2,0xffdfa1,warm);
+  }
+  const lights=lamps.map(p=>P(...p));
+  function lamplight(m,g,b){
+    if(m!==pavement&&m!==paint)return;
+    const level=[];
+    for(let i=0;i<b.p.length;i+=3){
+      let e=0;
+      for(const [x,y,z] of lights){
+        const d=(b.p[i]-x)**2+(b.p[i+1]-y)**2+(b.p[i+2]-z)**2;
+        e+=Math.max(0,1-d/132)**2*(m===pavement?21:5)/(3+d);
+      }
+      level.push(e);
+    }
+    g.setAttribute('lampEnergy',new T.Float32BufferAttribute(level,1));
+    m.onBeforeCompile=s=>{
+      s.vertexShader='attribute float lampEnergy; varying float lightPool;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlightPool=lampEnergy;');
+      s.fragmentShader='varying float lightPool;\n'+s.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight+=diffuseColor.rgb*vec3(1.,.50,.19)*lightPool;\n#include <opaque_fragment>');
+    };
+  }
+  for(const [m,b] of bags){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));lamplight(m,g,b);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,m);mesh.name=m===pavement?'Bar Harbor pavement':'Acadia Hotel · architecture';root.add(mesh);}
   scene.add(root);let enabled=true;
-  function clearance(x,z){if(!enabled||x<-1400||x>-1343||z<-7433||z>-7373)return -Infinity;const dx=x-ox,dz=z-oz,u=dx*ux+dz*uz,v=dx*vx+dz*vz;let best=-Infinity;
+  function clearance(x,z){if(!enabled||x<-1416||x>-1343||z<-7443||z>-7373)return -Infinity;const dx=x-ox,dz=z-oz,u=dx*ux+dz*uz,v=dx*vx+dz*vz;let best=-Infinity;
+    if(u>=-22&&u<=40&&v>=-23.4&&v<=-9.6)best=y0+grade(u,v)+.11;
     for(const [a,b,c] of tri){const ab=b[0]-a[0],av=b[1]-a[1],bc=c[0]-a[0],bv=c[1]-a[1],det=ab*bv-av*bc;if(Math.abs(det)<.00001)continue;const x0=u-a[0],z0=v-a[1],m=(x0*bv-z0*bc)/det,n=(ab*z0-av*x0)/det;
       if(m>=0&&n>=0&&m+n<=1)best=Math.max(best,y0+a[2]+m*(b[2]-a[2])+n*(c[2]-a[2]));}return best;}
   return {stats:{buildings:2,property:'Acadia Hotel',osmRelation:data.relation,outerWays:data.components.map(o=>o.way),innerWays:0,roofParts:parts.length,windows,footprintOverlap:data.refinedOverlapWithCandidate},clearance,setEnabled(on){enabled=!!on;root.visible=enabled;},dispose(){enabled=false;root.removeFromParent();root.traverse(o=>o.geometry?.dispose());for(const m of [paint,glass,litGlass,softGlass,roof,metal,warm])m.dispose();roofMap.dispose();}};

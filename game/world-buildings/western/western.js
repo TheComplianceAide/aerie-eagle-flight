@@ -592,6 +592,31 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     function jettySection(pts,shade,uv){
       face(woodBoards,pts,shade,uv);
     }
+    // Reconstructed timber access between the two waterside cabins and
+    // mapped pier 650238334. The walls, landings and pier set the end levels.
+    function landing(a,b,width,outward=null){
+      const f=wallFrame([a[0],a[2]],[b[0],b[2]],0,0),L=f.L,w=width/2;
+      const P=(u,d,h=0)=>f.pt(u,a[1]+(b[1]-a[1])*u/L+h,d);
+      const boards=Math.ceil(L/.22),bays=Math.ceil(L/2.1);
+      for(let k=0;k<boards;k++){
+        const u=L*k/boards,v=L*(k+1)/boards;
+        jettySection([P(u,-w),P(u,w),P(v,w),P(v,-w)],[0xa98f70,0x97826a,0xb29b7f,0xa18a73,0xad977d][k%5],
+          [[0,k*.13],[width*.58,k*.13],[width*.58,(k+1)*.13],[0,(k+1)*.13]]);
+      }
+      for(const side of [-1,1]){
+        const rail=!outward||side*(outward.nx*f.nx+outward.nz*f.nz)>0,d=side*(w-.08);
+        plank(woodBoards,P(0,d,-.15),P(L,d,-.15),.15,.27,0x725843);
+        for(let k=0;k<=bays;k++){
+          const u=.09+(L-.18)*k/bays,p=P(u,d),ground=Math.min(p[1]-.35,world.elevation(p[0],p[2])-.22);
+          plank(woodBoards,[p[0],ground,p[2]],P(u,d,rail?.98:-.17),.155,.155,0x82664d);
+          if(k<bays&&ground<p[1]-1.0){
+            plank(woodBoards,P(u,d,-1.02),P(u+(L-.18)/bays,d,-.26),.12,.14,0x896f52);
+          }
+        }
+        if(rail)for(const h of [.43,.95])plank(woodBoards,P(0,d,h),P(L,d,h),.115,.09,0xba9e79);
+      }
+      for(const u of [.077,L-.077])plank(woodBoards,P(u,-w,-.15),P(u,w,-.15),.15,.255,0x82694d);
+    }
     for(const [i,b] of island.buildings.entries()){
       const ring=b.ring,cx=sum(ring,0),cz=sum(ring,1),isCabin=b.kind==='cabin',floor=b.floor;
       const trim=isCabin?chalk:0xd9d6c8,camber=(x,z)=>softRoof(x,z,b);
@@ -608,8 +633,20 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       record('Sakrisøy · '+b.kind+' '+b.id,b.kind,cx,b.eave,cz,Math.max(...fs.map(f=>f.L)));
       if(isCabin)groupCounters.cabins++;else groupCounters.houses++;
       for(const tri of triangles){
-        const roofTint=isCabin?[0xbcb9ae,0xc4c0b6,0xadaeab,0xb4b0a5][i%4]:work?0x9ea3a0:0xb4b5b0;
+        const roofTint=isCabin?[0x666c70,0x787672,0x8b8980,0x585f61][i%4]:work?0x7c8281:0x868985;
         face(work?localRoof.metal:localRoof.slate,tri,roofTint,tri.map(([x,y,z])=>[((x-rx)*(-nz)+(z-rz)*nx)/2.1,((x-rx)*nx+(z-rz)*nz)/1.9]));
+      }
+      if(isCabin&&!b.mesh){
+        const cuts=[];
+        for(let j=0;j<ring.length;j++){
+          const [x,z]=ring[j],[X,Z]=ring[(j+1)%ring.length];
+          const a=(x-rx)*nx+(z-rz)*nz,c=(X-rx)*nx+(Z-rz)*nz;
+          if((a<0)===(c<0))continue;
+          const t=a/(a-c);
+          cuts.push([x+t*(X-x),b.eave+b.rise+.012,z+t*(Z-z)]);
+        }
+        cuts.sort((a,c)=>(a[2]-c[2])*nx-(a[0]-c[0])*nz);
+        for(let k=1;k<cuts.length;k+=2)plank(metal,cuts[k-1],cuts[k],.23,.095,0x474d4d);
       }
       const front=fs.map((f,j)=>[j,isCabin?f.nx*(b.shore?.[0]||0)+f.nz*(b.shore?.[1]||0)+.02*Math.min(12,f.L):f.L]).filter(([j])=>fs[j].L>2.0).sort((a,c)=>c[1]-a[1])[0]?.[0]??0;
       for(let j=0;j<fs.length;j++){
@@ -644,6 +681,34 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         }
         if(f.L<2.65)continue;
         const count=Math.max(1,Math.floor(f.L/(work?5.0:2.95))),h=b.eave-floor,W=isCabin?.87:1.04,H=isCabin?.98:1.15;
+        if(isCabin&&h>.45){
+          for(const u of [.08,f.L-.08])bar(paint,f,u,floor,.16,h-.14,.012,.054,trim);
+          bar(woodBoards,f,f.L/2,floor-.045,f.L,.14,.008,.052,0x614735);
+          const mid=f.pt(f.L/2,0),rise=ceiling(mid[0],mid[2])-b.eave;
+          if(j!==front&&rise>1.15&&f.L>4.3)fitting(f,f.L/2,b.eave+.04,.62,Math.min(.78,rise-.37),trim,{deep:true});
+          if(rise<.14&&f.L>4){
+            plank(metal,f.pt(0,b.eave-.17,.255),f.pt(f.L,b.eave-.17,.255),.13,.105,0x444846);
+            plank(metal,f.pt(.26,floor+.13,.092),f.pt(.26,b.eave-.36,.092),.082,.082,0x505554);
+            plank(metal,f.pt(.26,b.eave-.36,.092),f.pt(.26,b.eave-.17,.255),.082,.082,0x505554);
+          }
+          if(b.id===171958113&&j===2){
+            const start=f.pt(0,floor-.06,1),end=f.pt(f.L+1.27,floor-.06,1);
+            // Outside rail faces the channel, leaving the return open to the veranda.
+            landing(start,end,2,f);
+            landing(start,f.pt(-7.98,2.69,1),1.5);
+            for(const height of [.37,.89]){
+              plank(woodBoards,f.pt(f.L+1.19,floor+height,.09),f.pt(f.L+1.19,floor+height,1.92),.105,.092,0xb69b78);
+            }
+            // The ring sits just outside a railing post, fastened to the upper rail.
+            const ringPoint=(k,t)=>{
+              const angle=k*Math.PI/12,profile=t*Math.PI/3,r=.304+.073*Math.cos(profile);
+              return f.pt(.09+(f.L+1.09)*.75+r*Math.cos(angle),floor+.51+r*Math.sin(angle),2.08+.073*Math.sin(profile));
+            };
+            for(let k=0;k<24;k++)for(let t=0;t<6;t++){
+              face(paint,[ringPoint(k,t),ringPoint(k+1,t),ringPoint(k+1,t+1),ringPoint(k,t+1)],(k+1)%6<2?chalk:0xe34c1b);
+            }
+          }
+        }
         for(let k=0;k<count;k++){
           const u=(k+.5)*f.L/count;
           if(j===front&&k===Math.floor(count/2)){door(f,u,floor+.01,work?Math.min(3.3,.58*f.L):.91,Math.min(work?2.78:1.98,h-.1),trim,work);continue;}
@@ -654,10 +719,14 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           const u=f.L/2,P=f.pt(u,0),gh=ceiling(P[0],P[2])-b.eave;
           if(gh>1.0)fitting(f,u,b.eave+.04,.56,Math.min(.73,gh-.26),trim);
           if(b.wet<6.2){
-            const span=Math.min(f.L,9),a=(f.L-span)/2,b0=(f.L+span)/2,depth=1.27;
+            const span=b.id===171958113?f.L:Math.min(f.L,9),a=(f.L-span)/2,b0=(f.L+span)/2,depth=1.27;
             jettySection([f.pt(a,floor-.06,0),f.pt(b0,floor-.06,0),f.pt(b0,floor-.06,depth),f.pt(a,floor-.06,depth)],0xc3a17d,[[0,0],[span*.6,0],[span*.6,1],[0,1]]);
             for(let k=0;k<=Math.ceil(span/2.4);k++){const u=a+span*k/Math.ceil(span/2.4),p=f.pt(u,0,depth-.07);plank(woodBoards,f.pt(u,Math.min(floor-.10,world.elevation(p[0],p[2])-.19),depth-.07),f.pt(u,floor+.88,depth-.07),.125,.125,0xa68e72);}
-            for(const h of [.38,.84])plank(woodBoards,f.pt(a,floor+h,depth-.07),f.pt(b0,floor+h,depth-.07),.09,.10,0xc1a98a);
+            plank(woodBoards,f.pt(a,floor-.21,depth-.08),f.pt(b0,floor-.21,depth-.08),.15,.26,0x725843);
+            const access=b.id===171958116;
+            if(access)landing(f.pt(u,floor-.06,depth),f.pt(u,2.69,depth+4.94),1.35);
+            const runs=access?[[a,a+span/3],[b0-span/3,b0]]:[[a,b0]];
+            for(const [lo,hi] of runs)for(const h of [.38,.84])plank(woodBoards,f.pt(lo,floor+h,depth-.07),f.pt(hi,floor+h,depth-.07),.09,.10,0xc1a98a);
           }
         }
       }

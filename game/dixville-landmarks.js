@@ -127,8 +127,113 @@ float roadStripe(float x,float a,float b,float px){
     bounds(x,z,2*r,2*r,0,y+h+r*.88);
   }
   // Dix House has a long white lake-facing verandah. Hampshire House turns southeast at the eastern end.
-  wing(-245,-340,113,16,-.099,13.1,4.5,false,true);
-  wing(-236,-353,42,11,1.455,12.3,4.2);wing(-255,-330,32,15,1.47,12.5,4);
+  const dixHouse=wing(-245,-340,113,16,-.099,13.1,4.5,false,true);
+  const northWing=wing(-236,-353,42,11,1.455,12.3,4.2);wing(-255,-330,32,15,1.47,12.5,4);
+  // Carriage side of Dix House. The gallery and grounds are interpretive
+  // details following the existing wings and the mapped carriage drive.
+  function carriageCourt(){
+    const {f}=dixHouse;
+    const local=(x,z)=>(u,h,v)=>f(x+u,h,z+v);
+    const register=(u,v,w,d,h)=>{
+      const [x,top,z]=f(u,h,v);bounds(x,z,w,d,-.099,top);
+    };
+    for(const [lo,hi] of [[-46,-1],[16,44]]){
+      const center=(lo+hi)/2,width=hi-lo,porch=local(center,-9.89);
+      block(porch,width,4,-3,.71,granite);
+      block(porch,width+.36,4.31,3.61,3.99,trim);
+      block(porch,width+.46,4.38,6.78,7.19,trim);
+      hip(porch,width,4.33,7.19,1.4,roof);
+      register(center,-9.89,width+.91,5.24,8.59);
+      const bays=Math.round(width/3.8);
+      for(let j=0;j<=bays;j++){
+        const u=lo+j*width/bays,post=local(u,-11.57);
+        block(post,.39,.42,.65,6.85,trim);
+        for(const h of [.73,4.02]){
+          block(post,.62,.59,h,h+.37,trim);
+          block(post,.70,.60,h+2.43,h+2.84,trim);
+        }
+        if(j===bays)continue;
+        const bay=width/bays,rail=local(u+bay*.5,-11.57);
+        for(const h of [.76,4.02]){
+          block(rail,bay,.16,h+.86,h+1.02,trim);
+          block(rail,bay,.14,h+.08,h+.19,trim);
+          for(let k=1;k<9;k++)block(local(u+k*bay/9,-11.57),.084,.105,h+.16,h+.88,trim);
+        }
+      }
+      for(let u=lo+3;u<hi-2;u+=6.5){
+        const dormer=local(u,-5.76);
+        block(dormer,2.65,3.92,13.48,15.81,siding);
+        hip(dormer,2.75,3.91,15.81,1.03,roof);
+      }
+    }
+    for(const u of [-39,-16,23,42]){
+      const chimney=local(u,-1.48);
+      block(chimney,1.91,1.52,15,19.45,granite);
+      block(chimney,2.23,1.79,19.45,19.81,trim);
+      block(chimney,1.78,1.41,19.81,20.05,shadow);
+      register(u,-1.48,2.24,1.80,20.05);
+    }
+    // North wing porte-cochere with a clear span under its hipped roof.
+    const port=(u,h,v)=>northWing.f(-24.45+v,h,-u);
+    for(const s of [-1,1])for(const t of [-1,1]){
+      const pier=(u,h,v)=>port(5.25*s+u,h,2.76*t+v);
+      block(pier,1.05,1.05,-3,1.55,granite);
+      block(pier,.73,.73,1.55,5.1,trim);
+      block(pier,1.23,1.23,4.73,5.1,trim);
+    }
+    block(port,12.61,7.84,5.10,5.52,trim);
+    hip(port,12.8,7.87,5.52,3.06,roof);
+    const [px,py,pz]=port(0,8.58,0);
+    bounds(px,pz,13.71,8.78,1.455-Math.PI/2,py);
+
+    // Stone-edged oval garden and connecting walks between the west drive
+    // and the carriage entrance. Each cross-section samples the local grade.
+    const walk=material(0xe6cfac,pavement.map);
+    const leaves=[material(0x455531),material(0x6d7036),material(0xac5724),material(0x813c23)];
+    const at=(x,z,h)=>[x,ground(x,z)+h,z];
+    function planting(x,z,r,h,t){
+      const base=ground(x,z),rim=[],top=[];
+      for(let i=0;i<9;i++){
+        const a=i*Math.PI*2/9,dx=Math.cos(a)*r,dz=Math.sin(a)*r*.89;
+        rim.push([x+dx,base-.31,z+dz]);
+        top.push([x+dx*.78,base+h*(.61+.13*Math.cos(i*5+x)),z+dz*.78]);
+      }
+      for(let i=0;i<9;i++){
+        const n=(i+1)%9;
+        face(leaves[t],rim[i],rim[n],top[n],top[i]);
+        tri(leaves[t],top[i],top[n],[x+.17*r,base+h,z]);
+      }
+      bounds(x,z,2*r,1.8*r,0,base+h);
+    }
+    function path(n,row){
+      let last=row(0);
+      for(let i=1;i<=n;i++){
+        const next=row(i/n);
+        face(walk,last[0],next[0],next[1],last[1],.48,1.1);
+        for(const j of [0,1])face(granite,last[j],next[j],next[j+2],last[j+2]);
+        last=next;
+      }
+    }
+    const oval=(a,o,h)=>at(-279+(19+o)*Math.cos(a),-374+(12+o)*Math.sin(a),h);
+    path(84,t=>[oval(t*2*Math.PI,-1.48,.21),oval(t*2*Math.PI,1.48,.21),oval(t*2*Math.PI,-1.48,-.42),oval(t*2*Math.PI,1.48,-.42)]);
+    for(let i=0;i<52;i++){
+      const a=i*Math.PI/26;
+      if(Math.abs(Math.sin(a))<.23)continue;
+      const [x,,z]=oval(a,-3.03,0);
+      planting(x,z,1.28,1.27+.19*Math.sin(5*a),i%7===0?1:0);
+    }
+    for(let i=0;i<20;i++){
+      const a=i*Math.PI/10;
+      planting(-279+9.7*Math.cos(a),-374+4.2*Math.sin(a),1.74,1.51+.45*Math.sin(3*a),i%3===0?3:2);
+    }
+    for(const [x0,z0,x1,z1] of [[-299.4,-374,-310,-383],[-258.6,-374,-242,-377.4]]){
+      path(12,t=>{
+        const x=x0+t*(x1-x0),z=z0+t*(z1-z0);
+        return [at(x,z-1.46,.23),at(x,z+1.46,.23),at(x,z-1.46,-.4),at(x,z+1.46,-.4)];
+      });
+    }
+  }
+  carriageCourt();
   const hampshireRoof=window.makeDixvilleHampshireHouse(T,{material,image,tri,face,block,scene});
   const haleRoof=window.makeDixvilleHale(T,{material,image,tri,face,block,frame,detail,elevation});
   const entry=frame(-243,elevation(-243,-333),-333,-.10);

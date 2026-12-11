@@ -11,7 +11,7 @@ window.installAhwahnee = async function installAhwahnee(T,root,world,record,grou
   for(const tex of [granite,wood,shingles])tex.wrapS=tex.wrapT=T.RepeatWrapping;
   const [cx,cz]=survey.origin,group=new T.Group();group.name='The Ahwahnee · measured wings and granite piers';group.position.set(cx,ground,cz);root.add(group);
   const bins=new Map(),tint=new T.Color(),cells=new Map(),gridSize=7;
-  const color={stone:0xdfddd1,wood:0xb2885c,roof:0xa89d89,trim:0x513c2a,glass:0xf0e8d7,cap:0x937e63};
+  const color={stone:0xdfddd1,wood:0x98704e,roof:0x877867,trim:0x513c2a,glass:0xf0e8d7,cap:0x937e63};
   function face(material,points,uv,col=color[material]){
     if(!bins.has(material))bins.set(material,{p:[],u:[],c:[]});const bin=bins.get(material);tint.setHex(col);
     for(const i of points.length===3?[0,1,2]:[0,1,2,0,2,3]){
@@ -90,7 +90,18 @@ window.installAhwahnee = async function installAhwahnee(T,root,world,record,grou
     const woodBase=Math.max(0,Math.min(a[1],b[1],la+3.1,lb+3.1));
     face('wood',[p(0,la,0),p(len,lb,0),p(len,b[1],0),p(0,a[1],0)],boxUV(len,Math.max(a[1]-la,b[1]-lb)));
     if(outer&&woodBase>.75)face('stone',[p(0,la,.016),p(len,lb,.016),p(len,woodBase,.016),p(0,woodBase,.016)],boxUV(len,woodBase+.5,2.25));
-    if(len>.6)cornice(p,len,a[1],b[1],-.27,-.07,-.04,.62,'wood');
+    if(len>.6){
+      cornice(p,len,a[1],b[1],-.4,-.13,-.04,.62,'wood');
+      cornice(p,len,a[1],b[1],-.15,.04,-.08,.70,'trim');
+      // Deep rafter ends and dark underside under the measured eaves.
+      face('trim',[p(0,a[1]-.4,0),p(len,b[1]-.4,0),p(len,b[1]-.4,.62),p(0,a[1]-.4,.62)],boxUV(len,.62));
+      if(outer)for(let u=.45;u<len-.1;u+=1.05){
+        const h=a[1]+u/len*(b[1]-a[1]);
+        panel(p,'wood',u-.095,u+.095,h-.52,h-.21,.73,0x84542c);
+        for(const x of [u-.095,u+.095])
+          face('trim',[p(x,h-.87,0),p(x,h-.52,.73),p(x,h-.21,.73),p(x,h-.21,0)],boxUV(.73,.4));
+      }
+    }
     if(!outer&&len>3.1){
       const count=Math.max(1,Math.floor(len/3.3)),low=Math.max(la,lb),high=Math.min(a[1],b[1]);
       for(let y=Math.ceil((low+.3)/3.3)*3.3+.62;y+1.65<high-.18;y+=3.3)for(let i=0;i<count;i++)windowBay(p,(i+.5)*len/count,Math.min(.92,len/count*.29),y,y+1.62,false,i+Math.round(y));
@@ -108,8 +119,14 @@ window.installAhwahnee = async function installAhwahnee(T,root,world,record,grou
       const firstTop=grand?Math.min(top-.50,5.70):Math.min(2.80,top-.40);
       windowBay(p,u,half,grand?.42:.88,firstTop,grand,i+j);
       for(let y=grand?6.45:4.0;y+1.65<top-.15;y+=3.24)windowBay(p,u,Math.min(.98,half),y,y+1.64,false,i+j*3+Math.round(y));
+      // Continue the projecting stone ribs up the tower. Timber
+      // lintels emphasize the setbacks between successive guest floors.
+      if(top>9){
+        for(let y=grand?6.18:3.66;y<top-.5;y+=3.24)
+          cornice((x,h,d)=>p(u-bay*.5+x,h,d),bay,y,y,-.23,.02,.04,.32,'trim');
+      }
       const eps=.34,edge=j*bay+eps,edgePoint=p(edge,0,-.48),edgeTop=roof(edgePoint[0],edgePoint[2]);
-      if(Number.isFinite(edgeTop)){pier(p,edge,-.34,Math.min(edgeTop-.27,grand?5.9:j%2?3.6:8.0),Math.min(.52,bay*.13));}
+      if(Number.isFinite(edgeTop)){pier(p,edge,-.34,Math.min(edgeTop-.27,j%3===0?edgeTop-.27:grand?5.9:j%2?3.6:8.0),Math.min(.52,bay*.13));}
     }
   }
   // The five-sided solarium overlooks the southern meadow. Its six flared
