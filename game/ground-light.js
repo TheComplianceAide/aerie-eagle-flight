@@ -30,6 +30,60 @@ window.aerieGroundLight=`
     tone=colour.rgb*2.;
     shading=vec3((normal.rg*2.-1.)*direction,normal.b);
   }
+  // The scan atlas packs displacement above the normal and ambient occlusion
+  // row. Project the sun onto each scan plane before testing its horizon. Use
+  // the unfolded footprint, even across a mirrored boundary or a deep gully.
+  vec4 groundSample(vec2 q,float slot,vec2 dx,vec2 dy){
+    vec2 atlas=groundScanRect.xy+(vec2(slot,0.)+aerieScanUV(q))*groundScanRect.zw;
+    vec2 scale=(1.-2.*mod(floor(q),2.))*.99*groundScanRect.zw;
+    return textureGrad(landscapeSheet,atlas,dx*scale,dy*scale);
+  }
+  vec3 groundShelf(vec2 q,float slot,vec2 light,float elevation){
+    vec2 dx=dFdx(q),dy=dFdy(q);
+    vec4 local=groundSample(q,slot,dx,dy);
+    vec2 stepUV=light/max(.20,length(light))*.034;
+    float front=groundSample(q+stepUV,slot,dx,dy).a;
+    float behind=groundSample(q-stepUV,slot,dx,dy).a;
+    float depth=(front-local.a)/.73;
+    float normal=(behind-front)/.73;
+    float occluded=smoothstep(.015,.26,depth-.21*max(.0,elevation));
+    float sunlit=smoothstep(-.16,.31,elevation);
+    float sky=clamp(1.+1.45*(local.a-.5*(front+behind)),.56,1.28);
+    float shade=mix(.68,1.,sky)*mix(1.,clamp(1.+normal*1.85-.65*occluded,.34,1.63),sunlit);
+    vec3 tone=clamp(2.*local.rgb,.32,1.72);
+    // Suppress both subpixel changes and bleed from the adjacent atlas rows.
+    float footprint=max(length(dx),length(dy));
+    float resolved=1.-smoothstep(.028,.115,footprint);
+    return mix(vec3(1.),tone*shade,resolved);
+  }
+  vec3 aerieTalus(vec3 base,vec3 p,vec3 n,vec3 sun,float closure,float shore,float protect,float d){
+    float visibility=smoothstep(33.,151.,d)*(1.-smoothstep(2300.,7700.,d))*protect;
+    if(groundScanRect.z<=0.||visibility<.002)return base;
+    float steep=1.-smoothstep(.39,.91,n.y);
+    float slope=max(steep,shore*.65);
+    float cosine=dot(sun,n);
+    vec2 warp=vec2(sin(.017*p.z+.023*p.x),cos(.011*p.x-.028*p.z));
+    mat2 turn=mat2(.8,-.6,.6,.8);
+    vec2 flatUV=turn*p.xz+warp*3.6;
+    vec3 soil=groundShelf(flatUV/(64.+.57*groundScanMetres.z),2.,turn*sun.xz,cosine);
+    vec3 gravel=groundShelf((p.xz+warp.yx*6.1)/(.75*groundScanMetres.y+139.),1.,sun.xz,cosine);
+    vec3 grain=mix(soil,gravel,clamp(.25+.52*slope+.32*smoothstep(340.,1600.,d),0.,1.));
+    if(steep>.001){
+      // World-locked side projections. Keep vertical bedding on the wall as
+      // the surface bends around the viewer, with no dominant-axis switch.
+      vec2 width=vec2(126.,99.);
+      #ifdef LANDSCAPE_SANDSTONE
+        width=vec2(164.,64.);
+      #endif
+      vec3 east=groundShelf((vec2(p.z,-p.y)+warp*2.)/width,0.,vec2(sun.z,-sun.y),cosine);
+      vec3 north=groundShelf((vec2(-p.x,-p.y)-warp.yx*2.)/width,0.,vec2(-sun.x,-sun.y),cosine);
+      grain=mix(grain,mix(north,east,n.x*n.x/max(.001,1.-n.y*n.y)),steep);
+    }
+    float l=dot(grain,vec3(.23,.62,.15));
+    vec3 lit=base*clamp(mix(vec3(l),grain,.44)*(.55+.45*l),.32,2.12);
+    float weight=visibility*(1.-.72*closure);
+    return mix(base,lit,weight);
+  }
   vec3 aerieRelightGround(vec3 old,vec3 p,vec3 n,vec3 sun,vec3 previousLight,vec3 raw,float coverage,
                          float protectedWeight,float woody,float closure,float shore,float distanceToEye){
     if(coverage<.001||groundFarRect.z<=0.)return old;

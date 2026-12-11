@@ -411,6 +411,7 @@
       ground=localSurface(ground,p,n,closure,cliff,woody,protection,d);
       ground=landformRelief(ground,p,n,sun,closure,cliff,woody,protection,d);
       ground=surveyedDistance(ground,p,n,sun,protection);
+      ground=aerieTalus(ground,p,n,sun,closure,shore,coverage*protection,d);
       ground=brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
       ground=hillsideLight(p,n,sun,ground,max(woody,closure),protection,d);
       return woodedSlope(ground,p,n,sun,coverage*closure*protection,d);

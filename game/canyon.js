@@ -218,27 +218,41 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
     // reflected ray through the registered survey, then refine the first crossing.
     vec3 canyonReflection(vec3 origin,vec3 ray,float footprint){
       vec3 sky=skyColor(ray);
-      float walk=3.5, previous=0.;
+      // At altitude a pixel receives rays from both sides of the
+      // reflected rim. Track the greatest angular coverage along the ray
+      // rather than switching the entire pixel at the first occlusion.
+      float spread=mix(.005,.124,smoothstep(.45,8.,footprint));
+      float walk=3.5, previous=0., coverage=0., nearest=0., crossing=0.;
       for(int i=0;i<24;i++){
         vec3 q=origin+ray*walk;
-        if(max(abs(q.x),abs(q.z))>3195. || q.y>610.)break;
-        if(groundHeight(q.xz)>q.y){
+        float extent=max(abs(q.x),abs(q.z));
+        if(extent>3195. || q.y>610.)break;
+        float gap=groundHeight(q.xz)-q.y;
+        float width=max(.045,walk*spread);
+        float fraction=smoothstep(-width,width,gap);
+        // The finite survey ends mid-wall on the western reach. Fade
+        // distant hits there to avoid reflecting a square survey edge.
+        fraction*=1.-smoothstep(2840.,3195.,extent);
+        if(fraction>coverage){coverage=fraction;nearest=walk;}
+        if(gap>0. && crossing==0.){
           float lo=previous,hi=walk;
           for(int j=0;j<5;j++){
             float mid=(lo+hi)*.5;
             vec3 v=origin+ray*mid;
             if(groundHeight(v.xz)>v.y)hi=mid;else lo=mid;
           }
-          vec2 hit=origin.xz+ray.xz*hi;
-          // A grazing pixel covers more reflected wall as the ray travels farther.
-          vec2 hitUv=vec2(hit.x,-hit.y)/6400.+.5;
-          float mip=clamp(log2(1.+footprint*(1.+hi*.009))-.45,0.,4.);
-          vec3 wall=textureLod(bankRadiance,hitUv,mip).rgb;
-          return mix(wall,sky,1.-exp(-hi*.00012));
+          crossing=hi;
         }
+        if(coverage>.999)break;
         previous=walk;walk=walk*1.29+3.5;
       }
-      return sky;
+      if(coverage<=0.)return sky;
+      float reach=crossing>0.?crossing:nearest;
+      vec2 hit=origin.xz+ray.xz*reach;
+      vec2 hitUv=vec2(hit.x,-hit.y)/6400.+.5;
+      float mip=clamp(log2(1.+footprint*(1.+reach*.009))-.45,0.,4.);
+      vec3 wall=textureLod(bankRadiance,hitUv,mip).rgb;
+      return mix(sky,wall,coverage*exp(-reach*.00012));
     }
     void main(){
       vec3 normal=normalize(n),eye=normalize(cameraPosition-wp);

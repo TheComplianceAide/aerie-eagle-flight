@@ -29,6 +29,22 @@ window.lightAcadiaNight = function lightAcadiaNight(T, scene, world) {
             radiance+=vec3(.055,.091,.13)*silver*(.66+foamSet);
             radiance+=vec3(.010,.022,.036)*(.35+.65*foamSet)*(.43+.57*fetch);
             radiance=mix(radiance,vec3(.20,.29,.37),min(.90,froth));
+            // Swell folds toward the distance contours of the bank.
+            // Follow the same phase as the wave normals. Leave a longer
+            // lacy wake landward of each crest as it runs up the beach.
+            float tread=angle+breakUp.y*1.78+.68*sin(.17*p.x+.23*p.y);
+            float lip=sin(tread);
+            float wash=smoothstep(-.44,.85,lip)*(.45+.55*smoothstep(-.8,.58,cos(tread)));
+            float bubbles=texture2D(foamCells,p*.072+away*(.063*time)+breakUp*.21).r;
+            float nightShoal=(1.-smoothstep(3.,18.,bank))*(1.-smoothstep(1.4,5.,footprint));
+            float patches=smoothstep(.29,.61,.56*bubbles+.24*group+.20*foamSet);
+            float nightSwash=nightShoal*(.18+.70*patches)*(.23+.77*bubbles);
+            vec3 nightFoam=vec3(.21,.32,.39)*(.66+.34*foamSet);
+            radiance=mix(radiance,nightFoam,nightSwash*(.18+.81*wash));
+            // Silver facets still pick up diffuse green airglow even where
+            // the moon itself is screened behind the headland.
+            float facets=smoothstep(-.16,.19,dot(slope,vec2(.78,-.63)));
+            radiance+=vec3(.002,.018,.022)*facets*(.44+.56*foamSet)*(.45+.55*fetch);
             gl_FragColor=vec4(radiance,alpha);`)
           .replace('vec3 radiance=mix(body*', 'vec3 radiance=mix(body*vec3(.20,.29,.40)*')
           .replace('vec3(.67,.77,.78)*(.53+.47*daylight)', 'vec3(.095,.14,.19)*(.64+.36*daylight)');

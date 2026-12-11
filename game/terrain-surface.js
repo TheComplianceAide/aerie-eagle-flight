@@ -137,10 +137,34 @@
         float strata=clamp(.23+.77*lum(fleck.rgb)/${means[stone]},.56,1.58);
         shade*=mix(1.,(.66+.40*pocket)*strata,mask.x)*lightInfo.y;
         ${region==='lofoten'?'shade*=vec3(.65,.69,.78);':''}
+        // Cast the small ridges across the rock and bank scans. Read the
+        // relief along the projected sun, independent of viewing direction.
+        vec2 beam=vec2(dot(sun.xz,vec2(angle.x,-angle.y)),dot(sun.xz,angle.yx));
+        vec2 ray=beam/max(.25,length(beam));
+        float fore=texture2D(rockMap,stoneUV+ray*.018).a;
+        float crest=texture2D(rockMap,stoneUV+ray*.049).a;
+        float ridge=max(fore-primary.a,.54*(crest-primary.a));
+        float ledge=smoothstep(.012,.18,ridge-.075*sun.y);
+        vec2 grit=second*5.7+vec2(.51,.23);
+        vec2 along=mat2(.68,-.73,.73,.68)*ray;
+        float lip=texture2D(rockMap,grit+.027*along).a;
+        float cut=clamp(1.+2.65*(fleck.a-lip),.44,1.44);
+        float stoneLight=(1.-.58*ledge)*cut;
+        float extent=1.-smoothstep(.06,.34,length(fwidth(grit)));
+        float openLight=(.34+.66*direct)*lightInfo.x;
+        float sunPatch=clamp((meadow.a-.47)*.82+(closeCover.a-.48)*.94,-.47,.47);
+        float litter=clamp(1.+1.23*(forest.a-.34),.54,1.45);
+        float plants=mix(1.+sunPatch,litter,mask.z);
+        float soil=mix(plants,clamp(.32+1.37*gravel.a,.48,1.53),mask.y);
+        float relief=mix(soil,stoneLight,mask.x);
+        shade*=mix(1.,relief,extent*(.47+.53*openLight));
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
-        if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y;
+        if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
         shade*=mix(vec3(.49,.60,.71),vec3(1.),localLight);
         shade*=1.-.19*mask.x*(1.-smoothstep(.03,.34,sun.y));
+        // The bank and cliff remain visible through the broad feather
+        // into the fixed survey. This never alters the flight contact mesh.
+        alpha+=alpha*(1.-alpha)*(.43+.53*mask.x)*extent;
         gl_FragColor=vec4(clamp(base*shade,0.,1.),alpha);
       }`
     });

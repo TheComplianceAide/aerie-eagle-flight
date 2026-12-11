@@ -67,6 +67,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     }`:'';
   // Rising lake air builds deeper towers over a relatively low deck.
   // Keep their base locked to the humidity field used by terrain shadows.
+  const grazingSun=world.region==='yosemite'||world.region==='lofoten';
   const lakeTowers=world.region==='winnipesaukee';
   const billows=volume?densitySource+`
     // Integrate from the flat condensation base to the ragged top. Filter
@@ -103,13 +104,22 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float sunward=max(0.,ahead-.47-envelope+.26*detail+.11*curl);
         float lit=exp(-sunward*7.2-.52*density);
         float rim=smoothstep(.02,.24,field-ahead);
-        ${lakeTowers?`
+        ${lakeTowers||grazingSun?`
         // Sample the sun-facing column beyond the nearest curl. Occlusion
         // deepens the base, leaving narrow backlit breaks along the edge.
         float crown=textureLod(valleyVapour,uv+valleySun*.103,mip+.25).r;
         float cover=max(0.,crown-.46-envelope);
         lit*=exp(-3.8*cover);
         rim+=.57*max(0.,h-.18)*smoothstep(.03,.23,field-crown);
+        `:''}
+        ${grazingSun?`
+        // Low light crossing a long cloud path. The lit lip scatters
+        // warm sunlight while the shaded base returns mostly skylight.
+        vec3 exitUV=uv+valleySun*.21;
+        float distant=textureLod(valleyVapour,exitUV,mip+.55).r;
+        float transmission=exp(-4.8*max(0.,distant-.50-envelope));
+        lit*=transmission;
+        rim+=1.25*transmission*smoothstep(.03,.25,field-ahead);
         `:''}
         float integral=1.-exp(-density*(4.6/float(steps))*(1.45-.64*ray.y));
         vec3 source=cool*(.71+.76*h)+warm*(.63+.56*phase+.45*rim)*lit;
@@ -218,6 +228,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     vec3 cloudWorld=cameraPosition+vec3(viewXY,-gl_Position.w)*mat3(viewMatrix);
   `;
   const brokenLight=['yosemite','lofoten','yellowstone'].includes(world.region);
+  // At low sun, light traverses a long path through the lifted deck.
+  // Retain the low inversion model in the three enclosed valleys.
+  const slantLight=!!volume&&!brokenLight&&!night&&world.region!=='milford';
   const projectedCover = `
     float belowCloud=cloudHeight-cloudWorld.y;
     vec2 onDeck=cloudWorld.xz+cloudSun.xz*(max(0.,belowCloud)/max(.15,cloudSun.y));
@@ -242,10 +255,25 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     float facing=textureLod(valleyVapour,bankUV(valleyFoot-skew,.16),.9).r;
     float cap=textureLod(valleyVapour,bankUV(valleyFoot+skew,.62),.85).r;
     float bankShadow=smoothstep(.392,.642,.52*valleyCover(valleyFoot)+.26*facing+.22*cap);
-    cloudShade=clamp(.77*cloudShade+(.94*bankShadow-.41)*beneath,-.39,.66);
+    ${grazingSun?`
+    // The edge of a break sees across the bank along the solar azimuth.
+    // Light the slope, its trees and its reflection from the same opening.
+    float outer=textureLod(valleyVapour,bankUV(valleyFoot+2.1*skew,.83),1.2).r;
+    float slot=smoothstep(.43,.68,.54*cap+.27*outer+.19*facing);
+    float shadeBand=.57*bankShadow+.43*slot;
+    cloudShade=clamp(.56*cloudShade+(1.26*shadeBand-.61)*beneath,-.48,.71);`:`
+    cloudShade=clamp(.77*cloudShade+(.94*bankShadow-.41)*beneath,-.39,.66);`}
+    }`:`
+    ${slantLight?`{
+    vec2 shear=valleySun.xz*(${lakeTowers?'215.':'122.'}/max(.14,valleySun.y));
+    float rising=textureLod(valleyVapour,bankUV(valleyFoot-shear,.11),1.).r;
+    float falling=textureLod(valleyVapour,bankUV(valleyFoot+shear,.70),1.).r;
+    float cover=.40*valleyCover(valleyFoot)+.30*(rising+falling);
+    float opacity=smoothstep(.36,.645,cover);
+    cloudShade=clamp(.72*cloudShade+(.84*opacity-.38)*beneath,-.36,.61);
     }`:`
     float sunbreak=smoothstep(.36,.76,valleyCover(valleyFoot));
-    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`}`:''}
+    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`}`}`:''}
   `;
   // Shallow, broken inversion in the valley bottom. Clip the segment first:
   // clear ridgelines and the near field never receive a full-screen veil.
@@ -446,6 +474,16 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float upper = smoothstep(-.02,.086,altitude)*exp(-max(0.,altitude)*9.);
         float intensity = (.26+.95*strands+.34*fine)*(.7+.3*sin(9.*bend+drift));
         skyLight += horizon*intensity*(vec3(.006,.116,.067)*lower+vec3(.076,.016,.088)*upper);
+        // Thin auroral rays follow the field above each undulation.
+        // Sample by direction so the arc and its reflection turn together.
+        float wisp=fold+.30*altitude+.016*sin(13.*az.x+drift);
+        float fineRay=texture2D(cirrusMap,vec2(wisp*4.6,.44)).r;
+        float sheet=texture2D(cirrusMap,vec2(wisp*1.12,.61)).r;
+        float arch=sight.y-.213-.045*sin(8.*bend+drift)-.024*sin(17.*bend);
+        float curtain=smoothstep(-.025,.014,arch)*exp(-max(0.,arch)*8.);
+        float columnLight=(.09+.47*sheet+.83*fineRay)*smoothstep(.06,.72,strands+.20*sheet);
+        vec3 emission=mix(vec3(.013,.165,.094),vec3(.097,.025,.09),smoothstep(.048,.23,arch));
+        skyLight+=horizon*emission*curtain*columnLight;
         // Sparse moonlit ice veils bright stars and scatters the most light near the moon.
         skyLight *= 1. + horizon * (.75*smoothstep(.002,.024,skyLight.b)*(1.-smoothstep(.16,.82,skyLight.b)));
         float moonScattering = pow(max(0.,dot(sight,cirrusSun)),84.);
@@ -522,7 +560,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           // for the photographic terrain and multilayer feather materials.
           const surveyedCliff=(world.region==='milford'||penumbra)&&material.uniforms?.halfMap&&material.uniforms.terrainLight;
           const direct=surveyedCliff?'(.10+.90*sunlit*max(.0,dot(normal,sun)))':'1.';
-          const shadeRGB=brokenLight&&volume?`{
+          const shadeRGB=(brokenLight||slantLight)&&volume?`{
             vec3 softened=gl_FragColor.rgb;
             float reserve=1.-smoothstep(.21,.83,max(softened.r,max(softened.g,softened.b)));
             float gap=max(0.,-cloudShade);
@@ -530,7 +568,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             vec3 spectral=vec3(1.)+vec3(1.74,1.22,.63)*gap*reserve-vec3(.99,.83,.58)*occlusion;
             gl_FragColor.rgb=softened*spectral;
             // The low fjord path already includes haze in the reflection.
-            float pathWeight=${water&&world.region==='lofoten'?'.32':'.76'};
+            float pathWeight=${water&&world.region==='lofoten'?'.32':slantLight?'.47':'.76'};
             gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;
           }`:'gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
             // Preserve the shadow detail already in the photograph. The
@@ -557,7 +595,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   scene.traverse(receiveWeather);
   world.receiveWeather=receiveWeather;
   // Trees created after the initial traversal share the surrounding bank.
-  if(brokenLight&&volume)world.receiveValleyWeather=receiveWeather;
+  if((brokenLight||slantLight)&&volume)world.receiveValleyWeather=receiveWeather;
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);
   return function updateWeather(elapsed){
     moveCirrus(elapsed);

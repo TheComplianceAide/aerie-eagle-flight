@@ -232,7 +232,7 @@
       const mat=mesh.material,atlas=!!mat.uniforms.shoreField;
       const light=lowSunWater[region];
       // Terrain blocks direct light on the water and bed while the sky remains visible in the reflection.
-      if(atlas&&(light||region==='moosehead'||region==='winnipesaukee'))mat.userData.shadowDirectWater=true;
+      if(atlas)mat.userData.shadowDirectWater=true;
       const energy=light?.wave??({dixville:.52,milford:1.25,labrador:1.10,moosehead:1.05,alaska:.88,swiss:.58,crater:.85})[region]??.92;
       let shader=waves+'\n'+mat.fragmentShader;
       if(atlas&&region==='surry'){
@@ -255,7 +255,19 @@
           vec2 slope=slopes(ripplePoint,time,footprint,fetch,wind)-wave.yz;
         `);
       }else{
-        shader=shader.replace('vec4 noise=getNoise(surface*size);',`
+        // On the glacial lakes a ridge blocks glints and direct light
+        // reaching the gravel. It leaves the reflected sky and the diffuse
+        // component of the glacial flour visible, even in deep shade.
+        shader=shader.replaceAll('getShadowMask()', 'lakeSun')
+          .replace('float sunSpecular=',`
+            float lakeBeam=1. /* direct terrain visibility */;
+            float lakeSun=getShadowMask()*lakeBeam;
+            float sunSpecular=`)
+          .replace('vec3 outgoingLight=mix(scattered,reflectionSample,reflectance)',`
+            scattered*=mix(vec3(.88,.93,.97),vec3(1.),lakeBeam);
+            vec3 outgoingLight=mix(scattered,reflectionSample,reflectance)`)
+          .replace('1.+focus*.68','1.+focus*.68*lakeBeam')
+          .replace('vec4 noise=getNoise(surface*size);',`
           vec3 viewRay=normalize(eye-worldPosition.xyz);
           vec3 wave=waterWaves(surface,time,pixel,${energy.toFixed(2)});
           surface+=viewRay.xz*wave.x/max(.24,viewRay.y);

@@ -83,3 +83,18 @@ test('a shallow inversion follows the regional water and streamed canopy',async(
   }
   assert.doesNotMatch((await flight(true,'crater')).water.fragmentShader,/bankShadow|floorY=/);
 });
+
+test('slant light shares a sun path on foliage, terrain and water without a mist layer',async()=>{
+  for(const region of ['alaska','canyon','swiss','moosehead','winnipesaukee','labrador','surry','dixville','crater']){
+    const {ground,stand,water,sky}=await flight(true,region);
+    for(const source of [ground.vertexShader,stand.vertexShader,water.fragmentShader]){
+      assert.match(source,/bankUV\(valleyFoot-shear,\.11\)/);
+      assert.match(source,/bankUV\(valleyFoot\+shear,\.70\)/);
+      assert.ok(source.includes(region==='winnipesaukee'?'215./max':'122./max'));
+      assert.doesNotMatch(source,/floorY=/);
+    }
+    assert.equal(water.uniforms.valleyVapour.value,sky.uniforms.valleyVapour.value);
+    assert.doesNotMatch((await flight(false,region)).ground.vertexShader,/valleyFoot/);
+  }
+  assert.doesNotMatch((await flight(true,'acadia')).water.fragmentShader,/valleyFoot-shear/);
+});
