@@ -19,6 +19,9 @@ window.addAtmosphericOptics=function addAtmosphericOptics(T,scene,w){
   const settings={
     // range, range between gaps, major axis, across-sun width, vertical half
     // thickness, optical depth per metre, height above surface, RGB airlight
+    alaska:[1600,500,2650,205,165,.0007,156,[.76,.87,.94]],
+    labrador:[1040,420,1860,140,88,.00068,64,[1.,.821,.522]],
+    swiss:[1530,540,2680,226,100,.00039,178,[1.,.886,.665]],
     canyon:[660,220,1250,133,71,.00135,83,[.91,.654,.443]],
     moosehead:[1050,380,2250,248,138,.00033,116,[1.,.844,.638]],
     dixville:[1420,400,1620,142,88,.00061,86,[1.,.749,.492]],
@@ -181,7 +184,7 @@ window.addAtmosphericOptics=function addAtmosphericOptics(T,scene,w){
       m.onBeforeCompile=function(shader,renderer){
         prior.call(this,shader,renderer);
         Object.assign(shader.uniforms,uniforms);
-        if(sky||w.region==='labrador')shader.fragmentShader=names+precipitation(shader.fragmentShader);
+        if(sky||(w.region==='labrador'&&!object.isWater))shader.fragmentShader=names+precipitation(shader.fragmentShader);
         if(sky){
           let result='';
           if(angular)result+='gl_FragColor.rgb=angularOptics(gl_FragColor.rgb,normalize(ray));';

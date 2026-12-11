@@ -15,6 +15,21 @@ window.lightAcadiaNight = function lightAcadiaNight(T, scene, world) {
             // The wave normal and view half-vector put the glint under the
             // disk; the daylight survey mask is unrelated to this moon.
             vec3 sunlight=vec3(.064,.085,.125)*spec*(.10+.90*fresnel)*(1. /* direct terrain visibility */);`)
+          .replace('gl_FragColor=vec4(radiance,alpha);',`
+            // Whitecaps form on separated wave groups as the swell climbs
+            // the bank. Wind ripples fragment the reflection farther out.
+            vec2 swellUVW=p*.012-away*time*.036;
+            vec2 breakUp=texture2D(normalSampler,p*.022+time*vec2(.003,.012)).rg-.5;
+            float foamSet=texture2D(foamCells,swellUVW+breakUp*.33).r;
+            float curl=sin(.63*bank-1.46*time+3.2*breakUp.x+.64*sin(.078*p.x+.069*p.y));
+            float frontLip=smoothstep(.54,.97,curl)*smoothstep(.21,.72,foamSet);
+            float breakerShelf=(1.-smoothstep(3.,24.,bank))*(1.-smoothstep(.8,4.8,footprint));
+            float froth=breakerShelf*(.10+frontLip)*(.5+.5*group);
+            float silver=pow(max(.0,dot(n,h)),42.);
+            radiance+=vec3(.055,.091,.13)*silver*(.66+foamSet);
+            radiance+=vec3(.010,.022,.036)*(.35+.65*foamSet)*(.43+.57*fetch);
+            radiance=mix(radiance,vec3(.20,.29,.37),min(.90,froth));
+            gl_FragColor=vec4(radiance,alpha);`)
           .replace('vec3 radiance=mix(body*', 'vec3 radiance=mix(body*vec3(.20,.29,.40)*')
           .replace('vec3(.67,.77,.78)*(.53+.47*daylight)', 'vec3(.095,.14,.19)*(.64+.36*daylight)');
         continue;
@@ -38,15 +53,17 @@ window.lightAcadiaNight = function lightAcadiaNight(T, scene, world) {
   sky.material.fragmentShader = 'uniform float acadiaAirglow;uniform vec3 acadiaMoonDirection;\n' +
     sky.material.fragmentShader.replace('gl_FragColor=vec4(texture2D(map,uv).rgb,1.);', `
       vec3 stars=texture2D(map,uv).rgb;
-      float band=exp(-pow((d.y-.115)/.105,2.));
+      float heightBand=(d.y-.115)/.105;
+      float band=exp(-heightBand*heightBand);
       // Chord distance approximates angular distance here without acos.
       // 0.0045 rad is a lunar radius of about 0.26 degrees.
       float moonDistance=length(d-acadiaMoonDirection);
       float edge=min(fwidth(moonDistance),.003);
       float disk=1.-smoothstep(.0045-edge,.0045+max(edge,.0001),moonDistance);
       float glow=exp(-moonDistance*moonDistance/.00072);
-      vec3 airglow=acadiaAirglow*vec3(.0018,.006,.0035)*band;
-      vec3 halo=glow*vec3(.020,.027,.040);
+      vec3 airglow=acadiaAirglow*vec3(.0024,.010,.0095)*band;
+      // Fine marine haze has a much wider, dimmer forward scattering lobe.
+      vec3 halo=glow*vec3(.020,.027,.040)+vec3(.016,.025,.041)*exp(-3.65*moonDistance);
       vec3 moonColor=vec3(.84,.88,.94);
       gl_FragColor=vec4(mix(stars*(1.-.22*glow)+airglow+halo,moonColor,disk),1.);
     `);

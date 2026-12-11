@@ -42,6 +42,7 @@
   };
   window.installWorldBuildings=async (T,scene,world,renderer)=>{
     const region=world.region, parts={};
+    const original=new Set();scene.traverse(o=>original.add(o));
     if(settlements.has(region)) parts.settlements=await window.installParkSettlements(T,scene,world);
     if(visitor.has(region)) parts.visitor=await window.installVisitorBuildings(T,scene,world);
     if(region==='surry') parts.keeneRelations=await window.installKeeneRelations(T,scene,world,renderer,root+'keene-relations/');
@@ -74,6 +75,11 @@
       if(!world.landmarks.some(v=>v.name===name))world.landmarks.push({name,x,z,discoveryRadius:100,approach:[x+85,z-115,x,z,38,0,14]});
     }
     await Promise.all(Object.values(parts).map(p=>p?.ready));
+    // Remember the geometry installed by each regional builder, including
+    // extensions to existing groups. Reuse those meshes for local shadows.
+    scene.traverse(o=>{
+      if(o.isMesh&&!original.has(o)&&!o.isSkinnedMesh)o.userData.builtScenery=true;
+    });
     const ticking=Object.values(parts).filter(p=>p?.update);
     const obstacles=Object.values(parts).filter(p=>p?.clearance);
     return {parts,update(pos){for(const part of ticking)part.update(pos.x,pos.z);},

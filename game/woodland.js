@@ -34,8 +34,8 @@ window.aerieWoodland=(()=>{
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;
-        attribute vec4 treeRoot,crownSize;attribute vec2 section;
-        varying vec3 specimenPoint,sunInCrown;varying float specimenId;
+        attribute vec4 treeRoot,crownSize;attribute vec3 standExposure;attribute vec2 section;
+        varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle;
         void main(){
@@ -49,12 +49,15 @@ window.aerieWoodland=(()=>{
           specimenPoint=position;specimenId=variant;
           vec2 localSun=vec2(dot(landscapeSun.xz,spin[0]),dot(landscapeSun.xz,spin[1]));
           sunInCrown=normalize(vec3(localSun.x/max(r,.1),landscapeSun.y/max(.5*h,.1),localSun.y/max(r,.1)));
-          vec2 foot=spin*position.xz*r;
+          // Uneven branch spread and a small lean, anchored at the same root.
+          vec2 lean=vec2(fract(phase*27.83),fract(phase*61.17))-.5;
+          vec2 foot=spin*(position.xz*(1.+.32*lean)+lean*.19*(position.y+1.))*r;
           vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*position.y)*h,foot.y);
           visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
           if(visibility<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
           range=length(look);look/=max(.001,range);
+          stand=vec4(standExposure,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
           axisWeight=weights[int(section.x)]/max(.01,max(weights.x,max(weights.y,weights.z)));
@@ -64,8 +67,9 @@ window.aerieWoodland=(()=>{
           field.rgb=photographedCrown(treeRoot.xz,field.rgb);
           float l=dot(field.rgb,vec3(.24,.61,.15));
           vec3 regional=clamp((field.rgb+.03)/(l+.03),vec3(.57),vec3(1.51));
-          pigment=mix(vec3(.98,1.015,.88),regional,.62);
-          reflectance=clamp(.115+.52*l,.155,.39)*(.95+.12*phase);
+          vec3 family=mix(vec3(1.03,1.04,.86),vec3(.89,1.,.98),needle);
+          pigment=mix(family,regional,.47);
+          reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -73,7 +77,7 @@ window.aerieWoodland=(()=>{
       fragmentShader:`
         uniform sampler2D woodlandColour,woodlandNormals;
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
-        varying vec3 specimenPoint,sunInCrown;varying float specimenId;
+        varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle;
         float crownSunlight(vec3 p,vec3 direction){
@@ -111,8 +115,8 @@ window.aerieWoodland=(()=>{
           vec3 chroma=clamp((raw+.028)/(l+.028),vec3(.60),vec3(1.37));
           // Match the reflectance of the stand recorded at this root. Preserve
           // material contrast inside each real specimen under the world's light.
-          float relative=clamp(pow(max(.001,l)/.265,.76),.20,1.47);
-          vec3 leaf=reflectance*relative*mix(vec3(1.),chroma,.51);
+          float relative=clamp(pow(max(.001,l)/stand.x,.77),.20,1.54);
+          vec3 leaf=reflectance*relative*mix(vec3(1.),chroma,.41);
           ${world.region==='dixville'?`
             float live=smoothstep(-.01,.07,leaf.g-leaf.b)*(1.-needle);
             vec3 autumn=mix(vec3(1.50,1.04,.57),vec3(1.22,.71,.32),incident.y);
@@ -121,9 +125,16 @@ window.aerieWoodland=(()=>{
           float diffuse=max(.0,dot(n,landscapeSun));
           float transmission=crownSunlight(specimenPoint,normalize(sunInCrown));
           float outer=clamp(.25+.52*length(specimenPoint.xz)+.26*specimenPoint.y,.13,1.);
-          float sky=.32+.34*(.5+.5*n.y)+.33*outer+.17*incident.z;
-          float back=.15*(1.-needle)*max(0.,-dot(n,landscapeSun));
-          vec3 color=base*(landscapeSky*sky+landscapeBeam*(.09+(1.54*diffuse+back)*transmission)*incident.x);
+          float height=.5+.5*specimenPoint.y;
+          float exposed=smoothstep(stand.z-.25,stand.z+.16,height);
+          float opening=mix(1.,exposed,stand.y);
+          float sky=(.21+.25*(.5+.5*n.y)+.48*outer+.18*incident.z)*(.50+.50*opening);
+          // Broad crown lobes orient the light even on the smallest mip level.
+          vec3 lobe=normalize(vec3(specimenPoint.x,specimenPoint.y+.18,specimenPoint.z)+vec3(0.,.01,0.));
+          float flank=smoothstep(-.55,.84,dot(lobe,sunInCrown));
+          float back=(.23+.93*stand.w*stand.w)*max(0.,-dot(n,landscapeSun))*(1.-.56*needle);
+          vec3 beam=landscapeBeam*incident.x*transmission*(.13+.87*opening);
+          vec3 color=base*(landscapeSky*sky+beam*(.055+1.49*diffuse+.85*flank+back*vec3(1.25,1.,.54)));
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

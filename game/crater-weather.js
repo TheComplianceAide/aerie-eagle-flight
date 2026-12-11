@@ -98,7 +98,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
         prev=g;last=d;
       }
       float forward=.11+.89*pow(max(0.,dot(ray,calderaSun)),4.);
-      float light=1.-exp(-through*.00034*forward);
+      float light=1.-exp(-through*.00053*forward);
       return mix(color,vec3(1.09,.670,.293),min(.49,light));
     }
     float rainAtDepth(vec3 p,float d,float side){
@@ -235,6 +235,20 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       base=mix(base,shelf,coverage*(.95+.035*cloudDepth));
 
 
+      // Sunlight just grazes the front. Resolve billows against the
+      // neighbouring part of the same photographed bank toward the light.
+      vec2 face=clamp(plate,0.,1.);
+      vec3 upstream=texture2D(calderaArcus,clamp(face+vec2(-.019,-.008),0.,1.)).rgb;
+      float rim=max(0.,dot(shelf-upstream,vec3(.24,.63,.13)));
+      float faceLight=pow(cosSun,3.)*coverage;
+      vec3 storm=mix(vec3(.42,.61,.90),vec3(1.28,.92,.71),smoothstep(.05,.52,shelf.r));
+      base*=mix(vec3(1.),storm,coverage*.94);
+      base+=vec3(1.,.46,.13)*faceLight*(rim*1.7+.16*smoothstep(.24,.88,shelf.r));
+      // Light penetrates below the cloud deck and falls off away from
+      // the sunset. Cool the open sky beyond the visible edge of the arcus.
+      float slot=exp(-abs(ray.y-.049)*14.)*pow(cosSun,4.);
+      base*=mix(vec3(.59,.78,1.04),vec3(1.21,.91,.69),smoothstep(.10,.85,cosSun));
+      base+=vec3(.42,.138,.038)*slot;
       return craterRays(craterCurtain(base,ray,95000.),ray,95000.);
     }`;
   const skyLine='gl_FragColor=vec4(texture2D(map,uv).rgb,1.);';
@@ -278,7 +292,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       // Shade and rock structure come from the real slope, rather than
       // shrinking tall tree models into a regular pattern of dark dots.
       vec3 light=ambient+direct;
-      c=mix(c,pow(max(vec3(.012),bedrock),vec3(2.15))*light,bare*surveyed*.85);
+      c=mix(c,pow(max(vec3(.012),bedrock),vec3(2.15))*light,bare*surveyed*.82);
       vec3 needles=mix(vec3(.105,.150,.119),slopePhoto*.85,.54+.28*smoothstep(.17,.65,lum(slopePhoto)));
       needles*=.88+.34*field.b+.12*max(0.,dot(normal,sun));
       c=mix(c,pow(max(vec3(.009),needles),vec3(2.2))*light,surveyed*smoothstep(.09,.60,crowns)*.69);
@@ -287,6 +301,10 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     float ribbon=apertures(clearSlot(wp));
     c*=mix(vec3(1.34,1.05,.744),vec3(.292,.396,.565),squallShade);
     c+=c*vec3(.50,.285,.076)*ribbon*(.47+.53*incidence);
+    // Broken sun catches only the exposed facets of the crater wall.
+    float sunFace=smoothstep(-.13,.44,dot(normal,calderaSun));
+    float rimBreak=clamp(.72+.86*(fissure-.5)+.73*(cliff-.48),.25,1.);
+    c*=mix(vec3(.42,.58,.80),vec3(1.94,1.28,.74),sunFace*rimBreak*(1.-.66*squallShade));
     if(d<380.){
       float depth=stormDepth(wp.xz),side=dot(wp.xz,frontSide);
       float dry=.34+.66*localExposure(wp.xz);
@@ -322,7 +340,31 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       // rough facets facing the remaining low sun. Rain roughens its surface.
       radiance*=mix(vec3(1.055,1.007,.94),vec3(.430,.548,.736),weatherCover);
       radiance+=vec3(.89,.471,.113)*(gap*(.038+.76*grazing)*(.6+.9*facets));
-      radiance=mix(radiance,vec3(.108,.149,.170)*(.65+.65*facets),wet*.20);
+      // Under the shelf cloud, the wind breaks the reflected column
+      // into exposed patches. The shallow shelf retains scattered cyan.
+      float patchLight=texture2D(normalSampler,worldPosition.xz*.00053+vec2(.0006,-.0008)*calderaTime).g;
+      float shallowRock=exp(-bank*.021)*smoothstep(.35,7.,bank);
+      radiance*=mix(vec3(1.03,.99,.93),vec3(.38,.57,.81),weatherCover*(.63+.37*patchLight));
+      radiance+=vec3(.008,.153,.145)*shallowRock*(.6+patchLight);
+      radiance+=vec3(1.,.62,.32)*pow(max(dot(reflect(-calderaSun,n),v),0.),48.)*
+        (.12+.53*facets)*(.94-.86*weatherCover);
+      // A footprint of wind-driven rain spreads across the lake. Ripples
+      // reflect a wider section of the sky than the smooth deep water.
+      vec2 fetchPos=worldPosition.xz+calderaTime*frontAxis*4.;
+      vec2 breeze=vec2(dot(fetchPos,frontAxis),dot(fetchPos,frontSide));
+      vec2 bend=texture2D(normalSampler,breeze*.000081).rg-.498;
+      vec2 streak=texture2D(normalSampler,(breeze+260.*bend)*vec2(.00029,.00058)).gr-.498;
+      vec2 ripples=texture2D(normalSampler,(breeze+streak*58.)*vec2(.0052,.0014)).rg-.498;
+      float exposed=smoothstep(-.14,.13,bend.g+streak.r+.68*ripples.x+.37*ripples.y+.105*wet);
+      float reach=smoothstep(25.,170.,bank)*smoothstep(36.,300.,viewDistance);
+      float sunPath=pow(max(0.,dot(reflect(-calderaSun,n),v)),9.);
+      vec3 ambientSky=mix(vec3(.036,.128,.209),vec3(.20,.225,.266),wet);
+      vec3 roughLight=ambientSky+vec3(1.21,.56,.185)*sunPath*(1.-.68*weatherCover);
+      vec3 stillLake=radiance*vec3(.44,.61,.86)+vec3(.001,.012,.016);
+      vec3 spray=roughLight*(.42+.40*facets);
+      radiance=mix(radiance,mix(stillLake,spray,.65*exposed),reach);
+      radiance+=reach*vec3(.79,.33,.087)*sunPath*facets*(.12+.61*exposed);
+      radiance=mix(radiance,vec3(.108,.149,.170)*(.65+.65*facets),wet*.13);
       radiance=craterRays(craterCurtain(radiance,-v,viewDistance),-v,viewDistance);
       `+waterLine);
   }

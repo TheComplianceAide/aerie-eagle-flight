@@ -79,7 +79,10 @@ window.aerieSceneryRelief=(()=>{
       patchWeight=smoothstep(.25,.78,.70*broad+.30*surfaceNoise(along*vec2(.021,.039)-vec2(.013*t,0.)));
       float wave=sin(along.x*.55+along.y*.12-2.22*t+5.*broad);
       float crossWave=sin(along.x*1.32-along.y*.64-3.48*t+3.*surfaceNoise(along*.038));
-      float wide=sin(along.y*.12+along.x*.095-.84*t+4.*broad);
+      // A distant pixel may cover a whole train of waves. Integrate
+      // its slope to zero before it aliases into bands on the far shore.
+      float wide=sin(along.y*.12+along.x*.095-.84*t+4.*broad)*(1.-smoothstep(2.5,12.,pixel));
+      patchWeight=mix(patchWeight,.46,smoothstep(16.,83.,pixel));
       return wind*(.10*wave*(1.-smoothstep(.8,3.3,pixel))+.040*wide)+
          (.069*wind-.040*crosswind)*crossWave*(1.-smoothstep(.35,1.8,pixel));
     }`;

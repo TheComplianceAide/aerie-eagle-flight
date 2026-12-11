@@ -91,7 +91,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
       ` : `
       vec2 crosswind=vec2(-cloudDirection.y,cloudDirection.x);
       vec2 coord=vec2(dot(p,cloudDirection)-cloudTravel,dot(p,crosswind)*cloudWidth)/cloudSpan;
-      return texture2D(cloudField,coord+cloudSeed).r;`}
+      coord+=cloudSeed;
+      return texture2D(cloudField,coord).r+.45*(texture2D(cloudField,mat2(.347,.221,-.221,.347)*coord).r-.5);`}
     }
     float cloudCover(float density){return smoothstep(cloudThreshold-.115,cloudThreshold+.145,density);}
   `;
@@ -115,34 +116,59 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
     float distanceFade=1.-.72*smoothstep(4200.,21000.,length(cloudWorld-cameraPosition));
     cloudShade=shade*cloudStrength*distanceFade;
   `;
-  const coverSky = (linearOutput) => `
-    vec3 cloudRay=normalize(ray);
-    float t=(cloudHeight-cameraPosition.y)/max(.012,cloudRay.y);
-    if(t>0. && cloudRay.y>.012){
-      vec2 q=cameraPosition.xz+t*cloudRay.xz;
-      float body=cloudDensity(q);
-      float opacity=cloudCover(body)*smoothstep(.012,.12,cloudRay.y);
-      // At a grazing angle, kilometres of air separate successive cloud banks.
-      // Their silhouettes fade into the photographed horizon through that air.
-      opacity*=exp(-t/16500.)*(.40+.60*smoothstep(cloudThreshold,cloudThreshold+.27,body));
-      float sunward=cloudDensity(q+110.*cloudSun.xz);
-      float rim=clamp(.40+2.3*(body-sunward),0.,1.);
-      float silver=pow(max(0.,dot(cloudRay,cloudSun)),5.);
-      vec3 underside=mix(vec3(.45,.51,.61),vec3(.64,.59,.58),silver);
-      vec3 lit=mix(vec3(.84,.86,.88),vec3(1.,.86,.69),silver);
-      ${world.region==='dixville'?`
-        float lowBand=1.-smoothstep(.14,.45,cloudRay.y);
-        underside=mix(vec3(.23,.34,.49),vec3(.51,.39,.48),lowBand);
-        lit=mix(vec3(.46,.55,.65),vec3(.93,.56,.46),lowBand*(.59+.41*silver));
-        opacity*=.44;
-      `:''}
-      ${world.region==='surry'?`
-        // Thin midday cloud blends into the wider veil around the sun.
-        underside=vec3(.59,.63,.65);lit=mix(vec3(.77,.79,.80),vec3(.88,.85,.76),silver);
-        opacity*=.13;
-      `:''}
-      vec3 cloud=mix(underside,lit,clamp(rim+.26*(1.-opacity),0.,1.));
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,${linearOutput ? "pow(cloud,vec3(2.2))" : "cloud"},.73*opacity);
+  // Wind shears the tops of the same clouds that shade the ground. March a
+  // shallow column with a rounded top and nearly level condensation surface.
+  // The two finer scales travel with the front; no camera-space dithering.
+  const coverSky = linearOutput => `
+    vec3 cloudRay = normalize(ray);
+    float headroom = cloudHeight - cameraPosition.y;
+    if (headroom > 0. && cloudRay.y > .025) {
+      vec2 across = vec2(-cloudDirection.y,cloudDirection.x);
+      mat2 windBasis = mat2(cloudDirection.x,across.x*cloudWidth,cloudDirection.y,across.y*cloudWidth)/cloudSpan;
+      float path = headroom/cloudRay.y;
+      vec2 entry = cameraPosition.xz + path*cloudRay.xz;
+      vec2 startUV = windBasis*entry - vec2(cloudTravel/cloudSpan,0.) + cloudSeed;
+      vec2 slant = windBasis*(cloudRay.xz*(95./max(.26,cloudRay.y)) + cloudDirection*46.);
+      vec2 lightUV = windBasis*cloudSun.xz;
+      float intoSun = max(0.,dot(cloudRay,cloudSun));
+      float forward = pow(intoSun,6.);
+      float late = 1.-smoothstep(.08,.37,cloudSun.y);
+      float golden = late*(.46+.54*forward);
+      vec3 shadeColor = mix(vec3(.19,.252,.352),vec3(.135,.135,.21),golden);
+      vec3 rimColor = mix(vec3(.98,1.,1.03),vec3(1.25,.605,.24),golden);
+      // A wider weather cell interrupts the repeating field. Average its
+      // slow variation once near the middle of the column.
+      float cell = texture2D(cloudField,mat2(.347,.221,-.221,.347)*(startUV+slant*.5)).r-.5;
+      vec3 radiance = vec3(0.);
+      float transmittance = 1.;
+      for (int layer=0;layer<7;layer++) {
+        float h = (float(layer)+.5)/7.;
+        vec2 uv = startUV + h*slant;
+        float bank = texture2D(cloudField,uv,.8).r+.45*cell;
+        vec2 eddy = mat2(4.2,-3.3,3.3,4.2)*uv + h*vec2(.04,.015);
+        float curls = texture2D(cloudField,eddy).r - .5;
+        float rip = texture2D(cloudField,startUV*23.3 + h*vec2(.15,-.14)).r - .5;
+        float profile = .253*h*h + .11*exp(-19.*h);
+        float depth = bank - cloudThreshold + .43*curls + .177*rip - profile;
+        float density = smoothstep(-.038,.147,depth);
+        // Sunlit margins stay translucent. A column of water between a
+        // sample and the sun cools and darkens the cloud base.
+        float sunBank = texture2D(cloudField,uv + lightUV*124.,.8).r+.45*cell;
+        float shadow = max(0.,sunBank - cloudThreshold - profile + .052 + curls*.21);
+        float direct = exp(-shadow*6.8 - density*.82);
+        float edge = clamp(.54 + 3.3*(bank-sunBank)+.62*curls,0.,1.);
+        vec3 scatter = mix(shadeColor*(.81+.32*h),rimColor,
+                         clamp(direct*(.73+.5*edge+.28*forward)+.115*edge,0.,1.));
+        float transmit = exp(-density*(.47-.21*cloudRay.y));
+        radiance += (1.-transmit)*transmittance*scatter;
+        transmittance *= transmit;
+      }
+      float distanceFade = smoothstep(.025,.158,cloudRay.y)*exp(-path/21400.)*smoothstep(0.,190.,headroom);
+      float amount = distanceFade*(1.-.85*smoothstep(.977,.999,intoSun))*
+        ${({dixville:'.54',surry:'.74',winnipesaukee:'.72',crater:'.66',labrador:'.65',canyon:'.83'})[world.region]||'.94'};
+      vec3 plate = ${linearOutput ? 'gl_FragColor.rgb' : 'pow(max(vec3(0.),gl_FragColor.rgb),vec3(2.2))'};
+      vec3 weatherLight = plate*(1.-amount*(1.-transmittance)) + amount*radiance;
+      gl_FragColor.rgb = ${linearOutput ? 'weatherLight' : 'pow(max(vec3(0.),weatherLight),vec3(1./2.2))'};
     }
   `;
   // Three's built-ins and the survey materials all finish with main(). Keep
@@ -172,7 +198,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
       cirrusWind: {value:new THREE.Vector2(wind.direction.x, wind.direction.z)},
       cirrusHeight: {value:9000 - (world.altitudeOffset || 0)},
       cirrusSun: {value:world.sunDirection}, cirrusLight: {value:sun.color},
-      cirrusDensity: {value:night ? .58 : .95}
+      cirrusDensity: {value:night ? .52 : .69}
     });
     const source = sky.fragmentShader;
     const output = '#include <colorspace_fragment>';
@@ -198,13 +224,28 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world)
         vec2 uv = vec2(dot(point, cirrusWind) / ${span}.0, dot(point, crosswind) / 31500.) + cirrusOffset;
         float ice = texture2D(cirrusMap, uv).r;
         float horizon = smoothstep(.025, .16, sight.y);
-        float column = ice * horizon * cirrusDensity / (.58 + .42 * sight.y);
+        // Integer harmonic keeps the ice continuous when wind travel wraps.
+        float filaments = texture2D(cirrusMap,uv*3.+vec2(.41,.23)).r;
+        float crystal = smoothstep(.09,.92,ice*(.75+.5*filaments));
+        float column = mix(ice,crystal,.74) * horizon * cirrusDensity / (.58 + .42 * sight.y);
         float forwardLight = pow(max(0., dot(sight, cirrusSun)), 4.);
         vec3 skyLight = ${linear ? 'background' : 'pow(max(background, vec3(0.)), vec3(2.2))'};
         ${night ? `
         // Sparse moonlit ice veils bright stars and scatters the most light near the moon.
-        vec3 scattered = vec3(.020, .029, .047) * (.72 + 1.6 * forwardLight);
+        skyLight *= 1. + horizon * (.75*smoothstep(.002,.024,skyLight.b)*(1.-smoothstep(.16,.82,skyLight.b)));
+        float moonScattering = pow(max(0.,dot(sight,cirrusSun)),84.);
+        vec3 scattered = vec3(.015, .021, .032) * (.63 + 1.8 * forwardLight + 4.5*moonScattering);
+        column *= 1.-.90*smoothstep(.9993,.99995,dot(sight,cirrusSun));
         ` : `
+        // Recover separation between the light rims, cooler shaded parts of
+        // the photographed deck and the blue air above the sunlit horizon.
+        float lightness = dot(skyLight,vec3(.2126,.7152,.0722));
+        float lowSun = 1.-smoothstep(.11,.36,cirrusSun.y);
+        float sunset = lowSun*forwardLight*(1.-smoothstep(.14,.52,sight.y));
+        vec3 chroma = mix(vec3(lightness),skyLight,1.18);
+        vec3 body = max(vec3(.002),chroma)*(.68+.48*smoothstep(.17,.84,lightness));
+        body *= mix(vec3(.88,.963,1.04),vec3(1.14,.91,.77),sunset);
+        skyLight = mix(skyLight,body,horizon);
         // Pale, already-clouded parts of the source panorama obscure the high layer.
         float blue = (skyLight.b - min(skyLight.r, skyLight.g)) / max(.035, skyLight.b);
         column *= .28 + .72 * smoothstep(-.04, .43, blue);

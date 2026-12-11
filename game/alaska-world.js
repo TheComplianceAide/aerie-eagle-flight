@@ -490,6 +490,9 @@ class Water extends Mesh {
   const key=new THREE.DirectionalLight(0xffd6a1,2.64);key.position.copy(sun).multiplyScalar(2000);
   scene.add(new THREE.HemisphereLight(0xceebff,0x636b72,1.34),key);
   const skyMap=map('alaska-evening.jpg');skyMap.wrapS=THREE.RepeatWrapping;
+  // The longitude wraps across the western ridge. A mip estimate from
+  // that jump samples the whole panorama along a dotted line in turns.
+  skyMap.minFilter=THREE.LinearFilter;skyMap.generateMipmaps=false;skyMap.anisotropy=1;
   const sky=new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
     uniforms:{map:{value:skyMap}},vertexShader:`varying vec3 ray;void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
     fragmentShader:`varying vec3 ray;uniform sampler2D map;void main(){
@@ -833,6 +836,21 @@ class Water extends Mesh {
       float sheen=pow(max(0.,dot(H,faceN)),30.)*(1.-.85*forest);
       base+=vec3(.125,.124,.108)*beam*sheen*(.38*rocky+sheet);
       /* landscape alaska */
+      // Restore light on the blue laminae after the regional colour mix.
+      // A pair of fractured ice photographs follows the bend of the glacier.
+      #ifndef MENDENHALL_BANK
+      if(sheet>.01){
+        vec2 flow=mat2(.916,.401,-.401,.916)*p.xz;
+        flow.y+=15.*sin(p.x*.018)+8.*sin(p.z*.026);
+        vec3 cap=texture2D(face,flow/vec2(283.,137.)).rgb;
+        vec3 cut=texture2D(blueIce,(flow+vec2(24.,17.)*cap.g)/vec2(145.,83.)).rgb;
+        float channel=1.-smoothstep(.19,.68,.64*cap.g+.36*cut.g-.23*irr.r);
+        float crest=smoothstep(.40,.85,cap.g+.36*(cut.b-.42));
+        vec3 surface=base*mix(vec3(.48,.83,.99),vec3(1.24,1.24,1.18),crest);
+        surface=mix(surface,vec3(.065,.25,.36)*(.7+.5*irr.g),channel*.79);
+        base=mix(base,surface,sheet*(1.-smoothstep(4200.,7300.,d)));
+      }
+      #endif
       float nearAir=exp(-max(0.,cameraPosition.y+p.y)/1250.);
       float againstSun=pow(max(0.,dot(-V,sun)),3.);
       float haze=1.-exp(-d*(.000025+.000054*nearAir)*(1.+.45*againstSun));

@@ -84,8 +84,11 @@
           vec4 weight=blend*vec4(a.a,b.a,c.a,d.a);float cover=dot(weight,vec4(1.));
           float edge=1.-smoothstep(${Math.round(reach*.71)}.,${reach}.,range);
           if(gap>.5)edge=1.-smoothstep(${gapInner}.,${gapOuter}.,range);
-          float dither=fract(dot(floor(gl_FragCoord.xy),vec2(.75487767,.5698403)));
-          if(cover<mix(.19,.085,smoothstep(320.,1000.,range))||dither>=edge*residency)discard;
+          // Thin the least opaque leaf clusters at the edge of the stream.
+          // A turn keeps the silhouette on the same photographed branches.
+          float cutoff=mix(.19,.085,smoothstep(320.,1000.,range));
+          float core=clamp(1.-length((card-.5)*1.6),0.,1.);
+          if(cover<cutoff||edge*residency<=(1.-cutoff)*.49*(1.-core)+.50*(1.-cover))discard;
           vec3 foliage=(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w)/max(cover,.001);
           if(kind<2.5&&season>.5){
             float l=dot(foliage,vec3(.25,.61,.14));float green=smoothstep(.009,.065,foliage.g-min(foliage.r,foliage.b));

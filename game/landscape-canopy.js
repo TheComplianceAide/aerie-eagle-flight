@@ -42,16 +42,31 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     if(name.includes('aspen')||name.includes('poplar'))return 3;
     return Math.min(3,Math.floor(phase*4));
   }
+  // Relative exposures of the eight scans, measured on non-empty atlas samples.
+  // Do not let the camera exposure of one pine look like a permanently lit tree.
+  const gray=[.194,.230,.246,.251,.143,.154,.294,.260];
+  const sun=params.landscapeSun.value;
+  const run=Math.max(.08,Math.hypot(sun.x,sun.z)),dx=sun.x/run,dz=sun.z/run,slope=Math.max(.05,sun.y/run);
   function block(bx,bz){
     const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
-    const roots=[],forms=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
+    const roots=[],forms=[],exposure=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
     function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
       if(fromSurvey&&(world.buildings?.clearance(x,z)??-Infinity)>y+.4)return;
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;
       const spread=1.+(needle?.22:.42)*T.MathUtils.smoothstep(closure,.38,.83);
-      forms.push(height,width*spread,specimen(needle,height,phase-Math.floor(phase),species),(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
+      const id=specimen(needle,height,phase-Math.floor(phase),species);
+      // Estimate the height below which neighbouring crowns obstruct sunlight.
+      // Survey queries cross block boundaries and are independent of load order.
+      let horizon=0;
+      if(survey&&closure>.12)for(let step=1;step<=3;step++){
+        const r=(Math.min(14,width*.5)+4)*step;
+        const h=survey.heightAt(x+dx*r,z+dz*r)-r*slope;
+        horizon=Math.max(horizon,h/height);
+      }
+      exposure.push(gray[id],closure,Math.min(1.2,horizon));
+      forms.push(height,width*spread,id,(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
       low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;if(measured)measuredCount++;
     }
     function cells(x0,z0,x1,z1,visit){
@@ -81,6 +96,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.setIndex(base.index);
     geo.setAttribute('treeRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
     geo.setAttribute('crownSize',new T.InstancedBufferAttribute(new Float32Array(forms),4));
+    geo.setAttribute('standExposure',new T.InstancedBufferAttribute(new Float32Array(exposure),3));
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);

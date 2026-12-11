@@ -26,7 +26,16 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     // Thin overlapping vanes scatter a small fraction of incident side light
     // through their edges. The dominant lobe remains on the illuminated side.
     vec3 sideLight=.25*(terrainBounce[0]+terrainBounce[1]+terrainBounce[2]+terrainBounce[3]);
-    reflectedLight.indirectDiffuse+=material.diffuseColor*(diffuseTerrain+.22*sideLight);`;
+    reflectedLight.indirectDiffuse+=material.diffuseColor*(diffuseTerrain+.22*sideLight);
+    // Keratin catches a broad, grazing highlight on a bank. The feather
+    // pigment still controls the diffuse response and white tail luminance.
+    float quillLight=clamp(dot(material.diffuseColor,vec3(.24,.64,.12)),0.,1.);
+    float brownVane=1.-smoothstep(.065,.38,quillLight);
+    float sheen=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
+    vec3 skyFill=mix(vec3(.15,.18,.23),vec3(.44,.34,.23),birdSunVisibility);
+    ${world.region==='acadia'?'skyFill=vec3(.039,.065,.115);':''}
+    reflectedLight.indirectDiffuse+=material.diffuseColor*skyFill*(.4+.83*brownVane);
+    reflectedLight.indirectSpecular+=skyFill*(.065*sheen+.009)*brownVane*(1.-.65*cover);`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',

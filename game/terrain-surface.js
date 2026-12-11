@@ -97,6 +97,8 @@
       }
       void main(){
         float distanceToEagle=distance(wp.xz,who);float alpha=mask.w*(1.-smoothstep(105.,153.,distanceToEagle));
+        // Keep appearance separate from the height and contact mask.
+        ${world.landscape?'alpha=min(1.,alpha*(1.+.397*mask.x));':''}
         if(alpha<.012)discard;
         vec2 field=vec2(dot(wp.xz,vec2(angle.x,-angle.y)),dot(wp.xz,vec2(angle.y,angle.x)));
         vec2 stoneUV=field/${rockM.toFixed(2)}+vec2(.31,.57);
@@ -113,14 +115,21 @@
         vec3 base=mix(dyed(meadow,grassTone,${means[grass]},.52),dyed(forest,mix(grassTone,vec3(.30,.255,.20),.70),${means[litter]},.47),mask.z);
         base=mix(base,dyed(gravel,sandTone,${means[deposit]},.35),mask.y);
         base=mix(base,dyed(rock,rockTone,${means[stone]},.38),mask.x);
-        // Shape light on the displaced triangle and on the scanned detail below
-        // the two-metre vertex spacing. Coarse mip filtering stays in hardware.
-        float detail=mix(mix(mix(meadow.a*.30,forest.a*.13,mask.z),gravel.a*.48,mask.y),rock.a*1.05,mask.x);
-        vec3 n=normalize(smoothN);
+        // A centred slope across a fixed patch of the scanned surface.
+        // Sampling in metres keeps the light off the pixel grid in a bank.
+        vec2 du=vec2(.006,0.);
+        vec2 slope=vec2(texture2D(rockMap,stoneUV+du).a-texture2D(rockMap,stoneUV-du).a,
+                        texture2D(rockMap,stoneUV+du.yx).a-texture2D(rockMap,stoneUV-du.yx).a);
+        vec2 slopeXZ=vec2(dot(slope,angle),dot(slope,vec2(-angle.y,angle.x)));
+        float fade=1.-smoothstep(.18,1.1,length(fwidth(field)));
+        vec3 n=normalize(smoothN-vec3(slopeXZ.x,0.,slopeXZ.y)*mask.x*fade*1.18);
         float direct=max(0.,dot(n,sun)),sky=.52+.40*max(0.,n.y);
-        float occ=mix(.78,1.,smoothstep(.15,.68,rock.a));
-        vec3 shade=vec3(.71,.77,.83)*sky+vec3(1.06,.94,.78)*direct*1.00*lightInfo.x;
-        shade*=mix(1.,occ,mask.x)*lightInfo.y;
+
+        vec3 shade=vec3(.54,.64,.77)*sky+vec3(1.40,1.11,.79)*direct*1.10*lightInfo.x;
+        float pocket=smoothstep(.10,.68,rock.a);
+        vec4 fleck=texture2D(rockMap,second*5.7+vec2(.51,.23));
+        float strata=clamp(.23+.77*lum(fleck.rgb)/${means[stone]},.56,1.58);
+        shade*=mix(1.,(.66+.40*pocket)*strata,mask.x)*lightInfo.y;
         ${region==='lofoten'?'shade*=vec3(.65,.69,.78);':''}
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y;

@@ -228,7 +228,16 @@
           float gradeLight=clamp(dot(normal,sun)/max(.25,sun.y),.0,1.);
           float visible=1. /* direct terrain visibility */;
           rgb*=vec3(.70,.74,.85)+vec3(.46,.34,.205)*gradeLight*visible;
+          // In the sinter basins the native orthophoto locates the coloured
+          // microbial runoff. Preserve its branching pattern through lighting.
+          vec3 mineralMap=rgb;
           /* landscape yellowstone */
+          float iron=smoothstep(.016,.14,min(mineralMap.r-mineralMap.g,.58*(mineralMap.g-mineralMap.b)));
+          float gypsum=smoothstep(.32,.62,grey)*(1.-plant);
+          float drain=clamp(.82+(.48*ledges+.54*terrace-.31),.55,1.47);
+          rgb=mix(rgb,rgb*vec3(1.21,1.10,1.03)*drain,gypsum*.83);
+          vec3 runnel=mix(rgb,mineralMap,.58)*vec3(1.51,.76,.32)*drain;
+          rgb=mix(rgb,runnel,iron*chalk*(1.-smoothstep(800.,2250.,dist)));
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);
           gl_FragColor=vec4(rgb,1.);

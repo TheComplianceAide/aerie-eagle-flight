@@ -142,6 +142,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
          !mesh.isInstancedMesh&&/pavement|sidewalk|road surface|street surface/i.test(mesh.name))receive(mat,!!(mesh.userData.terrainCaster||mesh.userData.terrainReceiver));
     }
   });
+  const buildings=hardware?makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain):null;
   function draw(cam,anchor,column,matrix){
     cam.position.copy(anchor).addScaledVector(direction,depthRange*.5);
     cam.lookAt(anchor);cam.updateMatrixWorld(true);
@@ -156,6 +157,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     renderer.setRenderTarget(atlas);renderer.clear();renderer.render(casters,cam);drawings++;
   }
   function update(position){
+    buildings?.update(position);
     nextSun.copy(world.sunDirection).normalize();
     const turned=direction.dot(nextSun)<.999999;
     if(!turned&&position.distanceToSquared(focus)<650*650)return;
@@ -186,6 +188,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
   const invalidate=()=>direction.set(0,0,0);
   renderer.domElement.addEventListener('webglcontextrestored',invalidate);
   function dispose(){
+    buildings?.dispose();
     renderer.domElement.removeEventListener('webglcontextrestored',invalidate);
     for(const [mat,{previous,cacheKey}] of receivers){
       mat.onBeforeCompile=previous;mat.customProgramCacheKey=cacheKey;mat.needsUpdate=true;
@@ -194,7 +197,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     atlas.dispose();casters.clear();cuts.clear();receivers.clear();sources.length=0;
   }
   return {update,dispose,get stats(){return {drawings,casters:casters.children.length,receivers:receivers.size,
-    sun:direction.toArray(),nativeCompare:hardware,tile};}};
+    buildings:buildings?.stats,sun:direction.toArray(),nativeCompare:hardware,tile};}};
 };
 
 // Prepare first-use range materials with the assembled flight lights. Waterfalls
@@ -252,3 +255,192 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
     if(programs.size)await new Promise(resolve=>setTimeout(resolve,12));
   }
 };
+
+// Two local depth views resolve the parts of a building smaller than a texel
+// in the regional atlas. The overhead view supplies sky occlusion under eaves
+// and beside walls. Both remain fixed while the camera turns.
+function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
+  const small=matchMedia('(pointer: coarse)').matches;
+  const size=small?512:1024, radius=93, span=1024;
+  const atlas=new T.WebGLRenderTarget(size*2,size,{
+    format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false
+  });
+  const depth=atlas.depthTexture=new T.DepthTexture(size*2,size,T.UnsignedIntType);
+  depth.compareFunction=T.LessEqualCompare;depth.minFilter=depth.magFilter=T.LinearFilter;
+  atlas.scissorTest=true;
+  const camera=new T.OrthographicCamera(-radius,radius,radius,-radius,1,span);
+  const casters=new T.Scene(),pairs=[],receivers=new Map();
+  const material=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false,blending:T.NoBlending,
+    polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
+  const sunPV=new T.Matrix4(),skyPV=new T.Matrix4();
+  const uniforms={builtDepth:{value:depth},builtSun:{value:sunPV},builtSky:{value:skyPV},
+    builtLight:{value:world.sunDirection},builtHorizon:{value:world.skyTexture},
+    builtTexel:{value:1/size},builtStrength:{value:world.region==='acadia'?.26:1}};
+  const glsl=`
+    uniform highp sampler2DShadow builtDepth;
+    uniform mat4 builtSun,builtSky;
+    uniform float builtTexel,builtStrength;
+    float coverAt(vec3 coord,float column,float spacing,float bias) {
+      vec2 edge=min(coord.xy,1.-coord.xy);
+      float fade=smoothstep(.025,.21,min(edge.x,edge.y));
+      if(fade<=0.||coord.z<=.001||coord.z>=.999)return 0.;
+      vec3 q=vec3(coord.x*.5+column,coord.y,coord.z-bias/1023.);
+      vec2 r=vec2(.5,1.)*spacing*builtTexel;
+      vec3 a=vec3(r.x,r.y*.38,0.),b=vec3(-r.x*.38,r.y,0.);
+      float visibility=.25*(texture(builtDepth,q+a)+texture(builtDepth,q-a)+
+                             texture(builtDepth,q+b)+texture(builtDepth,q-b));
+      return (1.-visibility)*fade;
+    }
+    vec3 builtIrradiance(vec3 p){
+      vec3 sky=(builtSky*vec4(p,1.)).xyz*.5+.5;
+      vec3 beam=(builtSun*vec4(p,1.)).xyz*.5+.5;
+      float shade=coverAt(beam,0.,.72,.19);
+      float contact=.62*coverAt(sky,.5,1.55,.36)+.38*coverAt(sky,.5,5.4,1.2);
+      return mix(vec3(1.),vec3(.54,.66,.79),shade*builtStrength)*(1.-.32*contact);
+    }`;
+  function install(m,mesh){
+    const stone=/bedrock|ground|gravel|pavement|paving|quay|asphalt|road|footpath|floor|forecourt|pathway|aggregate|siteStone/i.test(mesh.name);
+    const glazing=m.isMeshStandardMaterial&&m.roughness<.5;
+    const metal=glazing&&m.metalness>.23;
+    const lit=m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial;
+    const shine=lit&&!stone&&world.skyTexture?.isTexture;
+    const mineral=world.approachMaterial?.approachGround?.value;
+    const texture=!!mineral&&!glazing;
+    const finish=(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    if(receivers.has(m))return;
+    const prev=m.onBeforeCompile,cache=m.customProgramCacheKey,key=cache.call(m);
+    receivers.set(m,{prev,cache});
+    m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
+    m.onBeforeCompile=function(s,...args){
+      prev.call(this,s,...args);
+      Object.assign(s.uniforms,uniforms);
+      if(texture)s.uniforms.finishScan={value:mineral};
+      const varying='varying vec3 builtPoint;\n';
+      s.vertexShader=varying+finishMain(s.vertexShader,`
+        vec3 eyeBuilt=vec3((gl_Position.xy+projectionMatrix[2].xy*gl_Position.w)/
+          vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-gl_Position.w);
+        builtPoint=cameraPosition+eyeBuilt*mat3(viewMatrix);`);
+      const slot='#include <opaque_fragment>';
+      // The local photograph often covers entire blocks. Restore mineral
+      // grain below its sampling interval using the region's calibrated scan.
+      const surface=texture?`
+        uniform sampler2D finishScan;
+        float siteFinish(vec3 p){
+          vec2 q=vec2(.83*p.x+.56*p.z,-.56*p.x+.83*p.z)+vec2(.29,.87)*p.y;
+          vec2 a=q*.19,b=mat2(.65,.76,-.76,.65)*q*.064;
+          vec4 close=textureGrad(finishScan,.008+.484*fract(a),.484*dFdx(a),.484*dFdy(a));
+          vec4 broad=textureGrad(finishScan,.008+.484*fract(b),.484*dFdx(b),.484*dFdy(b));
+          float seam=clamp((close.g-.44)*1.95+(broad.g-.44)*1.48+
+                           (close.a-.5)*.85+(broad.a-.5)*.82,-.65,.85);
+          return 1.+seam*${stone?'1.0':'.31'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
+        }
+      `:'';
+      const light='builtIrradiance(builtPoint)'+(texture?'*siteFinish(builtPoint)':'');
+      // Reflect the world's own horizon in the glazing. A low sun catches
+      // metal edges and roof pitches while diffuse masonry remains matte.
+      // Three supplies a view-space normal after its material bump mapping.
+      const horizon=shine?`
+        uniform sampler2D builtHorizon;
+        uniform vec3 builtLight;
+        vec3 architecturalLight(vec3 p,vec3 n,vec3 base,vec3 diffuse){
+          vec3 v=normalize(cameraPosition-p);
+          vec3 r=reflect(-v,n);
+          float facing=clamp(dot(n,v),0.,1.);
+          float fresnel=pow(1.-facing,5.);
+          float lit=max(0.,dot(n,builtLight));
+          float shine=pow(max(0.,dot(r,builtLight)),${glazing?'127.':'22.'});
+          float attenuation=1.-smoothstep(145.,460.,distance(cameraPosition,p));
+          vec3 response=base;
+          ${glazing?`
+          vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494,.5+asin(clamp(r.y,-1.,1.))*.31830989);
+          vec3 sky=texture2D(builtHorizon,uv).rgb;
+          sky*=mix(vec3(.12,.17,.14),vec3(1.),smoothstep(-.11,.12,r.y));
+          float reflection=mix(${metal?'.15':'.31'},.84,fresnel);
+          response=mix(base,sky,reflection);`:`
+          float roof=smoothstep(.32,.88,n.y);
+          float edge=mix(.18,.72,roof)*fresnel;
+          response+=vec3(.11,.16,.21)*edge*builtStrength;
+          response+=diffuse*lit*vec3(.51,.26,.092)*builtStrength;`}
+          response+=vec3(1.,.75,.46)*shine*lit*${glazing?'1.47':'.23'}*builtStrength;
+          return mix(base,response,attenuation);
+        }
+      `:'';
+      const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.15,.175,.205)';
+      const fill=lit?'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
+        (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb);\n':''):'';
+      if(s.fragmentShader.includes(slot)){
+        s.fragmentShader=varying+glsl+surface+horizon+"\n"+s.fragmentShader.replace(slot,
+          fill+'outgoingLight*='+light+';\n'+slot);
+      }else{
+        s.fragmentShader=varying+glsl+surface+"\n"+finishMain(s.fragmentShader,'gl_FragColor.rgb*=sqrt('+light+');');
+      }
+    };
+    m.needsUpdate=true;
+  }
+  const eastern=world.buildings?.parts?.eastern?.group;
+  const streamed=new Map();
+  function register(o,local=false){
+    if(!o.isMesh||o.isSkinnedMesh)return;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    for(const m of mats){
+      if(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial||m.isMeshBasicMaterial||m.uniforms?.siteOrtho)install(m,o);
+    }
+    if(o.isInstancedMesh||!mats.some(m=>!m.transparent&&!m.isShaderMaterial&&m.depthWrite))return;
+    const proxy=new T.Mesh(o.geometry,material);proxy.matrixAutoUpdate=false;
+    casters.add(proxy);
+    if(local)streamed.set(o,proxy);else pairs.push([o,proxy]);
+  }
+  scene.traverse(o=>{
+    if(!o.isMesh||o.parent?.parent===eastern&&eastern)return;
+    if(o.userData.builtScenery||/^(Weirs historic pier|Weirs Beach · surveyed|Keene (roof|smooth|brick|slate|trim)|Rockwood public landing)/.test(o.name))register(o);
+  });
+  // The eastern builder creates batches at cell boundaries. Only retain
+  // proxies for the currently loaded batches and never own their geometry.
+  function syncCells(){
+    if(!eastern)return;
+    const current=new Set();
+    eastern.traverse(o=>{
+      if(!o.isMesh)return;
+      current.add(o);
+      if(!streamed.has(o))register(o,true);
+    });
+    for(const [o,proxy] of streamed)if(!current.has(o)){
+      casters.remove(proxy);streamed.delete(o);
+    }
+  }
+  const up=new T.Vector3(0,1,0),last=new T.Vector3(Infinity,Infinity,Infinity),dir=new T.Vector3();
+  const step=2*radius/size;
+  function draw(pos,axis,slot,pv) {
+    camera.up.set(0,slot?0:1,slot?-1:0);
+    camera.position.copy(pos).addScaledVector(axis,span/2);camera.lookAt(pos);camera.updateMatrixWorld();
+    const v=camera.matrixWorldInverse.elements,proj=camera.projectionMatrix.elements;
+    proj[12]=(Math.round(v[12]/step)*step-v[12])/radius;
+    proj[13]=(Math.round(v[13]/step)*step-v[13])/radius;
+    pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    atlas.viewport.set(slot*size,0,size,size);atlas.scissor.copy(atlas.viewport);
+    renderer.setRenderTarget(atlas);renderer.clear();renderer.render(casters,camera);
+  }
+  function update(pos){
+    if(pos.distanceToSquared(last)<24*24&&dir.dot(world.sunDirection)>.999999)return;
+    last.copy(pos);dir.copy(world.sunDirection).normalize();
+    const old=renderer.getRenderTarget();
+    try{
+      syncCells();
+      for(const [o,proxy] of (eastern?pairs.concat([...streamed]):pairs)){
+        let visible=true;
+        for(let node=o;node;node=node.parent)visible=visible&&node.visible;
+        proxy.visible=visible;
+        if(!visible)continue;
+        o.updateWorldMatrix(true,false);proxy.matrix.copy(o.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
+      }
+      draw(pos,dir,0,sunPV);draw(pos,up,1,skyPV);
+    }finally{renderer.setRenderTarget(old);}
+  }
+  const reset=()=>dir.set(0,0,0);
+  renderer.domElement.addEventListener('webglcontextrestored',reset);
+  return {update,dispose(){
+    renderer.domElement.removeEventListener('webglcontextrestored',reset);
+    for(const [m,{prev,cache}] of receivers){m.onBeforeCompile=prev;m.customProgramCacheKey=cache;m.needsUpdate=true;}
+    atlas.dispose();material.dispose();casters.clear();streamed.clear();
+  },get stats(){return {casters:casters.children.length,receivers:receivers.size};}};
+}

@@ -193,6 +193,69 @@
       float mineral=.52+1.07*cut.r+(grain.r-.5)*.55*fine;
       return max(ground,vec3(.009))*(mineral+relight)*recess;
     }
+    // Project the regional scans onto the ground and both wall axes in metres.
+    // Break up mirror symmetry at the scale of ravines, retain the smaller joints
+    // on the sun-facing side. Sample the same field from the reflected camera.
+    vec3 brokenLight(vec3 base,vec3 p,vec3 n,vec3 sun,float d,float forest,float protect) {
+      float weight=protect*(1.-smoothstep(7200.,16000.,d));
+      if(weight<.01||groundScanRect.z<=0.)return base;
+      vec3 axes=n*n;axes*=axes;axes/=max(.001,axes.x+axes.y+axes.z);
+      vec2 uv=mat2(.94,.341,-.341,.94)*p.xz;
+      vec2 warp=vec2(sin(.013*p.z+.005*p.x)+.42*sin(.026*p.x),
+                     cos(.014*p.x-.003*p.z)+.37*sin(.021*p.z));
+      vec2 valley=uv/327.+.072*warp;
+      vec3 top,relief;
+      aerieReadScan(valley,0.,top,relief);
+      float steep=1.-axes.y;
+      float bare=1.-.85*forest;
+      vec3 sunSlope=vec3(.94*sun.x+.341*sun.z,-.341*sun.x+.94*sun.z,sun.y);
+      float ledge=dot(relief.xy,sunSlope.xy);
+      if(steep>.015){
+        vec2 joints=vec2(218.,295.);
+        #ifdef LANDSCAPE_SANDSTONE
+          joints=vec2(265.,94.);
+        #endif
+        vec2 shear=vec2(.15*p.y,.04*p.z-.07*p.x)+warp*12.;
+        vec3 east,west,en,wn;
+        aerieReadScan((vec2(p.z,-p.y)+shear)/joints,0.,east,en);
+        aerieReadScan((vec2(-p.x,-p.y)-shear)/joints,0.,west,wn);
+        top=axes.y*top+axes.x*east+axes.z*west;
+        ledge=axes.y*ledge+axes.x*dot(en.xy,vec2(sun.z,-sun.y))+axes.z*dot(wn.xy,vec2(-sun.x,-sun.y));
+        relief.z=dot(axes,vec3(en.z,relief.z,wn.z));
+      }
+      float stone=smoothstep(.12,.57,steep);
+      float scale=mix(.48,1.,stone)*bare;
+      float cut=clamp(landscapeLuma(top),.34,1.77);
+      float direct=smoothstep(-.3,.65,dot(n,sun));
+      float shadow=clamp(.8+relief.z*.24+ledge*(.45+1.65*direct),.39,1.62);
+      float form=clamp(pow(cut,1.66)*shadow,.28,2.35);
+      // Patchy incident light on the relief. Bands of light follow the solar
+      // vector across the valley, so the crest and the basin are offset.
+      vec2 overhead=(p.xz-p.y*sun.xz/max(.33,sun.y));
+      vec2 q=mat2(.89,.456,-.456,.89)*overhead;
+      vec3 skycut=landscapeCapture(q/vec2(4400.,2700.)+.21,1.);
+      float gap=smoothstep(-.20,.17,skycut.r*.65+skycut.b*.42+.31*sin(q.y*.004+sin(.002*q.x)));
+      float openSky=smoothstep(.20,.54,landscapeSky.g);
+      vec3 daylight=mix(vec3(.59,.69,.81),vec3(1.45,1.27,1.06),gap);
+      vec3 result=base*mix(1.,form,scale);
+      result*=mix(vec3(1.),daylight,(.48+.52*direct)*openSky);
+      // Incised drainage and fracture detail between the distant ridges
+      // and the close scans. The strata follow elevation across each facet.
+      float spine=smoothstep(.045,.48,steep)*bare*smoothstep(28.,250.,d);
+      if(spine>.01&&landscapeMineral.z>0.){
+        vec2 bed=vec2(.79*p.x+.61*p.z,-p.y+.12*p.x-.16*p.z);
+        vec4 blocks=aerieMineralSample(bed/vec2(193.,147.)+.085*warp);
+        vec4 grain=aerieMineralSample((bed+13.*warp.yx)/vec2(74.,56.));
+        float recess=1.-smoothstep(.53,.82,blocks.a);
+        float coarse=clamp((blocks.r-.46)*1.81+(grain.r-.46)*1.06+
+                       (blocks.g-.5)*sun.x+.84*(grain.b-.5)*sun.y,-.71,.93);
+        result*=mix(1.,(1.+coarse)*(1.09-.46*recess),spine*.82);
+      }
+      // On distant slopes separate overlapping ridgelines by their air paths.
+      float path=smoothstep(640.,7600.,d)*openSky;
+      result+=vec3(.009,.017,.030)*path*(1.-smoothstep(.09,.34,landscapeLuma(result)));
+      return mix(base,result,weight);
+    }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {
       float d=distance(p,cameraPosition);
       vec2 uv=landscapeUV(p.xz);
@@ -302,7 +365,8 @@
       // Shade distant surfaces in world space before the region applies aerial perspective.
       ground=localSurface(ground,p,n,closure,cliff,woody,protection,d);
       ground=landformRelief(ground,p,n,sun,closure,cliff,woody,protection,d);
-      return surveyedDistance(ground,p,n,sun,protection);
+      ground=surveyedDistance(ground,p,n,sun,protection);
+      return brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
     }
   `;
 

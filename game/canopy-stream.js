@@ -195,9 +195,7 @@
     }
     #endif`;
   const vertex=`
-    #ifdef MAINE_CROWN
     varying vec3 canopyLocal;
-    #endif
     uniform sampler2D envelope;
     uniform float envRows, clock, nativeRadius[9], lightSpan, useSurveyLight, approachStrength;uniform vec4 approachRoot;
     uniform sampler2D terrainIllumination;
@@ -263,9 +261,7 @@
       mat2 yaw=mat2(cos(traits.y),sin(traits.y),-sin(traits.y),cos(traits.y));
       vec2 offset=yaw*localPosition.xz*width;
       wp=anchor+vec3(offset.x,h*traits.x,offset.y);
-      #ifdef MAINE_CROWN
-      canopyLocal=(wp-anchor)/traits.x;
-      #endif
+      canopyLocal=(wp-anchor)/max(.001,traits.x);
       vec2 front=plantFront(anchor.xz);
       vec2 movement=plantMotion(anchor.xz,front,clock,.16);
       wp.xz+=movement*.23*traits.x*h*h;
@@ -291,13 +287,9 @@
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`;
   const sampleSurface=`
-    #ifdef MAINE_CROWN
     varying vec3 canopyLocal;
     ${branchCoverage}
     #define COVERAGE_VALUE branchCoverage(canopyLocal)
-    #else
-    #define COVERAGE_VALUE ${screenHash}
-    #endif
     uniform sampler2D photo;
     uniform float canopyAlphaCut;
     varying float fadeLow;
@@ -429,6 +421,21 @@
       vec3 light=vec3(.65,.72,.80)+sky*.09+lit*sunlight*(.54*max(0.,cosine)+.43*(.52+.48*cosine)+transmission+rim*.10);
       float dist=distance(wp,cameraPosition);
       vec3 crown=c*light*ao;
+      // Resolve the whole bough as well as its individual leaves. The porous
+      // outer shell admits warm sunlight, the center sees diffuse skylight.
+      if(barkUV.w>.5){
+        float shell=smoothstep(.20,.98,.56*lighting.x+.61*lighting.y);
+        vec3 radial=normalize(vec3(canopyLocal.x,.61*canopyLocal.y-.35,canopyLocal.z)+vec3(.0001));
+        float edgeSun=smoothstep(-.39,.88,dot(radial,sunVector));
+        float forward=max(.0,-dot(toEye,sunVector));
+        float trans=forward*forward*max(.0,-cosine);
+        float value=dot(c,vec3(.23,.62,.15));
+        vec3 pigment=mix(vec3(value),c,leafSeason==1. ? .94 : .64);
+        vec3 ambient=mix(vec3(.31,.39,.52),vec3(.69,.77,.86),shell)*(.81+.28*sky);
+        vec3 direct=sunlight*lit*(.13+.87*shell)*(.17+.65*edgeSun+.80*max(.0,cosine)+.26*rim);
+        vec3 transmitted=lit*shell*vec3(1.35,1.02,.48)*(.22+.78*edgeSun)*(.16+.73*trans);
+        crown=pigment*(ambient+direct+transmitted);
+      }
       #ifdef STARLIT_CANOPY
       crown=mix(crown,vec3(dot(crown,vec3(.22,.67,.11))),.48)*vec3(.36,.44,.55);
       #endif
@@ -670,7 +677,15 @@
             }
             return 0.;
           }`;
-        const cut=maine&&shader.fragmentShader.includes('float branchCoverage(')?'branchCoverage(canopyLocal)':screenHash;
+        // Keep the replacement boundary on the plant during a pan. The
+        // geometric models and the cards both have stationary local vertices.
+        const local=shader.fragmentShader.includes('float branchCoverage(');
+        if(!local){
+          const varying='varying vec3 regionalCutPosition;\n';
+          shader.vertexShader=varying+shader.vertexShader.replace(main,match=>match+' regionalCutPosition=position;');
+          shader.fragmentShader=varying+branchCoverage+shader.fragmentShader;
+        }
+        const cut=local?'branchCoverage(canopyLocal)':'branchCoverage(regionalCutPosition)';
         if(rootExpression==='root'||rootExpression==='rootPosition'){
           // Card corners all belong to one stem. Test its coverage four times,
           // before sampling its atlas, and clip a completely replaced card.
