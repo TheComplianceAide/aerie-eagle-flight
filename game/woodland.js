@@ -28,7 +28,7 @@ window.aerieWoodland=(()=>{
     g.setAttribute('section',new T.Float32BufferAttribute(sections,2));
     g.setIndex(faces);return g;
   }
-  function material(T,world,params,surveyGLSL,textures,reach){
+  function material(T,world,params,surveyGLSL,textures,reach,boughs){
     return new T.ShaderMaterial({side:T.DoubleSide,
       uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
@@ -56,6 +56,11 @@ window.aerieWoodland=(()=>{
           visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
           if(visibility<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
+          ${boughs?`
+          if(needle<.5&&(crownSize.w<.999||crownSize.w>=1.999)){
+            float r=distance(cameraPosition,treeRoot.xyz+vec3(0.,.50*h,0.));
+            visibility*=mix(1.,smoothstep(19.,46.,r),smoothstep(-.48,-.16,position.y));
+          }`:''}
           range=length(look);look/=max(.001,range);
           stand=vec4(standExposure,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));

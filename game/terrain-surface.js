@@ -110,7 +110,13 @@
         vec2 fineField=field+vec2(1.7*sin(field.y*.10)+.8*sin(field.x*.18),1.4*sin(field.x*.13+.71));
         vec4 gravel=texture2D(shoreMap,fineField/${bankM.toFixed(2)}+vec2(.21,.63));
         vec4 forest=texture2D(litterMap,fineField/${leafM.toFixed(2)}+vec2(.61,.27));
-        meadow.rgb*=mix(.65,1.72,smoothstep(.085,.51,lum(pasture.rgb)));
+        // A fine layer of leaves and dried grasses crosses the larger field
+        // photograph. Its scale stays constant between ground tiles.
+        vec4 closeCover=texture2D(openMap,mat2(.72,.694,-.694,.72)*fineField/5.7);
+        float sunBleach=smoothstep(.13,.44,lum(pasture.rgb));
+        vec3 grasses=mix(vec3(.64,.80,.65),vec3(1.40,1.19,.86),sunBleach);
+        meadow.rgb*=grasses*clamp(.28+.74*lum(closeCover.rgb)/${means[grass]},.52,1.57);
+        alpha=min(1.,alpha*(1.+.56*(1.-mask.x)*(1.-mask.y)));
         vec3 sandTone=mix(rockTone,vec3(.44,.39,.32),${region==='surry'?'0.04':'.32'});
         vec3 base=mix(dyed(meadow,grassTone,${means[grass]},.52),dyed(forest,mix(grassTone,vec3(.30,.255,.20),.70),${means[litter]},.47),mask.z);
         base=mix(base,dyed(gravel,sandTone,${means[deposit]},.35),mask.y);
@@ -199,16 +205,125 @@
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
       group.add(mesh);return {mesh,pos,mask};
     }
+    // Short ground cover follows the same triangles used by bedAt. Unloaded
+    // tiles and protected land cannot sprout plants under the camera.
+    const plants=world.approachCanopy?.leafSheet;
+    const dry=region==='canyon'||region==='yellowstone'||region==='yosemite';
+    const onPhone=matchMedia('(pointer: coarse)').matches;
+    const tuftClock={value:0};
+    const tuft=plants?new T.ShaderMaterial({side:T.DoubleSide,
+      uniforms:{...uniforms,tuftClock,plants:{value:plants}},
+      vertexShader:`
+        uniform float tuftClock;
+        uniform vec2 fieldCenter;
+        uniform vec3 sun;
+        uniform sampler2D shadowField;
+        attribute vec4 foot;
+        attribute vec4 grade;
+        varying vec2 leafUV;
+        varying vec4 tint;
+        void main(){
+          vec2 spin=vec2(cos(grade.z),sin(grade.z));
+          vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz*foot.w*(.72+.83*abs(grade.w));
+          float d=distance(foot.xyz,cameraPosition);
+          float grow=1.-smoothstep(${onPhone?'27.,48.':'42.,76.'},d);
+          float h=position.y*foot.w*grow;
+          float wind=sin(dot(foot.xz,vec2(.21,.14))-tuftClock*1.9+grade.z*.24);
+          vec2 bend=h*vec2(.18,.094)*(.44+wind);
+          vec3 p=foot.xyz+vec3(q.x+bend.x,h+dot(grade.xy,q)-.042,q.y+bend.y);
+          float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
+          float beam=clamp(dot(sun,normalize(vec3(-grade.x,1.,-grade.y))),0.,1.);
+          float light=(.51+.5*sky)*(.43+.81*beam+.22*position.y);
+          tint=vec4(light,grade.w,position.y,grow);
+          leafUV=uv;
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 leafUV;
+        varying vec4 tint;
+        uniform sampler2D plants;
+        uniform vec3 grassTone;
+        uniform float moon;
+        void main(){
+          float id=tint.y<0.?(tint.y<-.54?6.:8.):${dry?'7.':'(tint.y>.71?7.:10.)'};
+          vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-leafUV.y)))*.25;
+          vec4 spray=texture2D(plants,st);
+          if(spray.a*tint.w<.26)discard;
+          vec3 c=spray.rgb/max(spray.a,.01);
+          float l=dot(c,vec3(.24,.61,.15));
+          vec3 tone=mix(grassTone,c,.22);
+          tone*=mix(vec3(.56,.67,.62),vec3(1.08,1.02,.81),abs(tint.y));
+          float sunward=.32+.65*tint.z;
+          tone*=clamp(.52+1.51*l,.55,1.58)*sunward*tint.x;
+          if(moon>.5)tone*=vec3(.25,.33,.48);
+          gl_FragColor=vec4(tone,1.);
+        }`}) : null;
+    function understory(tile,ox,oz) {
+      const {pos,mask}=tile;
+      let seed=Math.imul(ox+93,219829)^Math.imul(oz-347,803189);
+      const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+      const feet=[],grade=[];
+      const num=onPhone?36:58;
+      for(let row=0;row<num;row++)for(let col=0;col<num;col++){
+        const x=(col+rand())*span/num,z=(row+rand())*span/num;
+        const u=x/spacing,v=z/spacing,i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
+        const reverse=fx+fz>1,sign=reverse?-1:1;
+        const k=j*count+i+(reverse?count+1:0),a=k+sign,b=k+sign*count;
+        const X=reverse?1-fx:fx,Z=reverse?1-fz:fz;
+        if(Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3])<.31||mask[4*k]>.38||mask[4*k+1]>.41)continue;
+        const wooded=mask[4*k+2]>.64;
+        const wx=ox+x,wz=oz+z;
+        const band=.5+.23*Math.sin(wx*.49+wz*.19)+.20*Math.sin(wz*.41-wx*.23)+.12*Math.sin(wz*1.26+wx*1.18);
+        if(rand()>(wooded?.42:region==='canyon'?.19:1)*(.19+.91*band))continue;
+        const y=pos[k*3+1],dx=pos[a*3+1]-y,dz=pos[b*3+1]-y;
+        if(dx*dx+dz*dz>spacing*spacing*.56)continue;
+        const land=landAt(wx,wz);
+        if(![1,2,3,9,11].includes(land)||world.openRoadAt?.(wx,wz,.4))continue;
+        const base=y+dx*X+dz*Z;
+        if(world.glacierDistance?.(wx,wz)>0||world.blockVegetationAt?.(wx,wz,base)||
+           (world.buildings?.clearance(wx,wz)??-Infinity)>base+.09)continue;
+        const height=(.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
+        feet.push(wx,base,wz,height);
+        grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.16+.74*rand()));
+      }
+      if(!feet.length)return null;
+      const g=new T.InstancedBufferGeometry(),p=[],uv=[],faces=[];
+      for(let i=0;i<3;i++){
+        const angle=2.094*i,x=Math.cos(angle),z=Math.sin(angle),w=.66,j=p.length/3;
+        const left=.08*i;
+        for(const [a,h] of [[-w,-.10],[w,-.10],[w,.92],[-w,.92]]){
+          const r=left+.32*h;
+          p.push(x*a-z*r,h,z*a+x*r);uv.push(a>0?1:0,h>0?1:0);
+        }
+        faces.push(j,j+1,j+2,j,j+2,j+3);
+      }
+      g.setIndex(faces);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('foot',new T.InstancedBufferAttribute(new Float32Array(feet),4));
+      g.setAttribute('grade',new T.InstancedBufferAttribute(new Float32Array(grade),4));
+      g.instanceCount=feet.length/4;
+      g.boundingSphere=tile.mesh.geometry.boundingSphere.clone();g.boundingSphere.radius+=2;
+      const patch=new T.Mesh(g,tuft);patch.name='Low meadow and fern cover';
+      group.add(patch);return patch;
+    }
+    function clearTile(v){
+      for(const mesh of [v.mesh,v.herbs])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
+    }
     let lx=Infinity,lz=Infinity;
     function update(point,time=0) {
-      forms?.time(time);
+      forms?.time(time);tuftClock.value=time;
       player.set(point.x,point.z);fitVisibleWall(point);
       const cx=Math.floor(point.x/span),cz=Math.floor(point.z/span);
       if(cx===lx&&cz===lz)return;
       lx=cx;lz=cz;
-      for(const [k,v] of grid){if(Math.abs(v.x-cx)>4||Math.abs(v.z-cz)>4){if(v.mesh){group.remove(v.mesh);v.mesh.geometry.dispose();}grid.delete(k);}}
+      for(const [k,v] of grid){if(Math.abs(v.x-cx)>4||Math.abs(v.z-cz)>4){clearTile(v);grid.delete(k);}}
       for(let b=cz-4;b<=cz+4;b++)for(let a=cx-4;a<=cx+4;a++){
         const k=key(a,b);if(!grid.has(k))grid.set(k,Object.assign(makeTile(a,b),{x:a,z:b}));
+      }
+      if(tuft)for(const v of grid.values()){
+        const near=Math.max(Math.abs(v.x-cx),Math.abs(v.z-cz))<=2;
+        if(v.mesh&&near&&v.herbs===undefined)v.herbs=understory(v,v.x*span,v.z*span);
+        if(v.herbs)v.herbs.visible=near;
       }
       if(forms){forms.rebuild(cx,cz);shade.update(cx,cz,forms.stones);}
     }
@@ -223,6 +338,6 @@
     }
     forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}
-    return {update,clearance,group,stats:forms.stats,dispose(){forms.dispose();shade.dispose();for(const tile of grid.values())tile.mesh?.geometry.dispose();grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
+    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,dispose(){forms.dispose();shade.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
   };
 })();

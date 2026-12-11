@@ -5,7 +5,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   const firs=world.firTrees?new WeakSet(world.firTrees):null;
   const reach=touch?1020:1680,span=320,extent=Math.ceil(reach/span)+1;
   const base=window.aerieWoodland.geometry(T);
-  const material=window.aerieWoodland.material(T,world,params,surveyGLSL,textures,reach);
+  const boughs=scene.userData.hardwoodBoughs;
+  const material=window.aerieWoodland.material(T,world,params,surveyGLSL,textures,reach,!!boughs);
   // The close botanically modelled tree controls its own replacement mask.
   // Its original tree remains present until the close tree is actually drawn.
   world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
@@ -103,17 +104,50 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;scene.add(mesh);
     return mesh;
   }
+  // Survey-only roots have no native branch model. Give those nearest the
+  // camera the same physical leaf sprays as their mapped neighbours.
+  const last=new T.Vector3(Infinity,Infinity,Infinity),frame=new T.Object3D();
+  let sprays,kinds;
+  if(boughs){
+    const g=new T.BufferGeometry(),capacity=320;
+    for(const name of ['position','normal','uv'])g.setAttribute(name,boughs.twigGeometry.attributes[name]);
+    g.setIndex(boughs.twigGeometry.index);
+    kinds=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
+    g.setAttribute('kind',kinds);
+    sprays=new T.InstancedMesh(g,boughs.closeMat,capacity);
+    sprays.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    sprays.count=0;sprays.frustumCulled=false;sprays.name='Surveyed hardwood leaf sprays';
+    scene.add(sprays);
+  }
+  function refreshSprays(eye){
+    if(!sprays||last.distanceToSquared(eye)<9)return;
+    last.copy(eye);let n=0;
+    for(let j=Math.floor((eye.z-56)/span);j<=Math.floor((eye.z+56)/span);j++)
+    for(let i=Math.floor((eye.x-56)/span);i<=Math.floor((eye.x+56)/span);i++){
+      const mesh=blocks.get(i+','+j);if(!mesh)continue;
+      const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
+      for(let k=0;k<a.length&&n<kinds.count;k+=4){
+        if(b[k+2]>=4||b[k+3]>=.999&&b[k+3]<1.999)continue;
+        const x=a[k],y=a[k+1],z=a[k+2],phase=a[k+3],h=b[k],w=b[k+1];
+        if((x-eye.x)**2+(z-eye.z)**2+(y+.5*h-eye.y)**2>56*56)continue;
+        frame.position.set(x,y,z);frame.scale.set(w*.89,h,w*.89);frame.rotation.y=phase*17.319*Math.PI*2;
+        frame.updateMatrix();sprays.setMatrixAt(n,frame.matrix);kinds.setX(n,4+(phase>.80?0:phase>.42?1:3));n++;
+      }
+    }
+    sprays.count=n;sprays.instanceMatrix.needsUpdate=kinds.needsUpdate=true;
+  }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
   return {
     update(camera){
       const x=Math.floor(camera.position.x/span),z=Math.floor(camera.position.z/span);
-      if(x===lastX&&z===lastZ)return;
+      if(x===lastX&&z===lastZ)return refreshSprays(camera.position);
       lastX=x;lastZ=z;const keep=new Set();
       for(let j=z-extent;j<=z+extent;j++)for(let i=x-extent;i<=x+extent;i++){
         if(Math.hypot(Math.max(0,Math.abs(i-x)-1)*span,Math.max(0,Math.abs(j-z)-1)*span)>reach)continue;
         const key=i+','+j;keep.add(key);
         if(!blocks.has(key))blocks.set(key,block(i,j));
       }
+      refreshSprays(camera.position);
       for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}
     },
     visit(x0,z0,x1,z1,fn){
@@ -123,7 +157,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         for(let k=0;k<a.length;k+=4)if(a[k]>=x0&&a[k]<x1&&a[k+2]>=z0&&a[k+2]<z1)fn(a[k],a[k+1],a[k+2],b[k],b[k+1],b[k+2]);
       }
     },
-    reach,
-    dispose(){for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();}
+    colourAtlas:textures[0],reach,
+    dispose(){if(sprays){scene.remove(sprays);sprays.geometry.dispose();sprays.dispose();}for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();}
   };
 };

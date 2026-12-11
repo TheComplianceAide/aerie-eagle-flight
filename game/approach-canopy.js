@@ -250,7 +250,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
     }
   }
-  return {group,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
+  return {group,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
     update(position,seconds=clock.value,target=selectedSite){
       ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id;
       if(id!==selectedSite?.id){

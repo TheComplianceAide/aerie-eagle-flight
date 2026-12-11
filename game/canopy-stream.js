@@ -292,6 +292,18 @@
     #define COVERAGE_VALUE branchCoverage(canopyLocal)
     uniform sampler2D photo;
     uniform float canopyAlphaCut;
+    #ifdef LOCAL_LEAF_SPRAY
+    uniform sampler2D leafSpray;
+    // Secondary clusters stay fixed in the tree before wind displacement.
+    // Scrolling over the pixels would crawl as the eagle turns.
+    vec4 brokenSpray(){
+      vec2 p=vec2(dot(canopyLocal,vec3(7.1,2.6,-4.1)),dot(canopyLocal,vec3(-2.3,6.1,-4.7)));
+      vec2 q=vec2(dot(canopyLocal,vec3(-2.8,3.8,10.1)),dot(canopyLocal,vec3(-9.6,5.3,-2.2)));
+      vec4 a=textureGrad(leafSpray,vec2(.007,.507)+.486*fract(p),dFdx(p)*.486,dFdy(p)*.486);
+      vec4 b=textureGrad(leafSpray,vec2(.507,.007)+.486*fract(q),dFdx(q)*.486,dFdy(q)*.486);
+      return mix(a,b,.55);
+    }
+    #endif
     varying float fadeLow;
     varying vec4 barkUV,foliage;
     #if defined(MENDENHALL_SITKA) || defined(REGIONAL_SPECIMEN)
@@ -335,6 +347,15 @@
     void main(){
       if((foliage.a<.998||fadeLow>.0)&&(COVERAGE_VALUE>=foliage.a||COVERAGE_VALUE<fadeLow))discard;
       vec4 albedo=sampleCanopyColor();
+      #ifdef LOCAL_LEAF_SPRAY
+      if(barkUV.w>.5){
+        vec4 detail=brokenSpray();
+        float nearTip=1.-smoothstep(29.,83.,distance(wp,cameraPosition));
+        float cluster=dot(detail.rgb,vec3(.25,.6,.15));
+        albedo.a*=mix(1.,.21+.98*detail.a,nearTip);
+        albedo.rgb*=mix(1.,clamp(.37+.51*detail.a+.67*cluster,.57,1.31),nearTip);
+      }
+      #endif
       if(barkUV.w>.5&&albedo.a<canopyAlphaCut)discard;
       vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
       #ifndef CLOSE_SCANNED_BARK
@@ -435,6 +456,10 @@
         vec3 direct=sunlight*lit*(.13+.87*shell)*(.17+.65*edgeSun+.80*max(.0,cosine)+.26*rim);
         vec3 transmitted=lit*shell*vec3(1.35,1.02,.48)*(.22+.78*edgeSun)*(.16+.73*trans);
         crown=pigment*(ambient+direct+transmitted);
+        #ifdef LOCAL_LEAF_SPRAY
+        vec3 blush=mix(vec3(.83,.90,.98),vec3(1.12,1.07,.98),edgeSun*shell);
+        crown*=blush*(.90+.22*shell);
+        #endif
       }
       #ifdef STARLIT_CANOPY
       crown=mix(crown,vec3(dot(crown,vec3(.22,.67,.11))),.48)*vec3(.36,.44,.55);
@@ -858,6 +883,10 @@
           if(maine)defines.MAINE_CROWN=1;
           if(maine&&(regional?.sheet==='moosehead-birch'||(regional?.sheet==='moosehead-mature'&&regional.cell===13)))defines.MAINE_PAPER_BIRCH=1;
           if(regional?.family==='broad')defines.REGIONAL_BROADLEAF=1;
+          if(scene.userData.hardwoodBoughs&&(regional?.family==='broad'||!regional&&record.m===0)){
+            defines.LOCAL_LEAF_SPRAY=1;
+            uniforms.leafSpray=scene.userData.hardwoodBoughs.closeMat.uniforms.leaves;
+          }
           if(maine&&['fir','spruce','cedar','pine','hemlock'].includes(regional?.family))defines.MAINE_NEEDLES=1;
           if(lakeCrowns&&record.l===2&&lakeCrowns.localSheets.includes(regional?.sheet)){
             let batch=lakeBatches.get(regional.sheet);

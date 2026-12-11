@@ -42,7 +42,8 @@
   };
   window.installWorldBuildings=async (T,scene,world,renderer)=>{
     const region=world.region, parts={};
-    const original=new Set();scene.traverse(o=>original.add(o));
+    const original=new Map();
+    scene.traverse(o=>{if(o.isMesh)original.set(o,[o.material,o.geometry]);});
     if(settlements.has(region)) parts.settlements=await window.installParkSettlements(T,scene,world);
     if(visitor.has(region)) parts.visitor=await window.installVisitorBuildings(T,scene,world);
     if(region==='surry') parts.keeneRelations=await window.installKeeneRelations(T,scene,world,renderer,root+'keene-relations/');
@@ -78,7 +79,11 @@
     // Remember the geometry installed by each regional builder, including
     // extensions to existing groups. Reuse those meshes for local shadows.
     scene.traverse(o=>{
-      if(o.isMesh&&!original.has(o)&&!o.isSkinnedMesh)o.userData.builtScenery=true;
+      if(!o.isMesh||o.isSkinnedMesh)return;
+      const prior=original.get(o);
+      // Several regions retain the native mesh and fit the photographed
+      // facade or surveyed roof by swapping a material or the geometry.
+      if(!prior||o.material!==prior[0]||o.geometry!==prior[1])o.userData.builtScenery=true;
     });
     const ticking=Object.values(parts).filter(p=>p?.update);
     const obstacles=Object.values(parts).filter(p=>p?.clearance);

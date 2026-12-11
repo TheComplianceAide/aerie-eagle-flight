@@ -11,6 +11,11 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
     return new T.MeshStandardMaterial({map,roughness,metalness,side:T.DoubleSide,vertexColors:true});
   }
   const materials={paint:material(null,.81),boards:material('building-clapboard.webp',.9),deck:material('building-boards.webp',.92),glass:material(null,.31,.14),steel:material(null,.61,.18)};
+  // The lakeside settlement already owns the corrugated metal photograph.
+  // Share its repeat sampler without changing the trim or rooftop equipment.
+  const roofSheet=waterfront.parent?.getObjectByName('Lakeside metal')?.material?.map;
+  if(roofSheet)materials.roof=new T.MeshStandardMaterial({map:roofSheet,bumpMap:roofSheet,bumpScale:.026,
+    roughness:.60,metalness:.15,side:T.DoubleSide,vertexColors:true});
   const cream=0xe6e3d7,trim=0xf3efe1,smoke=0x646a65,under=0x55534b,timber=0xa8977a,blue=0x1466a7,shadowBlue=0x11477b;
   function face(mat,col,points,uv){
     const b=bins[mat]||=( {p:[],u:[],c:[]} );const first=points[0],run=Math.hypot(points[1][0]-first[0],points[1][2]-first[2]);
@@ -50,7 +55,9 @@ window.makeWeirsPier=function makeWeirsPier(T,waterfront,records,waterLevel){
   perimeter(houseRing,2.75,8.9,cream);box('boards',cream,15.95,15.15,32.05,21.7,8.7,10.63);
   const x0=-.52,x1=32.65,n=2.1,ridge=11.6,step=17.7,south=26.8;
   function roofBand(a,b,h1,h2,col){
-    face('steel',col,[[x0,h1,a],[x0,h2,b],[x1,h2,b],[x1,h1,a]]);
+    const width=(x1-x0)/3.2,run=Math.hypot(b-a,h2-h1)/2.4;
+    face(roofSheet?'roof':'steel',col,[[x0,h1,a],[x0,h2,b],[x1,h2,b],[x1,h1,a]],
+      [[0,0],[0,run],[width,run],[width,0]]);
     for(const u of [x0,x1])face('paint',trim,[[u,h1-.19,a],[u,h2-.19,b],[u,h2,b],[u,h1,a]]);
   }
   roofBand(n,ridge,10.24,13.46,0xbbc2c2);roofBand(ridge,step,13.46,11.23,0xaeafb0);roofBand(step,south,11.83,11.26,0x535857);

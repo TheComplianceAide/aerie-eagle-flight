@@ -184,15 +184,20 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
   const twigGeometry=new T.BufferGeometry(),p=[],n=[],u=[],idx=[];
   for(let k=0;k<scan.sprays.length;k++){
     const [x,y,z]=scan.sprays[k],a=Math.atan2(x,z)+.74*Math.sin(k*2.4);
-    for(let sheet=0;sheet<(k%3===0?2:1);sheet++){
-      const angle=a+sheet*1.91,ca=Math.cos(angle),sa=Math.sin(angle);
-      const spread=.121+.049*Math.sin(k*4.13),base=p.length/3;
-      // Curving a leaf spray across three strips gives its edges a different
-      // angle to the sun and prevents flat, straight card intersections.
+    // Each measured twig forks into sprays at different inclinations.
+    // Incline the higher branches toward the sky and let their leaf tips
+    // droop. A bird overhead should see a canopy, not the edges of fans.
+    for(let sheet=0;sheet<2;sheet++){
+      const angle=a+(sheet-.5)*1.61+.37*Math.sin(k*4.17);
+      const ca=Math.cos(angle),sa=Math.sin(angle);
+      const spread=.084+.019*Math.sin(k*4.13+sheet*1.31),base=p.length/3;
+      const rise=.124+.075*Math.cos(k*1.53+sheet),run=.113+.058*Math.sin(k*1.8-sheet);
+      const roll=.40*Math.sin(k*.71+sheet*2.54);
       for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
-        const h=j/2,w=i-1,depth=h*.13+.035*(1-w*w);
-        p.push(x+w*spread*ca+depth*sa,y+(h-.5)*.18-.031*w*w,z-w*spread*sa+depth*ca);
-        n.push(sa*.58+w*ca*.22,.67,ca*.58-w*sa*.22);u.push(i/2,h);
+        const h=j/2,w=i-1,depth=(h-.08)*run+.021*(1-w*w);
+        const dy=rise*(h-.31)-.019*w*w+.042*h*(1.-h)+roll*w*spread;
+        p.push(x+w*spread*ca+depth*sa,y+dy,z-w*spread*sa+depth*ca);
+        n.push(sa*.58+w*ca*.42,.70-.23*h,ca*.58-w*sa*.42);u.push(i/2,h);
         if(j<2&&i<2){const t=base+3*j+i;idx.push(t,t+1,t+3,t+1,t+4,t+3);}
       }
     }
@@ -210,7 +215,7 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
       vec3 root=instanceMatrix[3].xyz;vec3 p=position;
       float height=length(instanceMatrix[1].xyz),tip=clamp(p.y,0.,1.);
       float dist=length(cameraPosition-root-vec3(0.,.5*height,0.));
-      fade=crownDetail(dist,${transitionBand});
+      fade=kind>=4.?crownDetail(dist,23.,52.):crownDetail(dist,${transitionBand});
       if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec2 front=plantFront(root.xz),motion=plantMotion(root.xz,front,clock,.24);
       float flick=sin(clock*4.2+root.z*.091+p.z*17.+p.x*12.);
@@ -221,9 +226,12 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
                         vec3(canopyDownwind.x,.2,canopyDownwind.y)*flick*front.x*.66);
       float light=texture2D(forestLight,vec2(root.x,-root.z)/span+.5).r;
       float transmission=pow(max(0.,dot(normalize(world-cameraPosition),sun)),3.);
-      illum=(.55+.28*max(dot(normalWorld,sun),0.)+.21*max(0.,p.y)+.23*transmission)*mix(.64,1.,light);
-      illum*=1.+front.x*tip*(.16+.13*flick);
-      coord=uv;species=kind;
+      float opening=smoothstep(.22,.91,.6*p.y+length(p.xz));
+      vec3 lobe=normalize(mat3(instanceMatrix)*vec3(p.x,p.y-.59,p.z)+vec3(.001));
+      float flank=smoothstep(-.48,.73,dot(lobe,sun));
+      illum=(.35+.31*opening+.14*normalWorld.y)+light*opening*(.55*flank+.25*transmission+.12*max(0.,dot(normalWorld,sun)));
+      illum*=.85+.17*uv.y;
+      coord=uv;species=mod(kind,4.);
       atmosphere=0.;
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,fragmentShader:`uniform sampler2D leaves;uniform vec3 haze;
@@ -232,14 +240,19 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
       ${crownTransition}
       void main(){
         vec4 leaf=texture2D(leaves,tileUV(coord,species));
-        if(leaf.a<.36||crownPixel(gl_FragCoord.xy)>=fade)discard;
+        // Retire the spray from its tips inward. A per-texel screen
+        // threshold would leave grain stationary under a turning camera.
+        float centre=1.-length(coord-vec2(.5,.52))*1.18;
+        if(leaf.a<.39||fade<.16+.72*(1.-centre)+.12*(1.-leaf.a))discard;
         vec3 color=leaf.rgb;
         ${leafColor}
-        color*=illum;
+        float tissue=dot(leaf.rgb,vec3(.25,.61,.14));
+        color*=illum*clamp(.63+.73*tissue,.73,1.14);
         ${finish}`});
   closeMat.userData.canopyRoot="instanceMatrix[3].xyz";
   const boughs=new T.InstancedMesh(twigGeometry,closeMat,stems.instanceMatrix.count);
   boughs.instanceMatrix=stems.instanceMatrix;boughs.count=0;boughs.frustumCulled=false;scene.add(boughs);
+  scene.userData.hardwoodBoughs={twigGeometry,closeMat};
   const pages=region==='moosehead'?[stems,boughs].map(mesh=>window.partitionSurveyCrowns(T,scene,mesh,'Nearby surveyed hardwood')):[];
   const last=new T.Vector3(Infinity,Infinity,Infinity),frame=new T.Object3D();
   let resident=[];

@@ -534,6 +534,13 @@
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
           for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
         }
+        // Map horizontal landings and pitched porch panels across both
+        // physical edges. A wall's height coordinate collapses these to a line.
+        function slab(m,points,tint){
+          const edge=i=>Math.hypot(...points[i].map((v,j)=>v-points[0][j]))/3.3;
+          const u=edge(1),v=edge(3),coords=[[0,0],[u,0],[u,v],[0,v]];
+          face(m,points,tint,(_x,_z,_y,i)=>coords[i]);
+        }
         if(reg==='acadia'&&rec.i==='483506398'){
           const parishSurvey=surveyedRoof(churchRoof,floor);
           roofProfiles.set(rec,localChurchFacade(floor,face,parishSurvey,indexCover));
@@ -651,12 +658,12 @@
                 const width=Math.min(2.25,span*.22),peak=top+.88,rim=top+.34,back=.08,front=1.85;
                 for(const sign of [-1,1]){
                   const slope=[P(u,peak,back),P(u+sign*width,rim,back),P(u+sign*width,rim,front),P(u,peak,front)];
-                  face('board',slope,0x685747);indexCover(slope);
+                  slab('board',slope,0x685747);indexCover(slope);
                   panel('paint',trim,u+sign*(width-.22)-.085,floor,u+sign*(width-.22)+.085,rim,front-.18);
                   face('paint',[P(u+sign*(width-.22)+.08,floor,front-.18),P(u+sign*(width-.22)+.08,floor,front-.35),P(u+sign*(width-.22)+.08,rim,front-.35),P(u+sign*(width-.22)+.08,rim,front-.18)],0x8e8173);
                 }
                 face('board',[P(u-width,rim,front),P(u+width,rim,front),P(u,peak,front)],0xb29e80);
-                face('stone',[P(u-width,floor+.12,0),P(u+width,floor+.12,0),P(u+width,floor+.12,front+.32),P(u-width,floor+.12,front+.32)],0xb8ad96);
+                slab('stone',[P(u-width,floor+.12,0),P(u+width,floor+.12,0),P(u+width,floor+.12,front+.32),P(u-width,floor+.12,front+.32)],0xb8ad96);
                 stats.entryRoofs++;
               }
             }else{
@@ -688,7 +695,7 @@
             const y=profile(foot[0],foot[2]),P=(uu,yy,vv)=>frame(u+uu,yy,v+vv*vSide);
             face('board',[P(-1,y-.33,.6),P(1,y-.33,.6),P(1,y+1.54,.6),P(-1,y+1.54,.6)],wallColor);
             face('glass',[P(-.68,y+.12,.64),P(.68,y+.12,.64),P(.68,y+1.32,.64),P(-.68,y+1.32,.64)],0x53696a);
-            for(const side of [-1,1])face('board',[P(side*1.15,y+1.57,.85),P(0,y+2.38,.85),P(0,y+2.38,-2.2),P(side*1.15,y+1.57,-2.2)],0x685a4d);stats.dormers++;
+            for(const side of [-1,1])slab('board',[P(side*1.15,y+1.57,.85),P(0,y+2.38,.85),P(0,y+2.38,-2.2),P(side*1.15,y+1.57,-2.2)],0x685a4d);stats.dormers++;
           }
         }
         stats.buildings++;

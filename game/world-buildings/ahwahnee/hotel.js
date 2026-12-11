@@ -21,7 +21,19 @@ window.installAhwahnee = async function installAhwahnee(T,root,world,record,grou
   const boxUV=(w,h,scale=2.6)=>[[0,0],[w/scale,0],[w/scale,h/scale],[0,h/scale]];
   const cell=(x,z)=>Math.floor(x/gridSize)+','+Math.floor(z/gridSize);
   for(const tri of survey.triangles){
-    face('roof',tri,tri.map(([x,y,z])=>[x/3.15,z/3.15]));
+    // Keep courses level and preserve shingle spacing up the surveyed
+    // pitch. Use one local origin so adjacent coplanar triangles agree.
+    const [a,b,c]=tri.map(v=>new T.Vector3(...v));
+    const normal=b.sub(a).cross(c.sub(a)).normalize();
+    if(normal.y<0)normal.negate();
+    const along=new T.Vector3(normal.z,0,-normal.x);
+    if(along.lengthSq()<.0025)along.set(1,0,0);
+    else along.normalize();
+    const up=new T.Vector3().crossVectors(normal,along).normalize();
+    face('roof',tri,tri.map(v=>{
+      const p=new T.Vector3(...v);
+      return [p.dot(along)/3.15,p.dot(up)/3.15];
+    }));
     const x=tri.map(p=>p[0]),z=tri.map(p=>p[2]);
     for(let i=Math.floor(Math.min(...x)/gridSize);i<=Math.floor(Math.max(...x)/gridSize);i++)
       for(let j=Math.floor(Math.min(...z)/gridSize);j<=Math.floor(Math.max(...z)/gridSize);j++){

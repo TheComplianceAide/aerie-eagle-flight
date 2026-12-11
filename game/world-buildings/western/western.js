@@ -398,7 +398,10 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           vec2 flank=vec2(-axis.y,axis.x);
           vec2 local=vec2(dot(reineRoofP.xz,axis),dot(reineRoofP.xz,flank)/max(abs(reineRoofN.y),.48));
           ${working?'vec3 grain=texture2D(reineRoofGrain,local/3.35).rgb;float textureTone=clamp(.63+dot(grain,vec3(.25,.55,.20))*1.38,.65,1.31);':
-            'vec2 repeated=fract(local/vec2(2.65,1.29));vec3 grain=texture2D(reineRoofGrain,vec2(.507+.482*repeated.x,.016+.966*repeated.y)).rgb;float textureTone=clamp(.56+dot(grain,vec3(.25,.55,.20))*1.75,.64,1.42);'}
+            `// Compute the footprint before wrapping within the slate atlas.
+             vec2 course=local/vec2(2.65,1.29),span=vec2(.482,.966);
+             vec3 grain=textureGrad(reineRoofGrain,vec2(.507,.016)+span*fract(course),span*dFdx(course),span*dFdy(course)).rgb;
+             float textureTone=clamp(.56+dot(grain,vec3(.25,.55,.20))*1.75,.64,1.42);`}
           ${hasPhoto?'vec3 broad=texture2D(map,vMapUv).rgb;diffuseColor.rgb*=mix(vec3(1.),clamp(broad/max(vColor,vec3(.018)),vec3(.49),vec3(1.64)),.40);':''}
           diffuseColor.rgb*=textureTone;
         `);
