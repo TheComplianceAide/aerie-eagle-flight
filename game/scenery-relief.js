@@ -75,6 +75,36 @@ window.aerieSceneryRelief=(()=>{
           vec3 binder=mix(base,vec3(.94,.966,1.)*y,.24);
           result=mix(result,binder*(.72+grain),paved*plain*.88);
         }
+        ${region==='swiss'?`
+        // Continue the hotel court between the awnings and the banks
+        // of surveyed parasols. Four courses of worn granite flags per
+        // 1.6 m share the regional stone scan and follow the ground mesh.
+        vec2 court=p.xz-vec2(-855.,399.);
+        vec2 deck=mat2(.915,-.404,.404,.915)*court;
+        float yard=1.-smoothstep(.0,.95,max(abs(deck.x)-11.4,abs(deck.y)-7.9));
+        yard*=smoothstep(.64,.91,n.y)*(1.-smoothstep(128.,230.,d));
+        vec2 flags=deck/vec2(.82,.4);
+        vec2 fw=max(fwidth(flags),vec2(.002));
+        flags.x+=.5*mod(floor(flags.y),2.);
+        vec2 grout=1.-smoothstep(vec2(.004),.033+fw*.46,abs(fract(flags+.5)-.5));
+        float mortar=max(grout.x*min(1.,.07/fw.x),grout.y*min(1.,.09/fw.y));
+        vec4 tile=approachTex(soil*.31,0.);
+        float variation=.81+.16*sin(dot(floor(flags),vec2(8.4,4.8)))+.49*tile.a-.41*mortar;
+        float lum=dot(result,vec3(.24,.62,.14));
+        result=mix(result,vec3(.87,.76,.61)*(.114+.57*lum)*variation,yard*.94);
+        `:region==='labrador'?`
+        // Rain-soaked moss and needle litter. Mixed rock granularity
+        // reaches the trees, leaving the compacted camp path visible.
+        float inland=smoothstep(.17,1.8,p.y-landscapeLevel);
+        float forest=smoothstep(.013,.47,field.g+trees*.53);
+        float understory=inland*smoothstep(.32,.81,n.y)*(1.-smoothstep(46.,176.,d));
+        vec4 needles=approachTex(soil*.36,2.);
+        vec4 bark=approachTex((soil+tuft*.46)*.16,0.);
+        float patches=smoothstep(.33,.64,.43*tuft+.37*sward+.20*needles.a);
+        vec3 mulch=mix(vec3(.108,.063,.029),vec3(.097,.137,.039),patches);
+        float rough=clamp(.45+.97*needles.a+.85*(bark.g-.46),.21,1.67);
+        result=mix(result,(.44*result+mulch*rough)*(.57+.73*sward),understory*forest*.89);
+        `:''}
         return standGroundLight(result,p);
       }`;
   }

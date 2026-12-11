@@ -23,6 +23,8 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
   };
   const roof=new T.MeshLambertMaterial({map:roofsMap,color:0xe7e4d6,side:T.DoubleSide});
   const paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  // The canopy cloth and its stitched rim are not quarried stone.
+  paint.userData.plainFinish=true;
   const buffers=()=>new Map(),building=buffers(),moving=buffers(),white=0xffffff,iron=0x4e5958;
   let motion=null;
   const rectangle=[[0,0],[1,0],[1,1],[0,1]],col=new T.Color();
@@ -67,6 +69,7 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
         g.setAttribute('hotelMoor',new T.Float32BufferAttribute(b.moor,3));
       }
       g.computeVertexNormals();g.computeBoundingSphere();const o=new T.Mesh(g,finish);o.name=name;
+      if(buf===building)o.userData.builtScenery=true;
       o.userData.prepareFlightMaterial=true;parent.add(o);
     }
   }
@@ -214,7 +217,27 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
       const a=angle+k*Math.PI/4,b=a+Math.PI/4,m=(a+b)/2,bright=k%2?tone:new T.Color(tone).multiplyScalar(.90).getHex();
       const top=[x,y+2.64,z],A=cv(a,r,2.13),B=cv(b,r,2.13),mid=cv(m,.61*r,2.44);
       face(building,paint,[top,A,mid],bright);face(building,paint,[top,mid,B],tone);face(building,paint,[A,B,mid],tone);
+      // Bound canvas drops at the rim. A narrow stitched border and
+      // shaded pleats give the terrace parasols thickness from the lake.
+      const lip=cv(m,.922*r,2.085);
+      const hemA=cv(a,r,1.97),hemB=cv(b,r,1.97),hemM=cv(m,.922*r,1.91);
+      const fold=new T.Color(tone).multiplyScalar(.66).getHex();
+      face(building,paint,[A,lip,hemM,hemA],fold);
+      face(building,paint,[lip,B,hemB,hemM],tone);
+      face(building,paint,[A,B,lip],tone);
+      pipe(building,hemA,hemM,.018,0xeee0bd,4);
+      pipe(building,hemB,hemM,.018,0xeee0bd,4);
       pipe(building,top,A,.016,0x9a8b65,4);
+    }
+    // Terrace slats and folding backrests sit inside the existing
+    // clearance envelope of each surveyed umbrella.
+    for(const side of [-1,1]){
+      const X=x+Math.cos(angle)*side*.988,Z=z-Math.sin(angle)*side*.988;
+      for(const h of [.64,.76,.88])box(building,[X,Z],.05,.49,y+h,y+h+.082,0x906140,undefined,angle);
+      for(const edge of [-.19,.19]){
+        const pt=[X+Math.sin(angle)*edge,Z+Math.cos(angle)*edge];
+        pipe(building,[pt[0],y+.44,pt[1]],[pt[0],y+.93,pt[1]],.02,iron,4);
+      }
     }
     box(building,[x,z],1.04,.86,y+.72,y+.80,kind==='red'?0x855e42:0xa0947a,undefined,angle);
     for(const s of [-1,1]){

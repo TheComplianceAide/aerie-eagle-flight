@@ -153,7 +153,38 @@
         float sheet=step(.5,eastFinish.z), membrane=step(1.5,eastFinish.z);
         float facet=mix(surface.r,surface.g,sheet);
         float relief=mix(facet,.5,membrane);
-        diffuseColor.rgb=(diffuseColor.rgb+vec3(.004))*mix(.70,1.34,relief);`)
+        // Keep the mapped roof photograph and resolve individual, lapped
+        // courses in its plane. Each shake carries its own grain. Smooth
+        // the rain channel to a pixel before the joints disappear at range.
+        vec2 metres=eastFinish.xy*mix(1.62,2.65,sheet);
+        vec2 st=metres/vec2(.22,.247);
+        vec2 footprint=max(fwidth(st),vec2(.001));
+        float row=floor(st.y);
+        float rise=fract(st.y);
+        float along=st.x+.5*mod(row,2.)+.17*sin(row*.71);
+        vec2 cell=floor(vec2(along,st.y));
+        vec3 id=fract(cell.xyx*vec3(.1031,.11369,.13787));
+        id+=dot(id,id.yzx+19.19);
+        float tone=fract((id.x+id.y)*id.z)-.5;
+        float gap=abs(fract(along+.5)-.5);
+        float seam=(1.-smoothstep(.009,.035+footprint.x*.36,gap))*min(1.,.071/footprint.x);
+        float butt=1.-smoothstep(.012,.13+footprint.y*.35,rise);
+        float edge=1.-smoothstep(.0,.095+footprint.y*.27,1.-rise);
+        float reliefScale=1.-smoothstep(.19,.89,max(footprint.x,footprint.y));
+        float layer=(1.+.66*tone-.61*seam-.68*butt+.24*edge)*(.52+.81*facet);
+        float joint=abs(fract(metres.x/.54+.5)-.5);
+        float fold=1.-smoothstep(.018,.066+footprint.x*.16,joint);
+        float strip=1.+.17*cos(metres.x*11.635)-.51*fold;
+        vec3 coating=mix(vec3(.82,.74,.67),vec3(.41,.48,.56),smoothstep(.10,.86,diffuseColor.g));
+        vec3 profile=mix(coating*clamp(layer,.12,1.7),vec3(strip),sheet);
+        diffuseColor.rgb=(diffuseColor.rgb+vec3(.004))*mix(.70,1.34,relief);
+        diffuseColor.rgb*=mix(vec3(1.),profile,reliefScale*(1.-membrane));
+        ${reg==='moosehead'?`
+        // Separate the white lake glint in the orthophoto from the
+        // base finish before the live light adds its own reflection.
+        float glint=smoothstep(.23,.83,dot(diffuseColor.rgb,vec3(.28,.62,.10)));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.57,.60),glint);
+        `:''}`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
         vec3 cx=cross(py,normal),cy=cross(normal,px);
@@ -399,6 +430,20 @@
             upperBand=null;
           }
           const gabled=shape==='gable'||shape==='lakeside gable';
+          if(reg==='moosehead'&&gabled&&dwelling&&L>4.6&&H>2.62&&L<24){
+            // Project trim at the wall corners and cap the water table
+            // below the sills. Leave original window and door recesses clear.
+            const rim=0xdaceb7;
+            for(const u of [.145,L-.145]){
+              face('solid',u-.115,u+.115,base+.21,h-.18,.168,rim);
+              for(const side of [-1,1]){
+                const v=u+side*.115;
+                decorate('solid',[P(v,base+.21,.045),P(v,h-.18,.045),P(v,h-.18,.168),P(v,base+.21,.168)],0x938475);
+              }
+            }
+            face('timber',.04,L-.04,base+.165,base+.32,.121,0xa38b70);
+            decorate('solid',[P(0,base+.36,.058),P(L,base+.36,.058),P(L,base+.32,.175),P(0,base+.32,.175)],rim);
+          }
           if(!r.surveyForm?.complete&&gabled&&dwelling&&p.length===4&&L<Math.max(...frontRun)*.88&&r.rise>.58&&L>=3.5){
             const rise=r.rise,top=h+rise,mid=L*.5,shade=rand>.49?0xc6bba2:bodyColor;
             decorate(isShake?'shakes':'boards',[P(0,h-.08,.041),P(L,h-.08,.041),P(mid,top-.075,.041)],shade,[[0,0],[L/2.72,0],[mid/2.72,rise/2.72]]);

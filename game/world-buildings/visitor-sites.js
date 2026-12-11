@@ -326,7 +326,8 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           float u=dot(xy,gateAxis),v=dot(xy,vec2(-gateAxis.y,gateAxis.x));
           // Restore the pavement that the aerial image's canopy conceals. Feather
           // into the original entrance road and avoid the photographed shoulders.
-          float road=(1.-smoothstep(gateHalf-.2,gateHalf+1.1,abs(u)))*smoothstep(-10.,-5.,v)*(1.-smoothstep(23.,30.,v));
+          float roadway=gateHalf-1.45*smoothstep(16.,36.,v);
+          float road=(1.-smoothstep(roadway-.05,roadway+1.45,abs(u)))*smoothstep(-14.,-6.,v)*(1.-smoothstep(30.,40.,v));
           // Wheel paths pass between splitter islands. Windblown sand
           // accumulates at curb toes and across the shoulders.
           float spacing=.69*gateHalf;
@@ -338,16 +339,42 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           vec2 q=xy/vec2(620.,652.);
           vec3 gravel=texture2D(siteOrtho,vec2(.27,.34)+.40*q).rgb;
           float gritValue=dot(gravel,vec3(.24,.62,.14));
-          vec3 asphalt=vec3(.281,.282,.264)*(.79+.46*gritValue);
+          // Filter a patch of ballast down to aggregate scale. Keep the
+          // texture gradients continuous at the repeat boundary during a bank.
+          vec2 gritUV=vec2(u,v)/5.6;
+          float grain=textureGrad(siteOrtho,vec2(.27,.34)+.064*fract(gritUV),
+                                  .064*dFdx(gritUV),.064*dFdy(gritUV)).g;
+          float wear=clamp(.51+.46*gritValue+.64*grain,.58,1.28);
+          vec3 asphalt=vec3(.287,.291,.288)*wear;
           asphalt*=1.-.26*tracks-.17*(1.-smoothstep(.01,.31,rim));
           asphalt=mix(asphalt,vec3(.56,.438,.315),dust*(.45+.27*gritValue));
           float px=max(.016,.46*fwidth(u));
           float doubleLine=1.-smoothstep(.065-px,.065+px,abs(abs(u)-.147));
-          float shoulder=1.-smoothstep(.08-px,.08+px,abs(abs(u)-gateHalf+.56));
+          float shoulder=1.-smoothstep(.08-px,.08+px,abs(abs(u)-roadway+.56));
           float paint=max(doubleLine*smoothstep(18.4,20.2,v),shoulder);
           asphalt=mix(asphalt,vec3(.86,.73,.41),paint*(.62+.25*gritValue)*(1.-smoothstep(.14,.39,px)));
           color=mix(color,asphalt,road);
-          gl_FragColor=vec4(color*clamp(.89+.18*up,.75,1.05),.90*f);
+          // Replace the parked cars in the ortho under the modelled rows.
+          // Stall boundaries and painted lines follow the actual entrance axis.
+          float pv=max(.018,.50*fwidth(v));
+          float row=abs(u+30.);
+          float stalls=(1.-smoothstep(5.7,6.25,row))*smoothstep(-16.8,-16.3,v)*(1.-smoothstep(27.9,28.7,v));
+          float dividers=abs(mod(v+14.85,2.95)-1.475);
+          float lines=1.-smoothstep(.058-pv,.058+pv,dividers);
+          float spine=1.-smoothstep(.13-px,.13+px,row);
+          float parking=(1.-smoothstep(12.2,14.,row))*smoothstep(-24.,-18.,v)*(1.-smoothstep(30.,36.,v));
+          float office=(1.-smoothstep(2.85,3.65,abs(u+13.35)))*smoothstep(1.5,3.,v)*(1.-smoothstep(19.,22.,v));
+          float drive=min(1.,parking+office);
+          vec3 lot=mix(vec3(.39,.38,.35),vec3(.51,.46,.392),stalls)*wear;
+          lot=mix(lot,vec3(.87,.849,.76),max(lines,spine)*stalls*(1.-smoothstep(.11,.33,pv)));
+          color=mix(color,lot,drive);
+          // A graded sand apron connects the narrow pedestrian shoulder
+          // to the native sandstone outside the east edge of the facility.
+          float margin=smoothstep(roadway+.5,roadway+5.7,u+2.2*(grain-.5));
+          float edge=margin*smoothstep(-34.,-11.,v)*(1.-smoothstep(33.,52.,v));
+          color=mix(color,vec3(.68,.47,.32)*wear,.58*edge);
+          float alpha=mix(.9,.994,max(road,drive))*(1.-edge);
+          gl_FragColor=vec4(color*clamp(.89+.18*up,.75,1.05),alpha*f);
         }`});
       const layer=new T.Mesh(sub,material);layer.name='Horseshoe Bend · trailhead and footpaths';layer.renderOrder=1;
       layers.push([o,layer]);shaderChanges.push(layer);

@@ -272,17 +272,18 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   const casters=new T.Scene(),pairs=[],receivers=new Map();
   const material=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false,blending:T.NoBlending,
     polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
-  const sunPV=new T.Matrix4(),skyPV=new T.Matrix4();
-  const uniforms={builtDepth:{value:depth},builtSun:{value:sunPV},builtSky:{value:skyPV},
+  const sunPV=new T.Matrix4(),skyPV=new T.Matrix4(),station=new T.Vector3();
+  const uniforms={builtStation:{value:station},builtDepth:{value:depth},builtSun:{value:sunPV},builtSky:{value:skyPV},
     builtLight:{value:world.sunDirection},builtHorizon:{value:world.skyTexture},
     builtTexel:{value:1/size},builtStrength:{value:world.region==='acadia'?.26:1}};
   const glsl=`
     uniform highp sampler2DShadow builtDepth;
     uniform mat4 builtSun,builtSky;
+    uniform vec3 builtStation;
     uniform float builtTexel,builtStrength;
     float coverAt(vec3 coord,float column,float spacing,float bias) {
       vec2 edge=min(coord.xy,1.-coord.xy);
-      float fade=smoothstep(.025,.21,min(edge.x,edge.y));
+      float fade=smoothstep(.017,.054,min(edge.x,edge.y));
       if(fade<=0.||coord.z<=.001||coord.z>=.999)return 0.;
       vec3 q=vec3(coord.x*.5+column,coord.y,coord.z-bias/1023.);
       vec2 r=vec2(.5,1.)*spacing*builtTexel;
@@ -294,9 +295,21 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     vec3 builtIrradiance(vec3 p){
       vec3 sky=(builtSky*vec4(p,1.)).xyz*.5+.5;
       vec3 beam=(builtSun*vec4(p,1.)).xyz*.5+.5;
-      float shade=coverAt(beam,0.,.72,.19);
-      float contact=.49*coverAt(sky,.5,1.4,.36)+.34*coverAt(sky,.5,5.4,1.3)+.17*coverAt(sky,.5,13.,2.8);
-      return mix(vec3(1.),vec3(.32,.435,.57),shade*builtStrength)*(1.-.50*contact);
+      // Restrict local shade to the part shared by successive snapped
+      // projections. Follow the bird continuously, even in a water mirror.
+      float reach=1.-smoothstep(42.,61.,length(p-builtStation));
+      if(reach<=0.)return vec3(1.);
+      float shade=coverAt(beam,0.,.78,.13);
+      // A narrow contact edge at the sill and two successively wider
+      // apertures. At the edge of a covered walk, cool light can still
+      // enter from one side. Under a deep canopy only bounced light remains.
+      float sill=coverAt(sky,.5,1.35,.27);
+      float porch=coverAt(sky,.5,6.1,1.22);
+      float street=coverAt(sky,.5,19.,3.6);
+      float contact=.39*sill+.35*porch+.26*street;
+      vec3 penumbra=mix(vec3(1.),vec3(.26,.355,.51),shade*builtStrength);
+      vec3 indirect=mix(vec3(1.),vec3(.41,.47,.54),contact);
+      return mix(vec3(1.),penumbra*indirect,reach);
     }`;
   // The terrain and its transparent relief use the same world-space lookup
   // as the walls. With no free sampler on the fragment stage, interpolate
@@ -353,15 +366,15 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const glazing=m.isMeshStandardMaterial&&m.roughness<.5&&!sash;
     const metal=glazing&&m.metalness>.23;
     const lit=m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial;
-    const shine=lit&&!stone&&!customGlass&&!sash&&world.skyTexture?.isTexture;
+    const shine=lit&&!customGlass&&!sash&&world.skyTexture?.isTexture;
     const mineral=world.approachMaterial?.approachGround?.value;
-    const texture=!!mineral&&!glazing&&!sash&&!customGlass;
+    const texture=!!mineral&&!m.userData.plainFinish&&!glazing&&!sash&&!customGlass;
     const skin=mesh.name+' '+(m.map?.image?.currentSrc||m.map?.image?.src||'');
     const boards=/clapboard|siding|timber|shakes|boards|weatherboard/i.test(skin);
     const brick=/brick|masonry|facestone/i.test(skin);
     const raised=/lakeside-metal|ribbed metal|roofMetal|campZinc/i.test(skin);
     const roof=raised||/roof|shingle|asphalt|slate/i.test(skin);
-    const detail=!shine||glazing?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
+    const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
     const finish=(opening||'')+detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
@@ -466,14 +479,28 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           sky*=mix(vec3(.12,.17,.14),vec3(1.),smoothstep(-.11,.12,r.y));
           float reflection=mix(${metal?'.15':'.31'},.84,fresnel);
           response=mix(base,sky,reflection);`:`
-          float roof=smoothstep(.32,.88,n.y);
-          float edge=mix(.18,.72,roof)*fresnel;
-          response+=vec3(.11,.16,.21)*edge*builtStrength;
-          // Indirect blue skylight is strongest on upward-facing surfaces.
-          // Exposed roofs bleach less where the pitch turns away from the sun.
-          float exposure=.5+.5*n.y;
-          response*=mix(vec3(.54,.62,.70),vec3(.94,.955,.97),exposure);
-          response+=diffuse*lit*vec3(.48,.23,.08)*builtStrength;
+          // Rough paint sees a broad part of the local sky. The shallow
+          // reflection on a metal pitch stays narrower and brighter. Keep
+          // the horizon dark below the eaves and stop specular light inside.
+          float roof=smoothstep(.29,.91,n.y);
+          float viewSky=smoothstep(-.22,.38,r.y);
+          vec2 globe=vec2(.5+atan(r.z,r.x)*.15915494,.5+asin(clamp(r.y,-.999,.999))*.31830989);
+          vec3 reflected=texture2D(builtHorizon,globe,2.8).rgb;
+          vec3 skyTint=mix(vec3(.27,.38,.55),reflected,.62);
+          float skylobe=(.049+.36*fresnel+.076*roof)*viewSky;
+          float sheen=${stone?'.21':raised?'1.05':roof?'.67':'.40'};
+          float sunSide=dot(n,builtLight);
+          float wrap=smoothstep(-.31,.74,sunSide);
+          vec3 soft=mix(vec3(.51,.61,.76),vec3(1.13,1.04,.89),wrap);
+          response*=mix(vec3(.92),soft,builtStrength);
+          vec3 rim=vec3(1.08,.69,.31)*pow(max(0.,dot(r,builtLight)),12.);
+          // Dry shingles scatter the light. Preserve their dark joints
+          // instead of filling every crevice with a white sky reflection.
+          float faceTone=dot(diffuse,vec3(.24,.68,.08));
+          float polish=mix(.35,1.,smoothstep(.013,.19,faceTone));
+          response+=builtStrength*polish*(skyTint*skylobe*sheen+rim*lit*sheen*.27);
+          response+=diffuse*(vec3(.74,.37,.12)*lit+
+            vec3(.061,.117,.189)*(.5+.5*n.y))*builtStrength;
           // Keep directional detail in pale siding in afternoon light.
           vec3 excess=max(vec3(0.),response-.55);
           response-=excess*excess/(excess+.68);`}
@@ -535,7 +562,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           return mix(outside,room,.84*visible);
         }
       `:'';
-      const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.15,.175,.205)';
+      const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.13,.14,.16)';
       const fill=lit?'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
         (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb);\n':''):'';
       if(s.fragmentShader.includes(slot)){
@@ -612,7 +639,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const cutout=new T.ShaderMaterial({
       side:T.DoubleSide,colorWrite:false,blending:T.NoBlending,
       uniforms:{specimens:{value:stand.colourAtlas},sun:{value:world.sunDirection}},
-      vertexShader:`
+      vertexShader:window.aerieWoodland.growthGLSL+`
         attribute vec4 root;
         attribute vec3 form;
         uniform vec3 sun;
@@ -631,7 +658,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec2 tile=vec2(mod(form.z,2.)*6.+slice,floor(form.z/2.)*3.+axis);
           st=(tile+(96.+92.*vec2(position.x,-position.y))/192.)/12.;
           vec2 lean=fract(root.w*vec2(27.83,61.17))-.5;
-          vec2 foot=spin*(p.xz*(1.+.32*lean)+lean*.19*(p.y+1.))*(.53*form.y);
+          vec2 shape=grownBranch(p.xz,.5+.5*p.y,crownHabit(root.xz),step(3.5,form.z));
+          vec2 foot=spin*(shape+lean*.15*(p.y+1.))*(.53*form.y);
           gl_Position=projectionMatrix*viewMatrix*vec4(root.xyz+vec3(foot.x,(.5+.5*p.y)*form.x,foot.y),1.);
         }`,
       fragmentShader:`uniform sampler2D specimens;varying vec2 st;
@@ -675,7 +703,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     renderer.setRenderTarget(atlas);renderer.clear();renderer.render(casters,camera);
   }
   function update(pos){
-    if(pos.distanceToSquared(last)<24*24&&dir.dot(world.sunDirection)>.999999)return;
+    station.copy(pos);
+    if(pos.distanceToSquared(last)<20*20&&dir.dot(world.sunDirection)>.999999)return;
     last.copy(pos);dir.copy(world.sunDirection).normalize();
     const old=renderer.getRenderTarget();
     try{

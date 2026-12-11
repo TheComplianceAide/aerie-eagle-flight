@@ -629,11 +629,15 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       }
       const ceiling=b.mesh?(x,z)=>roofAtEdge(triangles,x,z,camber):camber;
       const fs=ring.map((a,j)=>wallFrame(a,ring[(j+1)%ring.length],cx,cz));
+      // The four short shore buildings have recorded footprints but no
+      // individual cladding survey. Use traditional boathouse colours and
+      // inset pile foundations rather than a stone wall down to the seabed.
+      const shedPaint=({1111882934:0xac442d,1111882935:0x9f3723,1111882936:0xc57c2d,1558492872:0x673b2c})[b.id];
       const work=b.kind==='warehouse'||b.kind==='garage'||(b.kind==='yes'&&i===0);
       record('Sakrisøy · '+b.kind+' '+b.id,b.kind,cx,b.eave,cz,Math.max(...fs.map(f=>f.L)));
       if(isCabin)groupCounters.cabins++;else groupCounters.houses++;
       for(const tri of triangles){
-        const roofTint=isCabin?[0x666c70,0x787672,0x8b8980,0x585f61][i%4]:work?0x7c8281:0x868985;
+        const roofTint=shedPaint?0x494e50:isCabin?[0x666c70,0x787672,0x8b8980,0x585f61][i%4]:work?0x7c8281:0x868985;
         face(work?localRoof.metal:localRoof.slate,tri,roofTint,tri.map(([x,y,z])=>[((x-rx)*(-nz)+(z-rz)*nx)/2.1,((x-rx)*nx+(z-rz)*nz)/1.9]));
       }
       if(isCabin&&!b.mesh){
@@ -659,18 +663,18 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
             const tileSlice=(u,v)=>[(.008+.480*u),.012+.972*v];
             face(islandTiles,points,cabinPaint[i%4],[tileSlice(0,0),tileSlice(1,0),tileSlice(1,1),tileSlice(0,1)]);
           }else{
-            const woodTint=work?(i%2?0xa76145:0xa9a49a):[0xe1d9c4,0xcbc7b4,0xe5dfce][i%3];
+            const woodTint=shedPaint||(work?(i%2?0xa76145:0xa9a49a):[0xe1d9c4,0xcbc7b4,0xe5dfce][i%3]);
             face(woodBoards,points,woodTint,[[0,0],[(v-u)*.45,0],[(v-u)*.45,(hb-floor)*.42],[0,(ha-floor)*.42]]);
           }
           const a0=f.pt(u,ha-.04,.23),c0=f.pt(v,hb-.04,.23);
           face(isCabin?paint:metal,[f.pt(u,ha),f.pt(v,hb),c0,a0],isCabin?trim:0x82817a);
           face(paint,[f.pt(u,ha-.21,.23),f.pt(v,hb-.21,.23),c0,a0],trim);
-          if(!isCabin || b.wet>7){
+          if(!shedPaint&&(!isCabin || b.wet>7)){
             const lo0=Math.min(floor,world.elevation(a[0],a[2])-.18),lo1=Math.min(floor,world.elevation(c[0],c[2])-.18);
             face(stone,[f.pt(u,lo0),f.pt(v,lo1),points[1],points[0]],0x81796f,[[0,0],[v-u,0],[v-u,1],[0,1]]);
           }
         }
-        if(isCabin&&b.wet<=7){
+        if(shedPaint||isCabin&&b.wet<=7){
           const piers=Math.max(1,Math.ceil(f.L/2.9));
           for(let k=0;k<piers;k++){
             const u=(k+.12)*f.L/piers,v=(k+.95)*f.L/piers,A=f.pt(u,0,-.12),B=f.pt(v,0,-.12),ground=Math.min(floor-.18,world.elevation(A[0],A[2])-.25);
@@ -681,6 +685,31 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         }
         if(f.L<2.65)continue;
         const count=Math.max(1,Math.floor(f.L/(work?5.0:2.95))),h=b.eave-floor,W=isCabin?.87:1.04,H=isCabin?.98:1.15;
+        if(shedPaint&&h>.45){
+          const cap=0xebe4d2;
+          for(const u of [.09,f.L-.09])bar(paint,f,u,floor,.18,h-.10,.014,.076,cap);
+          plank(woodBoards,f.pt(0,floor+.075,.07),f.pt(f.L,floor+.075,.07),.16,.15,0x463225);
+          const bays=Math.ceil(f.L/1.12);
+          for(let a=1;a<bays;a++){
+            const u=f.L*a/bays;
+            bar(woodBoards,f,u,floor+.14,.066,h-.26,.012,.029,shedPaint);
+          }
+          if(f.L<8.1&&f.nz>0&&h>2.8){
+            // A timber apron faces the channel. Its elevation follows the
+            // recorded door sill. The same faces feed collision clearance.
+            const depth=1.72,level=floor-.063;
+            const start=f.pt(-.25,level,depth/2),end=f.pt(f.L+.25,level,depth/2);
+            landing(start,end,depth,f);
+            const width=Math.min(3.32,f.L*.61);
+            door(f,f.L*.5,floor+.01,width,Math.min(3.4,h-.25),cap,true);
+            for(const u of [.22,f.L-.22]){
+              plank(woodBoards,f.pt(u,-.38,depth),f.pt(u,level+.53,depth),.22,.22,0x5e4435);
+              plank(paint,f.pt(u,level+.4,depth),f.pt(u,level+.54,depth),.24,.24,cap);
+            }
+            if(h>4.9)fitting(f,f.L*.5,floor+3.8,1.23,.91,cap);
+            continue;
+          }
+        }
         if(isCabin&&h>.45){
           for(const u of [.08,f.L-.08])bar(paint,f,u,floor,.16,h-.14,.012,.054,trim);
           bar(woodBoards,f,f.L/2,floor-.045,f.L,.14,.008,.052,0x614735);

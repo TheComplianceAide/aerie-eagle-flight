@@ -66,7 +66,9 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
       if(rootDistance<r)shadow=Math.min(shadow,.51+.49*smooth(0,r,rootDistance));
       canopy=Math.max(canopy,1.-smooth(r*.65,r+2.4,rootDistance));
     }
-    if(measuredTrees)cover*=.03+.97*canopy;
+    // Use the litter photo between the recorded crowns as well.
+    // Leave the camp yard, landing path and shallow water unobstructed.
+    if(measuredTrees)cover*=.52+.48*canopy;
     positions.setXYZ(i,x,y-floor+.033,z);uv.setXY(i,x*.29,z*.29);
     colors.push(shadow*.88,shadow*.97,shadow*.85,.83*cover);
   }
@@ -90,7 +92,10 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
       float value=dot(photograph.rgb,vec3(.27,.59,.14));
       float moss=smoothstep(-.016,.041,photograph.g-.78*photograph.r);
       vec3 localColor=value*mix(vec3(1.07,.86,.68),vec3(.75,1.03,.81),moss);
-      diffuseColor*=vec4(mix(photograph.rgb,localColor,.80),photograph.a);
+      float matting=smoothstep(-.42,.91,zone+.61*third);
+      vec3 sphagnum=vec3(.074,.125,.035)*(.41+1.87*moss)*(.46+3.1*value);
+      vec3 wetFloor=mix(localColor*vec3(1.17,.87,.62),sphagnum,matting);
+      diffuseColor*=vec4(mix(photograph.rgb,wetFloor,.79),photograph.a);
     `);
   };
   add(floorMesh,litter,'Moss and needle litter under the spruce');
@@ -146,6 +151,19 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
     const species=z>waterDistance-5?1:rand()<.36?4:rand()<.45?1:0;
     const h=(species===4?.64:.37)*(.50+rand())*(measuredTrees&&surface(x,z)<water+4.4?.42:1);
     plants.push([x,surface(x,z)-floor-.012,z,h,species,rand()*Math.PI]);
+  }
+  // Strips of low bilberry and sedge at the clear-cut edge. Sample
+  // the ground independently at each stem and keep the boat track open.
+  for(let i=0;i<123;i++){
+    const cx=(rand()-.5)*57,cz=(rand()-.5)*56;
+    if(Math.hypot(cx,cz)<6.7||cz>0&&Math.abs(cx)<3.6)continue;
+    const height=.19+.24*rand(),kind=rand()>.36?0:1;
+    for(let k=0;k<9;k++){
+      const rad=rand()*2.05,a=rand()*Math.PI*2;
+      const x=cx+Math.cos(a)*rad,z=cz+Math.sin(a)*rad;
+      if(!dry(x,z)||Math.hypot(x,z)<5.7||z>0&&Math.abs(x)<2.48)continue;
+      plants.push([x,surface(x,z)-floor-.034,z,height*(.75+.52*rand()),kind,rand()*Math.PI]);
+    }
   }
   const pos=[],tex=[],idx=[];
   for(const [x,y,z,h,kind,turn] of plants){
