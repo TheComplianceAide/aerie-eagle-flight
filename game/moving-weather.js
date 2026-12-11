@@ -217,6 +217,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     vec2 viewXY=(gl_Position.xy+projectionMatrix[2].xy*gl_Position.w)/vec2(projectionMatrix[0].x,projectionMatrix[1].y);
     vec3 cloudWorld=cameraPosition+vec3(viewXY,-gl_Position.w)*mat3(viewMatrix);
   `;
+  const brokenLight=['yosemite','lofoten','yellowstone'].includes(world.region);
   const projectedCover = `
     float belowCloud=cloudHeight-cloudWorld.y;
     vec2 onDeck=cloudWorld.xz+cloudSun.xz*(max(0.,belowCloud)/max(.15,cloudSun.y));
@@ -234,12 +235,56 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     float deckDistance=max(0.,valleyBase+150.-cloudWorld.y);
     vec2 valleyFoot=cloudWorld.xz+valleySun.xz*(deckDistance/max(.11,valleySun.y));
     float beneath=smoothstep(0.,320.,deckDistance)*distanceFade;
+    ${brokenLight?`{
+    // Trace both sides of the lower deck along the sun direction.
+    // A warm opening through the cloud illuminates the entire scene.
+    vec2 skew=valleySun.xz*(90./max(.13,valleySun.y));
+    float facing=textureLod(valleyVapour,bankUV(valleyFoot-skew,.16),.9).r;
+    float cap=textureLod(valleyVapour,bankUV(valleyFoot+skew,.62),.85).r;
+    float bankShadow=smoothstep(.392,.642,.52*valleyCover(valleyFoot)+.26*facing+.22*cap);
+    cloudShade=clamp(.77*cloudShade+(.94*bankShadow-.41)*beneath,-.39,.66);
+    }`:`
     float sunbreak=smoothstep(.36,.76,valleyCover(valleyFoot));
-    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`:''}
+    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`}`:''}
   `;
-  // Estimate the amount of sunlit air between the viewer and a surface.
-  // Sample the projected cloud base along the sightline. Ignore the near
-  // field entirely and keep distant rays bounded to the local valley.
+  // Shallow, broken inversion in the valley bottom. Clip the segment first:
+  // clear ridgelines and the near field never receive a full-screen veil.
+  // Use the same advected humidity for the lake mirror and the real view.
+  const inversion=({yosemite:[1190,1430],lofoten:[30,240],yellowstone:[108,152]})[world.region];
+  const valleyMist=inversion?`
+    {
+      const float floorY=${inversion[0]}.;
+      const float capY=${inversion[1]}.;
+      float dy=abs(ray.y)<.0001?(ray.y<0.?-.0001:.0001):ray.y;
+      float t0=(floorY-cameraPosition.y)/dy,t1=(capY-cameraPosition.y)/dy;
+      float entry=max(70.,min(t0,t1)),exitT=min(min(span,5300.),max(t0,t1));
+      if(exitT>entry){
+        const int slices=${mobile?4:7};
+        float stride=(exitT-entry)/float(slices);
+        float accum=0.,light=0.;
+        for(int j=0;j<slices;j++){
+          float along=entry+(float(j)+.5)*stride;
+          vec3 p=cameraPosition+along*ray;
+          float h=(p.y-floorY)/(capY-floorY);
+          vec2 lee=p.xz-valleyWind*(valleyDrift*.29+h*94.);
+          vec3 uv=vec3(lee.x,322.+p.y*.84,lee.y)/2950.;
+          float mip=clamp(log2(stride/122.),0.,2.4);
+          float broad=textureLod(valleyVapour,uv,mip).r;
+          float curl=textureLod(valleyVapour,uv.yzx*3.04+uv*.6,mip+.38).r;
+          float moisture=broad+.51*(curl-.5)-.19*h*h;
+          float bank=smoothstep(.376,.637,moisture);
+          float drop=smoothstep(0.,.16,h)*(1.-smoothstep(.53,1.,h));
+          float amount=bank*drop*smoothstep(138.,475.,along);
+          accum+=amount;
+          light+=amount*(.48+.39*h+.28*curl);
+        }
+        float opacity=.56*(1.-exp(-accum*stride*${world.region==='yellowstone'?'.0033':'.0027'}));
+        vec3 tint=mix(vec3(.31,.43,.55),vec3(.97,.75,.57),.15+.73*max(0.,dot(ray,valleySun)));
+        airLight.rgb=mix(airLight.rgb,tint*(light/max(.001,accum)),opacity);
+        airLight.a=mix(airLight.a,1.,opacity);
+      }
+    }`:'';
+  // Integrate the projected cloud cover between viewer and surface.
   const pathLight=volume?`
     {
       vec3 viewPath=cloudWorld-cameraPosition;
@@ -267,6 +312,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec3 scatter=mix(vec3(.27,.35,.46),beam*(.51+.60*forward),fraction);
         airLight=vec4(scatter*column,column);
       }
+      ${valleyMist}
     }
   `:'';
   // Wind shears the tops of the same clouds that shade the ground. March a
@@ -476,7 +522,15 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           // for the photographic terrain and multilayer feather materials.
           const surveyedCliff=(world.region==='milford'||penumbra)&&material.uniforms?.halfMap&&material.uniforms.terrainLight;
           const direct=surveyedCliff?'(.10+.90*sunlit*max(.0,dot(normal,sun)))':'1.';
-          const shadeRGB='gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
+          const shadeRGB=brokenLight&&volume?`{
+            vec3 softened=gl_FragColor.rgb;
+            float reserve=1.-smoothstep(.21,.83,max(softened.r,max(softened.g,softened.b)));
+            float gap=max(0.,-cloudShade);
+            float occlusion=max(0.,cloudShade);
+            vec3 spectral=vec3(1.)+vec3(1.74,1.22,.63)*gap*reserve-vec3(.99,.83,.58)*occlusion;
+            gl_FragColor.rgb=softened*spectral;
+            gl_FragColor.rgb=gl_FragColor.rgb*(1.-.76*airLight.a)+airLight.rgb*.76;
+          }`:'gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
             // Preserve the shadow detail already in the photograph. The
             // camera sees the illuminated column in front of the surface.
             gl_FragColor.rgb=gl_FragColor.rgb*(1.-.47*airLight.a)+airLight.rgb*.47;
@@ -500,6 +554,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   }
   scene.traverse(receiveWeather);
   world.receiveWeather=receiveWeather;
+  // Trees created after the initial traversal share the surrounding bank.
+  if(brokenLight&&volume)world.receiveValleyWeather=receiveWeather;
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);
   return function updateWeather(elapsed){
     moveCirrus(elapsed);

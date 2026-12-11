@@ -235,7 +235,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const first=items[0];let batch=forms.get(id);
       if(!batch){
         const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+' · approach';mesh.frustumCulled=false;group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+' · approach';mesh.frustumCulled=false;world.receiveValleyWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
       }
       if(batch.cap<items.length){
         if(batch.cap)batch.geo.dispose();

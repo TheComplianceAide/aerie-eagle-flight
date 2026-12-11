@@ -70,3 +70,16 @@ test('crown atlas wraps inside its margin and keeps the survey dimensions',()=>{
     }
   }
 });
+
+test('a shallow inversion follows the regional water and streamed canopy',async()=>{
+  for(const [region,low,high] of [['yosemite',1190,1430],['lofoten',30,240],['yellowstone',108,152]]){
+    const {ground,water,stand,sky}=await flight(true,region);
+    for(const shader of [ground.vertexShader,stand.vertexShader,water.fragmentShader]){
+      assert.ok(shader.includes('floorY='+low+'.')&&shader.includes('capY='+high+'.'));
+      assert.equal(shader.split('float bankShadow=').length,2);
+    }
+    assert.equal(water.uniforms.valleyVapour.value,sky.uniforms.valleyVapour.value);
+    assert.doesNotMatch((await flight(false,region)).ground.vertexShader,/bankShadow|valleyVapour/);
+  }
+  assert.doesNotMatch((await flight(true,'crater')).water.fragmentShader,/bankShadow|floorY=/);
+});

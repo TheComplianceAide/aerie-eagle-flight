@@ -955,7 +955,7 @@
             for(let i=0;i<p.length;i+=3)radial=Math.max(radial,p[i]*p[i]+p[i+2]*p[i+2]);
             radial=Math.sqrt(radial)*unit;g.boundingSphere=new T.Sphere();
           }
-          mesh.visible=caster.visible=false;foliageGroup.add(mesh);shadowScene.add(caster);
+          mesh.visible=caster.visible=false;world.receiveValleyWeather?.(mesh);foliageGroup.add(mesh);shadowScene.add(caster);
           groups[record.m*3+record.l]={g,mesh,caster,used:0,radial,nativeWidth:Math.max(.10,record.r[0])};
           allocated.push(g,material,depth);
         }

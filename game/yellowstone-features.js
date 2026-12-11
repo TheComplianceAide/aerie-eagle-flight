@@ -262,7 +262,7 @@
     return {managed,clearance};
   }
 
-  function condensate(T,scene,ground,info,sun,fog) {
+  function condensate(T,scene,ground,info,sun,fog,river) {
     const mobile=window.matchMedia('(pointer: coarse)').matches;
     const clock={value:0};
     const glory={value:1};
@@ -276,8 +276,9 @@
     const entries=[];
     function add(name,point,sourceRadius,buoyancy,period,offset,jet) {
       const [x,z]=point;
-      const y=ground(x,z)+.32;
-      const stamps=mobile?24:46;
+      const outlet=name==='excelsior runoff';
+      const y=(!jet?river.poolAt(x,z)?.level:undefined)??ground(x,z)+.32;
+      const stamps=mobile?24:(jet?46:64);
       const geometry=new T.InstancedBufferGeometry();
       const plane=new T.PlaneGeometry(2,2);
       geometry.setIndex(plane.index);geometry.setAttribute('position',plane.attributes.position);geometry.setAttribute('uv',plane.attributes.uv);
@@ -289,12 +290,13 @@
       const uniforms={
         clock, glory, sun:{value:sun}, fog:{value:fog}, wind:{value:new T.Vector2(1.6,.6)},
         vent:{value:new T.Vector3(x,y,z)}, form:{value:new T.Vector4(sourceRadius,buoyancy,0,jet)},
-        density:{value:sourceRadius>=10?.34:.43}
+        density:{value:(outlet?.137:jet?.43:.29)*(mobile&&!jet?1.52:1)},
+        runoff:{value:outlet?1:0}
       };
       const sm=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
         vertexShader:`
           attribute vec4 particle;
-          uniform float clock;uniform vec3 vent;uniform vec2 wind;uniform vec4 form;
+          uniform float clock,runoff;uniform vec3 vent;uniform vec2 wind;uniform vec4 form;
           varying vec2 card;varying vec3 center,steamPoint;varying vec4 db;
           void main(){
             float water=step(.72,particle.w)*step(.16,form.z);
@@ -305,9 +307,17 @@
             float r=sqrt(particle.z)*form.x;
             vec2 p=vec2(cos(a),sin(a))*r*(1.-water)*(.35+.65*step(9.,form.x));
             float jetPosition=form.w*sin(age*2.94)*(.64+.36*particle.y)*form.z;
-            float mistRise=form.y*(.24+.76*particle.z)*pow(age,.87)*(1.+form.z*.63);
+            // Keep a low bank of condensate on the pool. Independent eddies
+            // lift clear of that layer and bend downwind as they cool.
+            float pool=1.-step(.01,form.w);
+            float low=pool*(1.-smoothstep(.19,.49,particle.w));
+            p*=1.+.34*low;
+            p+=runoff*vec2(.75,1.17)*(particle.z-.5)*18.;
+            float mistRise=form.y*(.52+1.76*particle.w)*pow(age,.86)*(1.+form.z*.63);
+            mistRise*=1.-.67*low;
             float lift=mix(mistRise,jetPosition,water);
             vec2 drift=wind*age*mix(7.9,.85,water)+vec2(sin(a+age*4.),cos(a+age*4.))*age*(2.+form.x*.19);
+            drift+=pool*wind*age*(6.+9.*low)+pool*age*vec2(cos(a*4.+age*5.),sin(a*3.+age*6.))*5.;
             center=vent+vec3(p.x+drift.x,lift+.2,p.y+drift.y);
             vec3 v=normalize(cameraPosition-center);
             vec3 right=normalize(vec3(v.z+.00001,0.,-v.x)),up=cross(v,right);
@@ -315,7 +325,7 @@
             vec2 uvAngle=vec2(cos(a+age*.85),sin(a+age*.85));
             vec2 uvPos=vec2(dot(position.xy,uvAngle),dot(position.xy,vec2(-uvAngle.y,uvAngle.x)));
             card=uvPos;
-            vec3 world=center+(right*position.x+up*position.y*mix(.90,1.66,water))*size;
+            vec3 world=center+(right*position.x+up*position.y*mix(.99-.65*low,1.66,water))*size;
             steamPoint=world;
             db=vec4(age,particle.y,water,length(cameraPosition-world));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -340,7 +350,11 @@
             vec3 view=normalize(cameraPosition-center);
             float rim=pow(max(0.,dot(-view,sun)),3.);
             float core=smoothstep(.23,.78,turbulence);
-            vec3 color=mix(vec3(.57,.64,.68),vec3(1.1,1.03,.90),.47+.26*rim+.13*core);
+            float face=dot(normalize(steamPoint-center+.001),sun);
+            float beam=smoothstep(-.66,.8,face+.26*(1.-core));
+            vec3 color=mix(vec3(.30,.42,.51),vec3(1.12,.985,.78),.18+.55*beam+.24*rim);
+            color+=vec3(.16,.19,.21)*core;
+            opacity*=mix(.80,1.17,core);
             // Backscatter is visible only in droplets along the antisolar
             // sightline. It moves with the observer rather than the plume card.
             float back=dot(normalize(cameraPosition-steamPoint),sun);
@@ -415,7 +429,7 @@
       pts['Castle Geyser']=[(min.x+max.x)*.5,(min.z+max.z)*.5];
     }
     const buildings=architecture(T,scene,meta,elevation,loader);
-    const steam=condensate(T,scene,elevation,pts,sun,fog);
+    const steam=condensate(T,scene,elevation,pts,sun,fog,river);
     return {...buildings,castleSurface:castle.surface??null,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
   };
 })();

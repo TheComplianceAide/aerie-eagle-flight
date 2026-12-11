@@ -147,6 +147,13 @@
         }
       }`;
     }
+    // Only compile spring deposits into tiles touching a surveyed vent.
+    // The orthophoto locates the branching outflow, including across seams.
+    const aprons=poolBounds.flatMap(([x,z,radius])=>{
+      const r=radius*2.55;
+      if(x+r<rect[0]||z+r<rect[1]||x-r>rect[0]+rect[2]||z-r>rect[1]+rect[2])return [];
+      return [`apron=min(apron,length(xz-vec2(${x.toFixed(2)},${z.toFixed(2)}))/${r.toFixed(2)});`];
+    }).join('\n');
     const poolGuard=poolBounds.filter(([x,z,radius])=>x>=rect[0]-radius&&z>=rect[1]-radius&&
       x<=rect[0]+rect[2]+radius&&z<=rect[1]+rect[2]+radius)
       .map(([x,z,radius])=>`close*=smoothstep(${radius-3}.,${radius}.,length(xz-vec2(${Number(x).toFixed(2)},${Number(z).toFixed(2)})));`).join('\n');
@@ -238,6 +245,33 @@
           rgb=mix(rgb,rgb*vec3(1.21,1.10,1.03)*drain,gypsum*.83);
           vec3 runnel=mix(rgb,mineralMap,.58)*vec3(1.51,.76,.32)*drain;
           rgb=mix(rgb,runnel,iron*chalk*(1.-smoothstep(800.,2250.,dist)));
+          ${aprons?`
+          float apron=1.;
+          ${aprons}
+          float basin=(1.-smoothstep(.67,1.,apron))*(1.-smoothstep(540.,1340.,dist));
+          if(basin>.001){
+            float mat=smoothstep(.017,.123,min(mineralMap.r-mineralMap.g,.82*(mineralMap.g-mineralMap.b)));
+            float clean=smoothstep(.14,.45,grey)*(1.-plant);
+            // Low, porous sinter rims catch the sun at grazing incidence.
+            vec2 warped=diag*.014+vec2(.25*ledges,.12*terrace);
+            float basinCrust=texture2D(deposit,warped).r;
+            float sheet=texture2D(deposit,diag*vec2(.029,.009)+.22*basinCrust).r;
+            float ridge=smoothstep(.15,.55,basinCrust*.56+sheet*.44);
+            float rust=clamp(.54+1.14*(ledges-.33)+.58*(basinCrust-.36),0.,1.);
+            vec3 oxide=mix(vec3(.206,.039,.009),vec3(.89,.322,.018),rust);
+            vec3 chalkBed=mix(vec3(.21,.182,.146),vec3(.82,.765,.628),ridge);
+            vec3 damp=mix(vec3(.037,.096,.109),mineralMap,.35);
+            vec3 bed=mix(damp,chalkBed,smoothstep(.01,.56,clean+.23*ridge));
+            // The channels between the warm mats are wet. Sunward sinter
+            // catches a bright edge while the pores stay in deep shade.
+            float gradient=texture2D(deposit,warped+vec2(.016,.008)).r-basinCrust;
+            float trough=smoothstep(.09,.28,grey)*(.95-.8*plant)*(1.-ridge);
+            bed=mix(bed,damp,trough*.83);
+            bed*=exp2(clamp(gradient*2.8,-.91,.62));
+            bed=mix(bed,oxide,mat);
+            bed*=.72+.36*gradeLight*visible+.25*ridge;
+            rgb=mix(rgb,bed,basin*(.69+.26*mat)*max(max(clean,mat),.68*(1.-plant)));
+          }`:''}
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);
           gl_FragColor=vec4(rgb,1.);
@@ -502,7 +536,7 @@
     }
     const details=meta.details.map(([key,x,z])=>({x,z,photo:surfacePhoto(key,x,z,1000)}));
     // Preserve the distinctive submerged colors and mineral bands around the pools.
-    const poolBounds=Object.entries({prismatic:84,excelsior:66,morning:20,sapphire:27,'black-sand':23,fountain:19})
+    const poolBounds=Object.entries({prismatic:84,excelsior:66,runoff:16,morning:20,sapphire:27,'black-sand':23,fountain:19})
       .map(([name,radius])=>[...meta.landmarks[name],radius]);
     const focus=[...['faithful','prismatic','sapphire','morning','excelsior','Lone Star Geyser','Kepler Cascades']
       .map(name=>meta.landmarks[name]).filter(Boolean),[-3690,-7182],[-693,-441],[-1110,-1720],[-2415,-3020]];
@@ -534,7 +568,7 @@
     const mid=locate('prismatic',[-1142,-7204]), faithful=locate('faithful',[-329,-31]);
     const castle=locate('Castle Geyser',[-1008,-421]), hill=locate('Beehive Geyser',[-374,-294]);
     const lone=locate('Lone Star Geyser',[2503,3750]);
-    const poolKeys=['prismatic','excelsior','morning','sapphire','black-sand','fountain'];
+    const poolKeys=['prismatic','excelsior','morning','sapphire','black-sand','fountain','runoff'];
     const poolMarks=poolKeys.map(key=>[key,...meta.landmarks[key]]);
     const dry=(x,z) => Math.hypot(x-faithful[0],z-faithful[1])<155 || Math.hypot(x-hill[0],z-hill[1])<97 || poolMarks.some(([key,a,b])=>Math.hypot(x-a,z-b)<(key==='prismatic'?125:key==='excelsior'?55:20));
     const forest=growForest(T,scene,crowns,elevation,sun,river,dry,habitat);

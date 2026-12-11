@@ -154,8 +154,15 @@
           vec3 glare=visibility*vec3(1.,.79,.49)*(optic*.42+broad*.036)*(1.-stream*.31);
           vec3 base=mix(vec3(.021,.075,.078),vec3(.184,.164,.095),shallow);
           if(kind>.5&&kind<1.5){
-            base=mix(vec3(.017,.245,.462),vec3(.052,.598,.530),smoothstep(.50,.93,edge));
-            base=mix(base,vec3(.31,.622,.291),smoothstep(.87,1.,edge));
+            // Larger bacterial shelves remain fixed while the ripples refract
+            // them. Break up the concentric bands at both outflow scales.
+            vec2 bed=p+curl*.68;
+            float lobes=.18*(noise(bed*.091)-.5)+.082*(noise(bed*.34)-.5);
+            float lip=edge+lobes*smoothstep(.2,.74,edge);
+            base=mix(vec3(.005,.046,.175),vec3(.007,.296,.465),smoothstep(.23,.75,lip));
+            base=mix(base,vec3(.015,.604,.496),smoothstep(.63,.89,lip));
+            base=mix(base,vec3(.43,.632,.204),smoothstep(.824,.96,lip));
+            base=mix(base,vec3(.642,.264,.03),smoothstep(.93,1.016,lip));
           }else if(kind>1.5&&kind<4.5){
             base=mix(vec3(.024,.33,.43),vec3(.095,.57,.42),smoothstep(.38,.98,edge));
             if(kind>3.5)base=mix(base,vec3(.031,.43,.70),.46*(1.-shallow));

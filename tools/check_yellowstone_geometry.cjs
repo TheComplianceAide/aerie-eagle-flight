@@ -15,7 +15,7 @@ function load(name,expose=''){
 
 load('yellowstone-world.js','window.qaElevation=elevationReader;window.qaHabitat=mappedHabitat;');
 load('yellowstone-water.js');
-load('yellowstone-features.js','window.qaArchitecture=architecture;');
+load('yellowstone-features.js','window.qaArchitecture=architecture;window.qaSteam=condensate;');
 const keys=[...surface.tiles.map(([x,z])=>`${x}_${z}`),...surface.details.map(([key])=>key)];
 const heights=new Map(keys.map(key=>[key,new Uint16Array(Uint8Array.from(fs.readFileSync(path.join(data,key+'.bin'))).buffer)]));
 const elevation=window.qaElevation(surface,heights);
@@ -54,3 +54,23 @@ for(const q of water.reach.filter((_,i)=>i%19===0)){
   assert.ok(water.terrainAt(q.x,q.z)<nearest.y-.19,'The surveyed channel stays clear at its center');
 }
 console.log(`Verified ${samples} visible roof samples and ${water.pools.length} modeled pool beds against the shipped surveys`);
+
+// Sources over thermal pools must follow the surface, including when the
+// carved floor is well below it. The runoff vent is a separate land source.
+const steamScene=new T.Scene();
+const steam=window.qaSteam(T,steamScene,elevation,surface.landmarks,new T.Vector3(0,1,0),new T.Color(),water);
+const plume=id=>steamScene.getObjectByName('Yellowstone · windborne steam · '+id).material.uniforms;
+for(const {name,level} of water.pools){
+  const key=name==='black-sand'?'blacksand':name;
+  assert.equal(plume(key).vent.value.y,level,key+' rests on the water surface');
+}
+const out=plume('excelsior runoff');
+assert.equal(out.runoff.value,1);
+assert.ok(out.density.value<plume('prismatic').density.value);
+const [x,z]=surface.landmarks.runoff;
+steam.update(17,{x,z},{sample(){return {windX:6,windZ:-3};}});
+assert.equal(out.clock.value,17);
+assert.deepEqual(out.wind.value.toArray(),[6*.58,-3*.58]);
+assert.equal(steam.cycle('prismatic',17).power,0);
+assert.ok(steam.cycle('faithful',10).power>.9);
+console.log('Verified steam height, drifting runoff and geyser cycle');

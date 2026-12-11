@@ -1037,7 +1037,22 @@ class Water extends Mesh {
         wallLight+=vec3(1.73,1.11,.64)*sunlit*(1.01*faceChange+detail.visibility*shimmer);
       }
       `:''}
-      c=mix(c,pow(max(granite,vec3(.018)),vec3(2.03))*wallLight*convex,wallMask);
+      // Resolve talus, joints and broad water stains between the near scan
+      // and the photographed walls. Granite sheets follow vertical faces.
+      vec3 sunwardStone=pow(max(granite,vec3(.018)),vec3(2.03))*wallLight*convex;
+      vec2 shear=vec2(.073*wp.y+.016*wp.z,.041*wp.x);
+      vec2 acrossX=(wp.zy+shear)/vec2(173.,426.);
+      vec2 acrossZ=(wp.xy+shear.yx)/vec2(205.,508.);
+      float bands=mix(texture2D(cathedralGranite,acrossZ).r,texture2D(cathedralGranite,acrossX).r,axis);
+      float scales=mix(texture2D(cathedralGranite,acrossZ*3.1+.73).r,texture2D(cathedralGranite,acrossX*2.7+.16).r,axis);
+      float vein=clamp((bands-.49)*1.72+(scales-.49)*1.09,-.72,.55);
+      float stoneRange=smoothstep(60.,265.,d)*(1.-smoothstep(4650.,9600.,d));
+      float stain=1.-smoothstep(.25,.52,bands);
+      sunwardStone*=mix(vec3(1.),exp2(vein)*mix(vec3(1.03,.997,.95),vec3(.62,.71,.82),stain),stoneRange);
+      // A soft highlight rolloff preserves texture on pale sun-facing stone.
+      float bright=max(sunwardStone.r,max(sunwardStone.g,sunwardStone.b));
+      sunwardStone/=1.+.64*max(0.,bright-.51);
+      c=mix(c,sunwardStone,wallMask);
       // Sedges follow the floodplain, cottonwood/willow strips follow mapped
       // watercourses and dry summer meadow grasses pick up grazing sunlight.
       float floodplain=smoothstep(.89,.999,normal.y)*(1.-smoothstep(1260.,1325.,wp.y));
