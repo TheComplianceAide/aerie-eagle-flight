@@ -692,7 +692,7 @@
       window.addShoreContact?.(THREE,renderer,scene,world,camera);
       window.skipUnseenDraws?.(THREE,renderer,scene,world,eagle.object);
       window.skipIdleTerrainReads?.(scene);
-      await window.prepareFlightMaterials(THREE,renderer,scene,camera);
+      await window.prepareFlightMaterials(THREE,renderer,scene,camera,canopy);
       const departingCanopy=canopy;
       departingCanopy.ready?.then(()=>{if(canopy===departingCanopy)departingCanopy.warmApproachPrograms?.(camera);});
       if(departure==='canopy'&&canopy.ready){

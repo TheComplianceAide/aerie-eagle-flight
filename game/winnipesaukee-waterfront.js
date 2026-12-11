@@ -1087,6 +1087,10 @@ window.makeWinnipesaukeeWaterfront=function(T,scene,texture,depot,arrival){
       const mesh=new T.InstancedMesh(geometry,materials[mat],instances.length);
       instances.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.computeBoundingSphere();root.add(mesh);
     }
+    // Both waterfronts first enter the Mount Major view together on a bank.
+    root.traverse(o=>{
+      if(o.isMesh&&o.material?.isMeshStandardMaterial)o.userData.prepareFlightMaterial=true;
+    });
     return (x,z)=>{
       let y=Math.max(vesselHeight(x,z),dockHeight(x,z),arrowHeight(x,z),stationRoof(x,z),depotRoof?.(x,z)??-Infinity,historicPier?.(x,z)??-Infinity);
       for(const o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r)y=Math.max(y,o.y);

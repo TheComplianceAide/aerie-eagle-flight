@@ -8,8 +8,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const texture=new T.Texture(image);texture.flipY=false;texture.premultiplyAlpha=true;
   texture.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
   const clock={value:0},baseUniforms={...params,...wind.uniforms,plantAtlas:{value:texture},plantClock:clock,plantReach:{value:reach}};
-  const msaa=!!renderer.getContext().getContextAttributes()?.antialias;
-  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,alphaToCoverage:msaa,
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
       attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec2 treeLight,groundGrade;
@@ -45,9 +44,8 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           aperture-=clear;
         }
         float alpha=texel.a*plantInfo.z*aperture;
-        float edge=max(.042,fwidth(alpha)*.70);
-        float cov=smoothstep(.19-edge,.19+edge,alpha);
-        if(cov<.02)discard;
+        // Keep the threshold on the filtered leaf, independent of MSAA sample order.
+        if(alpha<.19)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
         float l=dot(albedo,vec3(.25,.61,.14));
         albedo=mix(albedo,mix(vec3(l),albedo,.73)*vec3(.92,.98,.87),foliage*.60);
@@ -61,7 +59,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float sun=mix(max(0.,rawDot),.20+.58*max(0.,rawDot)+.17*abs(rawDot),foliage);
         float facing=.5+.5*abs(leafNormal.y);
         vec3 light=landscapeSky*(.45+.48*facing)+landscapeBeam*(.09+1.27*sun)*plantInfo.w;
-        gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,cov);
+        gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});

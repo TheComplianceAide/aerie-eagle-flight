@@ -62,6 +62,9 @@ window.aerieWoodland=(()=>{
     g.setIndex(faces);return g;
   }
   function material(T,world,params,surveyGLSL,textures,reach,boughs){
+    // Touch ships one fewer mip level in its half-resolution atlas.
+    const atlasSize=textures[0]?.image?.width??2304;
+    const maxShadowMip=4.5+Math.log2(atlasSize/2304);
     return new T.ShaderMaterial({side:T.DoubleSide,
       uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
@@ -127,7 +130,7 @@ window.aerieWoodland=(()=>{
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle;
-        float crownSunlight(vec3 p,vec3 direction){
+        float crownSunlight(vec3 p,vec3 direction,float mip){
           vec3 a=abs(direction);
           float axis=a.z>=a.x&&a.z>=a.y?0.:a.x>=a.y?1.:2.;
           float q=axis<.5?p.z:axis<1.5?p.x:p.y;
@@ -141,19 +144,25 @@ window.aerieWoodland=(()=>{
             if(max(abs(xy.x),abs(xy.y))>=1.)break;
             vec2 cell=vec2(mod(specimenId,2.)*6.+next,floor(specimenId/2.)*3.+axis);
             vec2 st=(cell+(4.+184.*vec2(.5+.5*xy.x,.5-.5*xy.y))/192.)/12.;
-            light*=1.-.60*texture2D(woodlandColour,st).a;
+            light*=1.-.60*textureLod(woodlandColour,st,min(${maxShadowMip.toFixed(1)},mip+.26*float(k))).a;
           }
           return light;
         }
         void main(){
           vec4 sampleTree=texture2D(woodlandColour,sampleUV);
+          // A sun ray steps between atlas cells. Its implicit derivatives jump
+          // at each section boundary. Use the visible leaf footprint instead,
+          // broadening the penumbra as the ray travels through the tree.
+          vec2 pixels=sampleUV*${atlasSize}.;
+          vec2 dx=dFdx(pixels),dy=dFdy(pixels);
+          float mip=.5*log2(max(1.,max(dot(dx,dx),dot(dy,dy))));
+          vec4 observedNormal=texture2D(woodlandNormals,sampleUV);
           float edge=smoothstep(.08,.83,axisWeight);
           float alpha=sampleTree.a*edge*visibility;
           // Keep the leaf edge attached to its photographed section. Filtered alpha
           // retains smaller branches in the more distant mip levels.
           float leafCut=mix(.215,.097,smoothstep(180.,950.,range));
           if(alpha<leafCut)discard;
-          vec4 observedNormal=texture2D(woodlandNormals,sampleUV);
           vec3 n=observedNormal.rgb/max(.002,observedNormal.a)*2.-1.;
           vec2 horizontal=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*n.xz;
           n=normalize(vec3(horizontal.x,n.y,horizontal.y)+vec3(0.,.0001,0.));
@@ -170,7 +179,7 @@ window.aerieWoodland=(()=>{
             leaf=mix(leaf,dot(leaf,vec3(.26,.60,.14))*autumn,.88*live);`:''}
           vec3 base=pow(max(leaf*pigment,vec3(.001)),vec3(2.2));
           float diffuse=max(.0,dot(n,landscapeSun));
-          float transmission=crownSunlight(specimenPoint,normalize(sunInCrown));
+          float transmission=crownSunlight(specimenPoint,normalize(sunInCrown),mip);
           float outer=clamp(.25+.52*length(specimenPoint.xz)+.26*specimenPoint.y,.13,1.);
           float height=.5+.5*specimenPoint.y;
           float exposed=smoothstep(stand.z-.25,stand.z+.16,height);
@@ -179,6 +188,10 @@ window.aerieWoodland=(()=>{
           // Broad crown lobes orient the light even on the smallest mip level.
           vec3 lobe=normalize(vec3(specimenPoint.x,specimenPoint.y+.18,specimenPoint.z)+vec3(0.,.01,0.));
           float flank=smoothstep(-.55,.84,dot(lobe,sunInCrown));
+          // Once a pixel includes many needles, their mean normal has
+          // little direction. Shade the larger branch mass on that flank.
+          float clustered=smoothstep(1.2,4.4,mip);
+          diffuse=mix(diffuse,.13+.82*flank,.65*clustered);
           float back=(.23+.93*stand.w*stand.w)*max(0.,-dot(n,landscapeSun))*(1.-.56*needle);
           vec3 beam=landscapeBeam*incident.x*transmission*(.13+.87*opening);
           // A continuous crown normal gives a common light direction to
@@ -207,6 +220,11 @@ window.aerieWoodland=(()=>{
           color+=base*availableLight*(skylight*(.14+.34*tier)+vec3(.74,.61,.32)*topLight);
           float indirect=needle*max(.0,.022-dot(color,vec3(.23,.62,.15)));
           color+=landscapeSky*vec3(.67,1.,.92)*indirect*(.31+.67*tier);
+          // New growth follows the sunlit shoots. Dim the sheltered interior
+          // of an evergreen and keep skylight cool on its opposite shoulder.
+          float shoot=flank*opening*(.35+.65*cap)*(.36+.64*transmission);
+          vec3 sideLight=mix(vec3(.62,.73,.83),vec3(1.54,1.34,.94),shoot);
+          color*=mix(vec3(1.),sideLight,availableLight*(.62+.38*needle));
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

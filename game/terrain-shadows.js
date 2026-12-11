@@ -202,14 +202,15 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
 
 // Prepare first-use range materials with the assembled flight lights. Waterfalls
 // draw into the mirror and the display. Lake-wash detail draws only on the display.
-window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,scene,camera){
-  const materials=new Set(),meshes=[],textures=new Set();
+window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,scene,camera,canopy){
+  const materials=new Set(),instanced=new Set(),meshes=[],textures=new Set();
   scene.traverse(object=>{
     const material=object.material;
     if(material?.userData?.prepareRangeMap)collect(material.map);
-    if((object.userData.prepareFlightMaterial||object.userData.prepareDirectMaterial)&&!materials.has(material)){
-      materials.add(material);meshes.push(object);
-    }
+    if(!object.userData.prepareFlightMaterial&&!object.userData.prepareDirectMaterial)return;
+    // Waterfront materials are shared by ordinary and instanced geometry.
+    const seen=object.isInstancedMesh?instanced:materials;
+    if(!seen.has(material)){seen.add(material);meshes.push(object);}
   });
   // The linked program still has to upload its images on first draw. The
   // surveyed bed, stream and bank stones can enter view on consecutive frames.
@@ -217,6 +218,7 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
     if(texture?.isTexture&&texture.image&&!texture.isRenderTargetTexture&&!texture.isDepthTexture&&!texture.isVideoTexture)
       textures.add(texture);
   }
+  for(const material of instanced)materials.add(material);
   for(const material of materials){
     for(const value of Object.values(material))collect(value);
     for(const uniform of Object.values(material.uniforms||{})){
@@ -224,13 +226,14 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
     }
   }
   for(const texture of textures)renderer.initTexture(texture);
-  if(!meshes.length)return;
+  if(!meshes.length&&!canopy?.primeCrownPrograms)return;
   const original=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
   const reflection=meshes.some(mesh=>mesh.userData.prepareFlightMaterial)?new T.WebGLRenderTarget(1,1):null;
   const programs=new Set();
   try{
     for(const target of reflection?[null,reflection]:[null]){
       renderer.setRenderTarget(target);
+      if(!target)canopy?.primeCrownPrograms?.(camera,programs);
       for(const mesh of meshes){
         if(target&&mesh.userData.prepareDirectMaterial)continue;
         for(const material of renderer.compile(mesh,camera,scene)){

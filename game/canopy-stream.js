@@ -1375,6 +1375,27 @@
       }
       shadowPass(seconds);
     }
+    // Use only already loaded trees. Never hold departure for a scenery pack.
+    // The sun has a separate scene and target, even for the same crown.
+    function primeCrownPrograms(viewCamera,programs){
+      if(stopped||!counters.ready||maine||mobile)return;
+      const variants=new Map();
+      for(const g of groups){
+        if(!g?.mesh)continue;
+        const defines=g.mesh.material.defines;
+        if(defines.REGIONAL_SPECIMEN)variants.set(JSON.stringify(defines),g);
+      }
+      if(!variants.size)return;
+      function prepare(object,view,lighting){
+        renderer.compile(object,view,lighting);
+        programs.add(renderer.properties.get(object.material).currentProgram);
+      }
+      for(const g of variants.values())prepare(g.mesh,viewCamera,scene);
+      try{
+        renderer.setRenderTarget(target);
+        for(const g of variants.values())prepare(g.caster,camera,shadowScene);
+      }finally{renderer.setRenderTarget(null);}
+    }
     // The crossing from open water at Kineo first encounters these programs
     // in quick succession. Compile one real material/pass per idle opportunity
     // and let KHR_parallel_shader_compile report when the driver has finished.
@@ -1440,6 +1461,6 @@
       // Outer silhouettes wait until coverage is known, including independent lidar cells.
       return offset<trees.length||inSurvey(surveyRegion,ix,iz)||originalTrees(ix,iz,0,true);
     }
-    return {ready,prepareDeparture,warmApproachPrograms,getCanopyNeighbors:getNearby,hasOriginalCell,isSurveyCell:(ix,iz)=>inSurvey(surveyRegion,ix,iz),clearance,update,dispose,maskMaterial,invalidateShadows:()=>{lastShadow=-Infinity;},stats:()=>({...counters,lod:[...counters.lod],species:{...counters.species},sitkaForms:{...counters.sitkaForms},regionalSheets:[...counters.regionalSheets],regionalForms:Object.fromEntries(Object.entries(counters.regionalForms).map(([k,v])=>[k,[...v]]))})};
+    return {ready,prepareDeparture,primeCrownPrograms,warmApproachPrograms,getCanopyNeighbors:getNearby,hasOriginalCell,isSurveyCell:(ix,iz)=>inSurvey(surveyRegion,ix,iz),clearance,update,dispose,maskMaterial,invalidateShadows:()=>{lastShadow=-Infinity;},stats:()=>({...counters,lod:[...counters.lod],species:{...counters.species},sitkaForms:{...counters.sitkaForms},regionalSheets:[...counters.regionalSheets],regionalForms:Object.fromEntries(Object.entries(counters.regionalForms).map(([k,v])=>[k,[...v]]))})};
   };
 })();
