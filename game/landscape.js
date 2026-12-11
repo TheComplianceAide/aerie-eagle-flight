@@ -256,6 +256,51 @@
       result+=vec3(.009,.017,.030)*path*(1.-smoothstep(.09,.34,landscapeLuma(result)));
       return mix(base,result,weight);
     }
+    // Read bends in the surveyed hillside on a metre scale. Opposing
+    // normals diverge across a spur and face inward across a gully.
+    vec3 hillsideLight(vec3 p,vec3 surface,vec3 sun,vec3 ground,float trees,float protect,float d){
+      if(groundFarRect.z<=0.||protect<.01||d>14300.)return ground;
+      vec2 centre=landscapeUV(p.xz);
+      vec2 border=min(centre,1.-centre)/landscapeBounds.zw;
+      float inside=smoothstep(0.,140.,min(border.x,border.y));
+      if(inside<=0.)return ground;
+      vec2 stepUV=landscapeBounds.zw*mix(33.,110.,smoothstep(500.,5000.,d));
+      vec2 dx=vec2(stepUV.x,0.),dz=vec2(0.,stepUV.y);
+      vec2 uv=groundFarRect.xy+centre*groundFarRect.zw;
+      vec3 east=aerieTerrainNormal(texture2D(landscapeSheet,uv+dx*groundFarRect.zw).rg);
+      vec3 west=aerieTerrainNormal(texture2D(landscapeSheet,uv-dx*groundFarRect.zw).rg);
+      vec3 north=aerieTerrainNormal(texture2D(landscapeSheet,uv-dz*groundFarRect.zw).rg);
+      vec3 south=aerieTerrainNormal(texture2D(landscapeSheet,uv+dz*groundFarRect.zw).rg);
+      vec3 avg=normalize(east+west+north+south+vec3(0.,.001,0.));
+      float curve=(east.x-west.x)+(south.z-north.z);
+      float ridge=smoothstep(.07,.64,curve);
+      float hollow=smoothstep(.035,.68,-curve);
+      float steep=smoothstep(.025,.46,1.-min(surface.y,avg.y));
+      float day=smoothstep(.11,.53,landscapeSky.g);
+      vec3 face=normalize(.75*surface+.25*avg);
+      float beam=smoothstep(-.28,.62,dot(sun,face));
+      float variation=clamp(dot(surface-avg,sun),-.35,.35);
+      vec3 cool=vec3(.66,.77,.89);
+      vec3 warm=mix(vec3(1.60,1.27,.92),vec3(1.32,1.23,1.09),smoothstep(.14,.66,sun.y));
+      vec3 exposure=mix(cool,warm,beam)*exp2(1.4*variation+.68*ridge-1.16*hollow);
+      // Small runoff grooves and debris, stretched down the fall line.
+      // Fade toward the measured face when the sampling footprint is broad.
+      float bare=1.-smoothstep(.10,.72,trees);
+      if(steep*bare>.01&&landscapeMineral.z>0.){
+        vec2 bed=vec2(.81*p.x+.59*p.z,-p.y+.18*p.z-.13*p.x);
+        vec4 rock=aerieMineralSample(bed/vec2(75.,134.));
+        vec4 fines=aerieMineralSample((bed+vec2(.06*p.y,.13*p.x))/vec2(29.,56.));
+        float grain=clamp((rock.r-.49)*1.35+(fines.r-.49)*.94+.64*(rock.g-.50)*sun.x,-.6,.65);
+        float incision=1.-smoothstep(.54,.73,rock.a);
+        exposure*=exp2((grain*1.13-.52*incision)*bare*steep*(1.-smoothstep(1400.,5200.,d)));
+      }
+      float strength=inside*protect*(.36+.64*steep)*(.25+.75*day)*(1.-smoothstep(5200.,14300.,d));
+      // Sandstone and sunlit snow already carry bright photographed
+      // highlights. Roll off extra direct light before it erases the grain.
+      float headroom=1.-smoothstep(.16,.66,max(max(ground.r,ground.g),ground.b));
+      exposure=min(exposure,vec3(1.))+max(vec3(0.),exposure-1.)*headroom;
+      return ground*mix(vec3(1.),clamp(exposure,vec3(.36),vec3(1.82)),strength);
+    }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {
       float d=distance(p,cameraPosition);
       vec2 uv=landscapeUV(p.xz);
@@ -367,6 +412,7 @@
       ground=landformRelief(ground,p,n,sun,closure,cliff,woody,protection,d);
       ground=surveyedDistance(ground,p,n,sun,protection);
       ground=brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
+      ground=hillsideLight(p,n,sun,ground,max(woody,closure),protection,d);
       return woodedSlope(ground,p,n,sun,coverage*closure*protection,d);
     }
   `;

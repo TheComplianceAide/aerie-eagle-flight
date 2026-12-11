@@ -3,7 +3,8 @@
 window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
   if(!survey||world.region==='canyon')return;
   const cover=window.aerieCanopyProfile(world),base=world.elevation||world.height;
-  const pitch=touch?18:13,spacing=10,bins=new Map();
+  const spruce=['labrador','crater','alaska','moosehead','yellowstone','yosemite','swiss'].includes(world.region);
+  const pitch=spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
   const key=(i,j)=>i+','+j;
   function add(x,z){
     const cell=key(Math.floor(x/spacing),Math.floor(z/spacing));
@@ -38,6 +39,7 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
       if(crowded(x,z,Math.max(3.4,Math.min(11,width*.53))))continue;
       const y=base(x,z);
       if(!Number.isFinite(y)||world.habitat?.wet(x,z,y)||world.openRoadAt?.(x,z,2.2)||
+        y<(world.waterLevel??-Infinity)+.65||Number.isFinite(world.channelWater?.(x,z))||
         world.blockVegetationAt?.(x,z,y)||world.glacierDistance?.(x,z)>0||
         (world.buildings?.clearance(x,z)??-Infinity)>y+.5)continue;
       if(Math.hypot(base(x+5,z)-y,base(x,z+5)-y)>5.8)continue;

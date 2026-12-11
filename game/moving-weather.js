@@ -65,6 +65,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     float valleyCover(vec2 point){
       return textureLod(valleyVapour,bankUV(point,.36),.7).r;
     }`:'';
+  // Rising lake air builds deeper towers over a relatively low deck.
+  // Keep their base locked to the humidity field used by terrain shadows.
+  const lakeTowers=world.region==='winnipesaukee';
   const billows=volume?densitySource+`
     // Integrate from the flat condensation base to the ragged top. Filter
     // small eddies by the length of the step, especially near the horizon.
@@ -81,7 +84,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       float trans=1.;
       vec3 scatter=vec3(0.);
       const int steps=${mobile?8:15};
-      float depth=435./max(ray.y,.13);
+      const float layerDepth=${lakeTowers?'790.':'435.'};
+      float depth=layerDepth/max(ray.y,.13);
       float mip=clamp(log2(depth/(float(steps)*95.)),0.,2.);
       vec2 bottom=cameraPosition.xz+path*ray.xz;
       for(int i=0;i<steps;i++){
@@ -89,7 +93,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec3 uv=bankUV(bottom+ray.xz*(depth*h),h);
         float field=textureLod(valleyVapour,uv,mip).r;
         float envelope=.225*h*h+.105*exp(-15.*h);
-        float coarse=field-.534-envelope;
+        float coarse=field-${lakeTowers?'.457':'.534'}-envelope;
         if(coarse<-.26)continue;
         vec3 swirl=uv.zxy*4.13+uv.yzx*.87;
         float detail=textureLod(valleyVapour,swirl,mip-.12).r-.5;
@@ -99,6 +103,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float sunward=max(0.,ahead-.47-envelope+.26*detail+.11*curl);
         float lit=exp(-sunward*7.2-.52*density);
         float rim=smoothstep(.02,.24,field-ahead);
+        ${lakeTowers?`
+        // Sample the sun-facing column beyond the nearest curl. Occlusion
+        // deepens the base, leaving narrow backlit breaks along the edge.
+        float crown=textureLod(valleyVapour,uv+valleySun*.103,mip+.25).r;
+        float cover=max(0.,crown-.46-envelope);
+        lit*=exp(-3.8*cover);
+        rim+=.57*max(0.,h-.18)*smoothstep(.03,.23,field-crown);
+        `:''}
         float integral=1.-exp(-density*(4.6/float(steps))*(1.45-.64*ray.y));
         vec3 source=cool*(.71+.76*h)+warm*(.63+.56*phase+.45*rim)*lit;
         ${night?'source*=vec3(.019,.032,.059)*(.65+1.7*phase);':''}
@@ -223,8 +235,40 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     vec2 valleyFoot=cloudWorld.xz+valleySun.xz*(deckDistance/max(.11,valleySun.y));
     float beneath=smoothstep(0.,320.,deckDistance)*distanceFade;
     float sunbreak=smoothstep(.36,.76,valleyCover(valleyFoot));
-    cloudShade=.78*cloudShade+(.34*sunbreak-.125)*beneath;`:''}
+    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`:''}
   `;
+  // Estimate the amount of sunlit air between the viewer and a surface.
+  // Sample the projected cloud base along the sightline. Ignore the near
+  // field entirely and keep distant rays bounded to the local valley.
+  const pathLight=volume?`
+    {
+      vec3 viewPath=cloudWorld-cameraPosition;
+      float span=length(viewPath);
+      vec3 ray=viewPath/max(.001,span);
+      float nearFade=smoothstep(155.,980.,span);
+      airLight=vec4(0.);
+      if(nearFade>0.&&deckDistance>0.){
+        float path=min(4800.,span);
+        vec2 axis=valleySun.xz/max(.11,valleySun.y);
+        vec2 foot=cameraPosition.xz+axis*(valleyBase+150.-cameraPosition.y);
+        vec2 dv=path*(ray.xz-ray.y*axis);
+        float fraction=0.;
+        const int steps=${mobile?'2':'3'};
+        for(int i=0;i<steps;i++){
+          vec2 uv=foot+dv*((float(i)+.5)/float(steps));
+          fraction+=1.-smoothstep(.36,.69,valleyCover(uv));
+        }
+        fraction/=float(steps);
+        float forward=pow(max(.0,dot(ray,valleySun)),5.);
+        float low=1.-smoothstep(.06,.42,valleySun.y);
+        vec3 beam=mix(vec3(.81,.88,1.),vec3(1.,.66,.33),low);
+        float column=(1.-exp(-path*.000039))*nearFade*smoothstep(.0,320.,deckDistance);
+        // The shaded part of the column receives only blue skylight.
+        vec3 scatter=mix(vec3(.27,.35,.46),beam*(.51+.60*forward),fraction);
+        airLight=vec4(scatter*column,column);
+      }
+    }
+  `:'';
   // Wind shears the tops of the same clouds that shade the ground. March a
   // shallow column with a rounded top and nearly level condensation surface.
   // The two finer scales travel with the front; no camera-space dithering.
@@ -341,6 +385,21 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float forwardLight = pow(max(0., dot(sight, cirrusSun)), 4.);
         vec3 skyLight = ${linear ? 'background' : 'pow(max(background, vec3(0.)), vec3(2.2))'};
         ${night ? `
+        // Folded arcs in the upper atmosphere, behind both cloud layers.
+        // Work in sky directions so the folds stay fixed during a bank.
+        vec2 az = sight.xz/max(length(sight.xz),.001);
+        float drift = cirrusOffset.x*6.28318531;
+        float bend = dot(az,vec2(.83,.56)) + .16*sin(7.*az.y + drift);
+        float fold = bend + .063*sin(14.*bend + drift) + .022*sin(31.*bend);
+        float base = .126 + .036*sin(fold*6.) + .018*cos(fold*16.);
+        float altitude = sight.y - base;
+        float rayBand = fold + altitude*.16;
+        float strands = texture2D(cirrusMap,vec2(rayBand*.63, .16)).r;
+        float fine = texture2D(cirrusMap,vec2(rayBand*2.5, .73)).r;
+        float lower = smoothstep(-.033,.018,altitude)*exp(-max(0.,altitude)*14.);
+        float upper = smoothstep(-.02,.086,altitude)*exp(-max(0.,altitude)*9.);
+        float intensity = (.26+.95*strands+.34*fine)*(.7+.3*sin(9.*bend+drift));
+        skyLight += horizon*intensity*(vec3(.006,.116,.067)*lower+vec3(.076,.016,.088)*upper);
         // Sparse moonlit ice veils bright stars and scatters the most light near the moon.
         skyLight *= 1. + horizon * (.75*smoothstep(.002,.024,skyLight.b)*(1.-smoothstep(.16,.82,skyLight.b)));
         float moonScattering = pow(max(0.,dot(sight,cirrusSun)),84.);
@@ -417,16 +476,20 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           // for the photographic terrain and multilayer feather materials.
           const surveyedCliff=(world.region==='milford'||penumbra)&&material.uniforms?.halfMap&&material.uniforms.terrainLight;
           const direct=surveyedCliff?'(.10+.90*sunlit*max(.0,dot(normal,sun)))':'1.';
-          const shadeRGB='gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';';
+          const shadeRGB='gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
+            // Preserve the shadow detail already in the photograph. The
+            // camera sees the illuminated column in front of the surface.
+            gl_FragColor.rgb=gl_FragColor.rgb*(1.-.47*airLight.a)+airLight.rgb*.47;
+          `:'');
           if(water){
             // Large lake quads need per-fragment projection across their span.
             const varying='varying vec3 cloudWorld;\n';
             shader.vertexShader=varying+appendMain(shader.vertexShader,worldPosition.replace('vec3 cloudWorld=','cloudWorld='));
             shader.fragmentShader=varying+densitySource+cloudSampling+appendMain(shader.fragmentShader,
-              'float cloudShade;'+projectedCover+'cloudShade*=.46;'+shadeRGB);
+              'float cloudShade;'+(volume?'vec4 airLight;':'')+projectedCover+pathLight+'cloudShade*=.46;'+shadeRGB);
           }else{
-            const varying='varying float cloudShade;\n';
-            shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
+            const varying='varying float cloudShade;\n'+(volume?'varying vec4 airLight;\n':'');
+            shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover+pathLight);
             shader.fragmentShader=varying+lightSurface(shader.fragmentShader,shadeRGB);
           }
         }

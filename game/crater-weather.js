@@ -327,6 +327,15 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
   const terrainLine='gl_FragColor=vec4(mix(c,aerialHaze,dep*(.72+.28*skyView)),1.);';
   terrain.fragmentShader=terrain.fragmentShader.replace(terrainLine,terrainLine+`
     /* before local precipitation */
+    // Between the rain curtain and the terrain, diffused sky light picks out
+    // lava ribs even when the wall is completely shaded by the moving front.
+    float rimDistance=smoothstep(70.,360.,d)*(1.-smoothstep(5700.,11600.,d));
+    float rimWeight=rimDistance*surveyed*(1.-.72*veg);
+    vec3 calderaWallPhoto=texture2D(calderaAlbedo,vec2(fieldUV.x,1.-fieldUV.y)).rgb;
+    float scree=clamp(.80+1.25*pockets+.72*flank,.13,1.75);
+    vec3 diffuseWall=pow(max(calderaWallPhoto,vec3(.02)),vec3(2.2))*scree;
+    diffuseWall*=mix(vec3(.38,.49,.65),vec3(1.16,.87,.63),lee*(1.-.67*squallShade));
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,diffuseWall,.53*rimWeight);
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){
@@ -352,7 +361,13 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float patchLight=texture2D(normalSampler,worldPosition.xz*.00053+vec2(.0006,-.0008)*calderaTime).g;
       float shallowRock=exp(-bank*.021)*smoothstep(.35,7.,bank);
       radiance*=mix(vec3(1.03,.99,.93),vec3(.38,.57,.81),weatherCover*(.63+.37*patchLight));
-      radiance+=vec3(.008,.153,.145)*shallowRock*(.6+patchLight);
+      // Long wind streaks split the sky reflection at the shelf edge.
+      vec2 calderaFetch=vec2(dot(worldPosition.xz,frontSide),dot(worldPosition.xz,vec2(.948683,.316228)));
+      vec2 streakUV=calderaFetch*vec2(.0046,.00083)-calderaTime*vec2(.0003,.0026);
+      float calderaLanes=texture2D(normalSampler,streakUV).g;
+      float calderaBreaks=smoothstep(.20,.78,calderaLanes*.7+patchLight*.3);
+      radiance*=mix(vec3(.61,.77,.86),vec3(1.28,1.19,1.13),calderaBreaks);
+      radiance+=vec3(.008,.183,.174)*shallowRock*(.6+patchLight);
       radiance+=vec3(1.,.62,.32)*pow(max(dot(reflect(-calderaSun,n),v),0.),48.)*
         (.12+.53*facets)*(.94-.86*weatherCover);
       // A footprint of wind-driven rain spreads across the lake. Ripples

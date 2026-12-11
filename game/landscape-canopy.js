@@ -48,23 +48,44 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   const gray=[.194,.230,.246,.251,.143,.154,.294,.260];
   const sun=params.landscapeSun.value;
   const run=Math.max(.08,Math.hypot(sun.x,sun.z)),dx=sun.x/run,dz=sun.z/run,slope=Math.max(.05,sun.y/run);
+  // Compare treetop elevations along the solar ray, not just tree
+  // heights. Reuse a 10 m ground lattice across a whole 320 m block.
+  const ground=world.elevation||world.height;
   function block(bx,bz){
     const left=bx*span,top=bz*span,right=left+span,bottom=top+span;
+    const levels=new Float32Array(45*45).fill(NaN);
+    function terrain(i,j){
+      const k=(j+6)*45+i+6;
+      if(!Number.isFinite(levels[k]))levels[k]=ground(left+i*10,top+j*10);
+      return levels[k];
+    }
+    function altitude(x,z){
+      const u=(x-left)*.1,v=(z-top)*.1,i=Math.floor(u),j=Math.floor(v);
+      const a=terrain(i,j),b=terrain(i+1,j),c=terrain(i,j+1),d=terrain(i+1,j+1);
+      return (a+(b-a)*(u-i))*(1-v+j)+(c+(d-c)*(u-i))*(v-j);
+    }
     const roots=[],forms=[],exposure=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
     function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
       if(fromSurvey&&(world.buildings?.clearance(x,z)??-Infinity)>y+.4)return;
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;
-      const spread=1.+(needle?.22:.42)*T.MathUtils.smoothstep(closure,.38,.83);
+      const closed=T.MathUtils.smoothstep(closure,.17,.78);
       const id=specimen(needle,height,phase-Math.floor(phase),species);
+      // Scanned spruces have an open skirt with a wide transparent border.
+      // Only fill that border on inferred trees within closed stands. Retain
+      // measured outlines and keep the paired native card close in size.
+      const inferred=fromSurvey&&!measured;
+      const skirt=needle?(id===6?.39:.67):.48;
+      const spread=1.+closed*(inferred?skirt:(needle?.23:.41));
       // Estimate the height below which neighbouring crowns obstruct sunlight.
       // Survey queries cross block boundaries and are independent of load order.
       let horizon=0;
       if(survey&&closure>.12)for(let step=1;step<=3;step++){
         const r=(Math.min(14,width*.5)+4)*step;
-        const h=survey.heightAt(x+dx*r,z+dz*r)-r*slope;
-        horizon=Math.max(horizon,h/height);
+        const sx=x+dx*r,sz=z+dz*r;
+        const topY=altitude(sx,sz)+survey.heightAt(sx,sz);
+        if(Number.isFinite(topY))horizon=Math.max(horizon,(topY-y-r*slope)/height);
       }
       exposure.push(gray[id],closure,Math.min(1.2,horizon));
       forms.push(height,width*spread,id,(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));

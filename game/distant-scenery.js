@@ -27,6 +27,16 @@
       float open=smoothstep(.25,.90,high);
       float warm=clamp((sunSide-max(0.,dot(n,sun)))*1.19+.63*(open-.52),-.88,1.1);
       vec3 relief=land*mix(vec3(.41,.52,.66),vec3(1.56,1.59,1.41),smoothstep(-.70,.74,warm));
+      // The crowns facing the sun intercept light before it reaches the
+      // lower leaf clusters. Sample a second point in the same height map
+      // along the sun azimuth to distinguish that shadow from a dark leaf.
+      vec2 toward=sun.xz/max(.12,length(sun.xz));
+      vec2 reach=toward*(.014+.015*(1.-sun.y));
+      float crest=.66*canopyTexture(uv+reach).z+.34*canopyTexture(spin*(uv+reach)*.537+.41).z;
+      float beam=smoothstep(-.10,.26,high-crest+.25*sun.y);
+      vec3 shade=mix(vec3(.54,.66,.78),vec3(1.34,1.21,.99),beam);
+      float screenSize=1.-smoothstep(.012,.050,length(fwidth(uv)));
+      relief*=mix(vec3(1.),shade,screenSize*.83);
       return mix(land,relief*(.59+.65*open),w);
     }
   `;
@@ -262,6 +272,15 @@
       const p=[x,y,z,T.MathUtils.clamp(h,3,43)*T.MathUtils.smoothstep(closure,.27,.85)*.84];
       points.set(id,p);return p;
     }
+    // Lower the perimeter of the coarse canopy at holes. The same grid
+    // node on two different draw batches must receive exactly one height.
+    function edgeHeight(i,j,p){
+      if(p.length>4)return p[4];
+      let openings=0;
+      for(const [a,c] of [[i+1,j],[i-1,j],[i,j+1],[i,j-1],[i+1,j-1],[i-1,j+1]])
+        if(a<0||c<0||a>nx||c>nz||!node(a,c))openings++;
+      return p[4]=openings>=2?0:openings===1?.46*p[3]:p[3];
+    }
     function flush(){
       if(!indices.length)return;
       const geo=new T.BufferGeometry();
@@ -274,7 +293,7 @@
       const local=new Map();
       function index(i,j,p){
         const key=j*(nx+1)+i;
-        if(!local.has(key)){local.set(key,heights.length);heights.push(p[3]);positions.push(p[0],p[1],p[2]);}
+        if(!local.has(key)){local.set(key,heights.length);heights.push(edgeHeight(i,j,p));positions.push(p[0],p[1],p[2]);}
         return local.get(key);
       }
       for(let j=v;j<Math.min(v+48,nz);j++)for(let i=u;i<Math.min(u+48,nx);i++){

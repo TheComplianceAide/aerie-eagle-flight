@@ -14,13 +14,20 @@ window.aerieWoodland=(()=>{
     const positions=[],uvs=[],sections=[],faces=[];
     for(let axis=0;axis<3;axis++)for(let slice=0;slice<6;slice++){
       const depth=(slice+.5)/3-1,first=positions.length/3;
-      for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+      // The two upright sections that contain the trunk straddle its axis.
+      // Give them a short lower segment so only their stems converge at grade.
+      const stem=axis!==2&&(slice===2||slice===3);
+      const rows=stem?[-1,-.58,1]:[-1,1];
+      for(const y of rows)for(const x of [-1,1]){
         if(axis===0)positions.push(x,y,depth);
         else if(axis===1)positions.push(depth,y,x);
         else positions.push(x,depth,y);
         uvs.push(.5+.5*x,.5-.5*y);sections.push(axis,slice);
       }
-      faces.push(first,first+1,first+2,first,first+2,first+3);
+      for(let j=0;j<rows.length-1;j++){
+        const a=first+j*2;
+        faces.push(a,a+1,a+3,a,a+3,a+2);
+      }
     }
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
@@ -52,7 +59,9 @@ window.aerieWoodland=(()=>{
           // Uneven branch spread and a small lean, anchored at the same root.
           vec2 lean=vec2(fract(phase*27.83),fract(phase*61.17))-.5;
           vec2 foot=spin*(position.xz*(1.+.32*lean)+lean*.19*(position.y+1.))*r;
-          vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*position.y)*h,foot.y);
+          float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
+          foot*=1.-.95*root;
+          vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*position.y)*h-.26*root,foot.y);
           visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
           if(visibility<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
@@ -139,7 +148,26 @@ window.aerieWoodland=(()=>{
           float flank=smoothstep(-.55,.84,dot(lobe,sunInCrown));
           float back=(.23+.93*stand.w*stand.w)*max(0.,-dot(n,landscapeSun))*(1.-.56*needle);
           vec3 beam=landscapeBeam*incident.x*transmission*(.13+.87*opening);
-          vec3 color=base*(landscapeSky*sky+beam*(.055+1.49*diffuse+.85*flank+back*vec3(1.25,1.,.54)));
+          // A continuous crown normal gives a common light direction to
+          // disconnected sprays. Keep scanned leaf normals for surface detail.
+          float tier=clamp(.61*height+.57*outer,.0,1.);
+          float pore=smoothstep(.14,.77,1.-sampleTree.a);
+          float rimLight=stand.w*stand.w*opening*(.25+.75*pore);
+          float cap=smoothstep(.41,.89,height);
+          float shield=mix(.48,1.,tier)*mix(1.,.64+.36*opening,stand.y);
+          vec3 fill=landscapeSky*sky*shield*vec3(.91,.99,1.06);
+          vec3 warm=mix(vec3(1.),vec3(1.17,1.04,.82),1.-smoothstep(.02,.43,landscapeSun.y));
+          vec3 sunlit=warm*beam*(.12+diffuse+.85*flank+.63*cap+back*vec3(1.25,1.,.54));
+          vec3 scatter=landscapeBeam*incident.x*vec3(1.62,1.31,.61)*
+              (.31*cap+.94*rimLight)*(.23+.77*flank)*(.49+.51*transmission);
+          vec3 color=base*(fill+sunlit+scatter);
+          // Broadly correlated colour within a stand, with lighter new
+          // growth along the top of a spruce. Avoid changing bark at its base.
+          color*=mix(vec3(.83,.95,.96),vec3(1.27,1.22,.93),needle*cap*opening);
+          color*=1.+.16*needle;
+          // Even on a shaded hillside a needle cluster sees scattered sky.
+          float indirect=needle*max(.0,.022-dot(color,vec3(.23,.62,.15)));
+          color+=landscapeSky*vec3(.67,1.,.92)*indirect*(.31+.67*tier);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

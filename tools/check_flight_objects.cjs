@@ -11,17 +11,26 @@ global.aerieCanopyProfile=world=>({landAt:world.landAt});
 test('photographed crowns have six textured depth layers along each of three axes',()=>{
   const g=aerieWoodland.geometry(T);
   const p=g.getAttribute('position'),section=g.getAttribute('section');
-  assert.equal(p.count,3*6*4);
+  // Four of the 18 sections now contain an additional stem segment.
+  assert.equal(p.count,3*6*4+4*2);
+  let start=0,faceStart=0;
   for(let axis=0;axis<3;axis++)for(let layer=0;layer<6;layer++){
-    const start=(axis*6+layer)*4,coord=[2,0,1][axis];
-    for(let i=start;i<start+4;i++){
+    const coord=[2,0,1][axis];
+    const segments=(axis!==2&&(layer===2||layer===3))?2:1;
+    const vertices=2*(segments+1);
+    for(let i=start;i<start+vertices;i++){
       assert.equal(section.getX(i),axis);assert.equal(section.getY(i),layer);
       assert.ok(Math.abs(p.array[i*3+coord]-((layer+.5)/3-1))<1e-6);
     }
-    const faceStart=(axis*6+layer)*6;
-    const corners=new Set(g.index.array.subarray(faceStart,faceStart+6));
-    assert.deepEqual(corners,new Set([start,start+1,start+2,start+3]));
+    for(let k=0;k<segments;k++){
+      const a=start+2*k;
+      const corners=new Set(g.index.array.subarray(faceStart,faceStart+6));
+      assert.deepEqual(corners,new Set([a,a+1,a+2,a+3]));
+      faceStart+=6;
+    }
+    start+=vertices;
   }
+  assert.equal(faceStart,g.index.count);
   g.dispose();
 });
 
