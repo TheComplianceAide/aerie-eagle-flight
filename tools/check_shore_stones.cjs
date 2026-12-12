@@ -282,6 +282,17 @@ test('ground cover follows supported terrain in all 13 profiles and respects mis
       channelWater:x=>x<-23?330:undefined,glacierDistance:(x,z)=>z<-36?2:-1};
     const terrain=await ground(T,scene,world);
     terrain.update({x:0,z:0});
+    // The three slope projections and the shingle wash share the existing
+    // tile maps. Keep the ground pass within its seven-sampler budget.
+    const {fragmentShader,uniforms}=terrain.groundMaterial;
+    const maps=Array.from(fragmentShader.matchAll(/uniform\s+sampler2D\s+([^;]+);/g),
+                          m=>m[1].split(',').map(name=>name.trim())).flat();
+    assert.deepEqual(maps.sort(),['broadMap','litterMap','openMap','rockMap','shadowField','shingleMap','shoreMap'],region);
+    assert.ok(uniforms.rockMap.value.isTexture&&uniforms.shingleMap.value.isTexture,region);
+    for(const plane of ['crestUV','cutU','cutV']){
+      assert.ok(fragmentShader.includes('textureGrad(rockMap,'+plane+','),region);
+    }
+    assert.doesNotMatch(fragmentShader,/undefined|NaN/);
     let count=0,unmapped=0;
     for(const mesh of terrain.group.children.filter(m=>m.material===terrain.tuftMaterial)){
       const {foot,rootLight,position}=mesh.geometry.attributes;

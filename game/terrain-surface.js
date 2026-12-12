@@ -608,6 +608,111 @@
           vec3 wetFace=mineralFace*.38+skyPool*vec3(.78,1.14,1.33)*(.52+.59*skim)*(.55+.45*localLight);
           surface=mix(surface,mix(mineralFace,wetFace,mirrorPool),closeBank*.91);`:''}
         }
+        // Preserve a single scan's joints through the close flight. Use
+        // the slope to decide which section of the stone is visible. A
+        // ground projection alone stretches at a cliff edge.
+        float coverFace=smoothstep(.14,.69,embedded)*(1.-.64*mask.y)*(1.-.61*mask.z)*broad;
+        ${region==='canyon'?'coverFace=max(coverFace,broad*(1.-mask.y)*.84);':''}
+        coverFace*=1.-.77*moon;
+        coverFace*=1.-.47*lightInfo.y*(1.-smoothstep(.20,.62,mask.x));
+        vec2 fold=vec2(.89*sin(.083*field.y)+.48*sin(.21*field.x),
+                        .65*cos(.106*field.x)+.39*sin(.194*field.y));
+        vec2 crestUV=(field+fold)/${(stone===10?29:stone===1?32:42).toFixed(1)};
+        vec2 cutU=(vec2(field.y,-wp.y)+fold*.65)/vec2(29.,18.);
+        vec2 cutV=(vec2(-field.x,-wp.y)+fold*.78)/vec2(31.,21.);
+        vec2 lamp=vec2(dot(sun.xz,vec2(angle.x,-angle.y)),dot(sun.xz,vec2(angle.y,angle.x)));
+        vec2 crestDx=dFdx(crestUV),crestDy=dFdy(crestUV);
+        vec2 cutUDx=dFdx(cutU),cutUDy=dFdy(cutU);
+        vec2 cutVDx=dFdx(cutV),cutVDy=dFdy(cutV);
+        float fissureDepth=.5;
+        if(coverFace>.001){
+          vec3 grade=normalize(smoothN);
+          vec2 normalUV=vec2(dot(grade.xz,vec2(angle.x,-angle.y)),dot(grade.xz,vec2(angle.y,angle.x)));
+          vec3 sideWeight=abs(vec3(normalUV.x,grade.y,normalUV.y));
+          sideWeight*=sideWeight;sideWeight*=sideWeight;
+          vec4 scanTop=textureGrad(rockMap,crestUV,crestDx,crestDy);
+          vec4 scanU=textureGrad(rockMap,cutU,cutUDx,cutUDy);
+          vec4 scanV=textureGrad(rockMap,cutV,cutVDx,cutVDy);
+          // Let the raised side of a crack finish before the adjoining
+          // plane takes over, keeping the transition continuous in motion.
+          vec3 depthBias=vec3(scanU.a,scanTop.a,scanV.a);
+          sideWeight*=.24+1.97*depthBias*depthBias;
+          sideWeight/=max(.01,dot(sideWeight,vec3(1.)));
+          vec4 bluff=scanTop*sideWeight.y+scanU*sideWeight.x+scanV*sideWeight.z;
+          // Follow a ray over the same height samples as the colour. Each
+          // axis gets a different projection of the sun in metres. The
+          // second test catches lips beyond the immediate fracture.
+          vec2 alongTop=lamp/${(stone===10?29:stone===1?32:42).toFixed(1)};
+          vec2 alongU=vec2(lamp.y,-sun.y)/vec2(29.,18.);
+          vec2 alongV=vec2(-lamp.x,-sun.y)/vec2(31.,21.);
+          float lead=sideWeight.y*textureGrad(rockMap,crestUV+.21*alongTop,crestDx,crestDy).a+
+                     sideWeight.x*textureGrad(rockMap,cutU+.21*alongU,cutUDx,cutUDy).a+
+                     sideWeight.z*textureGrad(rockMap,cutV+.21*alongV,cutVDx,cutVDy).a;
+          float farLip=sideWeight.y*textureGrad(rockMap,crestUV+.68*alongTop,crestDx,crestDy).a+
+                       sideWeight.x*textureGrad(rockMap,cutU+.68*alongU,cutUDx,cutUDy).a+
+                       sideWeight.z*textureGrad(rockMap,cutV+.68*alongV,cutVDx,cutVDy).a;
+          fissureDepth=smoothstep(.14,.82,bluff.a);
+          float valueRatio=clamp(lum(bluff.rgb)/${means[stone]},.25,1.89);
+          float sunFace=dot(grade,sun);
+          float rake=smoothstep(-.09,.44,sunFace);
+          float fall=max(lead-.28*max(.0,sunFace),farLip-.86*max(.0,sunFace))-bluff.a;
+          float litSlab=1.-.81*smoothstep(.022,.24,fall);
+          float faceSlope=clamp(sunFace+1.46*(bluff.a-lead),0.,1.);
+          vec3 paleLight=vec3(.49,.61,.80)*(.53+.49*max(0.,grade.y));
+          paleLight*=mix(.61,1.19,fissureDepth);
+          vec3 warm=vec3(1.33,1.08,.80)*rake*lightInfo.x*(.17+1.09*faceSlope)*litSlab;
+          paleLight=(paleLight+warm)*mix(vec3(.34,.46,.58),vec3(1.),localLight);
+          paleLight=mix(paleLight,vec3(.17,.28,.39)*(.43+.5*grade.y),moon);
+          vec3 strataColor=mix(rockTone*valueRatio,bluff.rgb,.37);
+          ${region==='canyon'?`
+          // Sunlight from the opposite wall reaches the sandstone in shade.
+          vec3 redBed=mix(vec3(.54,.23,.129),vec3(.93,.527,.283),fissureDepth);
+          strataColor=mix(redBed,stoneAlbedo,.58)*valueRatio*(.88+.17*rib+.081*lamina);
+          paleLight+=vec3(.67,.339,.161)*sky*(.59+.64*fissureDepth);`:''}
+          vec3 crust=strataColor*paleLight*mix(.68,1.12,fissureDepth);
+          float blot=clamp(.65+.42*grains+.44*(chips.a-.49),.52,1.27);
+          crust*=mix(1.,blot,resolved);
+          // A cool, diffuse granite face reflects the sky, even when the
+          // sun is low on the fjord. Avoid a white patch on a bright slab.
+          ${region==='lofoten'?`
+          crust*=vec3(.65,.73,.78);
+          crust/=1.+1.36*max(0.,lum(crust)-.25);`:''}
+          float shoulderLight=clamp(lum(crust),.0,1.);
+          crust/=1.+max(.0,shoulderLight-.48)*.88;
+          surface=mix(surface,crust,.94*coverFace);
+          alpha+=alpha*(1.-alpha)*coverFace*.92;
+        }
+        // The wet margin runs down into small connected hollows. Exposed
+        // bars are lighter, while the coarser stones sit on pockets of sand.
+        vec2 shingleUV=barUV/vec2(5.70,4.65)+fold*.20;
+        vec2 shingleX=dFdx(shingleUV),shingleY=dFdy(shingleUV);
+        float washShare=mask.y*(1.-.82*mask.z)*(1.-.72*embedded)*broad;
+        if(washShare>.01){
+          vec4 bars=textureGrad(shingleMap,shingleUV,shingleX,shingleY);
+          float nose=textureGrad(shingleMap,shingleUV+.029*lamp,shingleX,shingleY).a;
+          float ditch=.28*(pasture.a-.48)+.39*(gravel.a-.50)+.36*(forest.a-.5);
+          float waterMargin=rimHeight+4.45*ditch+.54*(bars.a-.55);
+          float brine=1.-smoothstep(.15,1.52,waterMargin);
+          float coarse=smoothstep(-.18,.095,ditch+.31*(chips.a-.47));
+          float bank=clamp(1.+(bars.a-nose)*2.08,.45,1.46);
+          vec3 pebble=bars.rgb*mix(vec3(.70,.82,.96),vec3(1.21,1.12,.97),coarse);
+          vec3 till=rockTone*vec3(.93,.87,.78)*(.71+.51*gravel.a);
+          vec3 beach=mix(till,pebble*bank,.44+.53*coarse);
+          vec3 gravelLight=beach*irradiance*(.71+.29*localLight);
+          vec3 waterSky=vec3(.116,.171,.217)*(.5+.5*reflected)*localLight;
+          gravelLight=mix(gravelLight,gravelLight*vec3(.29,.41,.48)+waterSky,brine);
+          surface=mix(surface,gravelLight,.65*washShare*(1.-moon));
+        }
+        ${region!=='canyon'?`
+        // The first plants to hold on an open slope gather in the lee
+        // of rock. Sample a continuous patch of meadow across each hollow.
+        float clump=smoothstep(.16,.81,.63*pasture.a+.29*meadow.a+.26*growth-.19*mix(.5,fissureDepth,smoothstep(.001,.16,coverFace)));
+        float gaps=(1.-smoothstep(.35,.78,embedded))*(1.-.78*mask.y)*(1.-mask.z)*broad;
+        vec3 lateGrass=mix(vec3(1.18,.93,.63),vec3(.68,.85,.58),clump);
+        vec3 strawBed=grassTone*lateGrass*clamp(.4+lum(swath.rgb)*1.74+.43*leafHeight,.46,1.4);
+        vec3 bladesSun=strawBed*(fieldSky+fieldSun*.76);
+        surface=mix(surface,bladesSun,gaps*.36*(1.-moon));
+        `:''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
