@@ -152,7 +152,7 @@
     const aprons=poolBounds.flatMap(([x,z,radius])=>{
       const r=radius*3.45;
       if(x+r<rect[0]||z+r<rect[1]||x-r>rect[0]+rect[2]||z-r>rect[1]+rect[2])return [];
-      return [`apron=min(apron,length(xz-vec2(${x.toFixed(2)},${z.toFixed(2)}))/${r.toFixed(2)});`];
+      return [`{vec2 delta=xz-vec2(${x.toFixed(2)},${z.toFixed(2)});float reach=length(delta)/${r.toFixed(2)};nextApron=min(nextApron,max(apron,reach));if(reach<apron){apron=reach;outflow=delta;}}`];
     }).join('\n');
     const poolGuard=poolBounds.filter(([x,z,radius])=>x>=rect[0]-radius&&z>=rect[1]-radius&&
       x<=rect[0]+rect[2]+radius&&z<=rect[1]+rect[2]+radius)
@@ -168,6 +168,20 @@
         uniform vec3 sun,haze;
         varying vec3 wp,n;
         ${declarations}
+        ${aprons?`
+        // Smooth noise on the ground. Stretch it downstream to connect
+        // successive pools of runoff without adding straight radial rays.
+        float sinterSeed(vec2 cell){
+          vec3 h=fract(cell.xyx*vec3(.1031,.11369,.13787));
+          h+=dot(h,h.yzx+19.19);
+          return fract((h.x+h.y)*h.z);
+        }
+        float sinterField(vec2 p){
+          vec2 i=floor(p),u=fract(p);
+          u=u*u*(3.-2.*u);
+          return mix(mix(sinterSeed(i),sinterSeed(i+vec2(1.,0.)),u.x),
+                     mix(sinterSeed(i+vec2(0.,1.)),sinterSeed(i+1.),u.x),u.y);
+        }`:''}
         ${window.aerieCloseMaterial?.fieldShader||''}
         void main(){
           vec2 xz=wp.xz;
@@ -184,7 +198,7 @@
           ${aprons?`
           // Pale silica looks greener than stone in the aerial survey. Separate
           // warm outflow from living foliage before the woodland lighting pass.
-          float apron=1.;
+          float apron=1.,nextApron=1.;vec2 outflow=vec2(0.);
           ${aprons}
           float basin=(1.-smoothstep(.58,1.,apron))*(1.-smoothstep(710.,1840.,dist));
           vec3 source=rgb;
@@ -315,7 +329,44 @@
             mineralBed=mix(mineralBed,runoff*seamLight,.72*ribbon);
             mineralBed*=mix(vec3(.78,.91,1.07),vec3(1.05,1.01,.91),crest);
             bed=mix(bed,mineralBed,.77);
-            rgb=mix(rgb,bed,basin*bare*.93);
+            // A hot outflow cuts through the crust. Its large branches
+            // follow the photo. Only the smaller channels are inferred.
+            float metres=max(length(rockDx.xz),length(rockDy.xz));
+            vec2 bend=vec2(sinterField(xz*.074),sinterField(xz.yx*.081))-.5;
+
+            // Warped, elongated streaks of mineral sediment. Flow follows
+            // a spring out to its fan, breaking into short fingers as it cools.
+            float lengthScale=pow(100./max(38.,length(outflow)),.60);
+            vec2 axis=outflow*lengthScale+3.57*bend;
+            float furrow=sinterField(axis*.81);
+            vec2 fault=axis+vec2(furrow-.5,ledges-.35)*.82;
+            float grainDetail=1.-smoothstep(.39,1.7,metres);
+            float run=.51*furrow+.32*sinterField(fault*1.53)
+                      +.17*mix(.5,sinterField(fault*3.13),grainDetail);
+            float rivulet=1.-smoothstep(.25,.47,run+.12*tooth);
+            float border=smoothstep(.53,.76,run-.17*tooth);
+            // Fade out the inferred pattern where competing vents meet.
+            float detail=(1.-smoothstep(1.2,4.1,metres))*smoothstep(.0,.10,nextApron-apron);
+            run=mix(.5,run,detail);
+            float hot=smoothstep(.113,.425,hue+.16*(run-.5)+.18*tooth);
+            float flood=smoothstep(.07,.27,hue+.18*(run-.5));
+            float sunlit=clamp(gradeLight*visible,0.,1.);
+            vec3 daylight=mix(vec3(.58,.65,.82),vec3(1.13,1.02,.88),sunlit);
+            vec3 ochre=mix(vec3(.29,.034,.004),vec3(1.15,.235,.008),
+                           smoothstep(.12,.56,.67*grey+.43*run+.22*tooth));
+            vec3 crustBed=mix(vec3(.35,.316,.27),vec3(.96,.874,.724),
+                              smoothstep(.23,.71,grey+.32*(run-.5)+.23*tooth));
+            vec3 bank=mix(crustBed,ochre,hot);
+            bank*=clamp(.91+.9*tooth+.61*(crest-.5)+.88*face,.43,1.36);
+            bank=mix(bank,mix(vec3(.97,.866,.68),vec3(1.,.544,.081),hot),
+                     border*(.17+.51*flood)*detail);
+            vec3 brook=mix(vec3(.205,.163,.122),vec3(.173,.029,.004),hot);
+            brook=mix(brook,vec3(.37,.53,.65),horizon*.78);
+            bank=mix(bank,brook,detail*rivulet*(.31+.69*flood));
+            bank*=daylight;
+            bank+=rivulet*detail*wet*shine*vec3(.71,.46,.25);
+            bed=mix(bed,bank,.48+.41*detail);
+            rgb=mix(rgb,bed,basin*bare*.97);
           }`:''}
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);

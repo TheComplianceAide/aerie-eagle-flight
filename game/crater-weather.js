@@ -108,6 +108,62 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       return max(ribbon*broken,main*rainLoad(side))*(1.-smoothstep(2730.,3060.,p.y));
     }
     float dropCover(vec3 p){return rainAtDepth(p,stormDepth(p.xz),dot(p.xz,frontSide));}
+    // Coordinates follow the front. Drops originate higher and farther
+    // upwind. The same tilted sections reach the water at lake elevation.
+    vec3 squallSection(vec3 p){
+      float h=p.y-1881.;
+      return vec3(dot(p.xz,frontAxis)-frontHead()+.22*h,
+                  dot(p.xz,frontSide)+.16*h,h);
+    }
+    // A section of the bank is a finite ellipsoid in falling-rain space.
+    // Integrate its chord to the first visible surface instead of stopping
+    // a ray at a billboard. A tilted fall line stays anchored in reflections.
+    vec3 rainCell(vec3 origin,vec3 slope,vec2 center,vec2 size,float farAir){
+      vec3 scale=vec3(1./size,.00094);
+      vec3 rel=(origin-vec3(center,840.))*scale;
+      vec3 axis=slope*scale;
+      float rate=max(1.e-10,dot(axis,axis));
+      float mid=-dot(rel,axis)/rate;
+      vec3 closest=rel+mid*axis;
+      float radius=1.-dot(closest,closest);
+      if(radius<=0.)return vec3(0.);
+      float halfChord=sqrt(radius/rate);
+      float a=max(0.,mid-halfChord),b=min(farAir,mid+halfChord);
+      if(b<=a)return vec3(0.);
+      float t=(a+b)*.5;
+      vec3 q=origin+t*slope;
+      float h=q.z/1200.;
+      float along=q.y-center.y;
+      float drift=along+25.*sin(.007*along+3.4*h)+8.*sin(.023*along-4.1*h)+calderaTime*2.8;
+      float tuft=sin(.015*drift+.52*sin(.023*drift+1.44*h));
+      float silk=sin(.044*drift+.83*tuft+.42*h)+.61*sin(.089*drift+1.7*tuft);
+      float strands=.65+.185*tuft+.113*silk+.15*sin(.0063*drift+.48*h);
+      float billow=sin(along*.0047+1.2)+.39*sin(along*.016-.0029*q.x);
+      float bottom=180.+183.*billow-152.*strands;
+      float mist=smoothstep(bottom-265.,bottom+235.,q.z)*
+                 (1.-smoothstep(876.+94.*billow,1380.+106.*billow,q.z));
+      float fade=smoothstep(0.,.74,radius)*(1.-smoothstep(5100.,7850.,t));
+      float load=(b-a)*mist*fade*max(.06,strands)*exp(-.00010*t);
+      // West edges see scattered sunset. Deep rain faces reflect blue
+      // skylight, with a cooler foot where spray collects over the water.
+      float rim=smoothstep(.06,.97,-along/size.y+.17*tuft);
+      return vec3(load,load*rim,load*smoothstep(.04,.58,h));
+    }
+    vec3 passingShowers(vec3 color,vec3 ray,float farAir){
+      vec3 origin=squallSection(cameraPosition);
+      origin.x=mod(origin.x+6000.,18000.)-6000.;
+      vec3 slope=vec3(dot(ray.xz,frontAxis)+.22*ray.y,
+                      dot(ray.xz,frontSide)+.16*ray.y,ray.y);
+      vec3 rain=rainCell(origin,slope,vec2(2260.,370.),vec2(503.,1270.),farAir)
+               +rainCell(origin,slope,vec2(3800.,-1420.),vec2(334.,677.),farAir)
+               +rainCell(origin,slope,vec2(3230.,2350.),vec2(481.,959.),farAir);
+      float alpha=1.-exp(-rain.x*.00294);
+      float sunlight=pow(max(dot(ray,calderaSun),0.),3.);
+      float warm=sunlight*(.19+.95*rain.y/max(.01,rain.x));
+      vec3 silver=mix(vec3(.239,.326,.453),vec3(.049,.092,.168),rain.z/max(.01,rain.x));
+      silver+=vec3(1.18,.49,.169)*warm;
+      return mix(color,silver,min(.8,alpha));
+    }
     vec3 craterCurtain(vec3 color,vec3 ray,float farMetres){
       // Integrate a finite, sheared precipitation volume. A ray which grazes
       // a shower now sees successively shorter wisps, rather than abruptly
@@ -154,7 +210,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float sunward=pow(max(dot(ray,calderaSun),0.),5.);
       vec3 air=mix(vec3(.042,.067,.113),vec3(.50,.272,.149),sunward);
       air+=vec3(.42,.265,.153)*smoothstep(.02,.73,silver/max(amount,1.))*(.17+.83*sunward);
-      return mix(color,air,1.-exp(-.000376*amount));
+      return passingShowers(mix(color,air,1.-exp(-.000376*amount)),ray,farAir);
     }`;
   function extend(material,fields,where,replacement){
     Object.assign(material.uniforms,uniforms);
@@ -501,9 +557,45 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       stormWater+=vec3(.45,.232,.081)*opening*(.27+.82*frontChop+.37*sparkle);
       float sprayShade=.58+.72*windPatch;
       stormWater*=mix(vec3(1.12,.92,.79),vec3(.46,.66,.95),weatherCover)*sprayShade;
+      // Wind gusts beneath the three cells roughen the lake. Preserve a
+      // broken lee on the sheltered side of the cone and shallow shelves.
+      vec2 impact=squallSection(worldPosition.xyz).xy;
+      impact.x=mod(impact.x+6000.,18000.)-6000.;
+      float footprintA=length((impact-vec2(2260.,370.))/vec2(503.,1270.));
+      float footprintB=length((impact-vec2(3800.,-1420.))/vec2(334.,677.));
+      float footprintC=length((impact-vec2(3230.,2350.))/vec2(481.,959.));
+      float downburst=1.-smoothstep(.40,1.34,min(footprintA,min(footprintB,footprintC))
+                                    +.44*gust.x+.36*streak.y);
+      float wakes=smoothstep(.19,.78,.36*comb+.55*calderaBreaks+.56*gust.x);
+      float whitecaps=smoothstep(.68,1.,wakes)*(.26+.74*sparkle);
+      vec3 sprayReturn=mix(vec3(.007,.052,.115),vec3(.065,.158,.228),wakes);
+      sprayReturn+=whitecaps*vec3(.19,.24,.31)+vec3(.43,.19,.055)*pathLight*comb;
+      stormWater=mix(stormWater,sprayReturn,downburst*.86*smoothstep(34.,165.,bank));
       radiance=mix(radiance,stormWater,.91*resolve);
       radiance=craterRays(craterCurtain(radiance,-v,viewDistance),-v,viewDistance);
       `+waterLine);
+    // Break the reflection where the gusts cross the lake. The long
+    // windrows stay visible after the sky and cliff reflections are mixed.
+    water.material.fragmentShader=water.material.fragmentShader.replace('#include <colorspace_fragment>',`
+      {
+        vec2 squallFetch=vec2(waveTravel,crossTravel);
+        // Derivatives of the unwarped lake keep the mip level stable
+        // when the camera banks over the moving foam.
+        vec2 gustDx=dFdx(squallFetch),gustDy=dFdy(squallFetch);
+        vec2 gustUV=squallFetch*vec2(.0018,.0041)+.21*streak+.3*bend;
+        vec2 windrow=textureGrad(normalSampler,gustUV,gustDx*vec2(.0025,.0054),gustDy*vec2(.0025,.0054)).rg-.5;
+        vec2 squallUV=squallFetch*vec2(.0081,.0016)+.32*windrow+.25*bend+.12*streak;
+        vec2 foamCurl=textureGrad(normalSampler,squallUV,gustDx*vec2(.012,.0041),gustDy*vec2(.012,.0041)).gr-.5;
+        float eddies=smoothstep(-.095,.14,windrow.g+.61*streak.x+.77*foamCurl.x);
+        float ridges=smoothstep(.072,.218,foamCurl.y+.57*windrow.x+.17*streak.y);
+        float fetchWeight=smoothstep(55.,326.,bank)*(1.-smoothstep(1500.,4900.,viewDistance));
+        vec3 squallGlancing=mix(vec3(.007,.038,.077),vec3(.072,.161,.24),eddies);
+        squallGlancing+=vec3(.92,.448,.159)*pathLight*(.54+1.13*eddies);
+        float whiteWater=ridges*(.18+.82*eddies)*(1.-smoothstep(3.8,13.,footprint));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,squallGlancing,fetchWeight*(.24+.23*frontChop));
+        gl_FragColor.rgb+=vec3(.235,.293,.364)*fetchWeight*whiteWater;
+      }
+      #include <colorspace_fragment>`);
   }
   // Raindrops occupy a moving volume in surveyed local air. Each droplet's
   // seed controls its fall speed and exposure length. Camera translation

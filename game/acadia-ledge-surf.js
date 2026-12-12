@@ -97,7 +97,57 @@
           vec3 geometric=cross(dFdx(worldPosition.xyz),dFdy(worldPosition.xyz));
           if(abs(geometric.y)>.000001)slope+=clamp(geometric.xz/geometric.y,vec2(-.34),vec2(.34))*smoothstep(0.,.15,ledgeSea.x);
         }
+        // Extend Sand Beach's surveyed 7.6 s swell across the deeper cove.
+        // Bend the arrivals around Great Head and shorten their spacing
+        // over the shallows. Positive phase is the wake behind the crest.
+        vec2 covePos=p-vec2(640.,-790.);
+        float coveEdge=length((covePos+vec2(42.,32.))/vec2(265.,275.));
+        float cove=(1.-smoothstep(.62,1.,coveEdge))*smoothstep(5.,24.,bank)*
+                   (1.-smoothstep(1.4,4.,footprint));
+        // The eddies warp the sample coordinates. Use the underlying
+        // water footprint for mip selection so adjacent pixels agree.
+        vec2 coveDx=dFdx(covePos),coveDy=dFdy(covePos);
+        vec3 coveSurf=vec3(0.);
+        if(cove>.001){
+          float seconds=time/.65,x=covePos.x,z=covePos.y;
+          float shelf=min(0.,z);
+          float delay=-.124*z+.00037*shelf*shelf+.00013*x*x-.026*x;
+          float train=6.2831853*((seconds-delay)/7.6+.72);
+          float crossing=.146*z-.071*x+1.06*seconds+.59*sin(.064*x+.019*z);
+          float fold=train+.43*sin(crossing)+.26*sin(.104*x+.087*z+.63*seconds);
+          float setSize=.65+.23*cos(crossing-.3)+.12*sin(.035*x+.068*z+.38*seconds);
+          vec2 waveVector=vec2(.0215-.000215*x,.1025-.00061*shelf);
+          slope+=cove*(waveVector*sin(fold)*(.81+.47*cos(fold))*setSize+
+                       vec2(-.022,.046)*sin(crossing));
+          // A broken lip runs faster than the drifting foam it leaves behind.
+          // Filter the bubble film in world space, even during steep banks.
+          vec2 drift=covePos+vec2(-.47,1.32)*seconds;
+          vec2 chop=textureGrad(normalSampler,drift*.014,coveDx*.014,coveDy*.014).rg-.5;
+          vec2 flow=drift+chop*3.8+vec2(.48,.84)*sin(crossing);
+          vec2 eddy=textureGrad(normalSampler,flow*.048,coveDx*.061,coveDy*.061).rg-.5;
+          float froth=textureGrad(foamCells,flow*vec2(.041,.061)+eddy*.072,coveDx*vec2(.061,.088),coveDy*vec2(.061,.088)).r;
+          float web=textureGrad(foamCells,flow*.136+eddy*.098,coveDx*.19,coveDy*.19).r;
+          float curl=.16*sin(.43*flow.x+.29*flow.y+chop.y*3.)+.09*sin(.77*flow.x-.63*flow.y);
+          float broken=fold+1.12*chop.x+.63*eddy.y+curl;
+          float breaking=smoothstep(.36,.92,setSize+.66*chop.y+.64*eddy.x);
+          float lip=smoothstep(.89,.999,cos(broken));
+          float ridge=smoothstep(.975,.999,cos(broken+.12));
+          float wake=smoothstep(.19,.96,cos(broken-.86))*(1.-.89*lip);
+          float film=.64*froth+.36*web;
+          float white=(lip*(.19+.68*film)+ridge*.34)*(.14+.86*breaking)+
+                      wake*(.022+.69*film)*breaking;
+          float face=smoothstep(.25,1.,cos(fold+.49))*setSize;
+          coveSurf=cove*vec3(white,face,smoothstep(-.2,.9,-cos(fold)));
+        }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
+      .replace('float surfLine=outerBar*','float surfLine=outerBar*(1.-.92*cove)*')
+      // Foam sits above the reflected sky. Composite in linear light after
+      // the landscape and shore passes have adjusted the water's radiance.
+      .replace('#include <colorspace_fragment>',`
+        gl_FragColor.rgb*=1.-.26*coveSurf.z;
+        gl_FragColor.rgb+=vec3(.002,.042,.049)*coveSurf.y;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.53,.69,.74),min(.87,coveSurf.x));
+        #include <colorspace_fragment>`)
       .replace(/float white=oceanSurf[^;]+;/,`$&
         if(ledgeSea.x>.001){
           float distanceToRock=island.r*116.-12.;
