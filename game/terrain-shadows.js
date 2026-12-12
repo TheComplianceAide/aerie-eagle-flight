@@ -500,7 +500,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
     const dormer=world.region==='yellowstone'&&opening==='mapped'&&/inn-sash/.test(skin);
     const evening=world.region==='acadia';
-    const spill=evening&&!!m.emissiveMap&&m.userData.aerieOpening==='mapped';
+    const spill=evening&&(m.userData.occupiedHotel||!!m.emissiveMap&&m.userData.aerieOpening==='mapped');
     const weathered=shine&&!stone&&!glazing&&!!detail;
     const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
     const finish=(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');

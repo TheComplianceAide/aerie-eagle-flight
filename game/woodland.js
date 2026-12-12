@@ -396,7 +396,18 @@ window.aerieWoodland=(()=>{
           // late green crowns and the evergreen understory cool.
           float maple=(1.-needle)*(1.-smoothstep(.76,1.,pigment.g/max(.01,pigment.r)*.73));
           vec3 copper=mix(vec3(1.42,.46,.33),vec3(1.63,.80,.39),cap*sunward);
-          color*=mix(vec3(.87,.83,.87),copper,maple);`:''}
+          color*=mix(vec3(.87,.83,.87),copper,maple);
+          // Light passes through thin autumn sprays along the crown rim.
+          // Use the same world-fixed twigs as the cutout for the leaf groups.
+          float closeStand=1.-smoothstep(58.,265.,range);
+          float openLeaf=closeStand*(1.-needle);
+          float facing=clamp(.43+.44*tuftNormal.y+.21*flank+.16*bulk.y,0.,1.);
+          float cluster=smoothstep(-.54,.59,tuftPos.y-.43*tuftPos.x+.31*gap);
+          float shafts=outside*viewSky*(.16+.84*transmission)*(.38+.62*sunward);
+          vec3 fallTint=mix(vec3(.82,.215,.038),vec3(.93,.573,.074),incident.y);
+          color*=mix(1.,.52+.95*facing+.38*cluster,openLeaf*fine);
+          color+=fallTint*openLeaf*shafts*(.19+.65*facing+.31*cluster*fine)*
+                 (.18+.82*albedo)*(.43+.57*cap)*(.26+.74*opening);`:''}
           ${world.region==='acadia'?`
           float fringe=cap*(.23+.77*sunward)*outside;
           color+=landscapeSky*vec3(.041,.092,.109)*fringe*(.55+.45*relative);`:''}

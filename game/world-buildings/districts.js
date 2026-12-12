@@ -489,6 +489,27 @@
   // sill shadow, a soft jamb shadow and a small pool of reflected light.
   // The second channel carries signed distance to the nearest curb. The
   // pavement and light pools consequently stay on the same terrain triangles.
+  // Project the same pools onto outward-facing siding. Height is relative
+  // to the triangulated street, including on the steep roads above the harbor.
+  function streetBounce(T,mat,texture,[l,t,r,b]){
+    const prev=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>key+'|storefront';
+    mat.onBeforeCompile=function(s,...args){
+      prev.call(this,s,...args);
+      s.uniforms.streetEnergy={value:texture};
+      s.uniforms.streetBounds={value:new T.Vector4(l,b,1/(r-l),1/(t-b))};
+      s.vertexShader='attribute float curbHeight;\nvarying vec3 sidewalk;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nsidewalk=vec3(position.xz,curbHeight);');
+      s.fragmentShader='uniform sampler2D streetEnergy;\nuniform vec4 streetBounds;\nvarying vec3 sidewalk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 faceOut=normalize(normal*mat3(viewMatrix));
+        vec2 curbUv=(sidewalk.xy+1.6*faceOut.xz-streetBounds.xy)*streetBounds.zw;
+        float reflected=texture2D(streetEnergy,curbUv).r;
+        float heightFalloff=1.-smoothstep(1.6,10.5,sidewalk.z);
+        outgoingLight+=diffuseColor.rgb*vec3(.88,.375,.11)*reflected*reflected*
+          heightFalloff*(1.-max(0.,faceOut.y));
+        #include <opaque_fragment>`);
+    };
+  }
   function shopLights(T,ground,[west,north,east,south],lamp){
     const w=Math.min(2048,Math.ceil((east-west)*1.6));
     const h=Math.ceil((south-north)*w/(east-west));
@@ -513,7 +534,7 @@
         float strength=(1.-smoothstep(1.75,2.78,curb))*(1.-smoothstep(100.,235.,vViewPosition.z));
         diffuseColor.rgb=mix(diffuseColor.rgb,paving*(.83+clamp(grit,.0,.35)),strength);
         vec3 stone=clamp(diffuseColor.rgb,vec3(.025),vec3(.45));
-        totalEmissiveRadiance+=vec3(.83,.385,.116)*pane*pane*(.13+1.62*stone);
+        totalEmissiveRadiance+=vec3(.83,.385,.116)*pane*pane*(.21+2.25*stone);
         totalEmissiveRadiance+=strength*paving*vec3(.028,.034,.061);
       `);
     };
@@ -565,12 +586,12 @@
       for(let j=Math.ceil(v-15*sz);j<=v+15*sz;j++)for(let i=Math.ceil(u-15*sx);i<=u+15*sx;i++){
         const r2=((i-u)/sx)**2+((j-v)/sz)**2;
         if(r2>=225)continue;
-        const index=2*(j*w+i),pool=(1-r2/225)**2/(1+r2/16);
+        const index=2*(j*w+i),pool=(1-r2/225)**2/(1+r2/35);
         cells[index]=Math.min(255,Math.hypot(cells[index],257*Math.sqrt(pool)));
       }
     }
     return ([cx,,cz],nx,nz,half,shop)=>{
-      const reach=shop?10:7,rx=reach*sx,rz=reach*sz;
+      const reach=shop?13:8,rx=reach*sx,rz=reach*sz;
       const u=(cx-west)*sx-.5,v=(south-cz)*sz-.5;
       const endX=Math.min(w-1,u+rx),endZ=Math.min(h-1,v+rz);
       for(let j=Math.max(0,Math.ceil(v-rz));j<=endZ;j++){
@@ -981,7 +1002,7 @@
                 stats.entryRoofs++;
               }
             }else{
-              const warm=(reg==='acadia'&&(id+row*3+k*7)%11<3)||
+              const warm=(reg==='acadia'&&(id+row*3+k*7+i)%11<(storefront?8:4))||
                       (isLodge&&reg==='crater'&&(id+row*3+k*7+i)%11<4);
               if(warm&&spill&&row===0)spill(P(u,bot,.11),ex,ez,half,storefront);
               const light=(id+k*3+row*5+i)%16,c=light%4,r=Math.floor(light/4);
@@ -1077,8 +1098,19 @@
         }
         stats.buildings++;
       }
+      const walls=new Set(['paint','board','stone','brick','clapboard']);
+      const streetMaterials=new Set();
       for(const batch of cells.values()){
+        if(spill&&walls.has(batch.mat)&&!streetMaterials.has(batch.mat)){
+          streetBounce(T,solid[batch.mat],ground.material.emissiveMap,site.bounds);
+          streetMaterials.add(batch.mat);
+        }
         const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));geo.setAttribute('color',new T.Float32BufferAttribute(batch.c,3));geo.setAttribute('uv',new T.Float32BufferAttribute(batch.u,2));geo.computeVertexNormals();geo.computeBoundingSphere();
+        if(spill&&walls.has(batch.mat)){
+          const height=new Float32Array(batch.p.length/3);
+          for(let i=0;i<height.length;i++)height[i]=batch.p[3*i+1]-mappedGround(batch.p[3*i],batch.p[3*i+2]);
+          geo.setAttribute('curbHeight',new T.BufferAttribute(height,1));
+        }
         const m=new T.Mesh(geo,batch.mat==='roof'?roofMat:solid[batch.mat]);m.name=site.name+' · '+batch.mat;if(batch.mat==='hutGround')m.renderOrder=1;m.receiveShadow=true;root.add(m);
       }
       report.push({name:site.name,count:site.records.length});

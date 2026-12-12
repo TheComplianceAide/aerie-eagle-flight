@@ -52,7 +52,13 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         }
         float alpha=texel.a*plantInfo.z*aperture;
         // Keep the threshold on the filtered leaf, independent of MSAA sample order.
-        if(alpha<.19)discard;
+        float cut=.19;
+        if(id>=2.&&id<4.5){
+          // Narrow both ends and feather the tips using the filtered scan.
+          vec2 tip=(plantUV-vec2(.5,.51))*vec2(1.94,1.70);
+          cut+=.54*smoothstep(.66,1.21,dot(tip,tip))+.085;
+        }
+        if(alpha<cut)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
         float l=dot(albedo,vec3(.25,.61,.14));
         albedo=mix(albedo,mix(vec3(l),albedo,.73)*vec3(.92,.98,.87),foliage*.60);
@@ -86,6 +92,26 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         vec3 direct=beam*(.13+.95*sun)*plantInfo.w*(.28+.72*tips);
         float back=max(0.,dot(normalize(plantWorld-cameraPosition),landscapeSun));
         light=mix(light,indirect+direct*(1.+.34*back*back*tips),.83*shoots);
+        // Light each fan around its curved centre. Use the leaf atlas and
+        // twig UVs so bright tips travel with the branch through a turn.
+        if(id>=2.&&id<4.5){
+          float margin=smoothstep(.24,.95,2.*abs(plantUV.x-.5));
+          float endLeaf=smoothstep(.15,.88,plantUV.y);
+          float mantle=smoothstep(.34,.95,shell);
+          float faceLight=.5+.5*rawDot;
+          float tissue=clamp(.25+.71*y+.20*endLeaf+.18*margin,0.,1.);
+          float scatter=mantle*(.22+.78*plantInfo.w)*tissue;
+          light*=.56+.39*faceLight+.29*endLeaf+.24*margin;
+          light+=vec3(1.,.86,.36)*scatter*(.29+.76*back*back);
+          `+ (region==='dixville'?`
+          float age=clamp(.47+.43*pigment.x+.23*(id-3.5)+.19*(endLeaf-.5),0.,1.);
+          vec3 maple=mix(vec3(.84,.372,.185),vec3(.98,.682,.248),smoothstep(.16,.81,age));
+          maple=mix(maple,vec3(.64,.636,.287),smoothstep(.79,.99,age));
+          float value=dot(albedo,vec3(.25,.61,.14));
+          albedo=mix(albedo,maple*(.057+1.10*value+.095*tissue),.69);
+          light+=vec3(.42,.35,.145)*mantle*(.48+.52*tissue);
+          `:'')+`
+        }
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

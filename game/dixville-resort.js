@@ -12,6 +12,10 @@ window.makeDixvilleHampshireHouse=function(T,{material,image,tri,face,block,scen
   tile.normalScale.set(.52,.52);tile.roughness=.82;
   const stucco=material(0xbdb7aa),ledge=material(0xa49c90),copper=material(0x505551);
   const iron=material(0x383f3c),membrane=material(0x525455),wallShadow=material(0x5a544c);
+  for(const [m,part] of [[stucco,'stucco'],[ledge,'ledges'],[copper,'copper flashing'],
+      [iron,'ironwork'],[membrane,'membrane roof'],[wallShadow,'window reveals']]){
+    m.name='Hampshire House · '+part;
+  }
   const glass=material(0xb7b4a7);
   glass.transparent=true;glass.opacity=.17;glass.depthWrite=false;glass.roughness=.25;
   scene.userData.buildingLight.glaze(glass,.73);
@@ -221,6 +225,21 @@ window.finishBalsamsGround=function(material,texture){
   material.uniforms.balsamsParkland={value:texture('hampshire-parkland.webp')};
   const before='float skyView=occ.g,relief=';
   material.fragmentShader='uniform sampler2D balsamsParkland;\n'+material.fragmentShader.replace(before,`
+    // Autumn turf and cut hay on the apron north of the registered
+    // parkland. Keep the terrace photograph in its own survey footprint.
+    float apron=1.-smoothstep(.64,1.,length((xz-vec2(-243.,-481.))/vec2(216.,154.)));
+    if(apron>0.&&d<405.){
+      vec2 slope=mat2(.883,.469,-.469,.883)*xz;
+      vec4 hay=soilCapture(sod,slope*.176,6.);
+      vec4 felt=soilCapture(sod,slope*.036+vec2(.27,.38),6.);
+      float patchiness=smoothstep(.17,.49,lum(felt.rgb)+.38*(felt.a-.48));
+      float mown=.5+.5*cos(slope.x*1.72+.52*sin(.31*slope.y)+.18*sin(.82*slope.x));
+      vec3 turf=mix(vec3(.105,.135,.046),vec3(.325,.243,.087),patchiness);
+      float lightness=lum(c);
+      float cover=smoothstep(.023,.11,lightness)*(1.-smoothstep(.42,.57,lightness));
+      float light=.38+1.28*lum(hay.rgb)+.34*hay.a+.19*mown;
+      c=mix(c,turf*light*(.57+2.3*lightness),.81*apron*cover*(1.-smoothstep(180.,405.,d)));
+    }
     bool atHotel=xz.x> -380.&&xz.x< -68.&&xz.y> -432.&&xz.y< -172.;
     bool atHale=xz.x>=-68.&&xz.x<112.&&xz.y> -304.&&xz.y< -179.;
     if(atHotel||atHale){
@@ -233,7 +252,7 @@ window.finishBalsamsGround=function(material,texture){
         vec4 grit=soilCapture(sod,yardUV*1.53+vec2(.37,.16),10.);
         vec4 surface=mix(sward,grit,gravel);
         float fine=.78+.72*lum(surface.rgb)+.24*(surface.a-.50);
-        float local=1.-smoothstep(65.,210.,d);
+        float local=1.-smoothstep(126.,346.,d);
         vec3 pigment=park.rgb*(1.+local*(fine-1.))+local*.11*(surface.rgb-vec3(lum(surface.rgb)));
         c=mix(c,pigment,park.a);
       }

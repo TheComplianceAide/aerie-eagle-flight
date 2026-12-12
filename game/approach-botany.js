@@ -91,13 +91,19 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
         const ang=a+(k-1.5)*.65+(.45*rnd()-.225),forward=dir(ang),across=dir(ang+Math.PI/2);
         const twig=fork.clone().addScaledVector(forward,.19+.23*rnd());twig.y+=.09+.11*rnd();
         limb(fork,twig,.014,.005,.77,4);
-        const tip=twig.clone().addScaledVector(forward,.16+.26*rnd());tip.y+=.095+.15*rnd();
+        const tip=twig.clone().addScaledVector(forward,.16+.26*rnd());tip.y+=.044+.12*rnd();
         const tile=brush?(k%2?5:11):autumn?(j%3?4:3):j%3?2:3;
         const width=(brush?.095:.13)+.085*rnd(),shade=.68+.27*rnd();
         const subRoot=fork.clone().lerp(twig,.46);
-        spray(subRoot,tip,across,width,.027,tile,shade,.055);
-        const outside=tip.clone().addScaledVector(side,k%2?.13:-.13);outside.y-=.13;
-        spray(twig,outside,vec(.62*across.x,.64,.62*across.z),width*.83,.018,tile,shade,.06);
+        // Roll the two fans off opposite sides of a leader. Vary the
+        // droop along the bough without changing its seed or triangle count.
+        const roll=Math.sin(ang*4.3+variant)*.44,hand=k%2?1:-1;
+        const top=across.clone();top.y=roll;
+        spray(subRoot,tip,top,width,brush?.027:.068,tile,shade,.055);
+        const outside=tip.clone().addScaledVector(across,hand*width*.96);
+        outside.y-=.118+.052*roll;
+        const underside=vec(.63*across.x,-hand*.68+.28*roll,.63*across.z);
+        spray(twig,outside,underside,width*.88,brush?.018:.039,tile,shade*.91,.06);
       }
     }
   }

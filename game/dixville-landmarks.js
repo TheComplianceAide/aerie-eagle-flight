@@ -613,7 +613,11 @@ float roadStripe(float x,float a,float b,float px){
       }
       g.setAttribute('color',new T.BufferAttribute(c,3));
     }
-    const mesh=new T.Mesh(g,m);mesh.name=m.name||'Dixville '+(m===pavement?'Route 26 asphalt':m===masonry?'Hampshire House masonry':m===siding?'clapboard buildings':'landmark detail');group.add(mesh);
+    if(m===roof)m.name='Dixville · clay roof';
+    if(m===slate)m.name='Dixville · slate roof';
+    const mesh=new T.Mesh(g,m);
+    if(m===roof||m===slate||m===trim||m===granite)mesh.userData.builtScenery=true;
+    mesh.name=m.name||'Dixville '+(m===pavement?'Route 26 asphalt':m===masonry?'Hampshire House masonry':m===siding?'clapboard buildings':'landmark detail');group.add(mesh);
   }
   scene.add(group);
   function clearance(x,z,altitude){

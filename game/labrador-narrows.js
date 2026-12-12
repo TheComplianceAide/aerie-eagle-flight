@@ -115,10 +115,14 @@ window.lightBerteNarrows=(T,scene,crownAir)=>{
           // The 2015 RGB water column supplies a relative optical depth only.
           vec3 littoral=mix(vec3(.075,.075,.046),vec3(.38,.27,.12),campWater.g)*
             (.66+.66*campWater.b)*(.63+.37*daylight);
+          // Humic water absorbs blue sky quickly through the bed, while the
+          // surface keeps the physical reflection of the sky at grazing angles.
+          deep=mix(deep,vec3(.013,.037,.041)*(.48+.52*daylight),reach);
           shoal=mix(shoal,littoral,reach);
           vec3 gravel=shoal,resolvedBed=shoal;`)
         .replace('vec3 transmission=exp(-path*vec3(.62,.34,.26));',`
-          floorColor=mix(floorColor,littoral*(.69+.85*dot(gravel,vec3(.24,.62,.14))),reach*.89);
+          float gravelLight=dot(gravel,vec3(.24,.62,.14));
+          floorColor=mix(floorColor,littoral*(.33+2.6*gravelLight),reach*.80);
           vec3 extinction=mix(vec3(.62,.34,.26),vec3(.33,.46,.75),reach);
           vec3 transmission=exp(-path*extinction);`);
       // A nearby rain sheet desaturates water, trees and rock together. The
@@ -130,6 +134,10 @@ window.lightBerteNarrows=(T,scene,crownAir)=>{
           'uniform vec3 berteSun;uniform float berteLake;uniform sampler2D berteCloud;\n'+window.berteRainColumn+'\n'+entry)
           .replace('gl_FragColor=vec4(radiance,alpha);',`
             float campLocal=campDistance(cameraPosition.xz);
+            float shoalBand=reach*(1.-smoothstep(5.,17.,bank));
+            float wetContact=1.-smoothstep(.06,1.4,bank);
+            // Shallow water below the spruce line sees a smaller sky hemisphere.
+            radiance*=1.-shoalBand*(.17+.54*wetContact);
             if(campLocal>.001&&viewDistance>12.&&stormTime<160.){
               vec4 medium=campRainMedium(-v,viewDistance,campLocal);
               radiance=mix(radiance,medium.rgb,medium.a);
@@ -166,6 +174,16 @@ window.lightBerteNarrows=(T,scene,crownAir)=>{
           float small=lum(texture2D(rockScan,xz*vec2(.60,.66)).rgb);
           vec3 sandy=campLand.rgb*(.86+.30*small);
           c=mix(c,sandy,minerals*.95);
+        }
+        if(southCampEdge>0.){
+          float inland=-berteMetres(campLand.a);
+          vec3 facets=texture2D(rockScan,mat2(.81,.59,-.59,.81)*xz*.31).rgb;
+          float grain=lum(facets);
+          float edge=inland+1.9*(grain-.35)+.34*sin(xz.x*1.9+xz.y*.6);
+          float strip=(1.-smoothstep(1.56,5.4,edge))*smoothstep(-1.,-.08,inland);
+          float dry=smoothstep(.12,1.28,edge);
+          vec3 gravel=mix(vec3(.05,.041,.032),vec3(.47,.421,.345),dry);
+          c=mix(c,gravel*(.41+1.85*grain)+.25*(facets-grain),.89*strip*southCampEdge);
         }
         float green=smoothstep(.025,.15,c.g-(c.r+c.b)*.45);`);
       mat.needsUpdate=true;

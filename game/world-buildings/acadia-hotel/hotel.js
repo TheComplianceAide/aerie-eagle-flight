@@ -5,8 +5,9 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
   const [data,roofMap]=await Promise.all([fetch(asset('hotel.json')).then(r=>{if(!r.ok)throw Error('Acadia Hotel survey '+r.status);return r.json();}),new T.TextureLoader().loadAsync(asset('hotel-roofs.webp'))]);
   roofMap.colorSpace=T.SRGBColorSpace;roofMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   const root=new T.Group();root.name='Bar Harbor · Acadia Hotel Main House and Boat House';const mat=(o={})=>new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.85,...o});
-  const paint=mat(),glass=mat({roughness:.22,metalness:.12}),litGlass=mat({roughness:.38,emissive:0xffce8c,emissiveIntensity:.79}),softGlass=mat({roughness:.42,emissive:0xe8b97c,emissiveIntensity:.32}),roof=mat({map:roofMap}),metal=mat({metalness:.28,roughness:.54}),warm=mat({color:0xffe5ba,emissive:0xffd89e,emissiveIntensity:1.1});
+  const paint=mat(),glass=mat({roughness:.22,metalness:.12}),litGlass=mat({roughness:.38,emissive:0xffce8c,emissiveIntensity:.79}),softGlass=mat({roughness:.42,emissive:0xe8b97c,emissiveIntensity:.48}),roof=mat({map:roofMap}),metal=mat({metalness:.28,roughness:.54}),warm=mat({color:0xffe5ba,emissive:0xffd89e,emissiveIntensity:1.1});
   for(const pane of [glass,litGlass,softGlass])pane.userData.aerieOpening='clear';
+  for(const pane of [litGlass,softGlass])pane.userData.occupiedHotel=true;
   const bags=new Map(),color=new T.Color(),[ox,oz]=data.origin,[ux,uz]=data.axis,vx=-uz,vz=ux,y0=world.elevation(-1376.28,-7404.13);
   const P=(u,v,h)=>[ox+u*ux+v*vx,y0+h,oz+u*uz+v*vz],tri=[];
   const shades={white:0xe3dfd3,gray:0xa5a6a2,trim:0xe6e3dc,charcoal:0x555659,stone:0x8a897f,glass:0x3b4c50,porch:0xaa9e8c};
@@ -28,7 +29,7 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
     face(paint,[F(s0,hi,out),F(s1,hi,out),F(s1,hi,out+thick),F(s0,hi,out+thick)],shade);}
   let windows=0;
   function glazing(f,c,lo,w,h,isDoor=false,lit=false){
-    const a=c-w*.5,b=c+w*.5,hi=lo+h;flat(f,a-.09,b+.09,lo-.075,hi+.095,.050,0x4b5050);flat(f,a,b,lo,hi,.073,lit?0xe8d3a8:shades.glass,lit?litGlass:(windows%5===1?softGlass:glass));
+    const a=c-w*.5,b=c+w*.5,hi=lo+h;flat(f,a-.09,b+.09,lo-.075,hi+.095,.050,0x4b5050);flat(f,a,b,lo,hi,.073,lit?0xe8d3a8:shades.glass,lit?litGlass:(windows%5<2?softGlass:glass));
     for(const u of [a-.04,b+.04])plank(f,u-.045,u+.045,lo-.065,hi+.08,.06,.10,shades.white);
     plank(f,a-.10,b+.10,hi,hi+.12,.07,.13,shades.white);plank(f,a-.14,b+.14,lo-.09,lo+.035,.07,.16,shades.trim);
     plank(f,c-.027,c+.027,lo,hi,.08,.03,shades.white);plank(f,a,b,lo+h*(isDoor?.62:.5)-.03,lo+h*(isDoor?.62:.5)+.03,.08,.027,shades.white);windows++;
@@ -83,13 +84,13 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
   // Boat House: open street galleries on two floors, a three-storey projecting tower and ground-level inn entrance.
   const tall=block(18.68,-3.86,31.95,9.00,-.45,10.32,0xa5a5a3,[1,2,3]);
   const gallery=frame(23.47,-7.03,31.95,-7.03),front=tall[0];
-  for(const y of [3.49,6.67])for(const s of [5.85,8.14,10.30,12.23])glazing(front,s,y+.16,1.27,2.41,true,s===8.14);
+  for(const y of [3.49,6.67])for(const s of [5.85,8.14,10.30,12.23])glazing(front,s,y+.16,1.27,2.41,true,s===8.14||s===12.23&&y<6);
   for(const x of [5.93,8.36,11.2])glazing(front,x,.28,1.72,2.68,true,x<9);
   for(const y of [.21,3.45,6.62]){floor(23.46,-7.06,31.96,-3.85,y,0xb5b1a7);plank(gallery,0,gallery.L,y-.20,y+.03,0,.10,shades.white);
     if(y>2)rails(gallery,y+.03,[[.07,gallery.L-.09]]);
     for(const x of [.13,2.69,5.60,gallery.L-.12])beam(gallery.F(x,y+.02),gallery.F(x,y+3.13),.15,.16,shades.white);}
   const tower=block(18.63,-8.11,23.50,-3.98,-.42,10.42,0xb0b0ae,[]);
-  for(const y of [3.57,6.74])for(const c of [1.44,2.41,3.40])glazing(tower[0],c,y+.28,.86,1.78,false,c===1.44);
+  for(const y of [3.57,6.74])for(const c of [1.44,2.41,3.40])glazing(tower[0],c,y+.28,.86,1.78,false,c===1.44||c===3.40&&y>6);
   for(const c of [1.75,2.90])glazing(tower[0],c,.30,.89,2.19,true);
   for(const y of [3.41,6.58,10.23])for(const f of tower)plank(f,-.05,f.L+.05,y,y+.16,.04,.11,shades.white);
   // Individual heads, transoms and mullions stay in front of the illuminated rooms.
@@ -141,35 +142,51 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
     lamps.push([u,v,y+3.8]);
     floor(u-.21,v-.21,u+.21,v+.21,y+4.24,0x373534);
   }
-  // Bake direct light on the stone and siding only. No transparent sprites.
-  for(const [u,v,h] of [[2,-.33,3.12],[19,-8.4,2.3],[23,-8.4,2.3],[27,-4.3,2.6]]){
+  // Porch lights are embedded in the gallery and covered walk.
+  for(const [u,v,h] of [[2,-.33,3.12],[19,-8.4,2.3],[23,-8.4,2.3],[27,-4.3,2.6],
+      [19.9,-8.42,5.65],[22.15,-8.42,8.85],[26.68,-4.24,5.54],[30.58,-4.24,8.68]]){
     lamps.push([u,v,h]);
     beam([u,v,h-.15],[u,v,h+.15],.2,.2,0xffdfa1,warm);
   }
-  const lights=lamps.map(p=>P(...p));
-  function lamplight(m,g,b){
-    if(m!==pavement&&m!==paint)return;
-    const level=[];
-    for(let i=0;i<b.p.length;i+=3){
-      let e=0;
-      for(const [x,y,z] of lights){
-        const d=(b.p[i]-x)**2+(b.p[i+1]-y)**2+(b.p[i+2]-z)**2;
-        e+=Math.max(0,1-d/132)**2*(m===pavement?21:5)/(3+d);
-      }
-      level.push(e);
-    }
-    g.setAttribute('lampEnergy',new T.Float32BufferAttribute(level,1));
+  // All batches use world coordinates. Resolve the lampposts and porch
+  // bulbs at each fragment so long faces still catch the nearest fixture.
+  const lights=lamps.map(p=>new T.Vector3(...P(...p)));
+  function lamplight(m){
+    if(m!==pavement&&m!==paint&&m!==metal)return;
+    const road=m===pavement;
+    m.customProgramCacheKey=()=>road?'harbor-asphalt':'harbor-siding';
     m.onBeforeCompile=s=>{
-      s.vertexShader='attribute float lampEnergy; varying float lightPool;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlightPool=lampEnergy;');
-      s.fragmentShader='varying float lightPool;\n'+s.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight+=diffuseColor.rgb*vec3(1.,.50,.19)*lightPool;\n#include <opaque_fragment>');
+      s.uniforms.hotelLights={value:lights};
+      s.vertexShader='varying vec3 hotelPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhotelPoint=position;');
+      s.fragmentShader='varying vec3 hotelPoint;\nuniform vec3 hotelLights['+lights.length+'];\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 front=normalize(normal*mat3(viewMatrix));
+        vec3 viewer=normalize(cameraPosition-hotelPoint);
+        float amber=0.,shinePool=0.;
+        for(int i=0;i<`+lights.length+`;i++){
+          vec3 ray=hotelLights[i]-hotelPoint;
+          float d2=dot(ray,ray);
+          if(d2>=324.)continue;
+          vec3 L=ray*inversesqrt(max(.001,d2));
+          float cone=max(0.,1.-d2/324.);
+          float energy=cone*cone/(3.5+d2);
+          if(i>=9)energy*=.54*max(0.,1.-d2/32.);
+          amber+=energy*(.14+.86*max(0.,dot(front,L)));
+          `+(road?`
+          vec3 H=normalize(viewer+L);
+          float lobe=max(.0,dot(front,H));
+          shinePool+=energy*(14.*pow(lobe,20.)+39.*pow(lobe,112.));
+          `:'')+`
+        }
+        vec3 tungsten=vec3(1.,.485,.155);
+        outgoingLight+=tungsten*(diffuseColor.rgb*amber*`+(road?'40.':'18.')+`+shinePool);
+        #include <opaque_fragment>`);
     };
   }
-  for(const [m,b] of bags){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));lamplight(m,g,b);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,m);mesh.name=m===pavement?'Bar Harbor pavement':'Acadia Hotel · architecture';root.add(mesh);}
+  for(const [m,b] of bags){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));lamplight(m);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,m);mesh.name=m===pavement?'Bar Harbor pavement':'Acadia Hotel · architecture';root.add(mesh);}
   scene.add(root);let enabled=true;
   function clearance(x,z){if(!enabled||x<-1416||x>-1343||z<-7443||z>-7373)return -Infinity;const dx=x-ox,dz=z-oz,u=dx*ux+dz*uz,v=dx*vx+dz*vz;let best=-Infinity;
     if(u>=-22&&u<=40&&v>=-23.4&&v<=-9.6)best=y0+grade(u,v)+.11;
     for(const [a,b,c] of tri){const ab=b[0]-a[0],av=b[1]-a[1],bc=c[0]-a[0],bv=c[1]-a[1],det=ab*bv-av*bc;if(Math.abs(det)<.00001)continue;const x0=u-a[0],z0=v-a[1],m=(x0*bv-z0*bc)/det,n=(ab*z0-av*x0)/det;
       if(m>=0&&n>=0&&m+n<=1)best=Math.max(best,y0+a[2]+m*(b[2]-a[2])+n*(c[2]-a[2]));}return best;}
-  return {stats:{buildings:2,property:'Acadia Hotel',osmRelation:data.relation,outerWays:data.components.map(o=>o.way),innerWays:0,roofParts:parts.length,windows,footprintOverlap:data.refinedOverlapWithCandidate},clearance,setEnabled(on){enabled=!!on;root.visible=enabled;},dispose(){enabled=false;root.removeFromParent();root.traverse(o=>o.geometry?.dispose());for(const m of [paint,glass,litGlass,softGlass,roof,metal,warm])m.dispose();roofMap.dispose();}};
+  return {stats:{buildings:2,property:'Acadia Hotel',osmRelation:data.relation,outerWays:data.components.map(o=>o.way),innerWays:0,roofParts:parts.length,windows,footprintOverlap:data.refinedOverlapWithCandidate},clearance,setEnabled(on){enabled=!!on;root.visible=enabled;},dispose(){enabled=false;root.removeFromParent();root.traverse(o=>o.geometry?.dispose());for(const m of [paint,glass,litGlass,softGlass,roof,metal,warm,pavement])m.dispose();roofMap.dispose();}};
 };

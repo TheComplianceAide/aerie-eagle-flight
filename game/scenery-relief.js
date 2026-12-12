@@ -460,6 +460,18 @@ window.aerieSceneryRelief=(()=>{
         radiance*=1.+cover*(.48*surfacelets.z+.55*(mirrorF-flatF));
         vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch).rgb;
         radiance=mix(radiance,tilting,cover*(.13+.41*mirrorF));
+        ${id==='labrador'?`
+        // The sheltered narrows have dark water between a thin gravel
+        // shelf and the sky reflection. Preserve glancing tree reflections.
+        float inletSight=(1.-smoothstep(110.,305.,viewDistance))*(1.-smoothstep(.54,2.7,footprint))*(1.-mirrorF);
+        float bankDepth=smoothstep(.12,2.9,waterDepth);
+        float flowLight=clamp(.46+.31*surfacelets.z+.46*packet.z,.0,1.);
+        vec3 strait=mix(shoal,deep,bankDepth)*(.58+.49*flowLight);
+        vec3 skyFacet=mix(reflectLight,tilting,.42+.38*depthWindPatch);
+        vec3 tea=mix(strait,skyFacet,.045+.16*flowLight+.42*mirrorF);
+        radiance=mix(radiance,tea,.77*inletSight);
+        radiance*=1.-.41*(1.-smoothstep(0.,1.8,bank))*inletSight;
+        `:''}
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain

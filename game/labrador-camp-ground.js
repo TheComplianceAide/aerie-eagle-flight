@@ -115,6 +115,33 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
     if(i%3===0) for(let k=0;k<5;k++)stone(x+rand()*.8,z+rand()*.8,.055+.09*rand());
   }
   for(const [x,z] of [[-3.8,2.6],[4.3,3.65],[-5.5,-2.1],[4.85,5.1],[1.85,waterDistance-1.6]])stone(x,z,.62);
+  // Follow both shoulders of the headland in camp coordinates. Jitter
+  // clusters across the field contour and seat each on the live triangles.
+  const oldCount=chunks.length;
+  let bankSeed=1949;
+  const drift=()=>((bankSeed=(Math.imul(bankSeed,1664525)+1013904223)>>>0)/4294967296);
+  if(measuredTrees){
+    const bank=[[-22,-9],[-16,0],[-10,10],[-6,19],[0,27],[2,29],[8,24],[12,17],[16,8],[22,-2],[28,-12]];
+    for(let i=1;i<bank.length;i++){
+      const [a,b]=bank[i-1],[c,d]=bank[i],length=Math.hypot(c-a,d-b);
+      for(let j=0;j<length;j+=.34+drift()*.81){
+        const cx=a+(c-a)*j/length,cz=b+(d-b)*j/length;
+        const size=.35+.83*drift()**2;
+        for(let k=0;k<11;k++){
+          const x=cx+3.4*(drift()-.5),z=cz+3.4*(drift()-.5);
+          if((z>0&&Math.abs(x)<2.6)||Math.hypot(x-17,z-9)<4||Math.hypot(x,z)<6)continue;
+          const y=surface(x,z),h=y-water;
+          if(h<-.31||h>2.6)continue;
+          if(h>.43&&k>4){
+            plants.push([x,y-floor-.041,z,.23+.42*drift(),drift()<.75?1:0,drift()*Math.PI]);
+          }else{
+            const r=size*(k<2?1:.23+.48*drift());
+            chunks.push([x,y-floor-.04*r,z,r]);
+          }
+        }
+      }
+    }
+  }
   const rock=new T.IcosahedronGeometry(1,1),rp=rock.attributes.position;
   // Deterministic deformation maintains shared edges between the triangle faces.
   for(let i=0;i<rp.count;i++) {
@@ -125,8 +152,13 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
   const pebble=new T.InstancedMesh(rock,new T.MeshStandardMaterial({map:texture('shore-stone.webp'),roughness:.93}),chunks.length);
   const o=new T.Object3D(),color=new T.Color();
   chunks.forEach(([x,y,z,r],i)=>{
-    o.position.set(x,y,z);o.rotation.set(.3*rand(),6.28*rand(),.24*rand());o.scale.set(r*(.73+.48*rand()),r*(.30+.33*rand()),r*(.59+.35*rand()));o.updateMatrix();
-    pebble.setMatrixAt(i,o.matrix);color.setHSL(.11+.085*rand(),.07+.15*rand(),.66+.22*rand());pebble.setColorAt(i,color);
+    const random=i<oldCount?rand:drift;
+    o.position.set(x,y,z);o.rotation.set(.3*random(),6.28*random(),.24*random());
+    o.scale.set(r*(.73+.48*random()),r*(.30+.33*random()),r*(.59+.35*random()));o.updateMatrix();
+    pebble.setMatrixAt(i,o.matrix);
+    color.setHSL(.11+.085*random(),.07+.15*random(),.66+.22*random());
+    if(i>=oldCount)color.multiplyScalar(.40+.85*T.MathUtils.smoothstep(y+floor-water,-.08,.68));
+    pebble.setColorAt(i,color);
   });
   pebble.castShadow=true;pebble.receiveShadow=true;pebble.name='Glacial cobbles on the landing';root.add(pebble);
   const contact=chunks.filter(p=>p[3]>.24);
