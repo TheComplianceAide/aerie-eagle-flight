@@ -435,7 +435,21 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
        if(block(q.x,q.z)){tmp.elements[13]-=180;hiddenTrees.push({o,i,base:backup.clone(),hide:tmp.clone()});o.setMatrixAt(i,tmp);o.instanceMatrix.needsUpdate=true;}}
     });
   }
-  return {stats:{count:receipts.length,facilities:receipts,stairTreads,solidCoverTriangles:coverCount,terrainMaterials:shaderChanges.length,trees: hiddenTrees.length},
+  // The wide approach path below the stairs lies directly on the scan.
+  // It has no collision surface of its own. Keep foliage off the tread.
+  function onTrail(x,z){
+    if(!alaska)return false;
+    for(const {pts,type} of data.lanes){
+      const width=type==='service'?4:2.35;
+      for(let i=1;i<pts.length;i++){
+        const [u,v]=pts[i-1],dx=pts[i][0]-u,dz=pts[i][1]-v;
+        const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz||1)));
+        if((x-u-t*dx)**2+(z-v-t*dz)**2<width*width)return true;
+      }
+    }
+    return false;
+  }
+  return {groundLevel:level,onTrail,stats:{count:receipts.length,facilities:receipts,stairTreads,solidCoverTriangles:coverCount,terrainMaterials:shaderChanges.length,trees: hiddenTrees.length},
     setEnabled(on){group.visible=on;for(const layer of shaderChanges)layer.visible=on;for(const v of hiddenTrees){v.o.setMatrixAt(v.i,on?v.hide:v.base);v.o.instanceMatrix.needsUpdate=true;}},
     clearance(x,z){if(!group.visible)return -Infinity;const hit=block(x,z);const roof=hit?.principal?survey.roof(x,z)+.18:-Infinity;return Math.max(roof,coveredHeight(x,z),survey?.surface(x,z)??-Infinity);}};
 };

@@ -69,20 +69,22 @@
     return {key,geo,mesh,range:geometry.boundingBox};
   }
 
-  function architecture(T,scene,meta,ground,loader) {
-    const managedBins = new Map(), SIZE=40, index=(x,z)=> Math.floor(x/SIZE)+':'+Math.floor(z/SIZE);
-    const surfaces=new Map(), surfaceCell=8;
+  // Keep the streamed Inn in its own local coordinates, sharing the
+  // barycentric test with the regional roofs and walkways.
+  window.makeYellowstoneSurfaceIndex=function(surfaceCell){
+    const surfaces=new Map();
     // Use the same top triangles for drawing and flight clearance. Keeping a
     // local index avoids testing every roof on every physics tick.
-    function registerSurface(vertices, indices) {
-      for(let i=0;i<indices.length;i+=3){
-        const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    function registerSurface(vertices, indices=null, owner=null) {
+      const count=indices?indices.length:vertices.length/3;
+      for(let i=0;i<count;i+=3){
+        const a=indices?indices[i]*3:i*3,b=indices?indices[i+1]*3:a+3,c=indices?indices[i+2]*3:a+6;
         const x=vertices[a],z=vertices[a+2],y=vertices[a+1];
         const ux=vertices[b]-x,uz=vertices[b+2]-z,uy=vertices[b+1]-y;
         const vx=vertices[c]-x,vz=vertices[c+2]-z,vy=vertices[c+1]-y;
         const area=ux*vz-uz*vx;
         if(Math.abs(area)<1e-6)continue;
-        const face={x,z,y,ux,uz,uy,vx,vz,vy,inv:1/area};
+        const face={owner,x,z,y,ux,uz,uy,vx,vz,vy,inv:1/area};
         for(let column=Math.floor((x+Math.min(0,ux,vx))/surfaceCell);column<=Math.floor((x+Math.max(0,ux,vx))/surfaceCell);column++){
           for(let row=Math.floor((z+Math.min(0,uz,vz))/surfaceCell);row<=Math.floor((z+Math.max(0,uz,vz))/surfaceCell);row++){
             const key=column+':'+row;
@@ -97,12 +99,19 @@
       if(!faces)return -Infinity;
       let top=-Infinity;
       for(const face of faces){
+        if(face.owner&&!face.owner.visible)continue;
         const dx=x-face.x,dz=z-face.z;
         const u=(dx*face.vz-dz*face.vx)*face.inv,v=(face.ux*dz-face.uz*dx)*face.inv;
         if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)top=Math.max(top,face.y+u*face.uy+v*face.vy);
       }
       return top;
     }
+    return {registerSurface,clearance};
+  };
+
+  function architecture(T,scene,meta,ground,loader) {
+    const managedBins = new Map(), SIZE=40, index=(x,z)=> Math.floor(x/SIZE)+':'+Math.floor(z/SIZE);
+    const {registerSurface,clearance}=window.makeYellowstoneSurfaceIndex(8);
     function managedAt(x,z,reach) {
       for (let i=Math.floor((x-reach)/SIZE);i<=Math.floor((x+reach)/SIZE);i++) {
         for (let j=Math.floor((z-reach)/SIZE);j<=Math.floor((z+reach)/SIZE);j++) {
@@ -139,6 +148,10 @@
       const offset=([x,z])=>(x-cx)*axisN[0]+(z-cz)*axisN[1];
       const width=Math.max(2,...poly.map(p=>Math.abs(offset(p))));
       const eave = y+h;
+      // Native and surveyed rings do not all have the same winding.
+      const out=Math.sign(poly.reduce((sum,[x,z],i)=>{
+        const next=poly[(i+1)%n];return sum+x*next[1]-z*next[0];
+      },0))||1;
       for(let i=0;i<n;i++){
         const [a,b]=poly[i],[c,d]=poly[(i+1)%n], length=Math.hypot(a-c,b-d);
         const j=i*4;
@@ -149,7 +162,7 @@
           const dx=(c-a)/length,dz=(d-b)/length,yaw=Math.atan2(-dz,dx);
           for(let j=0;j<frames;j++)for(const floor of dormer?[1.14]:h>7.5?[2.1,5.5]:[2.1]){
             const start=(j+.5)*length/frames;
-            windows.push([a+dx*start+.04*dz,y+floor,b+dz*start-.04*dx,yaw,dormer?.95:1.37,dormer?.8:1.22]);
+            windows.push([a+dx*start+out*.06*dz,y+floor,b+dz*start-out*.06*dx,yaw,dormer?.95:1.37,dormer?.8:1.22]);
           }
         }
       }
@@ -158,7 +171,8 @@
         g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
         g.setAttribute('uv',new T.Float32BufferAttribute(tex,2));g.setIndex(triangles);g.computeVertexNormals();
         const m=new T.Mesh(g, material);m.name=name;m.userData.terrainCaster=true;group.add(m);
-        if(solid)registerSurface(g.attributes.position.array,triangles);
+        // Only the Inn and its old dormers switch out when the fitted model loads.
+        if(solid)registerSurface(g.attributes.position.array,triangles,inn||dormer?m:null);
         vertices=[];tex=[];triangles=[];
       }
       mesh(walls,'Yellowstone · timber façade');
@@ -169,12 +183,21 @@
       function roofY(x,z){
         const sill=eave+rise*(1-clamp(Math.abs(offset([x,z]))/width,0,1));
         if(!inn)return sill;
-        // The old house has a steep central roof and lower added wings.
-        const longitudinal=(x+582)*axis[0]+(z-52)*axis[1];
-        const lateral=(x+582)*axisN[0]+(z-52)*axisN[1];
-        const central=1-smooth(15,25,Math.abs(longitudinal));
-        return sill+central*Math.max(0,1-Math.abs(lateral)/32)*21;
+        // Each connected wing rises away from its own eaves. A single
+        // ridge running across the entire U-shaped plan leaves gaps at
+        // the wall tops. Sample the footprint once per unique mesh vertex.
+        const key=x+':'+z;
+        if(heights.has(key))return heights.get(key);
+        let d2=81;
+        for(let i=0;i<n;i++){
+          const [a,b]=poly[i],[c,d]=poly[(i+1)%n],dx=c-a,dz=d-b;
+          const t=clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1);
+          d2=Math.min(d2,(x-a-t*dx)**2+(z-b-t*dz)**2);
+        }
+        const yRoof=eave+Math.min(6.2,.77*Math.sqrt(d2));
+        heights.set(key,yRoof);return yRoof;
       }
+      const heights=inn?new Map():null;
       function roofTri(a,b,c,depth){
         if(depth){
           const mid=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2];
@@ -202,7 +225,7 @@
         stack.position.set(chimneyX,roofY(chimneyX,chimneyZ)+1.7,chimneyZ);
         stack.userData.terrainCaster=true;group.add(stack);
         const {x,y,z}=stack.position,top=y+4.75;
-        registerSurface([x-1.25,top,z-1.05,x+1.25,top,z-1.05,x-1.25,top,z+1.05,x+1.25,top,z+1.05],[0,1,2,1,3,2]);
+        registerSurface([x-1.25,top,z-1.05,x+1.25,top,z-1.05,x-1.25,top,z+1.05,x+1.25,top,z+1.05],[0,1,2,1,3,2],stack);
       }
       managedAt(cx,cz,Math.max(5,width+.32*longest));
     }
@@ -212,7 +235,7 @@
       const span=Math.max(...poly.map(([a,b])=>Math.hypot(a-x,b-z)));
       if(span<2.4||span>900)continue;
       const inn=/Old Faithful Inn/i.test(name);
-      const y = Math.min(...poly.map(([x,z])=>ground(x,z)))-.25;
+      const y = inn?ground(-576.06,13.805)-.18:Math.min(...poly.map(([x,z])=>ground(x,z)))-.25;
       roofAndWalls(poly,y,inn?8.9:clamp(span*.14+1.8,2.7,11),inn?6.8:clamp(span*.07,1.15,4.5),inn,!!name);
     }
     if(windows.length){

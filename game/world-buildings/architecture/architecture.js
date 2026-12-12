@@ -1289,12 +1289,40 @@ models.surry=({T,world,scene,face,beam,box,tag,originals,elevation,group})=>{
    tag('surveyed planar decks');
   }
   for(const [x,z,dx,dz,l,w,rise,h,shade] of record.units){const f=(u,y,v)=>[x+u*dx-v*dz,y,z+u*dz+v*dx],lo=base+h,top=lo+.84*rise,
-   color=shade[0]*65536+shade[1]*256+shade[2];box(f,0,0,lo-.03,lo+.10,l*2+.12,w*2+.12,0x646660,'metal');box(f,0,0,lo+.10,top,2*l,2*w,color,'metal');
-   if(l>.575&&w>.50){const count=Math.max(2,Math.min(7,Math.floor((top-lo)/.11)));
-    for(let b=0;b<count;b++){const y=lo+.11+b*(top-lo-.13)/count;beam(f(-l*.70,y,w+.014),f(l*.70,y,w+.014),.038,.036,0x555f60,'metal');}
-    const center=f(l*.20,top+.01,0),radius=Math.min(w*.62,l*.40);
-    for(let j=0;j<12;j++){const a=j*Math.PI/6,b=(j+1)*Math.PI/6;face('metal',0x545e61,[center,f(l*.20+Math.cos(a)*radius,top+.018,Math.sin(a)*radius),f(l*.20+Math.cos(b)*radius,top+.018,Math.sin(b)*radius)]);}
-   }tag('survey-fitted rooftop components');
+   color=shade[0]*65536+shade[1]*256+shade[2];
+   // Recess the fan and the curb into the existing surveyed height.
+   // On larger housings use two separate throats and folded flashings.
+   const lip=Math.min(.085,(top-lo)*.16),skin=top-lip;
+   box(f,0,0,lo-.03,lo+.08,l*2+.12,w*2+.12,0x34322f,'paint');
+   box(f,0,0,lo+.08,skin,2*l,2*w,color,'paint');
+   if(l>.575&&w>.50){
+    const count=Math.max(2,Math.min(8,Math.floor((skin-lo)/.13)));
+    for(const side of [-1,1]){
+     for(let b=0;b<count;b++){
+      const y=lo+.09+(b+.5)*(skin-lo-.09)/count;
+      beam(f(-l*.80,y,side*(w+.014)),f(l*.80,y,side*(w+.014)),.043,.057,0x393c39,'paint');
+     }
+     box(f,0,side*(w-.03),skin,top,l*2,.065,0xb0aaa0,'metal');
+    }
+    const twin=l>w*1.55;
+    for(const u of twin?[-l*.48,l*.48]:[l*.08]){
+     const radius=Math.min(w*.84,l*(twin?.40:.76));
+     const pt=(a,r,y)=>f(u+Math.cos(a)*radius*r,y,Math.sin(a)*radius*r);
+     for(let j=0;j<16;j++){
+      const a=j*Math.PI/8,b=(j+1)*Math.PI/8;
+      face('paint',0x242828,[f(u,skin+.009,0),pt(a,1,skin+.009),pt(b,1,skin+.009)]);
+      face('paint',0x54595a,[pt(a,1,skin),pt(b,1,skin),pt(b,.91,top),pt(a,.91,top)]);
+      face('metal',0xb0aea7,[pt(a,.91,top),pt(b,.91,top),pt(b,.79,top),pt(a,.79,top)]);
+     }
+     for(let j=0;j<5;j++){
+      const a=j*Math.PI*.4;
+      face('paint',0x5a615d,[pt(a,.1,skin+.016),pt(a+.15,.80,skin+.021),
+        pt(a+.79,.78,skin+.024),pt(a+.50,.16,skin+.021)]);
+     }
+     for(const a of [0,Math.PI*.5])beam(pt(a,.87,top),pt(a+Math.PI,.87,top),.031,.031,0x565458,'paint');
+    }
+   }else box(f,0,0,skin,top,l*2+.04,w*2+.04,0x838c8e,'metal');
+   tag('survey-fitted rooftop components');
   }
  }
  // Remove only faces of the two native roof caps and their generic rooftop

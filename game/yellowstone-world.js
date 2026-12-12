@@ -466,8 +466,8 @@
       cover:(x,z)=>read(x,z,2)/100,source:valid?'USGS LANDFIRE 2025 EVT and EVC':null};
   }
 
-  function growForest(T, scene, packed, elevation, sun, river, thermal, habitat) {
-    const trees = [];
+  function growForest(T, scene, packed, elevation, sun, river, thermal, habitat, structureAt) {
+    const trees=[],structureRoots=[];
     const types=[null,
       {name:'Lodgepole pine',family:'needle',shape:[.39,.76,1,.78,.17],aspect:.86,tint:[.88,1.04,.76],stature:1},
       {name:'Engelmann spruce',family:'needle',shape:[.96,1,.84,.55,.10],aspect:1,tint:[.76,.94,.83],stature:1},
@@ -479,7 +479,10 @@
     const data = packed ? new Int16Array(packed) : new Int16Array();
     for (let i = 0; i < data.length; i += 4) {
       const x = data[i] * .5, z = data[i + 1] * .5, height = data[i + 2] * .1;
+      // Reject survey returns on roofs and boardwalks before creating either
+      // the canopy grid or the distant instances. Both use these same roots.
       if (thermal(x, z) || Number.isFinite(river.at(x, z))) continue;
+      if(Number.isFinite(structureAt(x,z))){structureRoots.push([x,z]);continue;}
       const seed=positionSeed(x,z),type=habitat.form(x,z);
       const aerieSpecies=types[type]||types[seed>.87?2:1];
       trees.push({x,z,y:elevation(x,z),height,width:data[i+3]*.1,conifer:aerieSpecies.family==='needle',aerieSpecies});
@@ -568,7 +571,7 @@
       scene.add(mesh);meshList.push(mesh);
     }
     const air={};
-    return {trees,treeGrid,update(player,field,t){
+    return {trees,treeGrid,structureRoots,update(player,field,t){
       clock.value=t;
       const breeze=field?.sample(player.x,player.y,player.z,t,air);
       if(breeze)wind.value.set(clamp(breeze.windX,-10,10),clamp(breeze.windZ,-10,10));
@@ -712,8 +715,8 @@
       }
       return smooth(-18,16,(inside?-1:1)*Math.sqrt(d2));
     }
-    const forest=growForest(T,scene,crowns,elevation,sun,river,dry,habitat);
     const features=await window.makeYellowstoneFeatures(T,scene,meta,elevation,river,sun,fog,loader);
+    const forest=growForest(T,scene,crowns,elevation,sun,river,dry,habitat,features.clearance);
     const fallsClock={value:0};
     const waterfalls=window.makeWaterfallSystem(T,scene,{
       ground:elevation,clock:fallsClock,sun,sky:skyTexture,
@@ -772,7 +775,7 @@
       blocksWildlifeAt(x,z){return dry(x,z)||features.managed(x,z);},
       blockVegetationAt(x,z){return dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z);},
       openRoadAt:features.managed,blocksLooseStone:(x,z)=>dry(x,z)||midwayCover(x,z)<.20,visibleRelief:'USGS Yellowstone National Park 2020 lidar',
-      yellowstone:{survey:meta,river,thermal:features,midwayCover},
+      yellowstone:{survey:meta,river,thermal:features,midwayCover,structureRoots:forest.structureRoots},
       update(dt,t,player){
         fallsClock.value=t;waterfalls.update(world.windField,t,player);
         focusPhotos(dt,player);forest.update(player,world.windField,t);river.update(t,player);features.update(dt,t,player,world.windField);

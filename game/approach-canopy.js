@@ -266,6 +266,30 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       plant.gradeX=gx;plant.gradeZ=gz;out.push(plant);
     }
   }
+  // The site plan owns each bed. Distribute its roots once, then load them
+  // with the terrain tile instead of moving a group with the camera.
+  const gardens=new Map();
+  const grounds=world.buildings?.parts?.grounds;
+  for(const [style,x,z] of grounds?.beds||[]){
+    const clipped=style==='hedge',dry=style==='desert',meadow=style==='meadow';
+    const spread=clipped?.44:dry?3.5:meadow?1.35:2.8;
+    for(let i=0;i<(touch?4:7);i++){
+      const angle=i*2.39996+hash(x,z,90)*6.28,range=spread*Math.sqrt(i/6);
+      const px=x+Math.sin(angle)*range,pz=z+Math.cos(angle)*range;
+      const y=grounds.floor(px,pz);
+      if(!Number.isFinite(y)||world.buildings.parts.visitor?.onTrail?.(px,pz)||water.wet(px,pz,y)||
+        (region!=='yellowstone'&&world.openRoadAt?.(px,pz,.36))||world.buildings.clearance(px,pz)>y+.13)continue;
+      const seed=hash(px,pz,534),sun=survey?.lightAt(px,pz)??.89;
+      const form=dry?(i%3?'grass':'heath'):meadow?(i%2?'sedge':'meadow'):
+        style==='heath'?(i%3?'heath':'willow'):i%3===0?'coppice':style==='fern'?'fern':'willow';
+      const size=clipped?1.18:dry?1.53:meadow?.88:style==='heath'?1.04:1.95;
+      const h=size*(.65+.47*seed)*(i===0?1.16:1);
+      const plant=instance(form,px,y-(region==='alaska'?.18:.06),pz,h*(meadow?1.67:1.15),h,seed,sun,1.32+.22*seed);
+      const id=key(Math.floor(px/cell),Math.floor(pz/cell));
+      if(!gardens.has(id))gardens.set(id,[]);
+      gardens.get(id).push(plant);
+    }
+  }
   function tile(i,j){
     const out=[],x=i*cell,z=j*cell;
     const all=original(i,j).filter(t=>t.height>=1.1&&Number.isFinite(t.y));
@@ -277,9 +301,30 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         (px,py,pz,h,w,needle)=>{if(h>=3)surveyTrees.push({x:px,y:py,z:pz,height:h,width:w,conifer:needle});});
       surveyTrees.sort((a,b)=>hash(a.x,a.z,111)-hash(b.x,b.z,111));selected.push(...surveyTrees.slice(0,limit-selected.length));
     }
+    let thickets=touch?1:3;
     for(const t of selected){
       if((world.buildings?.clearance(t.x,t.z)??-Infinity)>t.y+1)continue;
       const stem=tree(t);out.push(stem);
+      // Break up the bare margins with a core shrub and smaller companions.
+      // Keep the same roots as the camera moves between neighbouring tiles.
+      if(thickets>0&&t.height>4&&hash(t.x,t.z,204)<.55){
+        const a=hash(t.x,t.z,231)*Math.PI*2,r=stem.r+1.4;
+        const cx=t.x+r*Math.sin(a),cz=t.z+r*Math.cos(a);
+        for(let n=0;n<3;n++){
+          const px=cx+1.45*n*Math.sin(a+2.4*n),pz=cz+1.45*n*Math.cos(a+2.4*n);
+          const land=profile.landAt(px,pz);
+          if(land!==1&&land!==2)continue;
+          const y=groundAt(px,pz);
+          if(y===null||world.blockVegetationAt?.(px,pz,y)||world.blocksLooseStone?.(px,pz))continue;
+          const q=profile.zone(px,pz);
+          if(q.rock||q.developed||q.ice||q.submerged||(survey?.closureAt(px,pz)??0)>.83)continue;
+          const seed=hash(px,pz,278),light=survey?.lightAt(px,pz)??.83;
+          const h=(1.35+seed)*(n===0?1:.63);
+          const form=n===2||region==='canyon'?ecology[0]:'coppice';
+          out.push(instance(form,px,y-.04,pz,h*1.28,h,seed,light,.96+.26*seed));
+        }
+        thickets--;
+      }
       if(hash(t.x,t.z,988)>.49)scatter(out,t.x,t.z,Math.min(8,stem.r*1.9+2),touch?2:4,1.15);
     }
     for(let k=0;k<(touch?3:6);k++){
@@ -291,6 +336,8 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(open||selected.length||q.cover>.24)scatter(out,px,pz,6+8*hash(px,pz,28),touch?3:6,1.32,open&&q.rock);
     }
     meadow(out,x,z);
+    const plantings=gardens.get(key(i,j));
+    if(plantings)out.push(...plantings);
     return out;
   }
   function landing(t){

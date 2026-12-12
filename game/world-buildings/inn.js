@@ -102,6 +102,9 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   const feet=wall.geometry.attributes.position;
   const mapped=[];
   for(let i=0;i<feet.count;i+=4)mapped.push([feet.getX(i),feet.getZ(i)]);
+  const outward=Math.sign(mapped.reduce((sum,[x,z],i)=>{
+    const [a,b]=mapped[(i+1)%mapped.length];return sum+x*b-z*a;
+  },0))||1;
   function insideInn(x,z,edge=0){
     if(x< -705-edge||x> -458+edge||z< -3-edge||z>130+edge)return false;
     let inside=false;
@@ -122,14 +125,32 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const wy=(x,z)=>world.elevation(x,z)-base-.45;
     sheet(p(u,wy(feet.getX(i),feet.getZ(i)),v),p(s,wy(feet.getX(i+1),feet.getZ(i+1)),t),p(s,e,t),p(u,e,v),siding,.13);
     const len=Math.hypot(s-u,t-v);
-    if(len>4.1){
-      const ux=(s-u)/len,uz=(t-v)/len,yaw=Math.atan2(-uz,ux),n=Math.max(1,Math.floor(len/3.28));
-      for(let j=0;j<n;j++)for(const h of [2.05,5.52]){
-        const ratio=(j+.5)/n,wx=u+(s-u)*ratio+.07*uz,wz=v+(t-v)*ratio-.07*ux;
-        block(wx,h,wz,1.28,1.56,.21,trim,yaw);
-        block(wx+uz*.12,h,wz-ux*.12,1.08,1.35,.05,glass,yaw);
-        block(wx+uz*.16,h,wz-ux*.16,.06,1.42,.055,logLight,yaw);
+    if(len<.1)continue;
+    const ux=(s-u)/len,uz=(t-v)/len,nx=uz*outward,nz=-ux*outward;
+    const yaw=Math.atan2(-uz,ux);
+    // Project the casings onto the exterior side of the surveyed ring.
+    // The under-eave boards overlap corners so the fascia stays continuous.
+    function timber(r,h,depth,w,ht,d,mat,tint){
+      block(u+(s-u)*r+nx*depth,h,v+(t-v)*r+nz*depth,w,ht,d,mat,yaw,tint);
+    }
+    timber(.5,e-.14,.21,len+.16,.32,.58,logDark);
+    timber(.5,e+.018,.28,len+.11,.095,.63,trim);
+    timber(.5,4.16,.04,len,.17,.16,logDark);
+    timber(.5,.39,.04,len,.73,.21,stone);
+    if(len<2.55)continue;
+    const n=Math.max(1,Math.round(len/3.45));
+    for(let j=0;j<n;j++){
+      const r=(j+.5)/n;
+      for(const h of [2.24,5.98]){
+        timber(r,h,.045,1.78,1.95,.14,trim);
+        timber(r,h,.138,1.50,1.65,.048,glass);
+        timber(r,h,.177,.094,1.72,.072,logLight);
+        timber(r,h+.16,.18,1.56,.071,.06,logLight);
+        timber(r,h-.925,.154,1.88,.145,.37,logLight);
+        timber(r,h+1.,.133,1.97,.15,.32,logDark);
       }
+      timber(j/n,4.48,.06,.16,7.93,.18,logDark);
+      timber(r,e-.36,.225,.125,.18,.60,log);
     }
   }
   const old=original.geometry;const a=old.attributes.position,uv0=old.attributes.uv,indices=old.index.array;
@@ -388,16 +409,40 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
         ${mat===lantern?'gl_FragColor.rgb+=vec3(2.,.59,.067);':''}`);
     };
   }
+  // The measured wings, gables, dormers, and the open drive replace the
+  // old roof triangles together. Index the rendered surfaces once so the
+  // eagle can cross the deck below the old eave without hitting a ghost roof.
+  const fitted=window.makeYellowstoneSurfaceIndex(3);
   for(const [mat,data] of skins){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data.xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));g.computeVertexNormals();
     const m=new T.Mesh(g,mat);
     if(mat===asphalt||mat===curb||mat===stripe)m.name='Old Faithful · paved forecourt';
     if(mat===photographedRoof||mat===roof)m.name='Old Faithful · cedar shingle roof';
+    fitted.registerSurface(g.attributes.position.array);
     group.add(m);
   }
+  const topFace=[0,1,2,1,3,2];
   for(const r of rows.values()){
     const m=new T.InstancedMesh(r.geo,r.mat,r.items.length);
     r.items.forEach(([matrix,tint],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,new T.Color(tint,tint,tint));});
+    // Sills and glazing sit beneath the eaves. Include exposed horizontal
+    // beams, the deck, chimney crown, poles and raised roof trim.
+    const pos=r.geo.attributes.position;
+    const transformed=new Float32Array(pos.count*3),temp=new T.Vector3();
+    for(const [matrix] of r.items){
+      const e=matrix.elements;
+      if(e[13]+.5*Math.abs(e[5])<8 && r.mat!==planks && r.mat!==logLight)continue;
+      if(r.geo===box){
+        // Every block is upright, including the yawed guest wing fascia.
+        for(let i=0;i<4;i++){
+          temp.set((i&1) ? .5 : -.5,.5,(i&2) ? .5 : -.5).applyMatrix4(matrix).toArray(transformed,i*3);
+        }
+        fitted.registerSurface(transformed,topFace);
+      }else{
+        for(let i=0;i<pos.count;i++)temp.fromBufferAttribute(pos,i).applyMatrix4(matrix).toArray(transformed,i*3);
+        fitted.registerSurface(transformed,r.geo.index.array);
+      }
+    }
     m.computeBoundingSphere();group.add(m);
   }
   // The original pane batch is shared by all of Yellowstone. Only the panes
@@ -412,39 +457,18 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const visiblePanes=new T.InstancedMesh(oldPanes.geometry,oldPanes.material,keep.length);keep.forEach((m,i)=>visiblePanes.setMatrixAt(i,m));
     visiblePanes.computeBoundingSphere();site.add(visiblePanes);originalSet.push(oldPanes);group.userData.panes=visiblePanes;
   }
-  // Lidar returns on the existing roof were classified as trees by the main
-  // vegetation pass. Remove only rooted instances within the mapped building.
-  // All trees outside it retain precisely the same transforms and materials.
-  const woodland=[];let roofTrees=0;
-  scene.traverse(o=>{if(o.name==='Yellowstone · surveyed lodgepole and spruce stands')woodland.push(o);});
-  const replacements=[];
-  for(const native of woodland){
-    const source=native.geometry,roots=source.attributes.root;if(!roots)continue;
-    const keep=[];for(let i=0;i<roots.count;i++)if(!insideInn(roots.getX(i),roots.getZ(i)))keep.push(i);
-    if(keep.length===roots.count)continue;
-    roofTrees+=roots.count-keep.length;
-    const g=source.clone();
-    for(const [name,a] of Object.entries(source.attributes))if(a.isInstancedBufferAttribute){
-      const array=new a.array.constructor(keep.length*a.itemSize);
-      keep.forEach((old,i)=>{for(let j=0;j<a.itemSize;j++)array[i*a.itemSize+j]=a.array[old*a.itemSize+j];});
-      g.setAttribute(name,new T.InstancedBufferAttribute(array,a.itemSize,a.normalized,a.meshPerAttribute));
-    }
-    g.instanceCount=keep.length;const next=native.clone();next.geometry=g;next.name='Yellowstone · stands outside the Inn footprint';native.parent.add(next);
-    replacements.push([native,next,native.visible]);
+  function setEnabled(on){
+    group.visible=on;
+    for(const mesh of originalSet)mesh.visible=!on;
+    if(group.userData.panes)group.userData.panes.visible=on;
   }
-  function setEnabled(on){group.visible=on;for(const mesh of originalSet)mesh.visible=!on;if(group.userData.panes)group.userData.panes.visible=on;for(const [orig,next,visible] of replacements){orig.visible=visible&&!on;next.visible=visible&&on;}}
   setEnabled(false);
   function point(u,h,v){return p(centreX+cs*u+sn*v,base+h,centreZ-sn*u+cs*v);}
   function clearance(x,z){
+    if(!group.visible||x< -710||x> -450||z< -50||z>135)return -Infinity;
     const [u,v]=local(x,z);
-    if(group.visible&&Math.abs(u)<35&&v>=-54&&v<=1.7){
-      const r=Math.hypot(u/29,(v+26)/22);
-      if(Math.abs(r-1)<.26||Math.abs(u)<1.22&&v>=-43.5&&v<=-8.5)return world.elevation(x,z)+.55;
-    }
-    if(!group.visible||Math.abs(u)>span||v<front||v>back)return -Infinity;
-    if(Math.abs(v-ridge)<.22&&poles.some(x=>Math.abs(x-u)<.23))return base+poleTop+.27;
-    if(Math.abs(v-ridge)<1.18&&Math.abs(u)<13.56)return base+rimH+1.18;
-    return base+roofY(v)+.18;
+    return base+fitted.clearance(u,v);
   }
+  const roofTrees=(world.yellowstone?.structureRoots||[]).filter(([x,z])=>insideInn(x,z)).length;
   return {setEnabled,group,point,base,roofTrees,clearance,meshes:group.children.length,instances:[...rows.values()].reduce((n,r)=>n+r.items.length,0)};
 };

@@ -123,6 +123,21 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
       }
     }
   }
+  // Interlocking fans, dense in the centre with individual overhanging
+  // shoots at the edge. Keep all variants on the existing leaf atlas.
+  function coppice(){
+    for(let j=0;j<16;j++){
+      const a=j*2.39996+rnd()*.34,axis=dir(a),side=dir(a+Math.PI/2);
+      const r=.18+.73*Math.sqrt((j+.5)/16),h=(1.14-r*.5)*(.8+.24*rnd());
+      const start=axis.clone().multiplyScalar(.16*r);start.y=-.07;
+      const tip=axis.clone().multiplyScalar(r);tip.y=h;
+      const fork=start.clone().lerp(tip,.53);
+      const tile=autumn?(j%3===0?3:4):j%3===0?11:5;
+      spray(start,tip,side,.26+.17*rnd(),.11,tile,.58+.18*rnd(),.03);
+      const end=tip.clone().addScaledVector(axis,.25);end.y-=.22;
+      spray(fork,end,side,.18+.13*rnd(),.12,tile,.75+.30*rnd(),.065);
+    }
+  }
   function groundPlant(){
     const grass=['sedge','grass'].includes(form),tile={sedge:10,grass:7,fern:8,heath:6,sapling:9,willow:5}[form];
     const blades=grass?6:form==='sapling'?7:8;
@@ -160,6 +175,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     for(let i=1;i<n-1;i++)indices.push(start+3*n,start+3*n+i,start+3*n+i+1);
   }
   if(form==='fir'||form==='pine')conifer();else if(form==='broad'||form==='shrub')hardwood();
+  else if(form==='coppice')coppice();
   else if(form==='stone'||form==='sandstone')stone();
   else if(['meadow','drymeadow','reeds','heathbed'].includes(form))sward();else groundPlant();
   const g=new T.InstancedBufferGeometry();

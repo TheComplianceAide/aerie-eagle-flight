@@ -40,6 +40,108 @@
     if(settlements.has(region)) await window.prepareParkSettlements(region);
     if(region==='winnipesaukee') await window.prepareLucknowBuildings();
   };
+  // Local landscaping, interpreted from the paths and open ground in each
+  // survey. These are decorative plantings and rails, not surveyed features.
+  // Each run follows x,z pairs, in metres. Keep the fronts of the buildings open.
+  function courtEdges(T,scene,world,parts){
+    const lines=({
+      yellowstone:[
+        ['rail',-524,8,-533,12,-543,12],['pine',-524,10,-534,14,-544,14],
+        ['pine',-620,22,-631,12,-637,1],['dry',-566,-7,-573,-14]],
+      moosehead:[
+        ['picket',-464,1731,-472,1731,-484,1723],['hedge',-464,1733,-473,1733,-485,1725],
+        ['picket',-501,1708,-501,1702,-496,1691],['hedge',-502,1708,-502,1702,-497,1691],
+        ['fern',-473,1710,-481,1716]],
+      swiss:[
+        ['rail',-874,438,-874,428,-870,417,-870,406],['meadow',-872,438,-872,428,-868,417,-868,406],
+        ['meadow',-846,429,-849,422,-853,416,-857,413],['meadow',-836,420,-840,411,-847,404],
+        ['rail',-839,390,-821,379,-809,376],['pine',-838,391,-822,381,-810,378]],
+      surry:[['hedge',1964,4566,1981,4566],['hedge',1996,4566,2006,4566],['hedge',1999,4542,2012,4541]],
+      canyon:[['desert',698,130,718,143,726,151,739,163],['desert',715,107,726,113],['desert',688,155,703,140,717,135,729,148]],
+      labrador:[['fern',-22,1741,-17,1747],['pine',-26,1770,-31,1767,-35,1763],
+        ['fern',-20,1790,-34,1770,-40,1765]],
+      alaska:[['fern',23,1715,35,1717,42,1721],['pine',46,1729,57,1735],
+        ['fern',6,1778,-1,1782,-10,1772,-9,1760],['heath',-5,1756,-1,1758,4,1761],
+        ['fern',3,1740,10,1742,14,1740],['heath',3,1737,-5,1731,-8,1738]],
+      crater:[['rail',-1381,3973,-1380,3986],['pine',-1383,3973,-1382,3984],['fern',-1388,3983,-1395,3978,-1404,3973],
+        ['pine',-1406,4014,-1414,4008,-1420,4004],['fern',-1422,4040,-1430,4027]],
+      yosemite:[['fern',4461,-1335,4449,-1357],['pine',4574,-1370,4593,-1339]],
+      dixville:[['maple',-225,-479,-243,-467,-270,-448]],
+      acadia:[['hedge',-1342,-7450,-1355,-7444,-1366,-7439]],
+      winnipesaukee:[['hedge',-12506,-3500,-12503,-3506,-12497,-3513]],
+      lofoten:[['heath',3000,3589,3008,3575,3019,3563,3023,3556],
+        ['heath',3029,3512,3036,3508,3050,3503,3061,3504,3073,3508]]
+    })[world.region];
+    if(!lines||!world.habitat)return;
+    const group=new T.Group(),wood=[],barriers=[],beds=[];
+    group.name='Lodge grounds and pasture boundaries';
+    // At Mendenhall the regional terrain is below a separate measured
+    // granite shelf. Use the same surface as the building foundations.
+    const floor=parts.visitor?.groundLevel||world.elevation||world.height;
+    const structures=Object.values(parts).filter(p=>p?.clearance);
+    function grade(x,z){
+      const y=floor(x,z);
+      if(!Number.isFinite(y)||world.habitat.wet(x,z,y))return null;
+      if(structures.some(s=>s.clearance(x,z)>y+.22))return null;
+      return y;
+    }
+    const axis=new T.Vector3(1,0,0);
+    function beam(a,b,h,d,tint){
+      const diff=b.clone().sub(a);
+      const m=new T.Matrix4().compose(a.clone().lerp(b,.5),
+        new T.Quaternion().setFromUnitVectors(axis,diff.clone().normalize()),
+        new T.Vector3(diff.length()+.035,h,d));
+      wood.push([m,tint]);
+    }
+    for(const [style,...points] of lines){
+      const picket=style==='picket',fence=style==='rail'||picket;
+      let last=null;
+      for(let j=2;j<points.length;j+=2){
+        const x=points[j-2],z=points[j-1],dx=points[j]-x,dz=points[j+1]-z;
+        const count=Math.ceil(Math.hypot(dx,dz)/(fence?2.7:1.42));
+        for(let k=j===2?0:1;k<=count;k++){
+          const u=x+dx*k/count,v=z+dz*k/count,y=grade(u,v);
+          if(y===null){last=null;continue;}
+          if(!fence){beds.push([style,u,v]);continue;}
+          const tone=picket?0xd6cdb4:0x907050;
+          const point=new T.Vector3(u,y,v),raise=(p,h)=>new T.Vector3(p.x,p.y+h,p.z);
+          beam(raise(point,-.24),raise(point,1.18),.165,.165,tone);
+          barriers.push({a:point,b:point,height:1.20});
+          if(last&&Math.abs(last.y-y)<1.4){
+            for(const h of [.38,.92])beam(raise(last,h),raise(point,h),.15,.10,picket?0xbab59d:0x816048);
+            barriers.push({a:last,b:point,height:picket?1.15:1.02});
+            if(picket){
+              for(let l=1;l<11;l++){
+                const stick=last.clone().lerp(point,l/11);
+                beam(raise(stick,.13),raise(stick,1.12),.11,.11,tone);
+              }
+            }
+          }
+          last=point;
+        }
+      }
+    }
+    if(wood.length){
+      const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.94}),wood.length);
+      mesh.name='Pasture rails and painted pickets';
+      wood.forEach(([m,tint],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,new T.Color(tint).multiplyScalar(.87+.21*Math.sin(i*17)));});
+      mesh.computeBoundingSphere();group.add(mesh);scene.add(group);
+    }
+    const bounds=new T.Box3();
+    for(const {a} of barriers)bounds.expandByPoint(a);
+    bounds.expandByScalar(.18);
+    function clearance(x,z){
+      if(!barriers.length||x<bounds.min.x||z<bounds.min.z||x>bounds.max.x||z>bounds.max.z)return -Infinity;
+      let top=-Infinity;
+      for(const {a,b,height} of barriers){
+        const dx=b.x-a.x,dz=b.z-a.z;
+        const r=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+        if((x-a.x-r*dx)**2+(z-a.z-r*dz)**2<.145**2)top=Math.max(top,a.y+r*(b.y-a.y)+height);
+      }
+      return top;
+    }
+    return {beds,clearance,group,floor};
+  }
   window.installWorldBuildings=async (T,scene,world,renderer)=>{
     const region=world.region, parts={};
     const original=new Map();
@@ -76,6 +178,7 @@
       if(!world.landmarks.some(v=>v.name===name))world.landmarks.push({name,x,z,discoveryRadius:100,approach:[x+85,z-115,x,z,38,0,14]});
     }
     await Promise.all(Object.values(parts).map(p=>p?.ready));
+    parts.grounds=courtEdges(T,scene,world,parts);
     // Remember the geometry installed by each regional builder, including
     // extensions to existing groups. Reuse those meshes for local shadows.
     scene.traverse(o=>{
