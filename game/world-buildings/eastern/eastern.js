@@ -176,14 +176,20 @@
         float fold=1.-smoothstep(.018,.066+footprint.x*.16,joint);
         float strip=1.+.17*cos(metres.x*11.635)-.51*fold;
         vec3 coating=mix(vec3(.82,.74,.67),vec3(.41,.48,.56),smoothstep(.10,.86,diffuseColor.g));
-        vec3 profile=mix(coating*clamp(layer,.12,1.7),vec3(strip),sheet);
+        // Roll-formed steel has a quieter, darker finish than the bright
+        // ortho capture. Fade individual weathered panels before minification.
+        float panel=floor(metres.x/.54+.5);
+        float wear=fract(.75487766*panel+.067*panel*panel)-.5;
+        vec3 zinc=mix(vec3(.68,.74,.76),vec3(.37,.44,.49),smoothstep(.16,.62,diffuseColor.g));
+        zinc*=1.+.35*wear*(1.-smoothstep(.28,.82,footprint.x*.41));
+        vec3 profile=mix(coating*clamp(layer,.12,1.7),zinc*strip,sheet);
         diffuseColor.rgb=(diffuseColor.rgb+vec3(.004))*mix(.70,1.34,relief);
         diffuseColor.rgb*=mix(vec3(1.),profile,reliefScale*(1.-membrane));
         ${reg==='moosehead'?`
         // Separate the white lake glint in the orthophoto from the
         // base finish before the live light adds its own reflection.
-        float glint=smoothstep(.23,.83,dot(diffuseColor.rgb,vec3(.28,.62,.10)));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.57,.60),glint);
+        float glint=smoothstep(.047,.53,dot(diffuseColor.rgb,vec3(.28,.62,.10)));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.32,.37,.42),glint);
         `:''}`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
@@ -235,7 +241,7 @@
           for(let j=1;j<polygon.length-1;j++){const face=[polygon[0],polygon[j],polygon[j+1]];if(Math.abs(area(face))>.003)faces.push(face);}
         }
       }
-      return {planes,height,faces,complete,wallRing,roofRing};
+      return {planes,height,faces,complete,wallRing,roofRing,mono:style===3};
     }
 
     function geometryFor(cell,probe=false){
@@ -260,7 +266,7 @@
             const fallback=r.roofAxes||=(axes(p)),pitch=Math.hypot(normal.x,normal.z);
             // Courses follow each physical roof plane. Metal panels run downslope.
             const tx=pitch>.025?normal.z/pitch:fallback.dx,tz=pitch>.025?-normal.x/pitch:fallback.dz;
-            const finish=shape.includes('flat')?2:shape==='lakeside gable'&&r.rand>.81?1:0;
+            const finish=shape.includes('flat')?2:(r.surveyForm?.mono||shape==='lakeside gable'&&r.rand>.81)?1:0;
             const scale=finish===1?2.65:1.62;
             courses=lifted.map(([x,y,z])=>[((x-r.x)*tx+(z-r.z)*tz)/scale,(-(x-r.x)*tz+(z-r.z)*tx)/(scale*Math.max(.43,normal.y)),finish]);
             add('roof',lifted,0xffffff,uvRoof(r,lifted));courses=null;plates++;
@@ -397,6 +403,20 @@
           }
           if(r.surveyForm){
             const form=r.surveyForm;upperBand=[form.wallRing[i],form.wallRing[(i+1)%p.length]];
+            // The added storey wraps the native roof overhang. Close the
+            // exposed underside back to the original wall, including corners.
+            const framed=form.complete&&dwelling&&!frontProtected&&L>2.4;
+            const ceiling=u=>{const q=P(u,0,0);return form.height([q[0],q[2]]);};
+            if(framed){
+              const underside=h-.14;
+              decorate('solid',[point(a,underside),point(b,underside),P(L,underside,0),P(0,underside,0)],pal.shadow);
+              face('solid',0,L,underside,h+.05,.052,pal.soffit);
+              face('solid',0,L,h+.05,h+.115,.063,pal.lead);
+              for(const u of [0,L-.18]){
+                const top=Math.min(ceiling(u),ceiling(u+.18))-.09;
+                if(top>h+.115)face('solid',u,u+.18,h+.115,top,.068,pal.soffit);
+              }
+            }
             // The virtual form is continuous. Its edge intersections provide true
             // gable and hip returns along this surveyed exterior wall.
             const stations=[0,L];
@@ -407,12 +427,16 @@
             stations.sort((a,b)=>a-b);
             for(let j=0;j+1<stations.length;j++){
               const l=stations[j],rr=stations[j+1];if(rr-l<.015)continue;
-              const height=u=>{const v=P(u,0,0);return form.height([v[0],v[2]]);};
-              const low=h-.14,yl=Math.max(low,height(l)),yr=Math.max(low,height(rr));
+              const low=h-.14,yl=Math.max(low,ceiling(l)),yr=Math.max(low,ceiling(rr));
               const wall=brickFront?'brick':isShake?'shakes':'boards';
               const palette=brickFront?(r.rand>.5?0xf0dfc7:0xe1c5b3):isShake?0xe4d9c4:industrial?(r.rand<.33?0xc0bbae:0xd0cebd):bodyColor;
               if(Math.max(yl,yr)>low+.03)decorate(wall,[P(l,low,.035),P(rr,low,.035),P(rr,yr,.035),P(l,yl,.035)],palette,[[l/2.72,0],[rr/2.72,0],[rr/2.72,(yr-low)/2.72],[l/2.72,(yl-low)/2.72]]);
               decorate('solid',[P(l,yl-.12,.05),P(rr,yr-.12,.05),P(rr,yr+.03,.05),P(l,yl+.03,.05)],pal.soffit);
+              if(framed&&Math.min(yl,yr)>h+.4){
+                decorate('solid',[P(l,yl-.24,.044),P(rr,yr-.24,.044),P(rr,yr-.12,.044),P(l,yl-.12,.044)],pal.shadow);
+                decorate('solid',[P(l,yl-.12,.05),P(rr,yr-.12,.05),P(rr,yr-.12,.099),P(l,yl-.12,.099)],pal.cedar);
+                decorate('solid',[P(l,yl-.12,.099),P(rr,yr-.12,.099),P(rr,yr-.046,.099),P(l,yl-.046,.099)],pal.wood);
+              }
             }
             // An entire additional storey can continue existing registered bay
             // stations. Partial slopes and unfenestrated industrial walls stay closed.
@@ -421,6 +445,31 @@
               const count=Math.min(20,Math.max(1,house?(central?Math.round(L/4.25):Math.floor(L/3.8)):industrial?Math.round(L/4.96):Math.floor(L/3.45)));
               for(let col=0;col<count;col++){
                 const u=(col+.5)*L/count,peak=form.height([a[0]+u*dx,a[1]+u*dz]);
+                if(framed){
+                  // Fit the head and both jambs below the actual pitch. A
+                  // clerestory can fit at the low end of a mono-pitch roof.
+                  const short=ceiling(u)-h<2.45;
+                  const width=Math.min(short?1.17:1.76,L/count*.52),half=width*.5;
+                  const room=Math.min(ceiling(u-half-.14),ceiling(u+half+.14));
+                  const sill=h+(short?.36:.55),span=Math.min(1.83,room-sill-.43);
+                  if(span<.73)continue;
+                  const head=sill+span;
+                  light(u,sill+span/2,width,span,col+9);
+                  face('solid',u-.036,u+.036,sill+.07,head-.07,.078,0xdbcdb7);
+                  const rail=head-span*.35;
+                  face('solid',u-half+.08,u+half-.08,rail-.038,rail+.038,.079,pal.soffit);
+                  face('solid',u-half-.08,u+half+.08,head,head+.104,.089,pal.soffit);
+                  if(span>1.18&&L/count>width+1.46){
+                    const shade=rand>.6?0x435559:0x645142;
+                    for(const sign of [-1,1]){
+                      const middle=u+sign*(half+.33);
+                      face('timber',middle-.22,middle+.22,sill,head,.061,shade);
+                      for(const y of [sill+.14,head-.24])
+                        face('solid',middle-.22,middle+.22,y,y+.098,.086,0x625b4a);
+                    }
+                  }
+                  continue;
+                }
                 if(peak-h<2.60||industrial&&((col+Math.round(rand*12))%9===0))continue;
                 const width=Math.min(industrial?1.75:1.33,L/count*.47),cy=h+1.36;
                 light(u,cy,width,1.47,col+9);
@@ -448,7 +497,15 @@
           if(!r.surveyForm?.complete&&gabled&&dwelling&&p.length===4&&L<Math.max(...frontRun)*.88&&r.rise>.58&&L>=3.5){
             const rise=r.rise,top=h+rise,mid=L*.5,shade=rand>.49?0xc6bba2:bodyColor;
             decorate(isShake?'shakes':'boards',[P(0,h-.08,.041),P(L,h-.08,.041),P(mid,top-.075,.041)],shade,[[0,0],[L/2.72,0],[mid/2.72,rise/2.72]]);
-            for(const u of [0,L])decorate('solid',[P(u,h-.16,.115),P(mid,top-.16,.115),P(mid,top+.075,.115),P(u,h+.075,.115)],0xd3cab4);
+            for(const u of [0,L]){
+              decorate('solid',[P(u,h-.16,.115),P(mid,top-.16,.115),P(mid,top+.075,.115),P(u,h+.075,.115)],0xd3cab4);
+              if(shape==='lakeside gable'&&L>5.3){
+                // Return the gable trim to the outermost pitch, inside the
+                // 38 cm native overhang. Expose its shaded underside in a bank.
+                decorate('solid',[P(u,h-.16,.04),P(mid,top-.16,.04),P(mid,top-.16,.35),P(u,h-.16,.35)],pal.shadow);
+                decorate('solid',[P(u,h-.16,.35),P(mid,top-.16,.35),P(mid,top+.05,.35),P(u,h+.05,.35)],pal.soffit);
+              }
+            }
             if(rise>1.65&&L>5.3){const y=h+rise*.41,w=Math.min(.6,L*.065);face('solid',mid-w,mid+w,y-.26,y+.38,.085,0xacaa98);
               face('solid',mid-w+.08,mid+w-.08,y-.20,y+.30,.109,0x676b60);for(let j=0;j<3;j++)face('solid',mid-w+.07,mid+w-.07,y-.13+j*.13,y-.09+j*.13,.13,0xa9aa99);}
           }
@@ -459,13 +516,17 @@
             // Physical reveal between the exterior casing and the inset reflective glass.
             // The native sash stays in front of the glazing where its trim is built in 3D.
             const left=u-hal+w*.106,right=u+hal-w*.108,low=t0+hh*.107,high=t1-hh*.097;
-            const rebate=.082,casing=.204;
+            // Only eleven centimetres separate a surveyed upper wall and
+            // its drip line. Keep the sill under the registered roof outline.
+            const upper=upperBand&&r.surveyForm.complete&&dwelling;
+            const rebate=upper?.046:.082,casing=upper?.073:.204,sillLip=upper?.103:.30;
+            const sillBack=upper?t0:t0-.07,sillFront=upper?t0-.025:t0-.07;
             face('glass',left,right,low,high,rebate,0x465454);
             for(const side of [left,right])decorate('solid',[P(side,low,rebate),P(side,high,rebate),P(side,high,casing),P(side,low,casing)],0xb7aa91);
             decorate('solid',[P(left,high,rebate),P(right,high,rebate),P(right,high,casing),P(left,high,casing)],0x888474);
             quad('panes',u-hal,u+hal,t0,t1,casing,0xf2efe5,[[l,bot],[rgt,bot],[rgt,t],[l,t]]);
-            decorate('solid',[P(u-hal-.09,t0-.07,.08),P(u+hal+.09,t0-.07,.08),P(u+hal+.09,t0-.07,.30),P(u-hal-.09,t0-.07,.30)],0xcfbf9e);
-            face('solid',u-hal-.09,u+hal+.09,t0-.14,t0-.07,.30,0x9b9685);r.windowLights=(r.windowLights||0)+1;
+            decorate('solid',[P(u-hal-.09,sillBack,rebate),P(u+hal+.09,sillBack,rebate),P(u+hal+.09,sillFront,sillLip),P(u-hal-.09,sillFront,sillLip)],0xcfbf9e);
+            face('solid',u-hal-.09,u+hal+.09,sillFront-(upper?.084:.07),sillFront,sillLip,0x9b9685);r.windowLights=(r.windowLights||0)+1;
           }
           if(!lakeProtected&&L>=4&&!frontProtected){
             if(brickFront&&H>5.4){const levels=Math.max(1,Math.round((H-3.2)/3.05)),stride=(H-3.55)/levels,count=Math.max(2,Math.round(L/3.24));
@@ -507,6 +568,24 @@
                 for(const v of [x1-margin,x2+margin])decorate('solid',[P(v,edge-.10,fore+.045),P(u,peak-.10,fore+.045),P(u,peak+.045,fore+.045),P(v,edge+.045,fore+.045)],0xe5dcc7);
               }else{decorate('solid',[P(x1-margin,peak,back),P(x2+margin,peak,back),P(x2+margin,edge,fore),P(x1-margin,edge,fore)],shade);for(const v of [x1-margin,x2+margin])decorate('solid',[P(v,edge,back),P(v,edge,fore),P(v,peak,back)],0xd4c8ae);}
               face('solid',x1-margin,x2+margin,edge-.15,edge+.015,fore,0xdad2be);
+              // Fit a glazed upper door panel and paired braces to the
+              // existing entry. All pieces sit under the registered canopy.
+              const threshold=lakeDeck?base:low;
+              const glassLo=threshold+1.08,glassHi=threshold+1.79;
+              face('solid',u-.361,u+.361,glassLo-.074,glassHi+.074,.225,pal.wood);
+              face('glass',u-.298,u+.298,glassLo,glassHi,.24,0x374a4a);
+              face('solid',u-.027,u+.027,glassLo,glassHi,.256,pal.soffit);
+              const depth=lakeDeck?1.62:deep-.08;
+              if(!lakeDeck){
+                face('solid',x1,x2,edge-.17,edge,depth+.08,pal.soffit);
+                decorate('solid',[P(x1,edge-.17,depth-.08),P(x2,edge-.17,depth-.08),P(x2,edge-.17,depth+.08),P(x1,edge-.17,depth+.08)],pal.shadow);
+              }
+              for(const end of [-1,1]){
+                const post=end===-1?x1+.17:x2-.17,inner=post-end*.51;
+                for(const v of [depth-.072,depth+.072])
+                  decorate('solid',[P(post,edge-.74,v),P(inner,edge-.17,v),P(inner,edge-.036,v),P(post,edge-.52,v)],pal.wood);
+                decorate('solid',[P(post,edge-.74,depth-.072),P(inner,edge-.17,depth-.072),P(inner,edge-.17,depth+.072),P(post,edge-.74,depth+.072)],pal.shadow);
+              }
               if(!lakeDeck){const dw=.53;face('solid',u-dw-.13,u+dw+.13,low,low+2.02,.11,0xd6cfb9);face('timber',u-dw,u+dw,low+.03,low+1.94,.15,rand>.5?0x4f5c53:0x845c48);
                 const st=Math.max(base-.3,Math.min(base+.03,ground(P(u,base,deep+.52)[0],P(u,base,deep+.52)[2])));
                 decorate('stone',[P(u-.79,st+.08,deep),P(u+.79,st+.08,deep),P(u+.79,st+.08,deep+.58),P(u-.79,st+.08,deep+.58)],0xbcb7a3);}

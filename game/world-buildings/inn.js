@@ -152,6 +152,19 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     for(const [v1,h1,v2,h2] of [[front,eave,ridge,peak],[ridge,peak,back,eave]]){
       beam(p(x,h1,v1),p(x,h2,v2),.20,logDark);
     }
+    // The gable ends are in permanent shade on the approach. Fit the
+    // courses between the two roof slopes, leaving the window bands clear.
+    const outside=x+Math.sign(x)*.086;
+    for(let j=0;j<46;j++){
+      const h=eave+.28+j*.414,f=(h+.20-eave)/(peak-eave);
+      if([12.9,16.6,20.8].some(level=>Math.abs(level-h)<.91))continue;
+      const left=front+(ridge-front)*f,right=back+(ridge-back)*f;
+      if(right-left>.46)beam(p(outside,h,left),p(outside,h,right),.137,logLight,.87+.11*Math.cos(j*17));
+    }
+    for(const h of [12.9,16.6,20.8]){
+      const half=9-(h-7)*.47;
+      for(const y of [h-.86,h+.84])beam(p(outside,y,ridge-half-.74),p(outside,y,ridge+half+.74),.135,trim);
+    }
     for(const h of [4.8,8.7,12.9,16.6,20.8]){const range=Math.max(1,9-(h-7)*.47);
       for(let v=ridge-range;v<=ridge+range+.1;v+=2.6){block(x+(x<0?-.04:.04),h,v,.12,1.5,1.20,trim);block(x+(x<0?-.12:.12),h,v,.055,1.25,.97,glass);}}
   }
@@ -233,6 +246,30 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     block(x,3.28,1.45,.43,.53,.43,lantern);
     for(const h of [2.99,3.57])block(x,h,1.45,.56,.08,.56,metal);
   }
+  // Reconstruct shaded brackets tucked against the upper porch posts.
+  // Keep the fittings inside the existing roof and rail envelope.
+  for(const x of [-12.7,-6.4,0,6.4,12.7]){
+    beam(p(x,7.38,5.1),p(x,7.38,4.40),.051,metal);
+    beam(p(x,7.38,4.40),p(x,7.10,4.40),.041,metal);
+    block(x,6.93,4.40,.29,.38,.29,lantern);
+    for(const h of [6.73,7.13])block(x,h,4.40,.40,.065,.40,metal);
+  }
+  // Keep both lights of each dormer together. The photographed leadwork
+  // interrupts the warm fabric behind the pane as the viewing angle changes.
+  sash.customProgramCacheKey=()=> 'faithful-upper-sashes';
+  sash.onBeforeCompile=shader=>{
+    const bridge='varying vec3 innBay;\n';
+    shader.vertexShader=bridge+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ninnBay=position;');
+    shader.fragmentShader=bridge+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      #include <opaque_fragment>
+      vec2 bay=${windowImage?'vMapUv':'vec2(.5)'};
+      float light=step(-.12,cos(3.14*floor(innBay.x/4.8+.5)+floor(innBay.z)));
+      float rim=min(min(bay.x,1.-bay.x),min(bay.y,1.-bay.y));
+      float bars=1.-smoothstep(.085,.19,diffuseColor.g);
+      float fabric=.65+.35*smoothstep(.06,.37,rim);
+      gl_FragColor.rgb+=vec3(1.83,.54,.086)*fabric*bars*light*smoothstep(0.,.055,rim);`);
+  };
   // A paved drive passes between the piers. Its diffuse tone darkens below
   // the deck so that the porte-cochère reads as a sheltered entrance.
   const pavement=material(0x918776),covered=material(0x5d584d);
@@ -304,7 +341,7 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const z=-43.5+i*1.94;
     sheet(pointOnGrade(-1.2,z,.42),pointOnGrade(1.2,z,.42),pointOnGrade(1.2,z+1.93,.42),pointOnGrade(-1.2,z+1.93,.42),curb);
   }
-  for(const mat of [planks,logLight,logDark,log,stone,trim,metal,covered,pavement,lantern]){
+  for(const mat of [photographedRoof,siding,planks,logLight,logDark,log,stone,trim,metal,covered,pavement,lantern]){
     mat.customProgramCacheKey=()=>mat===lantern?'faithful-lantern':'faithful-covered-drive';
     mat.onBeforeCompile=shader=>{
       const bridge='varying highp vec3 porchPoint;\n';
@@ -322,6 +359,15 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
         float falloff=pool/(.76+dot(lightOffset,lightOffset));
         float ceiling=1.-smoothstep(3.98,4.38,porchPoint.y);
         gl_FragColor.rgb+=diffuseColor.rgb*vec3(13.,4.52,1.04)*falloff*ceiling;
+        float bracket=6.35*clamp(floor(porchPoint.x/6.35+.5),-2.,2.);
+        vec3 upper=porchPoint-vec3(bracket,6.93,4.40);
+        float beam=(1.-smoothstep(2.1,5.6,length(upper)))/(.65+dot(upper,upper));
+        gl_FragColor.rgb+=diffuseColor.rgb*vec3(10.8,3.83,.69)*beam;
+        // Soft light reflected up from the courtyard reveals the shadowed
+        // gable. Its contribution follows the wall instead of the viewer.
+        float gable=(1.-smoothstep(.24,.88,abs(abs(porchPoint.x)-15.)))*
+          smoothstep(7.3,10.,porchPoint.y)*smoothstep(4.5,7.,porchPoint.z);
+        gl_FragColor.rgb+=vec3(.39,.43,.53)*diffuseColor.rgb*gable;
         ${mat===lantern?'gl_FragColor.rgb+=vec3(2.,.59,.067);':''}`);
     };
   }

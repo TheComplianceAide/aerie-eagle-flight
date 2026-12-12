@@ -402,6 +402,109 @@
     for(const [u,v,rad] of [[-7.62,-2.47,1.20],[-7.78,.22,1.18],[-7.66,2.78,1.17],[-10.73,-1.57,1.23],[-10.63,1.67,1.23]])table(u,v,rad);
   }
 
+  // Project the occupied ground-floor windows onto the same photograph as
+  // the pavement. The light travels away from its own wall, with a narrow
+  // sill shadow, a soft jamb shadow and a small pool of reflected light.
+  // The second channel carries signed distance to the nearest curb. The
+  // pavement and light pools consequently stay on the same terrain triangles.
+  function shopLights(T,ground,[west,north,east,south],lamp){
+    const w=Math.min(2048,Math.ceil((east-west)*1.6));
+    const h=Math.ceil((south-north)*w/(east-west));
+    const cells=new Uint8Array(w*h*2),sx=w/(east-west),sz=h/(south-north);
+    const spill=new T.DataTexture(cells,w,h,T.RGFormat);
+    spill.generateMipmaps=true;spill.minFilter=T.LinearMipmapLinearFilter;
+    spill.magFilter=T.LinearFilter;spill.needsUpdate=true;
+    const m=ground.material;
+    // Expose the map to the normal material disposal path.
+    m.emissiveMap=spill;
+    m.customProgramCacheKey=()=> 'bar-harbor-pavement';
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        vec2 street=texture2D(emissiveMap,vEmissiveMapUv).rg;
+        float pane=street.r;
+        float curb=3.-9.*street.g;
+        float edge=max(.16,.52*fwidth(curb));
+        float walk=smoothstep(-edge,edge,curb);
+        float lip=1.-smoothstep(.05,.18+edge,abs(curb));
+        float grit=dot(diffuseColor.rgb,vec3(.28,.63,.09));
+        vec3 paving=mix(vec3(.073,.071,.074),vec3(.265,.235,.197),walk)+lip*.14;
+        float strength=(1.-smoothstep(1.75,2.78,curb))*(1.-smoothstep(100.,235.,vViewPosition.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,paving*(.83+clamp(grit,.0,.35)),strength);
+        vec3 stone=clamp(diffuseColor.rgb,vec3(.025),vec3(.45));
+        totalEmissiveRadiance+=vec3(.83,.385,.116)*pane*pane*(.13+1.62*stone);
+        totalEmissiveRadiance+=strength*paving*vec3(.028,.034,.061);
+      `);
+    };
+    // Centre lines traced on the district orthophoto. The widths, sidewalk
+    // finish and alternating lantern locations are reconstructions. Leave
+    // the hotel's own approach and its five fixtures to the hotel model.
+    const routes=[
+      [4.6,[-1510,-7385],[-1427,-7413],[-1416.9,-7418.3]],
+      [4.6,[-1357,-7434.4],[-1310,-7453],[-1278,-7462]],
+      [4.1,[-1287,-7513],[-1278,-7462],[-1267,-7410],[-1259,-7371],[-1245,-7304],[-1237,-7260]],
+      [3.4,[-1295,-7407],[-1267,-7410],[-1221,-7419]],
+      [3.2,[-1324,-7352],[-1259,-7371]],
+      [2.3,[-1370,-7301],[-1325,-7311],[-1245,-7304]],
+      [2.1,[-1438,-7439],[-1427,-7413],[-1410,-7352],[-1396,-7304]],
+      [1.9,[-1357,-7434.4],[-1350,-7407],[-1340,-7395],[-1336,-7372]]
+    ];
+    const locations=[];
+    for(const [width,...points] of routes){
+      let next=10,side=1;
+      for(let k=1;k<points.length;k++){
+        const [a,b]=points[k-1],[c,d]=points[k],L=Math.hypot(c-a,d-b),dx=(c-a)/L,dz=(d-b)/L;
+        const pad=width+3;
+        const x1=Math.min(w-1,(Math.max(a,c)+pad-west)*sx),z1=Math.min(h-1,(south-Math.min(b,d)+pad)*sz);
+        for(let j=Math.max(0,Math.floor((south-Math.max(b,d)-pad)*sz));j<=z1;j++){
+          for(let i=Math.max(0,Math.floor((Math.min(a,c)-pad-west)*sx));i<=x1;i++){
+            const x=west+(i+.5)/sx,z=south-(j+.5)/sz;
+            const u=Math.max(0,Math.min(L,(x-a)*dx+(z-b)*dz));
+            const rim=Math.hypot(x-a-u*dx,z-b-u*dz)-width;
+            if(rim>=3||footprint('acadia',x,z))continue;
+            const index=2*(j*w+i)+1;
+            cells[index]=Math.max(cells[index],Math.round(255*(3-rim)/9));
+          }
+        }
+        for(;next<L;next+=width>3?20:25,side=-side){
+          const x=a+dx*next-dz*side*(width+.74),z=b+dz*next+dx*side*(width+.74);
+          locations.push([x,z]);
+        }
+        next-=L;
+      }
+    }
+    const placed=[];
+    for(const [x,z] of locations){
+      const u=(x-west)*sx-.5,v=(south-z)*sz-.5;
+      // Suppress posts in crossings, within porch setbacks and beside a
+      // fixture already placed from the other leg of a junction.
+      if(cells[2*(Math.round(v)*w+Math.round(u))+1]>87||placed.some(p=>Math.hypot(x-p[0],z-p[1])<12))continue;
+      if([0,-1.6,1.6].some(a=>[0,-1.6,1.6].some(b=>footprint('acadia',x+a,z+b))))continue;
+      placed.push([x,z]);lamp(x,z);
+      for(let j=Math.ceil(v-15*sz);j<=v+15*sz;j++)for(let i=Math.ceil(u-15*sx);i<=u+15*sx;i++){
+        const r2=((i-u)/sx)**2+((j-v)/sz)**2;
+        if(r2>=225)continue;
+        const index=2*(j*w+i),pool=(1-r2/225)**2/(1+r2/16);
+        cells[index]=Math.min(255,Math.hypot(cells[index],257*Math.sqrt(pool)));
+      }
+    }
+    return ([cx,,cz],nx,nz,half,shop)=>{
+      const reach=shop?10:7,rx=reach*sx,rz=reach*sz;
+      const u=(cx-west)*sx-.5,v=(south-cz)*sz-.5;
+      const endX=Math.min(w-1,u+rx),endZ=Math.min(h-1,v+rz);
+      for(let j=Math.max(0,Math.ceil(v-rz));j<=endZ;j++){
+        for(let i=Math.max(0,Math.ceil(u-rx));i<=endX;i++){
+          const x=(i-u)/sx,z=(v-j)/sz,depth=x*nx+z*nz;
+          if(depth<0||depth>=reach)continue;
+          const lateral=Math.abs(x*nz-z*nx),side=half+.28*depth;
+          if(lateral>side*1.8)continue;
+          const jamb=1-T.MathUtils.smoothstep(lateral,side*.6,side*1.8);
+          const beam=(.19+.81*T.MathUtils.smoothstep(depth,.22,.97))*(1-depth/reach)**2;
+          const index=2*(j*w+i);
+          cells[index]=Math.min(255,Math.hypot(cells[index],(shop?280:191)*Math.sqrt(beam*jamb)));
+        }
+      }
+    };
+  }
   window.installParkSettlements=async function(T,scene,world){
     const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,stacks:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
@@ -480,6 +583,7 @@
       // The emission atlas shares the daylight atlas’s sash and mullion outlines.
       // Only glass transmits light. Wood trim continues to receive the night lighting.
       const emission=await new T.TextureLoader().loadAsync(resolve('acadia-lit-panes.webp'));
+      solid.lantern=new T.MeshBasicMaterial({color:0xffdfaa,side:T.DoubleSide});
       emission.colorSpace=T.SRGBColorSpace;emission.anisotropy=4;
       solid.warm=new T.MeshStandardMaterial({map:paneMap,emissive:0xffffff,emissiveMap:emission,
         emissiveIntensity:.94,roughness:.40,side:T.DoubleSide});
@@ -503,9 +607,39 @@
       groundGeo.setAttribute('uv',new T.Float32BufferAttribute(groundUv,2));groundGeo.setAttribute('color',new T.Float32BufferAttribute(groundColors,4));
       groundGeo.setIndex(groundIndex);groundGeo.computeVertexNormals();
       const ground=new T.Mesh(groundGeo,new T.MeshLambertMaterial({map:ortho,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-      ground.name=site.name+' · mapped streets and building grounds';ground.renderOrder=-1;root.add(ground);
+      ground.name=site.name+' · mapped streets and building grounds';// The near-ground grass layer draws at order 1. Keep the recorded
+      // streets above it, while retaining the survey depth test.
+      ground.renderOrder=reg==='acadia'?2:-1;root.add(ground);
       const cells=new Map();
       function bucket(cx,cz,mat){const k=Math.floor(cx/130)+','+Math.floor(cz/130)+','+mat;if(!cells.has(k))cells.set(k,{mat,p:[],c:[],u:[]});return cells.get(k);}
+      // Interpolate on the same diagonal as the photographed ground above.
+      const mappedGround=(x,z)=>{
+        const u=(x-l)*(cols-1)/(r-l),v=(z-t)*(rows-1)/(b-t),i=Math.max(0,Math.min(cols-2,Math.floor(u))),j=Math.max(0,Math.min(rows-2,Math.floor(v))),s=u-i,h=v-j;
+        const Y=(ii,jj)=>groundPositions[3*(jj*cols+ii)+1];
+        return s+h<=1?Y(i,j)*(1-s-h)+Y(i+1,j)*s+Y(i,j+1)*h:Y(i+1,j+1)*(s+h-1)+Y(i,j+1)*(1-s)+Y(i+1,j)*(1-h);
+      };
+      function lantern(x,z){
+        const base=mappedGround(x,z),ring=(h,r)=>[[-r,-r],[-r,r],[r,r],[r,-r]].map(([a,b])=>[x+a,base+h,z+b]);
+        const post=bucket(x,z,'paint'),bulb=bucket(x,z,'lantern');
+        function quad(target,p){
+          for(const k of [0,1,2,0,2,3]){
+            target.p.push(...p[k]);target.c.push(.041,.037,.032);target.u.push(0,0);
+          }
+        }
+        // Low cast-iron base, shaft, tapered glass, cap and finial.
+        let bottom=ring(-.26,.20);
+        for(const [y,r] of [[.38,.20],[.62,.081],[3.32,.061],[3.43,.23],[3.96,.285],[4.02,.36],[4.23,.069]]){
+          const top=ring(y,r);
+          for(let i=0;i<4;i++){
+            const j=(i+1)%4;
+            quad(y===3.96?bulb:post,[bottom[i],bottom[j],top[j],top[i]]);
+          }
+          bottom=top;
+        }
+        quad(post,bottom);
+        indexCover(ring(4.23,.36));stats.curbLamps=(stats.curbLamps||0)+1;
+      }
+      const spill=reg==='acadia'?shopLights(T,ground,site.bounds,lantern):null;
       for(const rec of site.records){
         const ring=rec.r, edges=ring.map((p,i)=>[length(p,ring[(i+1)%ring.length]),p,ring[(i+1)%ring.length]]).sort((a,b)=>b[0]-a[0]);
         const [long,A,B]=edges[0];if(long<.25)continue;
@@ -586,11 +720,6 @@
           stats.parishChurches=1;stats.buildings++;continue;
         }
         if(reg==='swiss'&&survey&&(rec.i==='228155958'||rec.i==='228155965')){
-          const mappedGround=(x,z)=>{
-            const u=(x-l)*(cols-1)/(r-l),v=(z-t)*(rows-1)/(b-t),i=Math.max(0,Math.min(cols-2,Math.floor(u))),j=Math.max(0,Math.min(rows-2,Math.floor(v))),s=u-i,h=v-j;
-            const Y=(ii,jj)=>groundPositions[3*(jj*cols+ii)+1];
-            return s+h<=1?Y(i,j)*(1-s-h)+Y(i+1,j)*s+Y(i,j+1)*h:Y(i+1,j+1)*(s+h-1)+Y(i,j+1)*(1-s)+Y(i+1,j)*(1-h);
-          };
           underbargli(floor,rec,survey,world,face,indexCover,mappedGround);roofProfiles.set(rec,survey.height);
           stats.underbargli=(stats.underbargli||0)+1;stats.buildings++;continue;
         }
@@ -707,6 +836,7 @@
               }
             }else{
               const warm=reg==='acadia'&&(id+row*3+k*7)%11<3;
+              if(warm&&row===0)spill(P(u,bot,.11),ex,ez,half,storefront);
               const light=(id+k*3+row*5+i)%16,c=light%4,r=Math.floor(light/4);
               const pu=(u0,v0)=>[(c+.035+.93*u0)/4,1-(r+.035+.93*(1-v0))/4];
               const frame=[P(u-half,bot,.11),P(u+half,bot,.11),P(u+half,top,.11),P(u-half,top,.11)];

@@ -40,9 +40,9 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     const uv=[[0,0],[len*.62,0],[len*.62,.78],[0,.78]];
     for(const [a,b,c,d] of [[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0],[4,7,6,5]])face(m,[corners[a],corners[b],corners[c],corners[d]],tint,uv);
   }
-  function wallFrame(a,b,cx,cz){
+  function wallFrame(a,b,cx,cz,winding=0){
     const L=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
-    let nx=uz,nz=-ux;if((mx-cx)*nx+(mz-cz)*nz<0){nx=-nx;nz=-nz;}
+    let nx=uz,nz=-ux;if((winding||((mx-cx)*nx+(mz-cz)*nz))<0){nx=-nx;nz=-nz;}
     return {L,ux,uz,nx,nz,pt:(s,y,d=0)=>[a[0]+s*ux+d*nx,y,a[1]+s*uz+d*nz]};
   }
   function panel(m,F,s,y,w,h,d,tint){
@@ -542,6 +542,27 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
     // Sakrisøya is a separate islet between Reine and Hamnøy. The sector was empty in 0.39.
     // Its footprint and dock database is independent from the 239 native Reine buildings.
     const islandTiles = mat({map:sakrisMap,roughness:.88});
+    // Keep a continuous metre scale from sill to ridge, even on a stepped
+    // gable. Mirror inside the ochre half of the atlas and derive the mip
+    // footprint before folding to avoid bright seams on oblique approaches.
+    islandTiles.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        vec2 timber=vMapUv/vec2(2.30,3.12), span=vec2(.476,.958);
+        vec2 boardUV=vec2(.012,.020)+span*(1.-abs(mod(timber,2.)-1.));
+        vec3 pigment=textureGrad(map,boardUV,span*dFdx(timber),span*dFdy(timber)).rgb;
+        float dry=smoothstep(.0,.62,vMapUv.y);
+        diffuseColor.rgb*=pigment*mix(vec3(.48,.43,.39),vec3(1.),dry);
+      `);
+    };
+    islandTiles.customProgramCacheKey=()=>'sakris-vertical-boards';
+    // Adjacent cabins share some surveyed edges. Their exposed upper walls
+    // remain visible, but there is no room for projecting trim between them.
+    const joints=new Set(),shared=new Set(),edgeKey=(a,b)=>[a.join(','),b.join(',')].sort().join('/');
+    for(const {ring} of island.buildings)ring.forEach((p,j)=>{
+      const key=edgeKey(p,ring[(j+1)%ring.length]);
+      if(joints.has(key))shared.add(key);
+      joints.add(key);
+    });
     const obstacleCells=new Map();let surfaceCount=0;
     function registerIslandSurface(a,b,c) {
       const ax=b[0]-a[0],az=b[2]-a[2],bx=c[0]-a[0],bz=c[2]-a[2],det=ax*bz-az*bx;
@@ -628,7 +649,12 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         for(const ix of T.ShapeUtils.triangulateShape(p.map(v=>new T.Vector2(...v)),[]))triangles.push(ix.map(j=>[p[j][0],camber(...p[j]),p[j][1]]));
       }
       const ceiling=b.mesh?(x,z)=>roofAtEdge(triangles,x,z,camber):camber;
-      const fs=ring.map((a,j)=>wallFrame(a,ring[(j+1)%ring.length],cx,cz));
+      // Concave cabin returns can face the footprint centre. Use ring
+      // winding so the windows and boarding still face out on those walls.
+      const winding=isCabin?Math.sign(ring.reduce((s,[x,z],j)=>{
+        const [X,Z]=ring[(j+1)%ring.length];return s+x*Z-z*X;
+      },0)):0;
+      const fs=ring.map((a,j)=>wallFrame(a,ring[(j+1)%ring.length],cx,cz,winding));
       // The four short shore buildings have recorded footprints but no
       // individual cladding survey. Use traditional boathouse colours and
       // inset pile foundations rather than a stone wall down to the seabed.
@@ -656,12 +682,24 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       for(let j=0;j<fs.length;j++){
         const f=fs[j];if(f.L<.12)continue;
         const n=Math.max(1,Math.ceil(f.L/1.3)),postShade=0x745943;
-        for(let k=0;k<n;k++){
-          const u=f.L*k/n,v=f.L*(k+1)/n,a=f.pt(u,0),c=f.pt(v,0),ha=ceiling(a[0],a[2]),hb=ceiling(c[0],c[2]);
+        const party=isCabin&&shared.has(edgeKey(ring[j],ring[(j+1)%ring.length]));
+        const phase=((b.id+13*j)%37)*.213;
+        const stations=Array.from({length:n+1},(_,k)=>f.L*k/n);
+        if(isCabin&&!b.mesh){
+          // Meet the fitted ridge exactly, including a peak between samples.
+          const gradient=f.ux*nx+f.uz*nz;
+          if(Math.abs(gradient)>.0001){
+            const peak=((rx-ring[j][0])*nx+(rz-ring[j][1])*nz)/gradient;
+            if(peak>0&&peak<f.L&&stations.every(t=>Math.abs(t-peak)>.005)){
+              stations.splice(Math.ceil(peak*n/f.L),0,peak);
+            }
+          }
+        }
+        for(let k=0;k<stations.length-1;k++){
+          const u=stations[k],v=stations[k+1],a=f.pt(u,0),c=f.pt(v,0),ha=ceiling(a[0],a[2]),hb=ceiling(c[0],c[2]);
           const points=[f.pt(u,floor),f.pt(v,floor),f.pt(v,hb),f.pt(u,ha)];
           if(isCabin){
-            const tileSlice=(u,v)=>[(.008+.480*u),.012+.972*v];
-            face(islandTiles,points,cabinPaint[i%4],[tileSlice(0,0),tileSlice(1,0),tileSlice(1,1),tileSlice(0,1)]);
+            face(islandTiles,points,cabinPaint[i%4],[[u+phase,0],[v+phase,0],[v+phase,hb-floor],[u+phase,ha-floor]]);
           }else{
             const woodTint=shedPaint||(work?(i%2?0xa76145:0xa9a49a):[0xe1d9c4,0xcbc7b4,0xe5dfce][i%3]);
             face(woodBoards,points,woodTint,[[0,0],[(v-u)*.45,0],[(v-u)*.45,(hb-floor)*.42],[0,(ha-floor)*.42]]);
@@ -683,8 +721,8 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           }
           plank(woodBoards,f.pt(0,floor-.11),f.pt(f.L,floor-.11),.23,.26,0x856846);
         }
-        if(f.L<2.65)continue;
-        const count=Math.max(1,Math.floor(f.L/(work?5.0:2.95))),h=b.eave-floor,W=isCabin?.87:1.04,H=isCabin?.98:1.15;
+        if(party||f.L<(isCabin?1.65:2.65))continue;
+        const count=Math.max(1,Math.floor(f.L/(work?5.0:2.95))),h=b.eave-floor,W=isCabin?Math.min(.98,f.L*.37):1.04,H=isCabin?1.09:1.15;
         if(shedPaint&&h>.45){
           const cap=0xebe4d2;
           for(const u of [.09,f.L-.09])bar(paint,f,u,floor,.18,h-.10,.014,.076,cap);
@@ -711,8 +749,24 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           }
         }
         if(isCabin&&h>.45){
+          // The lap strips sit behind the existing window rebates and below
+          // the eaves. Their three upright faces have no horizontal flight
+          // surface. Use the actual sloping top on both sides of each strip.
+          const bays=Math.max(2,Math.round(f.L/.315));
+          const upper=u=>{const p=f.pt(u,0);return ceiling(p[0],p[2])-.12;};
+          for(let t=1;t<bays;t++){
+            const u=t*f.L/bays,left=u-.034,right=u+.034,lo=floor+.055;
+            const a=upper(left),c=upper(right);
+            const strip=(s,y,d,U,Y,D,shade)=>face(islandTiles,
+              [f.pt(s,lo,d),f.pt(U,lo,D),f.pt(U,Y,D),f.pt(s,y,d)],shade,
+              [[s+phase,.055],[U+phase,.055],[U+phase,Y-floor],[s+phase,y-floor]]);
+            strip(left,a,0,left,a,.036,0x9d866a);
+            strip(left,a,.036,right,c,.036,[0xfaecd8,0xf0d8b6,0xffeed5][(t+i)%3]);
+            strip(right,c,.036,right,c,0,0x9d866a);
+          }
           for(const u of [.08,f.L-.08])bar(paint,f,u,floor,.16,h-.14,.012,.054,trim);
           bar(woodBoards,f,f.L/2,floor-.045,f.L,.14,.008,.052,0x614735);
+          if(h>4.33)bar(paint,f,f.L/2,floor+2.44,f.L,.115,.034,.056,trim);
           const mid=f.pt(f.L/2,0),rise=ceiling(mid[0],mid[2])-b.eave;
           if(j!==front&&rise>1.15&&f.L>4.3)fitting(f,f.L/2,b.eave+.04,.62,Math.min(.78,rise-.37),trim,{deep:true});
           if(rise<.14&&f.L>4){
@@ -740,8 +794,10 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         }
         for(let k=0;k<count;k++){
           const u=(k+.5)*f.L/count;
-          if(j===front&&k===Math.floor(count/2)){door(f,u,floor+.01,work?Math.min(3.3,.58*f.L):.91,Math.min(work?2.78:1.98,h-.1),trim,work);continue;}
-          if(h>1.7)fitting(f,u,floor+.67,W,Math.min(H,h-.83),trim);
+          if(j===front&&k===Math.floor(count/2)){
+            door(f,u,floor+.01,work?Math.min(3.3,.58*f.L):.91,Math.min(work?2.78:1.98,h-.1),trim,work);
+            if(!isCabin)continue;
+          }else if(h>1.7)fitting(f,u,floor+.67,W,Math.min(H,h-.83),trim);
           if(h>4.33)fitting(f,u,floor+2.96,W,Math.min(1.08,h-3.13),trim);
         }
         if(isCabin&&j===front){
