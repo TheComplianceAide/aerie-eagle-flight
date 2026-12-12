@@ -44,7 +44,7 @@ window.canyonFacilityRoads=function(data){
   };
 };
 
-window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
+window.addCanyonFeePlaza=function({T,ring,level,face,beam,cover}){
   const {center,span,half,depth,ux,uz}=canyonEntranceFrame(ring);
   const P=(u,v,h)=>[center[0]+ux*u-uz*v,h,center[1]+uz*u+ux*v];
   const surface=(u,v)=>{const p=P(u,v,0);return level(p[0],p[2]);};
@@ -128,6 +128,8 @@ window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
   }
   // Stationary visitor vehicles. Fit the body to the grade between the axles.
   const parking=[];
+  const emitCar=window.makeSurveyCarEmitter(T,(kind,color,points)=>face(kind,points,null,color));
+  const finishes={dark:2,coping:4,metal:3,concrete:8,plaster:1,laneRed:5,darkMetal:10,rust:5};
   function vehicle(u,v,paint,height,side=0){
     // Vehicles on the two sides of the shared headstop turn in from
     // opposite service aisles. Sample grade along both chassis axes.
@@ -135,44 +137,16 @@ window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
     const sedan=height<1.56,compact=height<1.48;
     const scale=compact?.872:sedan?.975:height>1.73?1.061:1;
     parking.push({u,v,side,scale});
-    const rear=sedan?1.11:1.69;
     const point=(x,z,y)=>P(u+x*along-z*scale*side,v+x*side+z*scale*along,y);
     const ground=(x,z)=>surface(u+x*along-z*scale*side,v+x*side+z*scale*along);
     const front=ground(0,-1.37),back=ground(0,1.37);
     const grade=(ground(.9,0)-ground(-.9,0))/1.8;
     const pt=(x,z,y)=>point(x,z,front+(back-front)*(z+1.37)/2.74+grade*x+y);
-    const belt=(w,a,b,y)=>[pt(-w,a,y),pt(w,a,y),pt(w,b,y),pt(-w,b,y)];
-    function panels(key,a,b){
-      for(let i=0;i<4;i++){
-        const j=(i+1)%4;
-        face(key,[a[i],a[j],b[j],b[i]]);
-      }
-    }
-    const base=belt(.87,-2.17,2.14,.23),bumper=belt(.93,-2.23,2.21,.42);
-    const sill=belt(.91,-2.11,2.1,.97),glass=belt(.87,-1.29,2.02,1.03);
-    const top=belt(.74,-.53,rear,height),cap=belt(.69,-.49,rear-.04,height+.068);
-    panels('interior',base,bumper);panels(paint,bumper,sill);panels(paint,sill,glass);
-    panels('darkGlass',glass,top);panels(paint,top,cap);face(paint,cap);
-    for(let i=0;i<4;i++)beam(paint,glass[i],top[i],.085);
-    for(const s of [-1,1]){
-      for(const z of (sedan?[.24]:[.24,1.23]))beam('interior',pt(s*.88,z,1.02),pt(s*.75,z,height),.092);
-      if(!sedan)beam('interior',pt(s*.58,-.38,height+.1),pt(s*.58,1.51,height+.1),.048,.083);
-      beam('dark',pt(s*.85,-.96,1.1),pt(s*1.08,-.92,1.16),.15,.11);
-      beam('laneRed',pt(s*.54,2.15,.79),pt(s*.91,2.15,.79),.13,.18);
-      beam('coping',pt(s*.51,-2.17,.78),pt(s*.90,-2.17,.78),.12,.13);
-      for(const z of [-1.37,1.37]){
-        const axle=ground(s*.9,z)+.345,steps=side?8:12;
-        const wheel=(w,r,a)=>point(s*w,z+r*Math.cos(a),axle+r*Math.sin(a));
-        for(let j=0;j<steps;j++){
-          const a=j*2*Math.PI/steps,b=(j+1)*2*Math.PI/steps;
-          face('interior',[wheel(.79,.36,a),wheel(.98,.36,a),wheel(.98,.36,b),wheel(.79,.36,b)]);
-          face('interior',[wheel(.98,.36,a),wheel(.98,.22,a),wheel(.98,.22,b),wheel(.98,.36,b)]);
-          face('metal',[wheel(.98,.22,a),wheel(1.01,0,0),wheel(.98,.22,b)]);
-        }
-      }
-    }
-    beam('interior',pt(-.49,-2.22,.61),pt(.49,-2.22,.61),.1,.25);
-    beam('coping',pt(-.18,2.19,.61),pt(.18,2.19,.61),.085,.16);
+    // Match each mapped stall's length and roof height. Forward here
+    // points along negative Z and the width is measured across the grade.
+    const style=sedan?'sedan':height>1.73?'van':'suv';
+    emitCar((forward,across,h)=>pt(across,-forward,h),style,finishes[paint],1,
+      {length:4.42,height:height+.068});
   }
   vehicle(-span*.173,.72,'rust',1.51);
   vehicle(-span*.173,7.65,'coping',1.71);

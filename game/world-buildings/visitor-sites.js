@@ -39,16 +39,20 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     steel:0x684738, rust:0x93684e, bench:0xa98c67, sand:0xcd9d6d, plaster:0xb39274,
     redRoof:0x845c45, dark:0x45423b, wood:0x826344, logEnd:0xaf9876, vent:0x53564f};
   const vec=p=>new T.Vector3(...p);
-  function face(key,pts,texCoords){
+  function face(key,pts,texCoords,tint){
     // Use the same floating-point vertices as the GPU for clearance. This also
     // includes the lips of metal beams, curbs, vents and gallery guard rails.
     // Vertical faces project to zero area and are skipped by cover().
     cover(pts.map(p=>p.map(Math.fround)));
     let list=surfaces.get(key);
-    if(!list){list={p:[],u:[]};surfaces.set(key,list);}
+    if(!list){list={p:[],u:[],c:tint?[]:null};surfaces.set(key,list);}
     const ab=vec(pts[1]).sub(vec(pts[0])),ac=vec(pts[2]).sub(vec(pts[0]));
     const norm=ab.clone().cross(ac).normalize(),up=Math.abs(norm.y)>.68;
     for(const i of pts.length===3?[0,1,2]:[0,1,2,0,2,3]){
+      if(tint){
+        const color=Array.isArray(tint)?tint[i]:tint;
+        list.c.push(color.r,color.g,color.b);
+      }
       const p=pts[i];list.p.push(...p);if(texCoords){list.u.push(...texCoords[i]);continue;}list.u.push(up?p[0]/3:(p[0]*ab.x+p[2]*ab.z)/(Math.max(.001,Math.hypot(ab.x,ab.z))*3),up?p[2]/3:p[1]/3);
     }
   }
@@ -75,6 +79,9 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   const grain=load('building-boards.webp');grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.colorSpace=T.SRGBColorSpace;
   for(const key of ['wood','bench'])materials[key].map=grain;
   if(!alaska){
+    for(const [key,roughness,metalness] of [['carPaint',.54,.22],['autoGlass',.51,.16],['smooth',.79,.03]]){
+      materials[key]=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness,metalness});
+    }
     const tones={darkMetal:0x464744,darkGlass:0x465654,redBlock:0xbd816b,sandFabric:0xdbc9a1,canopyLiner:0x837a68,curb:0xbeb8a8,gravel:0xad9279,seam:0x81868a,laneGreen:0x64a378,laneRed:0xd25748};
     for(const [key,color] of Object.entries(tones))materials[key]=new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:key==='darkGlass'?.29:.81});
     materials.darkGlass.userData.aerieOpening='public';
@@ -154,7 +161,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     let top=foundation+3.1;
     const parkingShade=b.id===1106432844||b.id===1106432845;
     if(booth){
-      const plaza=window.addCanyonFeePlaza({ring:r,level,face,beam,cover});
+      const plaza=window.addCanyonFeePlaza({T,ring:r,level,face,beam,cover});
       plazaStreet=plaza.street;cap('roof',plaza.annex,plaza.annexTop);
       for(const tri of T.ShapeUtils.triangulateShape(plaza.annex.map(([x,z])=>new T.Vector2(x,z)),[]))
         cover(tri.map(j=>[plaza.annex[j][0],plaza.annexTop,plaza.annex[j][1]]));
@@ -293,6 +300,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   const stairTreads=alaska?window.addMendenhallStairs({lanes:data.lanes,ground:level,face,beam,cover}):0;
   for(const [key,entries] of surfaces){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(entries.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(entries.u,2));g.computeVertexNormals();g.computeBoundingSphere();
+    if(entries.c)g.setAttribute('color',new T.Float32BufferAttribute(entries.c,3));
     const mesh=new T.Mesh(g,materials[key]);mesh.receiveShadow=true;mesh.name=group.name+' · '+key;group.add(mesh);
   }
   scene.add(group);

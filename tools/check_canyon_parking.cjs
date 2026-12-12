@@ -5,6 +5,7 @@ const test=require('node:test');
 const T=require('../game/three.min.js');
 global.window=global;
 require('../game/world-buildings/visitor-sites-data.js');
+require('../game/survey-parked-cars.js');
 require('../game/world-buildings/canyon-entrance.js');
 require('../game/world-buildings/visitor-sites.js');
 
@@ -14,14 +15,25 @@ test('Horseshoe Bend parking follows grade and participates in flight clearance'
   t.after(()=>{[loader.load,loader.loadAsync,window.addCanyonFeePlaza]=originals;});
   loader.load=()=>new T.Texture();
   loader.loadAsync=async()=>new T.Texture();
-  const panels=[];
+  // Follow each actual body, including its tyres and any roof rails.
+  // Measure all the vertices on the grade instead of assuming a flat roof.
+  const cars=[],make=window.makeSurveyCarEmitter;
+  t.after(()=>{window.makeSurveyCarEmitter=make;});
+  window.makeSurveyCarEmitter=(T,face)=>{
+    let samples;
+    const emit=make(T,(kind,tint,points)=>{
+      samples.push(...points);
+      face(kind,tint,points);
+    });
+    return (project,...args)=>{
+      samples=[];
+      const size=emit(project,...args);
+      cars.push({samples,center:project(0,0,size.roofH)});
+      return size;
+    };
+  };
   window.addCanyonFeePlaza=args=>originals[2]({...args,face(key,pts,...rest){
     assert.ok(pts.flat().every(Number.isFinite));
-    const len=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-    // Each car emits one 1.38 m wide upper panel. Check the geometry
-    // in either parking orientation without hard-coding stall positions.
-    if(pts.length===4&&Math.abs(len(pts[0],pts[1])-1.38)<1e-6&&
-       len(pts[1],pts[2])>1.2&&len(pts[1],pts[2])<2.4)panels.push(pts);
     args.face(key,pts,...rest);
   }});
   const scene=new T.Scene();
@@ -31,14 +43,18 @@ test('Horseshoe Bend parking follows grade and participates in flight clearance'
   })));
   const rockSurface=(x,z)=>1370+.027*x-.035*z;
   const site=await window.installVisitorBuildings(T,scene,{region:'canyon',rockSurface});
-  assert.equal(panels.length,32);
+  assert.equal(cars.length,32);
   const centers=[];
-  for(const panel of panels){
-    const heights=panel.map(([x,y,z])=>y-rockSurface(x,z));
-    assert.ok(Math.max(...heights)-Math.min(...heights)<1e-5);
-    const [x,y,z]=[0,1,2].map(i=>panel.reduce((a,p)=>a+p[i],0)/4);
-    assert.ok(y-rockSurface(x,z)>1.4);
-    assert.ok(site.clearance(x,z)>=y);
+  for(const {samples,center:[x,y,z]} of cars){
+    const heights=samples.map(([x,y,z])=>y-rockSurface(x,z));
+    const max=Math.max(...heights);
+    assert.ok(max>1.4);
+    assert.ok(Math.abs(max-(y-rockSurface(x,z)))<1e-5);
+    assert.ok(Math.abs(Math.min(...heights))<1e-5);
+    const [px,py,pz]=samples[heights.indexOf(max)].map(Math.fround);
+    assert.ok(site.clearance(px,pz)>=py);
+    // The centre lies on the bowed roof between the raised rails.
+    assert.ok(site.clearance(x,z)>=y-.09);
     assert.ok(centers.every(([a,b])=>Math.hypot(a-x,b-z)>2.3));
     centers.push([x,z]);
   }

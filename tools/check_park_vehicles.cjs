@@ -72,3 +72,29 @@ test('Rim Village pavement, roofs and vegetation share the same coordinates',asy
   site.setEnabled(false);
   assert.ok(cars.every(({center:[x,,z]})=>site.clearance(x,z)===-Infinity));
 });
+
+test('Parked vehicles have four grounded tyres, solid body panels and bounded roof heights',()=>{
+  const window={};
+  vm.runInNewContext(fs.readFileSync(path.join(game,'survey-parked-cars.js'),'utf8'),{window});
+  for(const style of ['sedan','suv','van','pickup'])for(const scale of [.82,1,1.06])for(const id of [0,1,2]){
+    let peak=0;
+    const tyres=new Set();
+    const emit=window.makeSurveyCarEmitter(T,(kind,tint,points)=>{
+      assert.ok(['carPaint','autoGlass','smooth'].includes(kind));
+      if(Array.isArray(tint))assert.equal(tint.length,points.length);
+      for(const [x,y,z] of points){
+        assert.ok([x,y,z].every(Number.isFinite)&&y>=0);
+        if(y===0)tyres.add([Math.sign(x),Math.sign(z)].join(','));
+        peak=Math.max(y,peak);
+      }
+      const [a,...rest]=points.map(p=>new T.Vector3(...p));
+      for(let i=1;i<rest.length;i++){
+        const normal=rest[i-1].clone().sub(a).cross(rest[i].clone().sub(a));
+        assert.ok(normal.lengthSq()>1e-14,style+' '+kind);
+      }
+    });
+    const size=emit((x,z,y)=>[x,y,z],style,id,scale);
+    assert.equal(tyres.size,4);
+    assert.equal(peak,size.roofH);
+  }
+});

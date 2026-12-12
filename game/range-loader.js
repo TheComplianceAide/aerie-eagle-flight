@@ -5,7 +5,7 @@
   const scripts = {
     yellowstone: ['waterfall-system.js','yellowstone-water.js','yellowstone-features.js','yellowstone-audio.js','yellowstone-world.js'],
     alaska: ['lake-reflection-domain.js','terrain-indices.js','alaska-cove.js','alaska-steep-survey.js','alaska-steep-creek.js','survey-parked-cars.js','alaska-sediment.js','nugget-surface.js','waterfall-system.js','alaska-survey.js','alaska-ice-survey.js','alaska-world.js','talus-data.js','habitat.js',...trees],
-    canyon: ['canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
+    canyon: ['survey-parked-cars.js','canyon-survey.js','canyon.js','habitat.js','talus-data.js','rocks.js'],
     swiss: ['swiss-landing-data.js','swiss-lake-landing.js','swiss-frunden-data.js','swiss-frunden.js','waterfall-system.js','alpine-survey.js','alpine-headwall.js','world.js','talus-data.js','rocks.js','habitat.js',...trees]
   };
   const release=document.querySelector('meta[name="application-version"]')?.content||'0';
