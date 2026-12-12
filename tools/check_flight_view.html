@@ -84,6 +84,31 @@
       const sample=new Uint8Array(4);
       gl.readPixels(1920,Math.floor(face*2160/320),1,1,gl.RGBA,gl.UNSIGNED_BYTE,sample);
       check('4K wall matches the smaller view',Math.abs(sample[0]-at(256,face))<4);
+      r.setSize(512,320,false);
+      // A narrow ledge floats in front of a flat wall. Its projected shadow
+      // must cross the wall when the horizontal sun direction is reversed.
+      // Beyond the ledge’s reach the same wall stays evenly lit.
+      const sheet=new T.Mesh(new T.PlaneGeometry(55,40),block.material);
+      const rail=new T.Mesh(new T.BoxGeometry(.62,12,.16),block.material);
+      sheet.position.z=-24;rail.position.z=-23.06;
+      const previousEye=eye.clone(),previousSun=world.sunDirection.clone();
+      floor.visible=block.visible=false;scene.add(sheet,rail);
+      eye.position.set(0,0,0);eye.lookAt(0,0,-24);
+      world.sunDirection.set(.82,.35,.49).normalize();
+      const east=draw();
+      world.sunDirection.x*=-1;
+      const west=draw();
+      const value=(buffer,x)=>buffer[(160*512+x)*4];
+      check('Projected ledge shade follows the horizontal sun direction',
+        value(east,242)+24<value(west,242)&&value(west,270)+24<value(east,270));
+      check('Ledge shade remains local',Math.abs(value(east,232)-value(west,232))<6);
+      eye.setViewOffset(512,320,1,0,512,320);
+      const step=draw();
+      check('Ledge shade follows a one pixel pan',Math.abs(value(west,270)-value(step,269))<2);
+      eye.clearViewOffset();
+      scene.remove(sheet,rail);sheet.geometry.dispose();rail.geometry.dispose();
+      eye.copy(previousEye);world.sunDirection.copy(previousSun);floor.visible=block.visible=true;
+      r.setSize(3840,2160,false);
       const original=scene.background;
       scene.remove(sky);scene.background=new T.Color(0x7799bc);
       r.setSize(512,320,false);

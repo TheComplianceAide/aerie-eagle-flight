@@ -698,6 +698,77 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float angle=dot(n,offset)*inversesqrt(max(1e-9,r2));
         return max(0.,angle-.082)*max(0.,1.-r2/(radius*radius));
       }
+      // Trace the solar direction in the already resolved eye depth. Distant
+      // relief has its own map. This covers the few metres below its texel
+      // scale, including roof overhangs, the lips of rocks and small trees.
+      float beamCover(ivec2 p,ivec2 sz,vec3 ray,float eye,float facing){
+        vec2 solar=sunward.xy+sunward.z*ray.xy;
+        float scale=length(solar);
+        if(scale<.10||facing<.035)return 0.;
+        float reach=min(10.,eye*.115);
+        float footprint=eye*lens.z;
+        float span=min(30.*lens.w,reach*scale/footprint);
+        if(span<2.)return 0.;
+        vec2 direction=solar/scale;
+        float opacity=0.;
+        for(int i=1;i<=6;i++){
+          float t=float(i)/6.;
+          vec2 offset=direction*span*(.5*t+.5*t*t);
+          ivec2 q=p+ivec2(round(offset));
+          if(any(lessThan(q,ivec2(0)))||any(greaterThanEqual(q,sz)))break;
+          // Perspective foreshortening is signed. Near-facing sunlight
+          // approaches the eye as it advances along the ray.
+          float along=dot(vec2(q-p),direction)*lens.z/scale;
+          float range=eye/(1.+sunward.z*along);
+          float gap=range-rangeAt(q);
+          // A foreground wing, with the ground many metres behind it,
+          // must not paint a second, screen-aligned shadow over the ground.
+          float width=footprint*(.74+t*.82)+.008;
+          float thickness=reach*(.46+.96*t);
+          float hit=smoothstep(width,width*2.2,gap)*(1.-smoothstep(thickness,2.*thickness,gap));
+          opacity+=hit*(1.-.65*t*t);
+        }
+        return (1.-exp(-1.18*opacity))*smoothstep(.1,.32,scale)*smoothstep(.035,.24,facing)
+          *smoothstep(2.,9.,span);
+      }
+      // Soft adaptation to the light around the viewed patch. Reject samples
+      // across a silhouette so the sky cannot darken a tree or roof edge.
+      vec3 surfaceResponse(vec3 color,ivec2 p,ivec2 sz,float eye,vec3 raw){
+        float strength=smoothstep(8.,21.,eye)*(1.-smoothstep(3300.,10500.,eye));
+        if(strength<=0.)return color;
+        const vec3 filmY=vec3(.23,.67,.10);
+        float centreLight=dot(raw,filmY);
+        float sum=centreLight*2.,weight=2.;
+        vec2 axis=vec2(.94,.342);
+        for(int i=0;i<4;++i){
+          ivec2 at=clamp(p+ivec2(round(axis*lens.w*8.)),ivec2(0),sz-1);
+          axis=vec2(-axis.y,axis.x);
+          float sampleRange=rangeAt(at);
+          float share=1.-smoothstep(.09,.42,abs(eye-sampleRange)/eye);
+          float value=dot(texelFetch(image,at,0).rgb,filmY);
+          sum+=value*share; weight+=share;
+        }
+        float mean=sum/weight;
+        // Meter shadow detail against the local environment. Preserve
+        // specular whites and the bright face of a sunlit cliff.
+        float y=dot(color,filmY);
+        float textureDetail=clamp((centreLight-mean)/(.106+mean),-.54,.48);
+        float dark=1.-smoothstep(.15,.54,mean);
+        float gain=.90+.57*dark+.36*textureDetail;
+        float high=max(color.r,max(color.g,color.b));
+        float rolloff=1.-smoothstep(.49,.96,high);
+        float daylight=smoothstep(.02,.15,y);
+        gain=mix(1.,gain,daylight*rolloff);
+        vec3 result=color*gain;
+        vec3 skylight=vec3(.933,1.003,1.094);
+        result*=mix(vec3(1.),skylight,daylight*dark*rolloff);
+        // Scattered light already opens up the most distant mountain ranges.
+        strength*=1.-.58*smoothstep(440.,3700.,eye);
+        ${world.region==='acadia'?`
+        // Preserve tungsten and the low exposure of the night crossing.
+        strength*=.43*(1.-smoothstep(.025,.115,raw.r-raw.b));`:''}
+        return mix(color,result,strength);
+      }
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy),sz=textureSize(depth,0);
         vec4 pixel=texelFetch(image,p,0);
@@ -728,6 +799,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec3 columnRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
           gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
         }`:''}
+        gl_FragColor.rgb=surfaceResponse(gl_FragColor.rgb,p,sz,eye,pixel.rgb);
         if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
         vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
         vec3 ray=vec3(screen*lens.z+centre,-1.);
@@ -825,6 +897,22 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         localLight*=mix(vec3(1.),vec3(.52,.62,.81),shadeSun);
         transfer=mix(transfer,localLight,nearScene);
         exposure=mix(exposure,smoothstep(.018,.146,light)*(1.-smoothstep(.74,.97,light)),nearScene);
+        ${world.region!=='acadia'?`
+        float beam=eye>9.?beamCover(p,sz,ray,eye,facing):0.;
+        float incident=smoothstep(.02,.40,facing)*smoothstep(.015,.12,elevation);
+        // Resolve direct light separately from the upper and lower sky.
+        // The underside of a cornice sees reflected ground light. A roof
+        // can see the full dome even while a neighbour blocks the sun.
+        float halfSky=.5+.5*top;
+        vec3 skylight=mix(vec3(.56,.595,.65),vec3(.82,.90,1.03),halfSky);
+        vec3 beamColour=mix(vec3(1.,.94,.79),vec3(1.,.72,.38),late);
+        vec3 daylightGain=skylight+beamColour*((.52+.21*max(0.,facing))*incident*(1.-beam));
+        daylightGain*=mix(vec3(1.),vec3(.62,.68,.76),smoothstep(.01,.28,vault));
+        daylightGain+=returned*vec3(1.4,1.19,.99)+bounce*.82;
+        float fine=smoothstep(9.,22.,eye)*(1.-smoothstep(240.,640.,eye));
+        vec3 relit=mix(transfer,daylightGain,fine*.72*ambient);
+        relit*=1.-fine*beam*vec3(.23,.14,.05);
+        transfer=relit;`:''}
         vec3 target=rgb*transfer;
         vec3 over=max(vec3(0.),target-.72);
         target-=over*over/(over+.38);
