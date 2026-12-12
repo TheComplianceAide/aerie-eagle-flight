@@ -657,6 +657,20 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         river=mix(river,mix(sandLight,reflected,fres),gravelFan*(1.-fres)*.65);
         float currentStrip=channelNoise(vec2(dot(here,dir)*.018-clock*.011,dot(here,across)*.139));
         river+=((currentStrip-.48)*.17)*reflected*channel*(1.-fres);
+        // Viewed from the rim, light scattered in the channel survives even
+        // where the river is in the shadow of the cliff. Preserve the mapped
+        // gravel near the bank and advect fine streaks with the existing flow.
+        float wideRun=smoothstep(82.,265.,dist)*smoothstep(.1,11.,bankMeters);
+        vec2 run=here-dir*clock*1.12;
+        float surge=channelNoise(run*.014+1.5*wn.xz);
+        float drift=channelNoise(run*.073+vec2(2.1*surge)+3.*wn.xz);
+        float sweep=smoothstep(.29,.72,mix(surge,drift,.43));
+        float pool=smoothstep(0.,8.,surveyDepth);
+        vec3 jade=mix(vec3(.135,.376,.297),vec3(.061,.286,.270),pool);
+        jade*=.56+.47*openSky+.39*sunVisibility+.31*sweep;
+        vec3 skyTrace=mix(reflected,vec3(.30,.36,.42),.24+.23*drift);
+        vec3 poolColor=mix(jade,skyTrace,clamp(.18+.69*fres+.17*sweep,.08,.88));
+        river=mix(river,poolColor,wideRun*.77);
         color=mix(color,river,wet);
       }
       /* landscape canyon */
@@ -705,6 +719,31 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float bleach=smoothstep(.82,2.28,peak);
         lit=mix(lit*(compressed/max(.001,peak)),vec3(compressed)*vec3(1.,.89,.72),.63*bleach);
         lit*=1.+wall*clamp(.40*(beds-.5)+.047*layer,-.15,.09);
+        // Across the bend the cliff exposes thick dune sets above ledges of
+        // harder sandstone. Give each set a different dip and oxidation,
+        // following the same absolute elevations on both sides of a buttress.
+        float ledgeZ=wp.y+.021*wp.x-.013*wp.z+.47*longWave;
+        vec2 strike=vec2(.75*wp.x+.66*wp.z,ledgeZ);
+        vec3 setA=bandScan(strike/vec2(289.,97.));
+        vec3 setB=bandScan(vec2(wp.z*.011,ledgeZ*.024+.33*setA.g));
+        float hard=smoothstep(.48,.63,.66*setA.r+.34*setB.g);
+        float varnished=smoothstep(.09,.60,.45*setA.b+.55*setB.b);
+        float bedding=channelNoise(strike/vec2(284.,16.)+.32*setA.rg);
+        float pale=smoothstep(.24,.68,bedding+.35*(hard-.5));
+        vec3 oxide=mix(vec3(.73,.49,.36),vec3(1.08,1.17,1.26),pale);
+        oxide*=1.-.44*varnished;
+        // The shaded wall picks up the warm light of the opposite cliff.
+        vec3 fillLight=vec3(.22,.122,.073)*(.56+.44*openSky);
+        vec3 stained=lit*oxide*(.84+.27*hard)+fillLight*shelter*(.48+.36*pale);
+        lit=mix(lit,stained,wall*(.88-.22*mappedBed));
+        // Dry, rolling uplands retain pale windblown deposits on the higher
+        // rims. Preserve level roads and the survey in the immediate foreground.
+        float plateauWeight=bench*smoothstep(120.,390.,dist)*smoothstep(143.,255.,wp.y);
+        vec3 oxideStain=bandScan(wp.xz/vec2(810.,586.)+vec2(.18,.30));
+        float weather=channelNoise(wp.xz*.0031+.9*oxideStain.rg);
+        float stain=smoothstep(.23,.79,weather+1.6*(oxideStain.r-.53));
+        vec3 mesaTint=mix(vec3(.52,.47,.49),vec3(1.12,1.22,1.36),stain);
+        lit*=mix(vec3(1.),mesaTint,plateauWeight*.87);
         color=mix(color,lit,dryReach);
       }
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));
@@ -900,6 +939,25 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
   const spawn={x:45,z:76,y:elevation(45,76)+72,yaw:1.38};
   const ridge={x:-425,z:-2450,y:elevation(-425,-2450)+90,yaw:1.54};
   const shore={x:-441,z:-76,y:elevation(-441,-76)+7.2,yaw:.24};
+  function maskRiverSurvey(survey,material){
+    // The fine survey ends at a triangle edge (per sample), but discard
+    // removes *all* samples of the underlying pixel. At altitude that left
+    // pinholes of sky along both survey rectangles and the alcove cutout.
+    // Keep the normal shadow cut and allow the coarser river to cover the
+    // boundary pixel. Do not widen the overlap up the adjacent rock walls.
+    const before=material.fragmentShader;
+    survey.maskOriginal(material,.10);
+    if(before===material.fragmentShader)return;
+    const box=rect=>'vec4('+rect.map(n=>n.toFixed(3)).join(',')+')';
+    const covers=(rect,offset)=>`all(greaterThanEqual(wp.xz,${box(rect)}.xy+${offset}))&&
+        all(lessThanEqual(wp.xz,${box(rect)}.zw-${offset}))`;
+    const cut=covers(survey.rect,'riverEdge')+(survey.spec.holes||[]).map(rect=>
+      '&&!('+covers(rect,'(-riverEdge-vec2(.10))')+')').join('');
+    material.fragmentShader=material.fragmentShader.replace(/(void main\(\)\s*\{)if\([^;]+\)discard;/,
+      `$1
+      vec2 riverEdge=min(vec2(10.),.88*fwidth(wp.xz))*(1.-smoothstep(6.,20.,wp.y));
+      if(${cut})discard;`);
+  }
   let landformMesh=null;
   if(landmarkTerrain&&landmarkGroundMaterials.size){
     const reference=landmarkGroundMaterials.values().next().value;
@@ -918,15 +976,14 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       if(!material?.isShaderMaterial||!material.fragmentShader.includes('AERIE_HORSESHOE_DRY_BANK'))return;
       material.defines={...material.defines,AERIE_HORSESHOE_DRY_BANK:1};
     });
-    // A ten-centimetre underlap covers multisampled edge fragments.
-    for(const source of landmarkGroundMaterials)landmarkTerrain.maskOriginal(source,.10);
+    for(const source of landmarkGroundMaterials)maskRiverSurvey(landmarkTerrain,source);
   }
   if(shelfSurvey){
     const surface=landmarkTerrain?.surfacePatch(-506,-112,131,nativeElevation);
     const oldSkin=(x,z)=>surface?.(x,z)??surroundingGround(x,z);
     shelfSurvey.add(THREE,scene,horizon,oldSkin,texture);
-    landformMesh?.traverse(o=>{if(o.isMesh)shelfSurvey.maskOriginal(o.material);});
-    if(!landmarkTerrain)for(const source of landmarkGroundMaterials)shelfSurvey.maskOriginal(source);
+    landformMesh?.traverse(o=>{if(o.isMesh)maskRiverSurvey(shelfSurvey,o.material);});
+    if(!landmarkTerrain)for(const source of landmarkGroundMaterials)maskRiverSurvey(shelfSurvey,source);
   }
   // Merged regional specimens use absolute local positions. Sample the same
   // four-metre surveyed horizon and reflected bank light as their intact bed.

@@ -65,6 +65,10 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     return source.slice(0,i-1)+'\n'+statement+'\n'+source.slice(i-1);
   }
   const vary='varying highp vec3 localSunCoord;\n';
+  // A ridge kilometres away obscures the solar disc gradually. Compare
+  // again two kilometres towards the sun so buildings and local ledges
+  // retain their short contact shadows. The lookup stays in the same tile.
+  const fjord=world.region==='lofoten';
   const lighting='uniform vec2 terrainBias; uniform float terrainShadeStrength,terrainRegionZ; uniform vec4 terrainToRegion;\n'+
     (hardware?'uniform highp sampler2DShadow terrainDepth;':'uniform highp sampler2D terrainDepth;')+`
     float terrainBlocked(vec3 p,float column,float bias){
@@ -79,20 +83,38 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     float terrainEdge(vec3 p){
       return min(min(p.x,1.-p.x),min(p.y,1.-p.y));
     }
+    ${fjord?`
+    float ridgeShadow(vec3 p,float column,float bias,vec2 footprint){
+      float core=terrainBlocked(p,column,bias);
+      vec3 offset=vec3(0.,0.,${(2000/depthRange).toFixed(8)});
+      float back=terrainBlocked(p-offset,column,bias);
+      // Filter the distant component on both sides of the terminator.
+      float shade=back*2.;
+      for(int i=0;i<8;i++){
+        float a=float(i)*2.39996323;
+        vec2 q=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/8.);
+        vec3 tap=vec3(clamp(p.xy+footprint*q,.001,.999),p.z);
+        shade+=terrainBlocked(tap-offset,column,bias);
+      }
+      float local=clamp(core-back,0.,1.);
+      return local+(1.-local)*shade*.10;
+    }`:''}
     float terrainOcclusion(vec3 localSunCoord){
       float e=terrainEdge(localSunCoord);
-      if(e>=.085)return terrainBlocked(localSunCoord,0.,terrainBias.x);
+      float closeShade=0.;
+      if(e>.01)closeShade=${fjord?'ridgeShadow(localSunCoord,0.,terrainBias.x,vec2(25./3800.,25./3000.))':'terrainBlocked(localSunCoord,0.,terrainBias.x)'};
+      if(e>=.085)return closeShade;
       vec3 regional=vec3(localSunCoord.xy*terrainToRegion.xy+terrainToRegion.zw,localSunCoord.z+terrainRegionZ);
-      float wide=terrainBlocked(regional,.5,terrainBias.y)*smoothstep(.002,.045,terrainEdge(regional));
+      float wide=${fjord?`ridgeShadow(regional,.5,terrainBias.y,vec2(${(25/(2*regionalRadius)).toFixed(8)}))`:'terrainBlocked(regional,.5,terrainBias.y)'}*smoothstep(.002,.045,terrainEdge(regional));
       if(e<=.01)return wide;
-      return mix(wide,terrainBlocked(localSunCoord,0.,terrainBias.x),smoothstep(.01,.085,e));
+      return mix(wide,closeShade,smoothstep(.01,.085,e));
     }\n`;
   function receive(mat,staticGround){
     if(receivers.has(mat))return;
     const previous=mat.onBeforeCompile,cacheKey=mat.customProgramCacheKey,baseKey=cacheKey.call(mat);
     receivers.set(mat,{previous,cacheKey});
     const directWater=mat.userData.shadowDirectWater===true;
-    mat.customProgramCacheKey=()=>baseKey+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'');
+    mat.customProgramCacheKey=()=>baseKey+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'');
     mat.onBeforeCompile=function(shader,...args){
       previous.call(this,shader,...args);
       Object.assign(shader.uniforms,uniforms);

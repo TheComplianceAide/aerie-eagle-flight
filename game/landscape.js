@@ -476,6 +476,22 @@
         vec3 diffuse=landscapeSky*(.30+.43*aperture)*vec3(.81,.90,1.09);
         vec3 beam=landscapeBeam*sunlit*(.26+1.87*exposed);
         vec3 wall=mineral*(diffuse+beam)*chute;
+        #ifndef ALPINE_BEDS
+          // Steep coastal granite has two scales of jointing. Trace the
+          // fluted wall in metres and follow the same crease down into shade.
+          vec2 grainUV=vec2(65.,283.);
+          vec4 joint=mix(aerieMineralSample((sw+slip*.51)/grainUV),
+                         aerieMineralSample((se+slip*.51)/grainUV),east);
+          float slot=smoothstep(.18,.71,joint.a*.57+gash.a*.43);
+          float apron=smoothstep(14.,185.,p.y-landscapeLevel);
+          float sheen=clamp(.46+.71*joint.g+.63*joint.r,.30,1.59);
+          float shoulder=clamp(.33+1.24*dot(normalize(face+detail),sun),0.,1.);
+          vec3 weather=mix(vec3(.38,.48,.59),vec3(1.44,1.32,1.17),slot);
+          vec3 edge=landscapeBeam*shoulder*exposed*(.24+.76*apron);
+          wall*=weather*sheen;
+          wall+=edge*mineral*smoothstep(.36,.76,grooves)*slot;
+          wall+=vec3(.005,.012,.016)*(1.-apron)*slot;
+        #endif
         float grass=smoothstep(.0,.11,raw.g-.52*raw.r-.48*raw.b)*(1.-steep*.69);
         float lightness=landscapeLuma(ground);
         float fit=clamp((.018+lightness)/(.032+landscapeLuma(wall)),.44,2.05);

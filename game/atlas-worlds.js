@@ -801,6 +801,11 @@ class Water extends Mesh {
         ambient*=mix(vec3(1.),vec3(.74,.87,1.02),desert*(1.-.63*skyView));
         c=pow(max(c,vec3(0.)),vec3(2.2))*(ambient+direct)*(1.+(.32+.42*desert)*relief);
         /* landscape atlas */
+        ${region==='lofoten'?`
+        // Block direct light at the fjord wall before adding aerial haze.
+        // The shaded slope still sees the whole open sky above the ridge.
+        vec3 sunShare=direct/max(ambient+direct,vec3(.001));
+        c*=1.-(1.-(1. /* direct terrain visibility */))*min(sunShare,vec3(.59,.54,.46));`:''}
         /* lake bank surface */
         /* canopy transmission */
         float dep=1.-exp(-d*(.000032-.000007*temperate));

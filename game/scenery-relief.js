@@ -245,6 +245,38 @@ window.aerieSceneryRelief=(()=>{
         float windTint=mix(.24,.62,exposureWeight);
         radiance=mix(radiance,openLight,offBank*windTint);
         radiance+=offBank*glints;
+        ${id==='lofoten'?`
+        // On the fjord the wind gathers in long streaks. Quiet water returns
+        // a copper-coloured reflection. The rougher streaks show blue sky
+        // and the green light scattered back up through the water column.
+        vec2 axis=normalize(reachWind+vec2(.0001,0.));
+        vec2 stream=vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)));
+        float drift=surfaceNoise(stream/vec2(296.,113.)-vec2(.004*time,0.));
+        // Break the long fetch up as the gusts curl around the headlands.
+        vec2 eddy=vec2(drift,surfaceNoise(p/161.+drift*.42));
+        vec2 wake=stream+vec2(-1.48*time,17.*depthWindPatch)+eddy*91.;
+        float broad=surfaceNoise(wake/vec2(77.,52.));
+        float threads=surfaceNoise(wake/vec2(29.,19.));
+        float band=mix(broad,threads,.34*(1.-smoothstep(1.8,7.,footprint)));
+        float roughWater=smoothstep(.22,.81,.74*band+.26*eddy.y);
+        float shortSet=surfaceNoise(p*.072-time*vec2(.11,.05));
+        float crest=sin(.15*stream.x+.21*stream.y+6.*broad+8.*shortSet-1.68*time);
+        float facet=crest*(1.-smoothstep(1.4,8.,footprint));
+        float ripples=(waveShade-.5)*(.33+.67*roughWater);
+        float breakers=(shortSet-.5)*(1.-smoothstep(2.,9.,footprint));
+        vec2 offset=vec2(.016*(waveShade-.5),.009*facet+.018*(band-.5)+.031*breakers);
+        vec3 dusk=texture2D(mirrorSampler,clamp(facetUV+offset,.002,.998),.20).rgb;
+        vec3 deep=mix(vec3(.003,.024,.042),vec3(.017,.123,.147),roughWater);
+        vec3 steel=vec3(.066,.123,.186)*(.59+.63*band+.11*facet);
+        vec3 sheen=mix(dusk,steel,.53*roughWater*(1.-.69*mirrorShare));
+        vec3 inlet=mix(deep,sheen,clamp(.18+.86*mirrorShare+.24*band,0.,1.));
+        float windReach=offBank*smoothstep(80.,360.,viewDistance);
+        float patchiness=smoothstep(.20,.83,.48*drift+.52*depthWindPatch);
+        radiance=mix(radiance,inlet+glints,(.29+.25*patchiness)*windReach);
+        radiance*=1.+windReach*(.084*facet+.21*breakers+.38*ripples);
+        float tide=(1.-smoothstep(9.,65.,bank))*smoothstep(70.,270.,viewDistance);
+        float shoal=tide*(1.-smoothstep(4.,35.,footprint))*smoothstep(.22,.72,drift+.31*band);
+        radiance=mix(radiance,vec3(.012,.123,.131)*(.68+.53*band),shoal*.60);`:''}
         `}
         // Small backlit crinkles collect into patches in the reflected sky.
         float glitterCrest=smoothstep(.52,.99,waveShade)*(.5+.5*depthWindPatch);

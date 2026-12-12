@@ -5,6 +5,8 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
   const ids=warm?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
   const palette={canyon:[1.21,.72,.51],crater:[.81,.84,.88],yellowstone:[.94,.87,.78],yosemite:[.97,.97,.98],
     lofoten:[.77,.81,.86],swiss:[.90,.93,.94],alaska:[.82,.88,.91]};
+  // The rock scans and their supporting sandstone share the same solar horizon.
+  const canyonLight=world.region==='canyon'&&world.rockLight;
   const tint=palette[world.region]||[.86,.89,.88];
   const regionDark=world.region==='acadia'?.38:world.region==='lofoten'?.83:1;
   const group=new T.Group();group.name='Scanned rock exposures';
@@ -92,6 +94,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
         }`,
       fragmentShader:`
+        ${canyonLight?'uniform sampler2D rockHorizon;':''}
         uniform sampler2D scan,scanNormal;uniform vec3 mineralTint,landscapeSun,landscapeSky,landscapeBeam,landscapeAir;
         varying vec2 st;varying vec3 wp,wn;varying float seam;
         void main(){
@@ -108,11 +111,22 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           vec3 stone=pow(max(pigment,vec3(.001)),vec3(2.2))*mineralTint;
           float occ=.58+.36*max(0.,n.y),sun=max(0.,dot(n,landscapeSun));
           vec3 c=stone*(landscapeSky*(.56+.37*occ)+landscapeBeam*(.09+.85*sun));
+          ${canyonLight?`
+          vec2 chart=vec2(wp.x,-wp.z)/6400.+.5;
+          float reach=1.-smoothstep(2960.,3195.,max(abs(wp.x),abs(wp.z)));
+          float light=texture2D(rockHorizon,clamp(chart,0.,1.)).b;
+          // The riverward bank sees sky above and warm reflected light below.
+          float wall=1.-smoothstep(.09,.88,n.y);
+          vec3 sky=landscapeSky*vec3(.26,.36,.54)*(.54+.46*occ);
+          vec3 rebound=vec3(.091,.033,.013)*(.36+.64*wall);
+          vec3 shaded=mix(stone,vec3(dot(stone,vec3(.24,.61,.15))),.37)*(sky+rebound);
+          c=mix(c,shaded,(1.-light)*reach);`:''}
           float d=length(cameraPosition-wp);
           gl_FragColor=vec4(mix(c,landscapeAir,.35*(1.-exp(-d*.00017))),coverage);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});
+    if(canyonLight)shader.uniforms.rockHorizon=canyonLight;
     materials[k]=shader;
   }
   const loaded=await Promise.allSettled(ids.map(loadModel)),failure=loaded.find(r=>r.status==='rejected');
