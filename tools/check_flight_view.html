@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Flight view lighting checks</title>
+<script src="../game/three.min.js"></script>
+<script src="../game/flight-light.js"></script>
+<pre id="report">Running flight lighting checks…</pre>
+<script>
+(() => {
+  const T=THREE,report=document.getElementById('report'),results=[];
+  function check(label,value){if(!value)throw Error(label);results.push(label);}
+  function run(api,antialias,stencil=true){
+    const canvas=document.createElement('canvas'),gl=canvas.getContext(api,{antialias,stencil});
+    if(!gl){results.push(api+' unavailable');return;}
+    const r=new T.WebGLRenderer({canvas,context:gl}),scene=new T.Scene();
+    r.outputColorSpace=T.SRGBColorSpace;
+    r.toneMapping=T.ACESFilmicToneMapping;
+    r.toneMappingExposure=1.03;
+    r.setSize(512,320,false);
+    const world={sunDirection:new T.Vector3(.72,.46,.52).normalize()};
+    const view=makeFlightView(T,r,world);
+    const eye=new T.PerspectiveCamera(67,1.6,.16,83000);
+    eye.position.set(0,2.2,6);eye.lookAt(0,1,0);
+    const floor=new T.Mesh(new T.BoxGeometry(16,.1,10),new T.MeshBasicMaterial({color:0x929292}));
+    floor.position.y=-.05;
+    const block=new T.Mesh(new T.BoxGeometry(2,2,2),floor.material);
+    block.position.y=1;
+    // Aerie draws a sky mesh with its own shader and no depth writes.
+    const sky=new T.Mesh(new T.SphereGeometry(2000,12,8),new T.MeshBasicMaterial({
+      color:0x7799bc,toneMapped:false,depthWrite:false,side:T.BackSide
+    }));
+    sky.renderOrder=-10;scene.add(sky);
+    scene.add(floor,block);
+    function draw(native=false){
+      if(native)r.render(scene,eye);else view.render(scene,eye);
+      const pixels=new Uint8Array(canvas.width*canvas.height*4);
+      gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels;
+    }
+    const baseline=draw(true),calls=r.info.render.calls,b=draw();
+    const enabled=r.info.render.calls>calls;
+    if(api==='webgl2'&&stencil&&gl.getParameter(gl.DEPTH_BITS)===24&&gl.getParameter(gl.STENCIL_BITS)===8)
+      check('Enabled lighting on the compatible canvas',enabled);
+    check(api+' restored canvas and counters',r.getRenderTarget()===null&&r.info.autoReset&&r.info.render.calls===calls+Number(enabled));
+    check(api+' unmodified background',b.slice(-4).every((v,i)=>v===baseline[b.length-4+i]));
+    if(!enabled){
+      check(api+' native fallback with AA '+antialias,b.every((v,i)=>v===baseline[i]));
+    }else{
+      const at=(x,y)=>b[(y*512+x)*4];
+      const screen=p=>Math.floor((p.project(eye).y*.5+.5)*320);
+      const foot=screen(new T.Vector3(0,0,1)),face=screen(new T.Vector3(0,1,1));
+      check('Shaded footing under the wall',at(256,foot+2)+6<at(256,face));
+      world.sunDirection.z*=-1;
+      const reverse=draw();
+      check('Vertical face responds to sunlight',at(256,face)>reverse[(face*512+256)*4]+5);
+      world.sunDirection.z*=-1;
+      eye.setViewOffset(512,320,1,0,512,320);
+      const moved=draw();let shifts=0;
+      for(let y=26;y<294;y++)for(let x=26;x<486;x++){
+        const i=(y*512+x)*4;
+        if(Math.abs(moved[i]-b[i+4])>8)shifts++;
+      }
+      check('One pixel pan stays registered ('+shifts+' large changes)',shifts<180);
+      eye.clearViewOffset();
+      check('Restoring the camera restores the exact frame',draw().every((v,i)=>v===b[i]));
+      eye.near=.035;eye.updateProjectionMatrix();
+      check('Shoulder depth tracks the wall',Math.abs(draw()[(face*512+256)*4]-at(256,face))<3);
+      r.setSize(640,400,false);draw();
+      check('Resize retains the resolve and scene counters',r.info.render.calls===calls+1);
+      r.setSize(3840,2160,false);view.render(scene,eye);
+      check('4K keeps the light pass',r.info.render.calls===calls+1);
+      const sample=new Uint8Array(4);
+      gl.readPixels(1920,Math.floor(face*2160/320),1,1,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+      check('4K wall matches the smaller view',Math.abs(sample[0]-at(256,face))<4);
+      const original=scene.background;
+      scene.remove(sky);scene.background=new T.Color(0x7799bc);
+      r.setSize(512,320,false);
+      const plain=draw(true),lit=draw();
+      check('Flat clear colour survives resolve',plain.slice(-4).every((v,i)=>v===lit[lit.length-4+i]));
+      scene.background=original;scene.add(sky);
+      r.setSize(512,320,false);draw();
+      check('Returns to a smaller canvas',r.info.render.calls===calls+1);
+    }
+    view.dispose();
+    check(api+' released the display target',r.info.memory.textures===0);
+    check(api+' GPU clean',gl.getError()===gl.NO_ERROR);
+    r.dispose();
+  }
+  try{
+    run('webgl2',true);run('webgl2',false,false);run('webgl',true);
+    report.dataset.result='pass';
+  }catch(e){results.push(e.message);report.dataset.result='fail';throw e;}
+  finally{report.textContent=results.join('\n');}
+})();
+</script>

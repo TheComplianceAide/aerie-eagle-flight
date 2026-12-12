@@ -201,3 +201,152 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
   }
   return update;
 };
+
+// Shade recesses that lie below the resolution of the mountain shadow map.
+// Only the player's view needs this pass. The lake and shadow cameras render
+// into their original targets and never sample their own depth attachments.
+window.makeFlightView=function makeFlightView(T,renderer,world){
+  const direct={render:(scene,camera)=>renderer.render(scene,camera),dispose(){}};
+  if(!renderer.capabilities.isWebGL2)return direct;
+  const gl=renderer.getContext(),size=new T.Vector2();
+  // The bundled renderer requests an RGBA8 display and 24/8 depth.
+  // WebGL cannot resolve a multisampled buffer to different formats.
+  const attrs=gl.getContextAttributes();
+  if(!attrs?.alpha||!attrs.stencil||gl.getParameter(gl.DEPTH_BITS)!==24||
+     gl.getParameter(gl.STENCIL_BITS)!==8||[gl.RED_BITS,gl.GREEN_BITS,gl.BLUE_BITS,gl.ALPHA_BITS]
+      .some(channel=>gl.getParameter(channel)!==8))return direct;
+
+  const lens={value:new T.Vector4()},depth={value:null},image={value:null};
+  const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
+  const strength={value:world.region==='acadia' ? .24 : .83};
+  const quad=new T.BufferGeometry();
+  quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+  const material=new T.ShaderMaterial({
+    uniforms:{image,depth,lens,sunward,zenith,strength},toneMapped:false,depthWrite:false,depthTest:false,
+    vertexShader:'void main(){gl_Position=vec4(position,1.);}',
+    fragmentShader:`
+      uniform sampler2D image;
+      uniform highp sampler2D depth;
+      uniform vec4 lens;
+      uniform vec3 sunward,zenith;
+      uniform float strength;
+      // Reconstruct metres along the camera axis. Use the closer depth
+      // difference on each axis so a twig does not become a long slope.
+      float rangeAt(ivec2 p){
+        float z=texelFetch(depth,p,0).r;
+        return lens.x/((1.-z)+z*lens.y);
+      }
+      vec3 deltaAt(ivec2 p,ivec2 stepPx,vec3 ray,float eye){
+        float d=rangeAt(p+stepPx);
+        return ray*(d-eye)+vec3(vec2(stepPx)*d*lens.z,0.);
+      }
+      vec3 tangent(vec3 a,vec3 b){
+        return abs(a.z)<abs(b.z)?a:-b;
+      }
+      float horizon(vec3 offset,vec3 n,float radius){
+        float r2=dot(offset,offset);
+        float angle=dot(n,offset)*inversesqrt(max(1e-9,r2));
+        return max(0.,angle-.082)*max(0.,1.-r2/(radius*radius));
+      }
+      void main(){
+        ivec2 p=ivec2(gl_FragCoord.xy),sz=textureSize(depth,0);
+        vec4 pixel=texelFetch(image,p,0);
+        gl_FragColor=pixel;
+        float eye=rangeAt(p);
+        if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
+        vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
+        vec3 ray=vec3(screen*lens.z,-1.);
+        vec3 left=deltaAt(p,ivec2(-1,0),ray,eye);
+        vec3 right=deltaAt(p,ivec2(1,0),ray,eye);
+        vec3 up=deltaAt(p,ivec2(0,1),ray,eye);
+        vec3 down=deltaAt(p,ivec2(0,-1),ray,eye);
+        vec3 dx=tangent(right,left),dy=tangent(up,down);
+        float width=eye*lens.z;
+        float stable=1.-smoothstep(2.5,9.,max(abs(dx.z),abs(dy.z))/width);
+        if(stable<.001)return;
+        // A single resolved MSAA depth can belong to a narrow needle or
+        // rail. Reduce its contribution at an abrupt silhouette.
+        float edge=max(abs(right.z+left.z),abs(up.z+down.z))/width;
+        stable*=1.-.69*smoothstep(.55,5.,edge);
+        vec3 n=normalize(cross(dx,dy));
+        // Fixed concentric directions avoid per-frame jitter and a
+        // screen-space noise pattern on feathers and foliage.
+        float radius=clamp(eye*.23,.48,13.);
+        float occlusion=0.;
+        for(int i=0;i<8;i++){
+          float a=float(i)*.7853981634;
+          vec2 axis=vec2(cos(a),sin(a));
+          float peak=0.;
+          for(int j=0;j<4;j++){
+            float stride=exp2(float(j)*1.38)*1.53*lens.w;
+            ivec2 stepPx=ivec2(round(axis*stride));
+            ivec2 at=clamp(p+stepPx,ivec2(0),sz-1);
+            peak=max(peak,horizon(deltaAt(p,at-p,ray,eye),n,radius));
+          }
+          occlusion+=peak;
+        }
+        float cover=occlusion*.125;
+        float light=dot(pixel.rgb,vec3(.22,.68,.10));
+        float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*stable*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
+        float diffuse=visible*smoothstep(.03,.22,light)*(1.-smoothstep(.68,.99,light));
+        // Sun-facing facets keep a warm edge, while surfaces facing away
+        // from the sun receive the blue sky and reflected light below.
+        float facing=dot(n,sunward);
+        float top=dot(n,zenith);
+        float openSky=smoothstep(-.53,.84,top);
+        float beam=smoothstep(-.15,.91,facing)*(1.-min(1.,1.6*cover));
+        vec3 direct=vec3(.295,.23,.145)*beam;
+        vec3 bounced=mix(vec3(-.155,-.17,-.18),vec3(-.072,-.046,.007),openSky);
+        vec3 transfer=1.+strength*(direct+bounced);
+        transfer*=1.-min(.44,cover*1.04)*vec3(.92,.86,.76);
+        gl_FragColor.rgb*=mix(vec3(1.),transfer,diffuse);
+      }`
+  });
+  const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  const pass=new T.Mesh(quad,material);pass.frustumCulled=false;screen.add(pass);
+  let frame=null,unsupported=false;
+  function release(){
+    frame?.dispose();frame=null;image.value=depth.value=null;
+  }
+  function render(scene,camera){
+    renderer.render(scene,camera);
+    if(unsupported||!camera.isPerspectiveCamera||renderer.getRenderTarget())return;
+    renderer.getDrawingBufferSize(size);
+    const w=size.x,h=size.y;
+    // Reuse the native multisampled colour and depth. Only the single
+    // resolved copy is extra (8 bytes per pixel, about 63 MiB at 4K).
+    if(w*h>11200000||w<4||h<4){
+      if(frame)release();
+      return;
+    }
+    const allocate=!frame||frame.width!==w||frame.height!==h;
+    if(!frame){
+      const z=new T.DepthTexture(w,h,T.UnsignedInt248Type);
+      z.format=T.DepthStencilFormat;
+      frame=new T.WebGLRenderTarget(w,h,{depthTexture:z,stencilBuffer:true,
+        minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false});
+      image.value=frame.texture;depth.value=frame.depthTexture;
+    }
+    frame.setSize(w,h);
+    lens.value.set(camera.near,camera.near/camera.far,2/(h*camera.projectionMatrix.elements[5]),T.MathUtils.clamp(h/576,.78,3));
+    try{
+      renderer.setRenderTarget(frame);
+      if(allocate&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+        renderer.setRenderTarget(null);release();unsupported=true;
+        return;
+      }
+      // setRenderTarget binds both read and draw. Split them only during
+      // this copy. The source already carries the canvas display transfer.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+      gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+    }finally{renderer.setRenderTarget(null);}
+    sunward.value.copy(world.sunDirection).transformDirection(camera.matrixWorldInverse);
+    zenith.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+    const reset=renderer.info.autoReset,clear=renderer.autoClear;
+    renderer.info.autoReset=renderer.autoClear=false;
+    try{renderer.render(screen,view);}finally{
+      renderer.info.autoReset=reset;renderer.autoClear=clear;
+    }
+  }
+  return {render,dispose(){release();quad.dispose();material.dispose();}};
+};

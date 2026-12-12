@@ -25,7 +25,7 @@
   const keys = new Set(), found = new Set();
   let renderer, scene, camera, world, eagle, player, gaze, cameraTarget;
   let yosemiteGranite;
-  let gameVision,canopy,geology,fieldScenery,terrainShadows;
+  let flightView,gameVision,canopy,geology,fieldScenery,terrainShadows;
   function disposeCanopy(){
     world?.flightTerrain?.dispose();if(world)world.flightTerrain=null;
     world?.landscape?.dispose();if(world)world.landscape=null;
@@ -556,6 +556,7 @@
     scene?.userData.mountMajorFocus?.dispose();
     const previous=renderer;
     renderer=scene=camera=world=eagle=loadPromise=dynamics=null;
+    flightView?.dispose();flightView=null;
     gameVision=perching=perchRoute=perchMarker=windSoarer=null;
     updateLight=updateWeather=updateOptics=updateTalus=updateForest=updateHabitat=updateUnderstory=updateMist=null;
     // The monitor reports context loss from canvases attached to the document.
@@ -673,6 +674,7 @@
       world.buildings=await window.installWorldBuildings(THREE,scene,world,renderer);
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
+      flightView=window.makeFlightView(THREE,renderer,world);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
       if(region==="surry")window.lightKeeneStreet(THREE,renderer,scene,world,eagle.object);
       updateWeather=await window.makeMovingWeather(THREE,scene,world,advancedMaterials);
@@ -706,6 +708,7 @@
       if(wantsMountMajor)releaseMountMajorRange();
       else{
         disposeCanopy();
+        flightView?.dispose();flightView=null;
         loadPromise=null;world=null;eagle=null;renderer.dispose();renderer=null;
       }
       if(graphicsLost){graphicsLost=false;graphicsRecovery.close();}
@@ -1234,7 +1237,7 @@
     fieldScenery?.update(player,elapsed);
     world.buildings?.update(player);
     terrainShadows?.update(player);
-    renderer.render(scene,camera);updatePerchHUD(s);gameVision.update(player,camera,elapsed);
+    flightView.render(scene,camera);updatePerchHUD(s);gameVision.update(player,camera,elapsed);
     if(s.contact){showDialog("contact");return;}
     if(elapsed>=nextReadout){
       nextReadout=elapsed+.17;
