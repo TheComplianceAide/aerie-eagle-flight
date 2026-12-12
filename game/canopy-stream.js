@@ -452,7 +452,13 @@
       float exposed=smoothstep(.22,1.,.53*lighting.x+.64*lighting.y);
       transmission+=.24*barkUV.w*exposed*through*through*(.22+.78*max(0.,-cosine));
       #endif
-      vec3 light=vec3(.65,.72,.80)+sky*.09+lit*sunlight*(.54*max(0.,cosine)+.43*(.52+.48*cosine)+transmission+rim*.10);
+      float directSun=lit;
+      #ifdef AERIE_CLOUD_SHADE
+        // The streamed branch atlas stores display-referred colours.
+        directSun*=sqrt((1.-.89*smoothstep(.0,.64,AERIE_CLOUD_SHADE))*
+                         (1.+1.32*smoothstep(.0,.45,-AERIE_CLOUD_SHADE)));
+      #endif
+      vec3 light=vec3(.65,.72,.80)+sky*.09+directSun*sunlight*(.54*max(0.,cosine)+.43*(.52+.48*cosine)+transmission+rim*.10);
       float dist=distance(wp,cameraPosition);
       vec3 crown=c*light*ao;
       // Resolve the whole bough as well as its individual leaves. The porous
@@ -466,8 +472,8 @@
         float value=dot(c,vec3(.23,.62,.15));
         vec3 pigment=mix(vec3(value),c,leafSeason==1. ? .94 : .64);
         vec3 ambient=mix(vec3(.31,.39,.52),vec3(.69,.77,.86),shell)*(.81+.28*sky);
-        vec3 direct=sunlight*lit*(.13+.87*shell)*(.17+.65*edgeSun+.80*max(.0,cosine)+.26*rim);
-        vec3 transmitted=lit*shell*vec3(1.35,1.02,.48)*(.22+.78*edgeSun)*(.16+.73*trans);
+        vec3 direct=sunlight*directSun*(.13+.87*shell)*(.17+.65*edgeSun+.80*max(.0,cosine)+.26*rim);
+        vec3 transmitted=directSun*shell*vec3(1.35,1.02,.48)*(.22+.78*edgeSun)*(.16+.73*trans);
         #ifdef REGIONAL_NEEDLES
         // Needles shade one another inside the whorl. Give exposed outer
         // tips more light without turning an entire tier into a white fan.
@@ -558,7 +564,7 @@
   // One multi-draw per species and LOD chunk. Stable root slots retain their
   // real indexed branch meshes as the forest streams past. Three frustum-culls
   // each tree separately for the eagle, the reflected camera and the sun.
-  function createCrownBatch(T,parent,lod,sheet,forms,beauty,depth){
+  function createCrownBatch(T,world,parent,lod,sheet,forms,beauty,depth){
     const chunkSize=lod===1?14:52;
     const maxV=Math.max(...forms.map(f=>f.geometry.attributes.position.count));
     const maxI=Math.max(...forms.map(f=>f.geometry.index.count));
@@ -585,7 +591,8 @@
       mesh.frustumCulled=false;mesh.sortObjects=false;mesh.perObjectFrustumCulled=true;
       mesh.boundingSphere=new T.Sphere();mesh.name=sheet+' '+(lod===1?'middle':'far')+' crowns';
       mesh.userData.aerieRegional={sheet,lod:lod===1?'mid':'far',cellAttribute:'aerieCell',cellComponent:0};
-      mesh.visible=false;parent.add(mesh);
+      mat.userData.crownLight=true;
+      mesh.visible=false;world.receiveWeather?.(mesh);parent.add(mesh);
       const c={mesh,mat,caster,texture,props,slots:0,used:0,lastUsed:0};chunks.push(c);return c;
     }
     function finish(now){
@@ -955,12 +962,13 @@
             for(let i=0;i<p.length;i+=3)radial=Math.max(radial,p[i]*p[i]+p[i+2]*p[i+2]);
             radial=Math.sqrt(radial)*unit;g.boundingSphere=new T.Sphere();
           }
-          mesh.visible=caster.visible=false;world.receiveValleyWeather?.(mesh);foliageGroup.add(mesh);shadowScene.add(caster);
+          material.userData.crownLight=true;
+          mesh.visible=caster.visible=false;world.receiveWeather?.(mesh);foliageGroup.add(mesh);shadowScene.add(caster);
           groups[record.m*3+record.l]={g,mesh,caster,used:0,radial,nativeWidth:Math.max(.10,record.r[0])};
           allocated.push(g,material,depth);
         }
         for(const b of batchInputs.values()){
-          const batch=createCrownBatch(T,foliageGroup,b.lod,b.sheet,b.forms,b.mat,b.depth);
+          const batch=createCrownBatch(T,world,foliageGroup,b.lod,b.sheet,b.forms,b.mat,b.depth);
           regionalBatches.push(batch);
           for(const f of b.forms)groups[f.m*3+f.l]={batch,form:f,used:0};
         }

@@ -298,3 +298,28 @@ test('solar transects follow a neighbouring leader across a tile boundary',()=>{
   assert.equal(left,0);assert.equal(centre,0);
   assert.ok(Math.abs(right-.85)<.0001);
 });
+
+test('only matched spruce retire at the surveyed crown, including a stationary landscape switch',()=>{
+  const window={getCanopyWind:()=>({glsl:'',uniforms:{}}),firAsset:{variants:[{
+    height:15,width:5,positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],
+    uv:[0,0,1,0,0,1],indices:[0,1,2],farViews:[]
+  }]}};
+  const source=require('node:fs').readFileSync(require.resolve('../game/forest.js'),'utf8');
+  require('node:vm').runInNewContext(source,{window,matchMedia:()=>({matches:false})});
+  const three={...T,TextureLoader:class{load(){return new T.Texture();}}};
+  const scene=new T.Scene(),eye=new T.Vector3(0,8,0);
+  const trees=[200,204,50].map(x=>({x,y:0,z:0,height:15,width:6}));
+  const world={region:'yosemite',trees,spawn:eye,height:()=>0,
+    treeGrid:{size:320,cell:()=>0,cells:new Map([[0,[trees[0],trees[2]]]])}};
+  const update=window.addForest(three,scene,world);
+  const {rootPosition,promoted}=scene.children.find(m=>m.name==='Surveyed spruce stand').geometry.attributes;
+  const range=x=>promoted.getX(Array.from({length:rootPosition.count},(_,i)=>rootPosition.getX(i)).indexOf(x));
+  assert.deepEqual([200,204,50].map(range),[390,390,390]);
+  const params={landscapeSun:{value:new T.Vector3(1,.5,0)},landscapeStation:{value:new T.Vector3()}};
+  world.landscape={woodland:makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],null)};
+  update(eye,1);
+  assert.deepEqual([200,204,50].map(range),[0,390,126]);
+  world.landscape=null;
+  update(eye,2);
+  assert.deepEqual([200,204,50].map(range),[390,390,390]);
+});

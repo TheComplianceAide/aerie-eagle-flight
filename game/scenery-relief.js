@@ -10,10 +10,17 @@ window.aerieSceneryRelief=(()=>{
       if(weight<.001)return vec4(0.,0.,.5,0.);
       return texture2D(approachGround,standFieldUV.xy+clamp(st,0.,1.)*standFieldUV.z);
     }
+    float standShadowStrength(){
+      #ifdef AERIE_CLOUD_SHADE
+        return 1.-.89*smoothstep(.0,.64,AERIE_CLOUD_SHADE);
+      #else
+        return 1.;
+      #endif
+    }
     vec3 standGroundLight(vec3 color,vec3 point){
       float w;vec4 f=localStandField(point.xz,w);
       // Cool skylight in the projected crown. Preserve warm gaps between trees.
-      vec3 shadow=mix(vec3(1.),vec3(.21,.32,.48),smoothstep(.08,.91,f.r));
+      vec3 shadow=mix(vec3(1.),vec3(.21,.32,.48),standShadowStrength()*smoothstep(.08,.91,f.r));
       return color*mix(vec3(1.),shadow*(1.-.30*f.g-.42*f.g*f.g),w);
     }`;
   function terrain(region){

@@ -281,9 +281,12 @@ window.addForest = function addForest(THREE, scene, world) {
   }
   const transform=new THREE.Object3D(), color=new THREE.Color();
   const previous=new THREE.Vector3(Infinity,Infinity,Infinity);
+  let previousStand;
   function update(player,elapsed) {
     time.value=elapsed;observer.value.copy(player);
-    if(player.distanceToSquared(previous)<100)return;
+    const stands=world.landscape?.woodland;
+    if(stands===previousStand&&player.distanceToSquared(previous)<100)return;
+    previousStand=stands;
     previous.copy(player);
     for(const stand of rangeCulls)stand.mesh.visible=stand.center.distanceToSquared(player)<=stand.maxSq;
     for(const b of records)b.near.count=0;
@@ -302,10 +305,13 @@ window.addForest = function addForest(THREE, scene, world) {
             const dx=player.x-t.x,dz=player.z-t.z,dy=player.y-t.y-t.h*.55;
             const d2=dx*dx+dz*dz+dy*dy;
             const b=records[t.variantIndex];
-            const nearRange=lakeCrowns?Math.min(145,Math.max(70,t.h*6.2)):Math.min(mobile?360:620,Math.max(145,t.h*(mobile?17:26)));
+            const nativeRange=lakeCrowns?Math.min(145,Math.max(70,t.h*6.2)):Math.min(mobile?360:620,Math.max(145,t.h*(mobile?17:26)));
+            // The scanned crown is complete at 126 m. Drawing a second
+            // full tree inside it darkens its gaps and doubles the branches.
+            const nearRange=stands&&t.hidden.woodlandPairs?.[t.slot]?Math.min(126,nativeRange):nativeRange;
             if(d2<(nearRange+18)**2 && b.near.count<b.near.instanceMatrix.count){
               promoted.push(t);t.nextNear=true;
-              if(!t.hidden.getX(t.slot)){t.hidden.setXY(t.slot,nearRange,t.h);t.hidden.needsUpdate=true;}
+              if(t.hidden.getX(t.slot)!==nearRange){t.hidden.setXY(t.slot,nearRange,t.h);t.hidden.needsUpdate=true;}
               const n=b.near.count++;
               b.nearBand.setXY(n,nearRange,t.h);
               transform.position.set(t.x,t.y-.20,t.z);

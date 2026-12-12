@@ -212,3 +212,18 @@ test('nearby plumage receives direct cloud shade separately from sky and feather
     assert.ok(fragmentShader.indexOf('float solarCover')<fragmentShader.indexOf('#include <tonemapping_fragment>'));
   }
 });
+
+for(const advanced of [true,false])test('crown lighting takes the cloud field once, advanced='+advanced,async()=>{
+  const {world,mesh,compile,ground}=await flight(advanced);
+  const crown=mesh();
+  crown.material.userData.crownLight=true;
+  world.receiveWeather(crown);
+  world.receiveWeather(crown);
+  const {fragmentShader:fragment}=compile(crown);
+  assert.equal(fragment.match(/#define AERIE_CLOUD_SHADE cloudShade/g)?.length,1);
+  assert.equal(fragment.match(/varying float cloudShade;/g)?.length,1);
+  assert.doesNotMatch(fragment,/softened|gl_FragColor.rgb\s*\*=/);
+  assert.equal(fragment.includes('airLight.rgb'),advanced);
+  if(advanced)assert.ok(fragment.indexOf('airLight.rgb')<fragment.indexOf('#include <colorspace_fragment>'));
+  assert.notEqual(fragment,ground.fragmentShader);
+});

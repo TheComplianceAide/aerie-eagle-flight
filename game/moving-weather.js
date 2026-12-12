@@ -683,6 +683,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       seen.add(material);
       const prior=material.onBeforeCompile, key=material.customProgramCacheKey();
       const water=!!object.isWater;
+      const crownLight=material.userData?.crownLight===true;
       const eagleLight=material.userData?.eagleLight===true;
       material.onBeforeCompile=function(shader,renderer){
         prior.call(this,shader,renderer);
@@ -775,11 +776,18 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           }else{
             const varying='varying float cloudShade;\n'+(volume?'varying vec4 airLight;\n':'');
             shader.vertexShader=varying+pathSource+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover+pathLight);
-            shader.fragmentShader=varying+lightSurface(shader.fragmentShader,shadeRGB);
+            // Crown materials resolve direct sun, transmitted light and sky
+            // separately. Shade the sun at the leaves, before tone mapping.
+            // Only the air between the eye and the crown is composited here.
+            const air=volume?`
+              float pathWeight=${linear?'.19':slantLight?'.72':'.47'};
+              gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;`:'';
+            const source=varying+'#define AERIE_CLOUD_SHADE cloudShade\n';
+            shader.fragmentShader=source+lightSurface(shader.fragmentShader,crownLight?air:shadeRGB);
           }
         }
       };
-      material.customProgramCacheKey=()=>key+(eagleLight?':cloud-eagle':closeGround?':cloud-near':sky?':cloud-sky':water?':cloud-water':':cloud-ground');
+      material.customProgramCacheKey=()=>key+(crownLight?':cloud-crown':eagleLight?':cloud-eagle':closeGround?':cloud-near':sky?':cloud-sky':water?':cloud-water':':cloud-ground');
       material.needsUpdate=true;
     }
   }

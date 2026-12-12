@@ -232,6 +232,21 @@
           vec3 edge=dyed(split,rockTone,${means[stone]},.32);
           base=mix(base,edge*(.54+.86*split.a),.85*wall);
         }
+        // Under a stand the large map registers shelter, but a single
+        // pixel there covers several clumps of shrubs and fallen needles.
+        float bank=mask.z*(1.-mask.x)*(1.-mask.y);
+        if(bank>.03){
+          vec2 turf=mat2(.83,-.56,.56,.83)*field;
+          vec4 moss=texture2D(openMap,turf/9.7+.15*forest.a);
+          vec4 litterLayer=texture2D(litterMap,turf/vec2(5.8,3.3)+.19*meadow.a);
+          float spread=smoothstep(.23,.58,.33*moss.a+.47*meadow.a+.20*pasture.a);
+          float fissure=clamp((lum(litterLayer.rgb)-.26)*1.56+(moss.a-.5)*.92,-.48,.68);
+          vec3 soil=mix(vec3(.22,.14,.077),vec3(.29,.35,.13),spread);
+          soil=mix(soil,vec3(.57,.51,.33),smoothstep(.59,.88,moss.a)*spread);
+          float detail=1.-smoothstep(.14,.63,length(fwidth(turf)));
+          base=mix(base,soil*(.95+fissure),.74*bank*detail);
+          shade*=mix(1.,.62+.64*forest.a+.49*fissure,bank*detail);
+        }
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
         shade*=mix(vec3(.49,.60,.71),vec3(1.),localLight);
@@ -262,7 +277,7 @@
         float matCover=smoothstep(.18,.53,.67*lum(pasture.rgb)+.33*lum(forest.rgb));
         vec3 moss=mix(vec3(.21,.26,.095),vec3(.59,.57,.35),matCover);
         base=mix(base,moss*clamp(.36+1.16*meadow.a+.36*(forest.a-.5),.51,1.48),boreal);
-        alpha*=1.-.63*boreal;`:''}
+        alpha*=1.-.29*boreal;`:''}
         gl_FragColor=vec4(clamp(base*shade,0.,1.),alpha);
       }`
     });

@@ -26,6 +26,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       if(original){paired[i]=1;pairedRoots.add(original);}
     }
     geo.setAttribute('pairedCrown',new T.InstancedBufferAttribute(paired,1));
+    if(geo.attributes.promoted)geo.attributes.promoted.woodlandPairs=paired;
     mat.userData.pairedCrownReach=reach;
   });
 

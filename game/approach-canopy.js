@@ -8,7 +8,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const texture=new T.Texture(image);texture.flipY=false;texture.premultiplyAlpha=true;
   texture.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
   const clock={value:0},baseUniforms={...params,...wind.uniforms,plantAtlas:{value:texture},plantClock:clock,plantReach:{value:reach}};
-  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},uniforms:baseUniforms,
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
       attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
@@ -74,11 +74,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float rawDot=dot(normalize(leafNormal),landscapeSun);
         float sun=mix(max(0.,rawDot),.20+.58*max(0.,rawDot)+.17*abs(rawDot),foliage);
         float facing=.5+.5*abs(leafNormal.y);
-        vec3 light=landscapeSky*(.45+.48*facing)+landscapeBeam*(.09+1.27*sun)*plantInfo.w;
+        vec3 beam=landscapeBeam;
+        #ifdef AERIE_CLOUD_SHADE
+          beam*=(1.-.89*smoothstep(.0,.64,AERIE_CLOUD_SHADE))*
+                 (1.+vec3(1.93,1.32,.68)*smoothstep(.0,.45,-AERIE_CLOUD_SHADE));
+        #endif
+        vec3 light=landscapeSky*(.45+.48*facing)+beam*(.09+1.27*sun)*plantInfo.w;
         float shoots=1.-step(5.5,id);
         float tips=smoothstep(.19,.92,shell);
         vec3 indirect=landscapeSky*(.31+.46*tips+.23*facing);
-        vec3 direct=landscapeBeam*(.13+.95*sun)*plantInfo.w*(.28+.72*tips);
+        vec3 direct=beam*(.13+.95*sun)*plantInfo.w*(.28+.72*tips);
         float back=max(0.,dot(normalize(plantWorld-cameraPosition),landscapeSun));
         light=mix(light,indirect+direct*(1.+.34*back*back*tips),.83*shoots);
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
@@ -135,11 +140,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     specimen.contactNeedles=anchor&&(form==='pine'||form==='fir');
     return specimen;
   }
-  function scatter(out,x,z,spread,number,patch,rock=false){
+  function scatter(out,x,z,spread,number,patch,rock=false,inForest=false){
     for(let k=0;k<number;k++){
       const a=hash(x,z,45+k*123)*Math.PI*2, rr=spread*Math.sqrt(hash(x,z,553+k*5));
       const px=x+rr*Math.cos(a),pz=z+rr*Math.sin(a),y=groundAt(px,pz);
       if(y===null)continue;
+      if(inForest&&(profile.landAt(px,pz)!==1||world.blockVegetationAt?.(px,pz,y)))continue;
       const seed=hash(px,pz,109),slope=Math.hypot(floor(px+1,pz)-floor(px-1,pz),floor(px,pz+1)-floor(px,pz-1))*.5;
       if(slope>1.15)continue;
       const q=profile.zone(px,pz);if(q.submerged||q.ice||q.developed||world.blocksLooseStone?.(px,pz)||world.yellowstone?.midwayCover?.(px,pz)<.5)continue;
@@ -164,7 +170,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const px=x+(i+.18+.64*hash(x+i,z+j,286))*spacing,pz=z+(j+.18+.64*hash(x+i,z+j,799))*spacing;
       if(world.yellowstone?.midwayCover?.(px,pz)<.5)continue;
       const land=profile.landAt(px,pz);
-      if(![2,3,9,11].includes(land))continue;
+      const woodland=land===1;
+      if(!woodland&&![2,3,9,11].includes(land))continue;
+      // A small opening in the canopy can support low woody growth.
+      // Require forest cover on the ground and light between the crowns.
+      if(woodland&&(!survey||survey.closureAt(px,pz)>.74||
+        world.blocksLooseStone?.(px,pz)||world.blockVegetationAt?.(px,pz,floor(px,pz))))continue;
       const q=profile.zone(px,pz);
       if(q.ice||q.submerged||q.developed||q.rock)continue;
       const band=.5+.29*Math.sin(.041*px+.013*pz)+.21*Math.sin(.024*pz-.021*px);
@@ -174,6 +185,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if([left,right,back,front].includes(null))continue;
       const gx=(right-left)/(2*r),gz=(front-back)/(2*r);
       if(Math.hypot(gx,gz)>.84||Math.abs(y-(right+left+back+front)*.25)>.37)continue;
+      if(woodland){
+        // Keep a broken edge around the margins. Test the surface at each
+        // clump independently so the lower shoots sit on uneven ground.
+        const exposure=1.-survey.closureAt(px,pz);
+        const light=survey.lightAt(px,pz)*(.35+.65*exposure);
+        const low=instance('heathbed',px,y-.07,pz,r,.48+.46*exposure,seed,light,.86+.24*band);
+        low.gradeX=gx;low.gradeZ=gz;out.push(low);
+        scatter(out,px,pz,.84*r,touch?2:4,1.28+.87*band,false,true);
+        continue;
+      }
       const type=land===9?'reeds':dry?'drymeadow':land===2||land===11?'heathbed':'meadow';
       const h=(type==='reeds'?1.30:type==='heathbed'?.73:1.02)*(.62+.53*seed);
       const plant=instance(type,px,y-.05,pz,r,h,seed,survey?.lightAt(px,pz)??.82,.97+.12*seed);
@@ -275,7 +296,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const first=items[0];let batch=forms.get(id);
       if(!batch){
         const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveValleyWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
       }
       if(batch.cap<items.length){
         if(batch.cap)batch.geo.dispose();

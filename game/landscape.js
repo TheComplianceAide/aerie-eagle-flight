@@ -387,7 +387,7 @@
       forestFloor*=.78+.32*clamp(.8*leaves.r+.42*leaves.b,-.65,.8);
       ground=mix(ground,forestFloor,stand*mix(.46+.39*smoothstep(34.,250.,d),.28,distanceBlend));
       float crownShadow=1.-clamp((treeField.a*255.-150.)/105.,0.,1.);
-      float beamShare=(.18+.55*incidence)*(.28+.72*exposed);
+      float beamShare=standShadowStrength()*(.18+.55*incidence)*(.28+.72*exposed);
       ground*=mix(vec3(1.),vec3(.31,.37,.48),coverage*protection*crownShadow*beamShare);
       float bankHeight=p.y-landscapeLevel;
       float damp=(1.-smoothstep(.12,1.6+.95*grain.g,bankHeight))*smoothstep(-.38,.0,bankHeight);
@@ -438,7 +438,15 @@
         vec3 grade=normalize(n+vec3(plantN.x,.0,plantN.y));
         vec3 lit=landscapeSky*(.44+.34*grade.y)+landscapeBeam*exposed*max(.0,dot(sun,grade));
         vec3 bedding=standGroundLight(moss*lit*tuft,p);
-        ground=mix(ground,bedding,understory*.86);
+        // Patches of pale lichen and low evergreen heath spread over
+        // exposed humps. Keep the peat between them dark.
+        float pocket=colony((meadow+stoneN.xy*3.)/13.);
+        float raised=smoothstep(.31,.78,.48*heath+.30*pocket+.22*tuft);
+        vec3 berries=mix(vec3(.059,.039,.022),vec3(.124,.162,.054),raised);
+        vec3 lichen=mix(berries,vec3(.29,.27,.149),smoothstep(.62,.83,pocket));
+        float crevice=smoothstep(.19,.89,stoneN.z);
+        vec3 thicket=standGroundLight(lichen*lit*tuft*(.28+.91*crevice),p);
+        ground=mix(ground,mix(bedding,thicket,.77),understory*.93);
       }
       #endif
       #ifdef EXPOSED_HEADWALL

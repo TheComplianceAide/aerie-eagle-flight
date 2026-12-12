@@ -99,7 +99,7 @@ window.aerieWoodland=(()=>{
     // Touch ships one fewer mip level in its half-resolution atlas.
     const atlasSize=textures[0]?.image?.width??2304;
     const maxShadowMip=4.5+Math.log2(atlasSize/2304);
-    return new T.ShaderMaterial({side:T.DoubleSide,
+    return new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},
       uniforms:{...params,branchRadius:{value:0},woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
@@ -212,6 +212,13 @@ window.aerieWoodland=(()=>{
           vec3 crop=mix(north,south,smoothstep(-.52,.59,aspect));
           pigment*=mix(vec3(1.),crop,smoothstep(25.,230.,range)*(.58+.42*stand.y));
           reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
+          // Neighbouring crowns share soil and age. Carry that variation
+          // through diffuse light so it survives inside a shaded stand.
+          float colonyAge=smoothstep(.22,.74,.47*grove+.35*standAge+.18*hollow);
+          vec3 young=mix(vec3(.90,1.02,.76),vec3(1.10,1.04,.88),colonyAge);
+          vec3 old=mix(vec3(.67,.79,1.04),vec3(.97,1.,.88),colonyAge);
+          pigment*=mix(young,old,needle);
+          reflectance*=mix(.79,1.19,colonyAge);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -336,7 +343,15 @@ window.aerieWoodland=(()=>{
           float edgeGlow=(1.-sampleTree.a)*(.14+.86*backlight);
           float tipSun=(.24+angle+.39*sunward+.36*cap+.45*edgeGlow)*(.35+.65*transmission);
           float openSun=incident.x*slit*(.17+.83*opening);
-          vec3 direct=landscapeBeam*openSun*tipSun;
+          // Openings in a cloud illuminate the outer sprays. An enclosed
+          // branch still gets its colour from scattered sky and ground.
+          float shade=0.,sunbreak=0.;
+          #ifdef AERIE_CLOUD_SHADE
+          shade=smoothstep(0.,.64,AERIE_CLOUD_SHADE);
+          sunbreak=smoothstep(.0,.45,-AERIE_CLOUD_SHADE);
+          #endif
+          vec3 beam=landscapeBeam*(1.-.89*shade)*(1.+vec3(1.93,1.32,.68)*sunbreak);
+          vec3 direct=beam*openSun*tipSun;
           vec3 overcast=landscapeSky*(.23+1.06*space)*vec3(.85,.99,.91);
           float groove=mix(1.,.78+.35*(1.-band),sprays);
           float leafDetail=mix(.60,1.33,clamp(.5+.44*tuftNormal.y+.27*flank,0.,1.));
@@ -348,13 +363,13 @@ window.aerieWoodland=(()=>{
           float albedo=clamp(.37+.56*relative,.21,1.22);
           vec3 floorLight=(vec3(.011,.016,.009)+.070*skyFace*sap)*landscapeSky;
           vec3 sheen=landscapeSky*vec3(.030,.058,.066)*viewSky*viewSky*opening;
-          vec3 scatter=landscapeBeam*vec3(.121,.104,.042)*openSun*sunward*
+          vec3 scatter=beam*vec3(.121,.104,.042)*openSun*sunward*
             (cap*.78+.43*edgeGlow)*(.37+.63*transmission);
           float gapSky=smoothstep(shelter-.24,shelter+.49,height);
           float outside=.13+.87*gapSky;
           float litFace=cap*(.19+.81*sunward);
           float glow=litFace*openSun*(.43+.57*transmission);
-          vec3 daylight=landscapeBeam*glow*vec3(.115,.102,.044);
+          vec3 daylight=beam*glow*vec3(.115,.102,.044);
           float bodyLight=(.28+.72*viewSky)*(.37+.63*sunward);
           vec3 shadow=vec3(.47,.64,.73);
           vec3 tips=mix(shadow,vec3(1.23,1.13,.81),bodyLight);
@@ -369,6 +384,13 @@ window.aerieWoodland=(()=>{
           color*=mix(vec3(.82,.94,.88),vec3(1.07,.96,.89),cap);
           color+=landscapeSky*vec3(.007,.010,.009)*(.18+.82*height)*viewSky;
           color*=textureLight;
+          // The cool underside of a cloud lights the tree line through
+          // gaps in the stand, but not through the neighbouring crowns.
+          vec3 skyFill=landscapeSky*vec3(.023,.032,.026)*viewSky*outside;
+          skyFill*=mix(vec3(.52,.65,.74),vec3(1.28,1.22,1.03),smoothstep(.12,.37,reflectance));
+          float depthLight=mix(.54,1.26,smoothstep(.105,.38,reflectance));
+          color*=mix(1.,depthLight,.62*(1.-.45*openSun));
+          color+=skyFill*(.44+.56*albedo)*(.42+.58*shade);
           ${world.region==='dixville'?`
           // Warm the diffuse light reflected by the turning maples. Leave
           // late green crowns and the evergreen understory cool.
