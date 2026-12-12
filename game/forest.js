@@ -112,6 +112,12 @@ window.addForest = function addForest(THREE, scene, world) {
   const key = (i,j) => (i+2000)*4096 + j+2000;
   const pseudo = n => (Math.sin(n*127.1+29.4)*43758.5453)%1 + 1;
   function random(n) {return pseudo(n)%1;}
+  // The survey owns the roots for the life of the world. Keep cell entries
+  // as survey indices instead of a second object per tree. Retain the original
+  // precision for near transforms, including rotation before matrix conversion.
+  const variants=new Uint16Array(forest.length),sizesByTree=new Float64Array(4*forest.length);
+  const standIds=new Uint32Array(forest.length),slots=new Uint32Array(forest.length);
+  const nearFlags=new Uint8Array(forest.length),standMasks=[];
   forest.forEach((tree,index) => {
     const h = tree.height;
     if (!(h > 3 && Number.isFinite(tree.y))) return;
@@ -122,11 +128,13 @@ window.addForest = function addForest(THREE, scene, world) {
     const variant = asset.variants[variantIndex];
     const sy = h / variant.height;
     const sx = tree.width ? tree.width*(tree.crownScale||1)/variant.width : sy*(.91+random(index+19)*.21);
-    const root = {x:tree.x,y:tree.y,z:tree.z,h,sx,sy,variantIndex,
-      radius:variant.width*sx*.5,rotation:random(index+51)*Math.PI*2,
-      color:.83+.25*random(index+97)};
-    if(lakeCrowns)root.sourceTree=tree;
-    cells.get(k).push(root);
+    variants[index]=variantIndex;
+    const offset=index*4;
+    sizesByTree[offset]=sx;
+    sizesByTree[offset+1]=sy;
+    sizesByTree[offset+2]=random(index+51)*Math.PI*2;
+    sizesByTree[offset+3]=.83+.25*random(index+97);
+    cells.get(k).push(index);
   });
   const farVertex = `
     ${squall?.glsl||''}
@@ -243,13 +251,14 @@ window.addForest = function addForest(THREE, scene, world) {
   const rangeCulls=[];
   {
     const groups=new Map();
-    for(const bucket of cells.values())for(const t of bucket){
-      const key=(lakeCrowns?0:t.variantIndex)+":"+Math.floor(t.x/1600)+":"+Math.floor(t.z/1600);
+    for(const bucket of cells.values())for(const index of bucket){
+      const t=forest[index];
+      const key=(lakeCrowns?0:variants[index])+":"+Math.floor(t.x/1600)+":"+Math.floor(t.z/1600);
       if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push(t);
+      groups.get(key).push(index);
     }
     for(const stand of groups.values()){
-      const record=records[stand[0].variantIndex];
+      const record=records[variants[stand[0]]];
       const g=new THREE.InstancedBufferGeometry();
       g.setIndex(record.rectangle.index);
       g.setAttribute("position",record.rectangle.attributes.position);
@@ -260,13 +269,16 @@ window.addForest = function addForest(THREE, scene, world) {
       const bounds=new THREE.Box3();
       const point=new THREE.Vector3();
       let maxReach=0;
-      stand.forEach((t,k)=>{
-        roots.set([t.x,t.y-.2,t.z],3*k);sizes.set([t.sx,t.sy,t.rotation,t.color],4*k);
-        if(surveyForms){surveyForms.set(lakeCrowns.traits(t.sourceTree,true),4*k);t.sourceTree=null;}
-        const maxDistance=Math.min(11200,Math.max(2900,t.h*(mobile?240:360)))*(.83+.34*random(t.x*.73+t.z*.21));
+      const id=standMasks.push(hidden)-1;
+      stand.forEach((index,k)=>{
+        const t=forest[index];
+        roots.set([t.x,t.y-.2,t.z],3*k);
+        for(let j=0;j<4;j++)sizes[4*k+j]=sizesByTree[4*index+j];
+        if(surveyForms)surveyForms.set(lakeCrowns.traits(t,true),4*k);
+        const maxDistance=Math.min(11200,Math.max(2900,t.height*(mobile?240:360)))*(.83+.34*random(t.x*.73+t.z*.21));
         limits[k]=maxDistance*maxDistance;
         if(maxDistance>maxReach)maxReach=maxDistance;
-        t.hidden=hidden;t.slot=k;
+        standIds[index]=id;slots[index]=k;
         bounds.expandByPoint(point.set(t.x,t.y,t.z));
       });
       bounds.expandByScalar(45);
@@ -307,32 +319,37 @@ window.addForest = function addForest(THREE, scene, world) {
           if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
           const trees=cells.get(key(i+i0,j+j0));
           if(!trees)continue;
-          for(const t of trees){
-            const dx=player.x-t.x,dz=player.z-t.z,dy=player.y-t.y-t.h*.55;
+          for(const index of trees){
+            const t=forest[index],hidden=standMasks[standIds[index]],slot=slots[index];
+            const dx=player.x-t.x,dz=player.z-t.z,dy=player.y-t.y-t.height*.55;
             const d2=dx*dx+dz*dz+dy*dy;
-            const b=records[t.variantIndex];
-            const nativeRange=lakeCrowns?Math.min(145,Math.max(70,t.h*6.2)):Math.min(mobile?360:620,Math.max(145,t.h*(mobile?17:26)));
+            const b=records[variants[index]];
+            const nativeRange=lakeCrowns?Math.min(145,Math.max(70,t.height*6.2)):Math.min(mobile?360:620,Math.max(145,t.height*(mobile?17:26)));
             // The scanned crown is complete at 126 m. Drawing a second
             // full tree inside it darkens its gaps and doubles the branches.
-            const nearRange=stands&&t.hidden.woodlandPairs?.[t.slot]?Math.min(126,nativeRange):nativeRange;
+            const nearRange=stands&&hidden.woodlandPairs?.[slot]?Math.min(126,nativeRange):nativeRange;
             if(d2<(nearRange+18)**2 && b.near.count<b.near.instanceMatrix.count){
-              promoted.push(t);t.nextNear=true;
-              if(t.hidden.getX(t.slot)!==nearRange){t.hidden.setXY(t.slot,nearRange,t.h);t.hidden.needsUpdate=true;}
+              promoted.push(index);nearFlags[index]=1;
+              if(hidden.getX(slot)!==nearRange){hidden.setXY(slot,nearRange,t.height);hidden.needsUpdate=true;}
               const n=b.near.count++;
-              b.nearBand.setXY(n,nearRange,t.h);
+              b.nearBand.setXY(n,nearRange,t.height);
               transform.position.set(t.x,t.y-.20,t.z);
-              transform.rotation.y=t.rotation;
-              transform.scale.set(t.sx,t.sy,t.sx);
+              const offset=index*4,sx=sizesByTree[offset],shade=sizesByTree[offset+3];
+              transform.rotation.y=sizesByTree[offset+2];
+              transform.scale.set(sx,sizesByTree[offset+1],sx);
               transform.updateMatrix();b.near.setMatrixAt(n,transform.matrix);
-              color.setRGB(t.color,t.color,t.color);b.near.setColorAt(n,color);
+              color.setRGB(shade,shade,shade);b.near.setColorAt(n,color);
 
             }
           }
         }
       }
     }
-    for(const t of previousPromoted)if(!t.nextNear){t.hidden.setX(t.slot,0);t.hidden.needsUpdate=true;}
-    for(const t of promoted)t.nextNear=false;
+    for(const index of previousPromoted)if(!nearFlags[index]){
+      const mask=standMasks[standIds[index]];
+      mask.setX(slots[index],0);mask.needsUpdate=true;
+    }
+    for(const index of promoted)nearFlags[index]=0;
     for(const b of records){
       b.near.instanceMatrix.needsUpdate=true;
       b.nearBand.needsUpdate=true;

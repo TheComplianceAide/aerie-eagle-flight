@@ -480,3 +480,42 @@ test('terminal and side clusters grow from the actual hardwood twig in both seas
     g.dispose();
   }
 });
+
+test('spruce keep survey indices through skipped rows, stand changes and a return flight',()=>{
+  const window={getCanopyWind:()=>({glsl:'',uniforms:{}})};
+  const context=require('node:vm').createContext({window,matchMedia:()=>({matches:true})});
+  for(const file of ['fir-data','forest']){
+    const source=require('node:fs').readFileSync(require.resolve('../game/'+file+'.js'),'utf8');
+    require('node:vm').runInContext(source,context);
+  }
+  const three={...T,TextureLoader:class{load(){return new T.Texture();}}};
+  const scene=new T.Scene(),eye=new T.Vector3(-42,10,0);
+  const firTrees=[-42,NaN,1776,-47,1772,-45,1781].map((x,i)=>Object.freeze({
+    x,z:0,y:Number.isFinite(x)?0:NaN,width:4+i,height:i===4?2:15,crownScale:.83
+  }));
+  const move=window.addForest(three,scene,{region:'alaska',trees:[],firTrees,spawn:eye});
+  const stands=scene.children.filter(o=>o.name==='Surveyed spruce stand');
+  const near=scene.children.filter(o=>o.isInstancedMesh);
+  function snapshot(expected){
+    const roots=[],local=[],details=[];
+    for(const {geometry} of stands){
+      const {rootPosition,promoted}=geometry.attributes;
+      for(let i=0;i<promoted.count;i++)if(promoted.getX(i))roots.push(rootPosition.getX(i));
+    }
+    for(const mesh of near){
+      for(let i=0;i<mesh.count;i++){
+        const matrix=new T.Matrix4(),color=new T.Color();
+        mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
+        local.push(matrix.elements[12]);
+        details.push([near.indexOf(mesh),matrix.elements,color.toArray()]);
+      }
+    }
+    assert.deepEqual(roots.sort((a,b)=>a-b),expected);
+    assert.deepEqual(local.sort((a,b)=>a-b),expected);
+    return details;
+  }
+  const first=snapshot([-47,-45,-42]);
+  move(new T.Vector3(1770,9,0),1);snapshot([1776,1781]);
+  move(new T.Vector3(800,9,0),2);snapshot([]);
+  move(eye,3);assert.deepEqual(snapshot([-47,-45,-42]),first);
+});
