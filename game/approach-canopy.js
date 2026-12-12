@@ -12,7 +12,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
       attribute vec3 organ,sprayRoll;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
-      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
       void main(){
         float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
         vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
@@ -28,6 +28,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           float r=distance(cameraPosition,treeAnchor.xyz+vec3(0.,.57*treeBody.y,0.));
           fade=1.-smoothstep(.58,1.,r/treeLight.z);
         }
+        bough=(p-treeAnchor.xyz)/max(.01,treeBody.x);bough.y=position.y-.58;
         vec2 flow=localFront(treeAnchor.xz);
         float t=plantClock-dot(treeAnchor.xz,canopyDownwind)*.029+treeAnchor.w;
         float sway=(.17+.46*flow.x)*sin(1.75*t+position.y*2.)+.48*flow.x;
@@ -41,7 +42,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       }`,
     fragmentShader:`
       uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
-      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
       void main(){
         float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
         vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
@@ -199,6 +200,32 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light*=mix(1.,veinShade,blade*.72)*(.67+.48*outside);
           light+=vec3(.66,.48,.19)*mantle*tissue*(.49+.72*endLeaf)*(.48+.52*sunWash);
           `:'')+`
+        }
+        if(id<4.5){
+          // The whole spray shares the light falling on its branch.
+          // Root-relative directions stay fixed through the wind cycle.
+          float topLeaf=smoothstep(.32,.96,shoot.x+.19*shoot.y);
+          vec3 clusterAxis=normalize(bough+vec3(.001,.17+topLeaf*.22,.0));
+          float apertureLight=smoothstep(-.4,.78,dot(clusterAxis,landscapeSun));
+          float outer=smoothstep(.10,.93,shoot.y);
+          float wash=apertureLight*(.26+.74*plantInfo.w)*(.35+.65*outer);
+          float value=dot(albedo,vec3(.27,.60,.13));
+          vec3 softSky=vec3(.43,.61,.82)*(.51+.72*topLeaf);
+          vec3 thin=beam*wash*(.52+1.23*shell);
+          float temper=clamp(.26+.53*topLeaf+.24*apertureLight+.24*pigment.x,0.,1.);
+          vec3 season=mix(vec3(.45,.73,.64),vec3(.93,1.05,.56),temper);
+          `+(region==='dixville'?`
+          if(needles<.5){
+            season=mix(vec3(.62,.48,.18),vec3(1.44,.339,.10),smoothstep(.12,.58,temper));
+            season=mix(season,vec3(1.31,.99,.33),smoothstep(.72,.99,temper));
+          }`:'')+`
+          vec3 dye=mix(albedo,value*season,.65);
+          float edge=smoothstep(.21,.82,plantUV.y)*(.49+.51*shoot.y);
+          float path=clamp(.41+.78*outer+.27*edge,.37,1.33);
+          vec3 crownLight=softSky*landscapeSky+thin;
+          crownLight+=beam*edge*back*back*plantInfo.w*vec3(.98,.61,.27);
+          albedo=mix(albedo,dye,.80);
+          light=mix(light,crownLight*path,.59);
         }
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
         #include <tonemapping_fragment>

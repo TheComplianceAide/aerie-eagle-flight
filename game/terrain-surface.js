@@ -205,7 +205,7 @@
         float pocket=smoothstep(.10,.68,rock.a);
         vec4 fleck=texture2D(rockMap,second*5.7+vec2(.51,.23));
         float strata=clamp(.23+.77*lum(fleck.rgb)/${means[stone]},.56,1.58);
-        shade*=mix(1.,(.66+.40*pocket)*strata,mask.x)*lightInfo.y;
+        shade*=mix(1.,(.66+.40*pocket)*strata,mask.x)*(1.-.23*mask.z);
         ${region==='lofoten'?'shade*=vec3(.65,.69,.78);':''}
         // Cast the small ridges across the rock and bank scans. Read the
         // relief along the projected sun, independent of viewing direction.
@@ -319,7 +319,7 @@
         ${region==='canyon'?'shoots=mix(vec3(.69,.56,.47),vec3(1.38,1.12,.89),hummock);':''}
         base*=mix(vec3(1.),shoots*straw,.77*turfWeight);
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
-        if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
+        if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*(1.-.23*mask.z)*mix(1.,relief,extent*.65);
         // Keep sky fill beneath overlapping crowns. Resolve shafts through
         // the same photographed ground cover on either side of a tile.
         float shelter=1.-localLight;
@@ -380,7 +380,7 @@
         vec3 bedSoil=mix(sward,slabColor,embedded);
         vec3 fill=vec3(.59,.70,.87)*sky;
         vec3 bedBeam=vec3(1.51,1.15,.80)*direct*lightInfo.x;
-        vec3 daylight=(fill+bedBeam)*lightInfo.y*mix(vec3(1.),blueSky,occlusion);
+        vec3 daylight=(fill+bedBeam)*(1.-.23*mask.z)*mix(vec3(1.),blueSky,occlusion);
         vec3 surface=base*shade;
         float weight=(.70+.10*embedded)*extent*(1.-moon)*(1.-mask.y);
         alpha+=alpha*(1.-alpha)*turfWeight*extent*.81*(1.-moon);
@@ -527,6 +527,16 @@
         vec3 bedLight=leanSoil*mix(.76,1.27,leafHeight);
         surface*=mix(vec3(1.),bedLight,.85*rootZone);
         alpha+=alpha*(1.-alpha)*rootZone*.57;
+        // Dry straw on the high runs breaks into cool grass along the
+        // hollows. Keep a broad layer beyond the last individual stems.
+        float hay=broad*lightInfo.y*(1.-smoothstep(.08,.65,mask.y));
+        hay*=(1.-smoothstep(.15,.74,embedded))*smoothstep(.24,.41,mask.w)*(1.-moon);
+        float meadowWet=smoothstep(.28,.89,lightInfo.z+.26*(pasture.a-.5)+.21*(swath.a-.43));
+        vec3 stems=mix(grassTone*vec3(1.51,1.20,.85),grassTone*vec3(.65,.89,.58),meadowWet);
+        float thatch=clamp(.69+.42*stalk+.43*(leafHeight-.5)+.31*(hummock-.5),.58,1.34);
+        vec3 sunwardGrass=stems*thatch*(fieldSky+fieldSun*.72);
+        sunwardGrass*=mix(.81,1.05,lightInfo.z);
+        surface=mix(surface,sunwardGrass,.67*hay);
         ${region==='canyon'?`
         // Sandstone beds dip across one another. Trace them through the
         // bank in world metres so that the lines stay on the same ledge.
@@ -617,17 +627,17 @@
       if(region==='surry'){
         const east=x+1070,south=z+2635,along=.9969*east+.07865*south,across=-.07865*east+.9969*south;
         armor=along>22&&along<515&&Math.abs(across)>10&&Math.abs(across)<41;
-        if(along>0&&along<546&&Math.abs(across)<8)return [0,0,0,0,1,1];
+        if(along>0&&along<546&&Math.abs(across)<8)return [0,0,0,0,1,0];
       }
       if(region==='swiss'&&z>=403&&z<=452&&Math.abs(x+855-.68*(z-406)-2.4*Math.sin(.21*(z-406)))<4.6)
-        return [0,0,0,0,1,1];
+        return [0,0,0,0,1,0];
       const protectedGround=land===7||land===4||land===5||world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z);
       const building=world.buildings?.clearance?.(x,z);
       const outcrop=world.landscape?.outcrops?.clearance(x,z)??-Infinity;
       const water=world.channelWater?.(x,z);
       const surveyY=rockWall?surveyed(x,z):y;
       if(!Number.isFinite(y)||(!armor&&protectedGround)||Number.isFinite(building)&&building>y+.5||
-         Number.isFinite(water)&&water>y-.24||shore<.40||world.habitat?.wet(x,z,surveyY))return [0,0,0,0,1,1];
+         Number.isFinite(water)&&water>y-.24||shore<.40||world.habitat?.wet(x,z,surveyY))return [0,0,0,0,1,0];
       const shoreW=(1-ramp(3.5,20,shore))*(1-ramp(.5,1.,slope));
       const bareSummit=region==='winnipesaukee'&&Math.hypot(x-991,z-7483)<130 ||region==='dixville'&&Math.hypot(x-22,z-340)<75;
       const exposed=armor?.07:Math.max(land===6||bareSummit?.78:0,ramp(.18,.86,slope));
@@ -648,7 +658,9 @@
       const len=Math.max(.05,Math.hypot(sun.x,sun.z)),sx=sun.x/len,sz=sun.z/len;
       let horizon=0;for(const d of [28,100,240])horizon=Math.max(horizon,(ground(x+sx*d,z+sz*d)-y)/d);
       const direct=ramp(-.13,.14,sun.y/len-horizon);
-      return [rock,armor?1:shoreW,wood,visible,direct,1-.23*wood];
+      // The woodland fraction already lives in landMask.z. Reserve
+      // exposure.y for mapped grass or marsh, never rockfill.
+      return [rock,armor?1:shoreW,wood,visible,direct,!armor&&(land===3||land===9)?1:0];
     }
     const indices=new Uint16Array(intervals*intervals*6);
     for(let z=0,n=0;z<intervals;z++)for(let x=0;x<intervals;x++){
@@ -695,7 +707,7 @@
         uniform vec3 sun;
         uniform sampler2D shadowField;
         attribute vec4 foot;
-        attribute vec2 rootLight;
+        attribute vec3 rootLight;
         attribute vec4 grade;
         varying vec2 leafUV;
         varying vec4 tint;
@@ -710,7 +722,14 @@
           float h=max(0.,uv.y);
           float size=foot.w*grow;
           vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz;
+          // Grass and ferns have separate blade profiles.
+          float meadow=rootLight.z;
           q*=size*(.85+.57*abs(grade.w));
+          if(meadow>.5){
+            // Vary the spread at the root separately from the lean
+            // of the stalk. The shared slope keeps the stems embedded.
+            q*=mix(.71,1.06,smoothstep(.07,.74,h));
+          }
           // The crown is anchored. Wind lifts and rolls the free tips
           // across the slope in coherent gusts instead of moving the roots.
           float breeze=sin(dot(foot.xz,vec2(.19,.13))-tuftClock*1.94);
@@ -718,7 +737,7 @@
           float flutter=sin(grade.z+position.x*2.1+tuftClock*3.8);
           float lean=.34+.18*breeze+.17*gust+.04*flutter;
           q+=size*h*h*vec2(.86,.43)*lean*(1.-.6*shrub);
-          vec3 p=foot.xyz+vec3(q.x,position.y*size+dot(grade.xy,q)-.027,q.y);
+          vec3 p=foot.xyz+vec3(q.x,position.y*size*(1.+.23*meadow)+dot(grade.xy,q)-.027,q.y);
           float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
           vec3 normal=normalize(vec3(-grade.x,1.,-grade.y));
           vec3 face=normalize(vec3(q.x,foot.w*.38,q.y));
@@ -732,7 +751,9 @@
           float light=(.41+.59*sky)*(.56+sunlit*(.42*upright+.28*raking+.38*transmitted*h));
           light*=mix(.80,1.04,rootLight.y);
           light=mix(light,.53+.46*light,shrub);
-          tint=vec4(light,grade.w,h,grow);
+          // The pigment channel separates forest (<0), low heath (0–1)
+          // and grass (2–3) without another fragment interpolator.
+          tint=vec4(light,grade.w+2.*meadow,h,grow);
           leafUV=uv;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
@@ -744,8 +765,26 @@
         uniform float moon;
         void main(){
           float id=tint.y<0.?(tint.y<-.67?11.:tint.y<-.36?8.:5.):${dry?'7.':'(tint.y>.71?7.:10.)'};
+          // Both cells hold photographed clumps. Green sedges have
+          // long folded blades, dry tufts spread around a stiffer core.
+          if(tint.y>1.)id=tint.y<2.38?10.:7.;
           vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-leafUV.y)))*.25;
           vec4 spray=texture2D(plants,st);
+          if(tint.y>1.){
+            // Keep the filtered outline and the fine light and dark lines
+            // of the blade scan. Let wind act on the anchored fan above.
+            if(spray.a*tint.w<.19)discard;
+            vec3 blade=spray.rgb/max(spray.a,.03);
+            float glint=dot(blade,vec3(.25,.61,.14));
+            float harvest=smoothstep(.20,.75,tint.y-2.);
+            vec3 grass=mix(vec3(.30,.38,.13),vec3(.72,.54,.22),harvest);
+            vec3 straw=mix(vec3(.61,.64,.24),vec3(.98,.81,.43),harvest);
+            float tip=smoothstep(.13,.96,leafUV.y);
+            vec3 stalk=mix(grass,straw,tip*.74);
+            stalk*=tint.x*(.62+.74*tip)*clamp(.29+1.27*glint,.48,1.32);
+            gl_FragColor=vec4(stalk*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
+            return;
+          }
           if(spray.a*tint.w<.26)discard;
           vec3 c=spray.rgb/max(spray.a,.01);
           float l=dot(c,vec3(.24,.61,.15));
@@ -817,11 +856,14 @@
         // building and water exclusions for every new root.
         const clump=wooded?Math.min(1.32,height*(1.22+1.09*band)):
           Math.min(.85,height*(dry?1.14:fell?1.52:1.35));
-        feet.push(wx,base,wz,clump);
+        // Spear grass and sedges form taller tufts on the wet,
+        // sheltered side of open meadow. Preserve rooted fern sizes.
+        const meadow=land===3||land===9;
+        feet.push(wx,base,wz,meadow?Math.min(1.09,clump*(1.25+.47*band)):clump);
         // Carry the terrain triangle's horizon and metre-scale moisture
         // into the plant. Both ends of a tile sample the same terrain.
         const direct=field[3*k]*(1-X-Z)+field[3*a]*X+field[3*b]*Z;
-        exposure.push(direct,band);
+        exposure.push(direct,band,meadow?1:0);
         grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.12+.29*rand()+.53*(1.-band)));
       }
       if(!feet.length)return null;
@@ -845,7 +887,7 @@
       g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
       g.setAttribute('foot',new T.InstancedBufferAttribute(new Float32Array(feet),4));
       g.setAttribute('grade',new T.InstancedBufferAttribute(new Float32Array(grade),4));
-      g.setAttribute('rootLight',new T.InstancedBufferAttribute(new Float32Array(exposure),2));
+      g.setAttribute('rootLight',new T.InstancedBufferAttribute(new Float32Array(exposure),3));
       g.instanceCount=feet.length/4;
       g.boundingSphere=tile.mesh.geometry.boundingSphere.clone();g.boundingSphere.radius+=3;
       const patch=new T.Mesh(g,tuft);patch.name='Low meadow and fern cover';

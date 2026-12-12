@@ -286,10 +286,14 @@ test('ground cover follows supported terrain in all 13 profiles and respects mis
     for(const mesh of terrain.group.children.filter(m=>m.material===terrain.tuftMaterial)){
       const {foot,rootLight,position}=mesh.geometry.attributes;
       assert.equal(rootLight.count,foot.count);
+      assert.equal(rootLight.itemSize,3);
       assert.equal(position.count,24);
       for(let i=0;i<foot.count;i++){
         const x=foot.getX(i),z=foot.getZ(i);
         assert.ok(x>=-23&&x<=24&&Math.abs(x)>=2&&z>=-36&&z<=14);
+        const meadow=landAt(x,z)===3;
+        assert.equal(rootLight.getZ(i),Number(meadow));
+        if(meadow)assert.ok(foot.getW(i)<=1.091);
         if(landAt(x,z)===0){assert.ok(x<0&&region==='lofoten');unmapped++;}
         assert.ok(Math.abs(foot.getY(i)-terrain.clearance(x,z))<.001);
         assert.ok(rootLight.getX(i)>=0&&rootLight.getX(i)<=1);
@@ -333,4 +337,39 @@ test('the night shore borrows the sky map without changing collision or owning i
   }
   skyTexture.dispose();
   assert.equal(skyDisposals,1);
+});
+
+test('meadow lighting follows grass and marsh cover without spilling onto rock or woodland',async()=>{
+  const scene=new T.Scene(),leafSheet=new T.Texture();
+  const landAt=(x,z)=>z<0?(x<0?3:9):(x<0?1:6);
+  const ground=loadTerrain(landAt,true);
+  const world={region:'yosemite',height:()=>45,waterLevel:0,approachCanopy:{leafSheet}};
+  const terrain=await ground(T,scene,world);
+  terrain.update({x:0,z:0});
+  const classes=new Set(),stands=new Set();
+  const isMeadow=land=>Number(land===3||land===9);
+  for(const mesh of terrain.group.children){
+    const {position,exposure,foot,rootLight}=mesh.geometry.attributes;
+    if(mesh.material===terrain.groundMaterial&&exposure){
+      for(let i=0;i<position.count;i+=19){
+        const x=position.getX(i),z=position.getZ(i);
+        if(Math.min(Math.abs(x),Math.abs(z))<12)continue;
+        const land=landAt(x,z);
+        classes.add(land);
+        assert.equal(exposure.getY(i),isMeadow(land));
+      }
+    }
+    if(mesh.material===terrain.tuftMaterial){
+      for(let i=0;i<foot.count;i++){
+        const x=foot.getX(i),z=foot.getZ(i),land=landAt(x,z);
+        stands.add(land);
+        assert.equal(rootLight.getZ(i),isMeadow(land));
+        assert.ok(Math.abs(foot.getY(i)-terrain.clearance(x,z))<.001);
+      }
+    }
+  }
+  assert.deepEqual(classes,new Set([1,3,6,9]));
+  assert.deepEqual(stands,new Set([1,3,9]));
+  terrain.dispose();leafSheet.dispose();
+  assert.equal(scene.children.length,0);
 });
