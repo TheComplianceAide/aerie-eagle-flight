@@ -1,0 +1,56 @@
+// Exercise coverage sampling and the camera callback independently of GL.
+// In-flight comparisons cover compilation and the rendered wave motion.
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const fs=require('node:fs'),path=require('node:path');
+const T=require('../game/three.min.js');
+global.window=global;
+require('../game/scenery-relief.js');
+const wind={value:new T.Vector2(.6,.8)};
+window.getCanopyWind=()=>({uniforms:{canopyDownwind:wind}});
+function makeScene(){
+  const scene=new T.Scene(),calls=[];
+  const sky=new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
+    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=vec4(position,1.);}',
+    fragmentShader:'void main(){gl_FragColor=vec4(.5,.6,.7,1.);}'
+  }));
+  sky.renderOrder=-1000;
+  sky.onBeforeRender=function(renderer,view,camera){
+    assert.equal(this,sky);assert.equal(view,scene);calls.push(camera);
+  };
+  scene.add(sky);
+  return {scene,sky,calls};
+}
+test('without a lake the sky remains untouched',()=>{
+  const {scene,sky}=makeScene(),before=sky.onBeforeRender;
+  assert.equal(aerieSceneryRelief.water(T,scene,{region:'canyon'}),0);
+  assert.equal(sky.onBeforeRender,before);
+  assert.equal(sky.material.uniforms.skyCoverage,undefined);
+});
+for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville'],['world','swiss'],['alaska-world','alaska']]){
+  test(region+' uses the existing mirror and restores the main sky after reflection',()=>{
+    const {scene,sky,calls}=makeScene();
+    const source=fs.readFileSync(path.join(__dirname,'../game/'+name+'.js'),'utf8');
+    const fragmentShader=source.match(/fragmentShader:\s*(?:\/\* glsl \*\/)?\s*`([\s\S]*?)`/)[1];
+    const tex={value:new T.Texture()};
+    const mat=new T.ShaderMaterial({fragmentShader,uniforms:{mirrorSampler:tex}});
+    const lake=new T.Mesh(new T.BufferGeometry(),mat);
+    lake.isWater=true;scene.add(lake);
+    assert.equal(aerieSceneryRelief.water(T,scene,{region}),1);
+    assert.equal(aerieSceneryRelief.water(T,scene,{region}),0);
+    assert.equal(mat.fragmentShader.includes('lod+.92*smoothstep(.065,.76,pixel)'),region==='dixville');
+    assert.equal(mat.uniforms.mirrorSampler,tex);
+    assert.equal(mat.uniforms.reachWind,wind);
+    assert.match(mat.fragmentShader,/vec4 sceneReturn=surfaceMirror\(mirrorSampler/);
+    assert.match(mat.fragmentShader,/=reflectedRidge\(\w+,sceneReturn,/);
+    assert.equal(mat.fragmentShader.match(/uniform sampler2D/g).length,fragmentShader.match(/uniform sampler2D/g).length);
+    assert.match(sky.material.fragmentShader,/gl_FragColor.a=skyCoverage;/);
+    const camera=new T.PerspectiveCamera(),mirror=camera.clone();
+    mirror.userData.lakeReflection=true;
+    for(const view of [camera,mirror,mirror,camera]){
+      sky.onBeforeRender(null,scene,view);
+      assert.equal(sky.material.uniforms.skyCoverage.value,view===mirror?0:1);
+    }
+    assert.deepEqual(calls,[camera,mirror,mirror,camera]);
+  });
+}

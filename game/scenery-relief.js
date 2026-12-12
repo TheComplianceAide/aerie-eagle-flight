@@ -108,7 +108,10 @@ window.aerieSceneryRelief=(()=>{
         return standGroundLight(result,p);
       }`;
   }
-  const windSource=`
+  // The compact tree line across Lake Gloriette projects individual
+  // golden crowns into a few mirror texels. Broaden that distant lobe
+  // just under one mip level, leaving close water unchanged.
+  const makeWindSource=id=>`
     float surfaceNoise(vec2 p){
       vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
       vec3 j=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));
@@ -124,12 +127,16 @@ window.aerieSceneryRelief=(()=>{
     // position. Project directions (w=0) to keep the ripple displacement in
     // that same frame during pitch and roll. A nearby bank has less parallax
     // than a distant ridge. Suppress excursion off the reflection target.
-    vec3 surfaceMirror(sampler2D image,vec2 uv,vec3 eyeRay,vec2 slopes,
+    vec4 surfaceMirror(sampler2D image,vec2 uv,vec3 eyeRay,vec2 slopes,
                        float margin,float pixel,float gust){
       vec3 flatRay=vec3(-eyeRay.x,eyeRay.y,-eyeRay.z);
       vec3 facet=normalize(vec3(slopes.x,1.,slopes.y));
       vec3 bend=reflect(-eyeRay,facet)-flatRay;
+      // Only the long waves move a distant skyline. Shorter waves
+      // broaden its image, with a narrower cone in sheltered water.
+      float resolved=smoothstep(.065,.96,pixel);
       float path=mix(.028,.38,smoothstep(1.,118.,margin));
+      path*=mix(1.,.13+.37*gust,resolved);
       vec4 projected=textureMatrix*vec4(flatRay+path*bend,0.);
       vec2 delta=(projected.xy-uv*projected.w)/max(.08,projected.w);
       vec2 room=max(vec2(.0),min(uv,1.-uv)-.003);
@@ -139,7 +146,32 @@ window.aerieSceneryRelief=(()=>{
       // neighbouring wave normals. Filter the reflection by roughness and
       // footprint instead so an individual facet still shows the ridge.
       float lod=mix(.44,1.02,smoothstep(.035,.40,pixel))+1.36*gust+1.64*smoothstep(.80,15.,pixel);
-      return textureLod(image,clamp(samplePoint,.002,.998),lod).rgb;
+      lod=mix(lod,.49+.88*gust+.88*smoothstep(1.,21.,pixel),resolved);
+      return textureLod(image,clamp(samplePoint,.002,.998),lod${id==='dixville'?'+.92*smoothstep(.065,.76,pixel)':''});
+    }
+    vec3 reflectedRidge(vec3 water,vec4 image,vec3 ray,float gust,float bank,
+                        float rangeMetres,float crest,float strength){
+      // Retain the bed at the shoreline and when looking down. A
+      // shallow line of sight favours reflected light. At a ridge,
+      // terrain blocks the sky even when its sunlit rock is brighter.
+      float view=clamp(ray.y,.0,1.);
+      float skim=1.-smoothstep(.14,.76,view);
+      float reach=smoothstep(1.,12.,bank)*smoothstep(47.,182.,rangeMetres);
+      float surface=reach*strength*skim*(.97-.26*gust);
+      float land=clamp(image.a,0.,1.);
+      // Wind-driven wavelets face alternately into the sky and down
+      // into the cooler water. Use the same band-limited rollers that
+      // tilt the reflected ray, with no pattern locked to the screen.
+      float reflected=mix(.46,.98,land);
+      float roll=clamp(crest,-1.,1.);
+      float light=1.+roll*(.38+.36*gust);
+      vec3 sky=image.rgb*vec3(.38,.56,.69);
+      sky=mix(sky,water*vec3(.23,.56,.81),.40*gust);
+      sky*=light;
+      vec3 submerged=water*vec3(.17,.33,.38);
+      vec3 terrain=image.rgb*vec3(.62,.72,.81)*light+vec3(.002,.008,.010);
+      vec3 cover=mix(terrain,submerged,.38*view);
+      return mix(water,mix(sky,cover,land),surface*reflected);
     }
     // Waves share the wind frame. Long rollers and short crossing waves
     // sample separate stretches of the normal sheet. Their mip chains
@@ -158,7 +190,16 @@ window.aerieSceneryRelief=(()=>{
       vec2 tilt=along*(.092*swell)+side*(.084*roller.y+.071*streak.x);
       float retreat=1.-smoothstep(1.,29.,shore);
       tilt+=bankDir*retreat*.052*sin(shore*.81+t*2.8+5.2*roller.x)*(1.-smoothstep(.5,2.7,px));
-      return vec3(tilt*(.21+.79*chop),swell*chop);
+      // Short crossing runs catch skylight at the edge of a gust.
+      // They use the same metre scale and filtered wave field as the
+      // normal, even when wind rows become smaller than a pixel.
+      vec2 pitch=vec2(.0044,.00128);
+      vec2 windrow=(flow-vec2(t*3.1,0.)+group*9.)*pitch;
+      float ridges=textureGrad(normals,windrow,dFdx(flow)*pitch*1.22,dFdy(flow)*pitch*1.22).r-.498;
+      float fleck=clamp(4.2*ridges+1.95*streak.x+.84*roller.y,-1.,1.);
+      float face=mix(swell*chop,(.27*swell+fleck)*(.42+.58*chop),smoothstep(.18,1.7,px));
+      tilt+=along*fleck*.095*smoothstep(.24,1.8,px);
+      return vec3(tilt*(.21+.79*chop),face);
     }
     // Near water has two different apparent speeds. The shorter
     // capillaries ride across longer sloping faces and lose contrast as
@@ -216,10 +257,32 @@ window.aerieSceneryRelief=(()=>{
     });
     return ()=>{for(const [m,c,k] of previous){m.onBeforeCompile=c;m.customProgramCacheKey=k;m.needsUpdate=true;}};
   }
+  // The lake camera writes sky as uncovered. Opaque slopes have full
+  // coverage and antialiased treetops contribute their own alpha. The
+  // atlas reflection mip chain then filters the silhouette with its radiance.
+  // Leave the visible sky and any other cameras fully opaque.
+  function markSky(scene){
+    scene.traverse(sky=>{
+      const m=sky.material;
+      if(sky.renderOrder!==-1000||!m?.isShaderMaterial||m.transparent||
+         !m.vertexShader.includes('varying vec3 ray')||m.uniforms.skyCoverage)return;
+      const coverage=m.uniforms.skyCoverage={value:1};
+      const before=sky.onBeforeRender;
+      sky.onBeforeRender=function(renderer,view,camera){
+        before.apply(this,arguments);
+        coverage.value=camera.userData.lakeReflection?0:1;
+      };
+      const end=m.fragmentShader.lastIndexOf('}');
+      m.fragmentShader='uniform float skyCoverage;\n'+m.fragmentShader.slice(0,end)+
+        '\n gl_FragColor.a=skyCoverage;\n'+m.fragmentShader.slice(end);
+      m.needsUpdate=true;
+    });
+  }
   function water(T,scene,world){
     const id=world.region,glacial=['swiss','alaska'].includes(id),ocean=['lofoten','acadia'].includes(id);
     const body=glacial?'vec3(.069,.174,.163)':id==='crater'?'vec3(.022,.075,.152)':ocean?'vec3(.041,.090,.107)':'vec3(.056,.102,.078)';
     const bed=glacial?'vec3(.155,.271,.227)':id==='crater'?'vec3(.083,.222,.199)':ocean?'vec3(.126,.173,.153)':'vec3(.179,.172,.093)';
+    const windSource=makeWindSource(id);
     let receivers=0;
     scene.traverse(mesh=>{
       const m=mesh.material;if(!mesh.isWater||!m?.uniforms?.mirrorSampler||m.userData.standWater)return;
@@ -260,7 +323,8 @@ window.aerieSceneryRelief=(()=>{
         vec2 crossNormal=texture2D(normalSampler,p.yx*vec2(.041,.029)+time*vec2(.006,.019)).gr-.498;
         float waveShade=clamp(.50+1.6*gustNormal.y+.90*crossNormal.x,0.,1.);
 
-        vec3 coveMirror=surfaceMirror(mirrorSampler,mirrorUV,v,slope+.031*gustNormal,bank,footprint,depthWindPatch);
+        vec4 sceneReturn=surfaceMirror(mirrorSampler,mirrorUV,v,slope+.031*gustNormal,bank,footprint,depthWindPatch);
+        vec3 coveMirror=sceneReturn.rgb;
         float mirrorWeight=clamp(.13+.28*(1.-cosV)+.25*waveShade+.13*depthWindPatch,.12,.71);
         float bankFade=(1.-smoothstep(16.,118.,bank))*littoral;
         float bedSight=bankFade*exp(-waterDepth*.18)*(1.-fresnel);
@@ -344,6 +408,8 @@ window.aerieSceneryRelief=(()=>{
         float shine=.081+.18*lee+.59*grazing*grazing;
         vec3 quietWater=mix(waterMineral*vec3(.28,.55,.68),coveMirror,shine);
         radiance=mix(radiance,quietWater,reflectedReach*${id==='acadia'?'.18':id==='crater'?'.29':'.59'}*(.58+.42*lee));
+        radiance=reflectedRidge(radiance,sceneReturn,v,depthWindPatch,bank,viewDistance,packet.z,
+          ${id==='acadia'?'.31':id==='crater'?'.39':'1.'});
         // On an open reach the sky breaks into warmer reflections on
         // the wave faces. Restrict the brightest flecks to the sun path.
         float openFace=smoothstep(1.,25.,bank)*(1.-smoothstep(3.5,10.,footprint));
@@ -373,7 +439,7 @@ window.aerieSceneryRelief=(()=>{
         vec3 deepCasting=waterMineral*vec3(.24,.57,.72);
         radiance=mix(radiance,deepCasting,cover*.34*(1.-mirrorF)*(1.-bankClear));
         radiance*=1.+cover*(.48*surfacelets.z+.55*(mirrorF-flatF));
-        vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch);
+        vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch).rgb;
         radiance=mix(radiance,tilting,cover*(.13+.41*mirrorF));
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
@@ -403,7 +469,8 @@ window.aerieSceneryRelief=(()=>{
         vec3 surfacelets=nearRippleTrain(normalSampler,surface,time,pixel,depthWindPatch);
         slope+=packet.xy*.67+surfacelets.xy*.89;
         vec3 surfaceNormal=normalize`).replace('gl_FragColor = vec4( outgoingLight, alpha );',`
-        vec3 mountain=surfaceMirror(mirrorSampler,projection,eyeDirection,slope,edgeDistance,pixel,depthWindPatch);
+        vec4 sceneReturn=surfaceMirror(mirrorSampler,projection,eyeDirection,slope,edgeDistance,pixel,depthWindPatch);
+        vec3 mountain=sceneReturn.rgb;
         float bankClear=clamp(nearShore,0.,1.);
         float flecks=surfaceNoise(surface*.083);
         vec3 mineral=mix(${body},${bed}*(.73+.46*flecks),bankClear);
@@ -439,6 +506,8 @@ window.aerieSceneryRelief=(()=>{
         vec3 siltReturn=mix(lakeBed,mountain,lakeFresnel+.041*underReturn);
         outgoingLight=mix(outgoingLight,siltReturn,.85*offshore*smoothstep(20.,205.,distance));
         `:''}
+        outgoingLight=reflectedRidge(outgoingLight,sceneReturn,eyeDirection,depthWindPatch,
+          edgeDistance,distance,packet.z,.93);
         float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
         outgoingLight*=1.+offshore*(faceLight-.49)*.52;
         outgoingLight+=offshore*alpineBeam*pow(faceLight,4.)*1.17;
@@ -454,6 +523,7 @@ window.aerieSceneryRelief=(()=>{
         float wave=sin(6.2*chop+`).replace('float crossWave=sin(', 'float crossWave=sin(4.7*chop+').replace('.040*wide','.024*wide'):windSource;
       m.fragmentShader=wind+'\n'+s;m.needsUpdate=true;
     });
+    if(receivers)markSky(scene);
     return receivers;
   }
   return {fieldSource,terrain,water,streetLight};
