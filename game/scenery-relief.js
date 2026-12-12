@@ -122,6 +122,13 @@ window.aerieSceneryRelief=(()=>{
   // The compact tree line across Lake Gloriette projects individual
   // golden crowns into a few mirror texels. Broaden that distant lobe
   // just under one mip level, leaving close water unchanged.
+  // Open-water scattering tints in linear light. Shallow margins retain
+  // their own bottom colour, foam and shoreline reflections.
+  const inland={
+    surry:'vec3(.012,.021,.016)',
+    moosehead:'vec3(.008,.024,.023)',
+    winnipesaukee:'vec3(.007,.027,.036)'
+  };
   const makeWindSource=id=>`
     float surfaceNoise(vec2 p){
       vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -456,7 +463,35 @@ window.aerieSceneryRelief=(()=>{
       broken*=clamp(1.+.32*windward,.50,1.55);
       broken+=vec3(.052,.075,.086)*smoothstep(.42,1.,highlight)*rough*(.20+.80*light);
       float breeze=amount*smoothstep(.035,.19,eye.y)*(1.-smoothstep(14.,69.,pixel));
-      return mix(surface,broken,breeze);
+      ${inland[id]?`// Wind-darkened runs cross the glint path. Light reflected at
+      // grazing angles comes from the far bank even on overcast days.
+      float reachMask=smoothstep(.10,.50,pixel)*smoothstep(2.,38.,shore);
+      float leeWater=smoothstep(.016,.098,eye.y)*(1.-smoothstep(54.,181.,pixel));
+      // The width of a wind ripple changes with projected scale. Fade
+      // the finer texture before it can shimmer against the mirror.
+      vec2 curls=advect*vec2(.59,.27)+vec2(breakup,yaw)*6.;
+      vec2 gx=dFdx(curls),gy=dFdy(curls);
+      float resolve=1.-smoothstep(.24,.94,sqrt(dot(gx,gx)+dot(gy,gy)));
+      float chop=(surfaceNoise(curls)-.50)*resolve*(.31+.69*rough);
+      float swellFace=clamp(up-.034*highlight-.10*chop,.01,1.);
+      float skyShare=.0204+.9796*pow(1.-swellFace,5.);
+      float rippleField=clamp(.60*rough+.24*streak+.16*breakup,.0,1.);
+      // Resolved wind streaks become one band of light in the distance.
+      vec2 threads=stretch*vec2(.044,.21)+vec2(1.7*breakup,comb);
+      vec2 dx=dFdx(threads),dy=dFdy(threads);
+      float filterWidth=sqrt(dot(dx,dx)+dot(dy,dy));
+      float lanes=mix(streak,surfaceNoise(threads),1.-smoothstep(.25,.89,filterWidth));
+      float gustFront=smoothstep(.24,.74,.64*rippleField+.36*lanes);
+      float diffuseSky=mix(1.,.26,gustFront);
+      vec3 tint=${inland[id]}*(.59+.70*reach+.29*light);
+      vec3 reflection=mirror*mix(vec3(.75,.79,.82),vec3(.77,.84,.87),land);
+      float escape=mix(diffuseSky,.94,land);
+      vec3 inlandLight=mix(tint,reflection,skyShare*escape);
+      float sunFacet=solar*(.23+1.48*max(.0,highlight+.25*windward));
+      inlandLight+=hue*light*(1.-land)*sunFacet;
+      inlandLight*=clamp(1.+.42*windward+.15*crest+.68*(lanes-.50)+1.21*chop,.38,1.84);
+      vec3 margin=mix(surface,broken,breeze);
+      return mix(margin,inlandLight,reachMask*leeWater*.94);`:`return mix(surface,broken,breeze);`}
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];

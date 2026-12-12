@@ -54,7 +54,18 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     assert.ok(glsl.includes('float width=length(vec2(dFdx(metres.y),dFdy(metres.y)))'));
     assert.ok(glsl.includes('float ridge=1.-.67*land;'));
     assert.ok(glsl.includes('float breeze=amount*smoothstep('));
-    assert.ok(glsl.includes('return mix(surface,broken,breeze)'));
+    const inland=['surry','moosehead','winnipesaukee'].includes(region);
+    assert.equal(glsl.includes('float reachMask='),inland);
+    if(inland){
+      // Leave the waterline intact. Resolve each pattern in screen space
+      // before combining it with the reflected sky and the far bank.
+      assert.ok(glsl.includes('vec3 margin=mix(surface,broken,breeze)'));
+      assert.ok(glsl.includes('smoothstep(2.,38.,shore)'));
+      assert.ok(glsl.includes('dFdx(curls),gy=dFdy(curls)'));
+      assert.ok(glsl.includes('dFdx(threads),dy=dFdy(threads)'));
+      assert.ok(glsl.includes('mix(tint,reflection,skyShare*escape)'));
+      assert.ok(glsl.includes('return mix(margin,inlandLight,reachMask*leeWater*'));
+    }else assert.ok(glsl.includes('return mix(surface,broken,breeze)'));
     // The long fetch and crossing sea use filtered wave bands too.
     // Use the alpha coverage of the same mirror tap as the colour.
     const tap=name==='atlas-worlds'?'tilting,tiltedReturn.a':'mountain,sceneReturn.a';
