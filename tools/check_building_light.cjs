@@ -100,3 +100,34 @@ test('a passing cloud changes direct roof light before the surface reflects the 
   assert.ok(frag.indexOf('float directShare=')<frag.indexOf('outgoingLight=architecturalLight('));
   lighting.dispose();
 });
+
+test('native building batches share sky and sun coverage with additions, excluding Hamnøy road geometry',()=>{
+  const {scene,start}=town();
+  const add=(name,parent=scene)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.8}));
+    mesh.name=name;parent.add(mesh);return mesh;
+  };
+  const facades=[
+    'Lake survey · boards','Lake survey · metal','Lake survey · fieldstone','Lake survey · shingles',
+    'Hamnøy district · siding','Hamnøy district · quayZinc','Hamnøy ribbed metal roofs',
+    'Hamnøy timber siding','Surry gatehouse · coursed granite and dressed surrounds',
+    'Crater Lake · registered structures'
+  ].map(n=>add(n));
+  const station=add('');station.userData.stationFine=false;facades.push(station);
+  const park=new T.Group();park.name='Yellowstone · mapped timber buildings';scene.add(park);
+  facades.push(add('Yellowstone · timber façade',park));
+  const excluded=[add('Hamnøy trim, decks and concrete'),add('Lake survey · water'),add('')];
+  const saved=[...facades,...excluded].map(o=>o.material.onBeforeCompile);
+  const lighting=start();
+  assert.equal(lighting.stats.casters,facades.length);
+  for(const [i,o] of [...facades,...excluded].entries()){
+    if(i>=facades.length){assert.equal(o.material.onBeforeCompile,saved[i]);continue;}
+    assert.notEqual(o.material.onBeforeCompile,saved[i]);
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    o.material.onBeforeCompile(shader);
+    assert.ok(shader.uniforms.builtDepth);
+    if(/metal|Zinc/.test(o.name))assert.match(shader.fragmentShader,/float fluting=/,o.name);
+  }
+  lighting.dispose();
+  [...facades,...excluded].forEach((o,i)=>assert.equal(o.material.onBeforeCompile,saved[i]));
+});

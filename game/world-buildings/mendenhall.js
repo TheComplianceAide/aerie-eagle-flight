@@ -23,6 +23,47 @@ window.installMendenhallGround=async function(T,group,world){
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
   ortho.colorSpace=T.SRGBColorSpace;ortho.anisotropy=8;
   const rock=new T.Mesh(geo,new T.MeshLambertMaterial({map:ortho}));rock.name='Visitor center bedrock and forest floor · USGS 3DEP';rock.receiveShadow=true;group.add(rock);
+  // The orthophoto contains the original daylight as well as ground colour.
+  // Recover a diffuse surface before the moving sun lights the survey again.
+  // Exposed pale granite and green forest floor have different reflectance.
+  rock.material.customProgramCacheKey=()=>'mendenhall-ground-albedo';
+  rock.material.onBeforeCompile=shader=>{
+    // Reuse the same packed stone scan as the surrounding shore. Estimate
+    // the surface normal in its own coordinates, before camera projection.
+    const scan=world.approachMaterial?.approachGround;
+    if(scan?.value){
+      shader.uniforms.graniteSurvey=scan;
+      const point='varying highp vec3 shelfPoint;\n';
+      shader.vertexShader=point+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nshelfPoint=position;');
+      shader.fragmentShader=point+`
+        uniform sampler2D graniteSurvey;
+        float graniteHeight(vec2 uv,vec2 dx,vec2 dy){
+          vec4 chip=textureGrad(graniteSurvey,.008+.484*fract(uv),dx,dy);
+          return .45*chip.g+.55*chip.a;
+        }
+      `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        vec2 q=(shelfPoint.xz+vec2(.36,.13)*shelfPoint.y)*vec2(.093,.18);
+        vec2 dx=dFdx(q)*.484,dy=dFdy(q)*.484;
+        vec2 offset=vec2(.009,0.);
+        float east=graniteHeight(q+offset,dx,dy)-graniteHeight(q-offset,dx,dy);
+        float south=graniteHeight(q+offset.yx,dx,dy)-graniteHeight(q-offset.yx,dx,dy);
+        float rangeFade=1.-smoothstep(42.,139.,distance(cameraPosition,shelfPoint));
+        vec3 gradient=mat3(viewMatrix)*vec3(east,0.,south);
+        normal=normalize(normal-2.6*rangeFade*(1.-.79*moss)*gradient);
+      `);
+    }
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 photo=diffuseColor.rgb;
+      float reflectance=dot(photo,vec3(.24,.64,.12));
+      float moss=smoothstep(.005,.083,photo.g-photo.r);
+      vec3 mineral=mix(photo,vec3(reflectance)*vec3(1.07,1.01,.94),.47);
+      vec3 litter=mix(photo,vec3(reflectance)*vec3(.81,1.03,.52),.61);
+      diffuseColor.rgb=mix(mineral,litter,moss)*(.86/(1.+1.24*reflectance));
+    `);
+  };
   const roof=(x,z)=>sample(grid.roof,51,47,x-10,z-1738);
   function surveyedRoof(ring){
     const pts=[],uvs=[];

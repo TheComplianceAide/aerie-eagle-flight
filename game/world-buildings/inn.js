@@ -319,6 +319,23 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   // Reconstruct the turnaround from the porte-cochère, following local
   // grade. Keep the loop clear in front of the timber columns.
   const asphalt=material(0x504d49),curb=material(0xab9e8c),stripe=material(0xdfd4b0);
+  // Each sheet spans a single lane. Its cross coordinate follows the
+  // curved grade, keeping the polished wheel paths continuous around bends.
+  asphalt.customProgramCacheKey=()=>'faithful-turnaround';
+  asphalt.onBeforeCompile=shader=>{
+    const link='varying float laneOffset;\n';
+    shader.vertexShader=link+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      laneOffset=uv.y/0.39;`);
+    shader.fragmentShader=link+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float tire=abs(abs(laneOffset-1.75)-.81);
+      float width=max(.035,.48*fwidth(laneOffset));
+      float polish=1.-smoothstep(.11-width,.29+width,tire);
+      float margin=smoothstep(1.29,1.75,abs(laneOffset-1.75));
+      diffuseColor.rgb*=1.41-.54*polish-.42*margin;
+    `);
+  };
   const pointOnGrade=(x,z,h)=>{
     const pos=point(x,0,z);
     return p(x,world.elevation(pos.x,pos.z)-base+h,z);
