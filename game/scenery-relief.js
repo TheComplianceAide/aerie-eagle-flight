@@ -19,6 +19,14 @@ window.aerieSceneryRelief=(()=>{
   function terrain(region){
     const sandstone=region==='canyon',thermal=region==='yellowstone',coast=['lofoten','acadia','alaska','swiss','crater'].includes(region);
     return `
+      vec3 ledgePlane(vec2 uv,vec2 dir,vec2 eye){
+        vec2 q=uv*${sandstone?'.047':'.068'};
+        vec4 macro=approachTex(q,0.);
+        vec4 face=approachTex(q+eye*(macro.a-.48)*.11,0.);
+        float difference=face.a-approachTex(q+dir*.025,0.).a;
+        return vec3(macro.a,face.a,clamp(1.+2.15*difference,.55,1.49)*
+                    clamp(.74+.66*dot(face.rgb,vec3(.26,.59,.15)),.68,1.27));
+      }
       vec3 landformRelief(vec3 base,vec3 p,vec3 n,vec3 sun,float trees,float wall,float woody,float protect,float d){
         float weight;vec4 field=localStandField(p.xz,weight);
         float near=1.-smoothstep(680.,2000.,d);
@@ -29,25 +37,21 @@ window.aerieSceneryRelief=(()=>{
         float rock=clamp(max(wall*.72,cliff)+dry*${sandstone?'.93':thermal?'.48':'.37'}+shore*${coast?'.43':'.16'},0.,1.);
         vec3 result=base;
         if(rock>.055){
-          vec3 a=abs(n);vec2 uv=p.xz;vec2 dir=sun.xz,eye=normalize(cameraPosition-p).xz;
-          if(a.x>a.y&&a.x>a.z){uv=vec2(p.z,-p.y);dir=vec2(sun.z,-sun.y);eye=vec2(cameraPosition.z-p.z,p.y-cameraPosition.y)/max(1.,d);}
-          else if(a.z>a.y){uv=vec2(p.x,-p.y);dir=vec2(sun.x,-sun.y);eye=vec2(cameraPosition.x-p.x,p.y-cameraPosition.y)/max(1.,d);}
-          vec2 q=uv*${sandstone?'.047':'.068'};
-          vec4 macro=approachTex(q,0.);
-          vec4 face=approachTex(q+eye*(macro.a-.48)*.11,0.);
-          float difference=face.a-approachTex(q+dir*.025,0.).a;
-          float scale=clamp(1.+2.15*difference,.55,1.49);
-          float brightness=dot(face.rgb,vec3(.26,.59,.15));
-          scale*=clamp(.74+.66*brightness,.68,1.27);
+          vec3 w=stoneWeights(n);
+          vec3 eye=(cameraPosition-p)/max(1.,d);
+          vec3 item=w.x*ledgePlane(vec2(p.z,-p.y),vec2(sun.z,-sun.y),vec2(eye.z,-eye.y))
+                   +w.y*ledgePlane(p.xz,sun.xz,eye.xz)
+                   +w.z*ledgePlane(-p.xy,-sun.xy,-eye.xy);
+          float scale=item.z;
           ${sandstone?`
-          float strata=p.y*.27+p.x*.007-p.z*.013+1.24*(macro.a-.5);
+          float strata=p.y*.27+p.x*.007-p.z*.013+1.24*(item.x-.5);
           float ridge=sin(strata*6.28318)+.41*sin(strata*2.73+.6)+.25*sin(strata*12.56);
           float seam=1.-smoothstep(.055,.36+min(.28,fwidth(strata)),abs(ridge+.48));
           float lip=smoothstep(.16,.90,ridge);
           scale*=1.-.34*seam+.19*lip;
           result*=mix(vec3(1.),mix(vec3(.93,.80,.70),vec3(1.09,1.045,1.),lip),near*rock*.64);
           `:`
-          float crack=1.-smoothstep(.07,.36,face.a);
+          float crack=1.-smoothstep(.07,.36,item.y);
           scale*=1.-.23*crack;
           `}
           result*=mix(1.,scale,near*rock*protect*.94);

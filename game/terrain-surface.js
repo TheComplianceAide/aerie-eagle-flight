@@ -32,7 +32,7 @@
     const profile=profiles[world.region];
     if(!profile)return;
     const [tiles,rockColor,plantColor,amplitude]=profile;
-    const used=[...new Set([...tiles,2])];
+    const used=[...new Set([...tiles,2,9])];
     const [maps,heights]=await Promise.all([
       Promise.all(used.map(async id=>{
         const t=await new T.TextureLoader().loadAsync(url('ground-'+String(id).padStart(2,'0')+'.webp'));
@@ -63,7 +63,7 @@
     const group=new T.Group();group.name='Photographic ground relief';scene.add(group);
     const player=new T.Vector2(1e6,1e6);
     const shade=window.makeFlightGroundShade(T,world);
-    const uniforms={shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
+    const uniforms={shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
       grassTone:{value:new T.Vector3(...plantColor)},moon:{value:region==='acadia'?1:0},angle:{value:new T.Vector2(co,si)}};
     const [rockM,grassM,bankM,leafM]=tiles.map(i=>widths[i]);
     function texCoords(x,z) {return [co*x-si*z,si*x+co*z];}
@@ -88,12 +88,38 @@
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:`attribute vec4 landMask;attribute vec2 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
         void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon;
+      fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon;
       varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
       vec3 dyed(vec4 photo,vec3 tint,float mean,float nativeColor){
         float y=lum(photo.rgb);vec3 pigment=photo.rgb/max(.065,y);
         return tint*clamp(y/mean,.27,1.92)*mix(vec3(1.),clamp(pigment,.64,1.40),nativeColor);
+      }
+      // Intersect a shallow layer of photographed pebbles. Read all
+      // taps with the original footprint to keep moving edges mip-filtered.
+      vec4 shingle(vec2 uv,vec2 view,vec2 light,float depth){
+        vec2 dx=dFdx(uv),dy=dFdy(uv);
+        vec2 stepUV=view*(depth/6.);
+        vec2 hit=uv+stepUV*3.;
+        float previous=1.,gap=1.;
+        for(int i=0;i<=6;i++){
+          float h=textureGrad(shingleMap,hit,dx,dy).a;
+          gap=1.-float(i)/6.-h;
+          if(gap<=0.){
+            hit+=stepUV*(-gap/max(.001,previous-gap));
+            break;
+          }
+          previous=gap;
+          hit-=stepUV;
+        }
+        vec4 stone=textureGrad(shingleMap,hit,dx,dy);
+        float ahead=textureGrad(shingleMap,hit+light*.018,dx,dy).a;
+        float behind=textureGrad(shingleMap,hit-light*.018,dx,dy).a;
+        float shadowAmount=smoothstep(.038,.32,ahead-stone.a-.10*sun.y);
+        float dark=smoothstep(.12,.58,stone.a);
+        float sunward=clamp(1.+(behind-ahead)*2.27,.37,1.74);
+        float glint=mix(.50,1.03,dark)*mix(1.,sunward*(1.-.66*shadowAmount),.67*lightInfo.x);
+        return vec4(stone.rgb*glint,stone.a);
       }
       void main(){
         float distanceToEagle=distance(wp.xz,who);float alpha=mask.w*(1.-smoothstep(105.,153.,distanceToEagle));
@@ -158,6 +184,54 @@
         float soil=mix(plants,clamp(.32+1.37*gravel.a,.48,1.53),mask.y);
         float relief=mix(soil,stoneLight,mask.x);
         shade*=mix(1.,relief,extent*(.47+.53*openLight));
+        // Resolve individual stones down to a few centimetres on dry
+        // shingle banks. The coarse deposit still controls colour and extent.
+        float shingleWeight=mask.y*(1.-mask.x)*(1.-smoothstep(.40,.92,mask.z));
+        if(shingleWeight>.006){
+          mat2 turn=mat2(.83,.558,-.558,.83);
+          vec2 shoreUV=turn*field/1.71+vec2(.046*sin(.71*field.y),.061*sin(.53*field.x));
+          vec3 eye=normalize(cameraPosition-wp);
+          vec2 look=vec2(dot(eye.xz,vec2(angle.x,-angle.y)),dot(eye.xz,angle.yx));
+          float resolved=1.-smoothstep(.015,.077,max(length(dFdx(shoreUV)),length(dFdy(shoreUV))));
+          if(resolved>.005){
+            vec4 pebbles=shingle(shoreUV,turn*look/max(.32,eye.y),turn*ray,.017*resolved);
+            // Finer material settles into hollows between the larger stones.
+            vec4 gravelBed=texture2D(shingleMap,mat2(.36,.933,-.933,.36)*field/.67);
+            float drift=smoothstep(.31,.64,.61*gravel.a+.39*meadow.a);
+            float above=smoothstep(.18,.60,pebbles.a+.54*(drift-.56));
+            vec3 sand=gravelBed.rgb*(.42+.74*gravelBed.a);
+            vec3 deposit=mix(sand,pebbles.rgb,.26+.74*above);
+            deposit*=mix(vec3(.72,.76,.78),vec3(.97,.87,.76),drift);
+            base=mix(base,deposit,shingleWeight*resolved*(.48+.29*drift));
+          }
+        }
+        // Follow the bedding across exposed summit shelves. The broken
+        // edges cast a narrow shadow where a slab rises towards the sun.
+        if(mask.x>.01){
+          vec2 fracture=field/vec2(11.4,6.1)+vec2(.074*primary.a,.035*rock.a);
+          vec4 joint=texture2D(rockMap,fracture);
+          float before=texture2D(rockMap,fracture+ray*.044).a;
+          float after=texture2D(rockMap,fracture-ray*.044).a;
+          float valley=1.-smoothstep(.14,.58,joint.a);
+          float crag=clamp(1.+1.99*(after-before),.38,1.53);
+          float stratum=clamp(lum(joint.rgb)/${means[stone]},.35,1.69);
+          float stone=clamp((.48+.52*stratum)*crag*(1.-.65*valley),.25,1.82);
+          shade*=mix(1.,stone,.71*mask.x*(1.-smoothstep(.04,.19,length(fwidth(fracture)))));
+        }
+        // A steep mesh compresses the horizontal photograph into streaks.
+        // Expose the two sides of the rock in metres on near-vertical faces.
+        float wall=mask.x*(1.-smoothstep(.39,.78,smoothN.y));
+        if(wall>.004){
+          vec2 orient=smoothN.xz*smoothN.xz;
+          float side=orient.x/max(.001,orient.x+orient.y);
+          vec2 bed=vec2(.12*wp.y,-wp.y+.11*wp.x-.14*wp.z);
+          vec2 size=vec2(12.,19.);
+          vec4 east=texture2D(rockMap,(bed+vec2(wp.z,0.))/size);
+          vec4 north=texture2D(rockMap,(bed-vec2(wp.x,0.))/size);
+          vec4 split=mix(north,east,side);
+          vec3 edge=dyed(split,rockTone,${means[stone]},.32);
+          base=mix(base,edge*(.54+.86*split.a),.85*wall);
+        }
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
         shade*=mix(vec3(.49,.60,.71),vec3(1.),localLight);
@@ -180,7 +254,7 @@
         vec3 tint=mix(vec3(.79,.87,1.),vec3(1.19,1.02,.79),warmth);
         float strataLight=clamp(.77+.74*vein-.42*fissure+.72*sheet.a,.49,1.64);
         base*=mix(vec3(1.),tint*strataLight,summit*mask.x);
-        alpha*=1.-.48*summit*mask.x;`:''}
+        alpha*=1.-.26*summit*mask.x;`:''}
         ${region==='labrador'?`
         // Low hummocks and dry lichen share the underlying heath, including
         // the shadow of each surrounding spruce. Retain the gravel at water.

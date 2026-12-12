@@ -169,7 +169,9 @@
     }
     vec4 aerieMineralSample(vec2 uv) {
       vec2 tile=1.-abs(2.*fract(uv*.5)-1.);
-      return texture2D(landscapeSheet,landscapeMineral.xy+(.004+.992*tile)*landscapeMineral.zw);
+      vec2 scale=(1.-2.*mod(floor(uv),2.))*.992*landscapeMineral.zw;
+      return textureGrad(landscapeSheet,landscapeMineral.xy+(.004+.992*tile)*landscapeMineral.zw,
+                         dFdx(uv)*scale,dFdy(uv)*scale);
     }
     vec3 aerieSurfaceFractures(vec3 ground,vec3 p,vec3 n,vec3 sun,vec3 ray,float exposed,float d) {
       float side=smoothstep(.20,.80,abs(n.x)/(abs(n.x)+abs(n.z)+.001));
@@ -544,7 +546,9 @@
         vec3 hill=ground*gain;
         // A vertical projection preserves flutes on steep faces. Blend the
         // east and north scans across spurs instead of stretching the ortho.
-        float cliffWeight=wall*(1.-.78*stands)*smoothstep(39.,220.,d);
+        float exposedStone=smoothstep(.04,.27,1.-plane.y);
+        float screened=max(closure,woody*(1.-.64*exposedStone));
+        float cliffWeight=smoothstep(.018,.18,1.-plane.y)*(1.-.83*screened)*smoothstep(12.,95.,d);
         if(groundScanRect.z>0.&&cliffWeight>.012){
           vec2 slopeWeight=plane.xz*plane.xz;
           float east=slopeWeight.x/max(.001,slopeWeight.x+slopeWeight.y);
@@ -554,18 +558,54 @@
             metric=vec2(210.,90.);
             warp=vec2(warp.x,.025*p.z+.021*p.x);
           #endif
+          // Two families of intersecting joints, with short shelves
+          // across the flutes. Keep metres and relief in the same basis.
+          vec2 a=(vec2(p.z,-p.y)+warp)/metric;
+          vec2 b=(vec2(-p.x,-p.y)+warp)/metric;
           vec3 xe,xn,ze,zn;
-          aerieReadScan((vec2(p.z,-p.y)+warp)/metric,0.,xe,xn);
-          aerieReadScan((vec2(-p.x,-p.y)+warp)/metric,0.,ze,zn);
-          vec3 facets=normalize(plane+vec3(-zn.x*(1.-east),-mix(zn.y,xn.y,east),xn.x*east)*1.60);
+          aerieReadScan(a,0.,xe,xn);
+          aerieReadScan(b,0.,ze,zn);
+          vec3 facet=vec3(-zn.x*(1.-east),-mix(zn.y,xn.y,east),xn.x*east);
           float grain=clamp(landscapeLuma(mix(ze,xe,east)),.32,1.65);
           float recess=clamp(mix(zn.z,xn.z,east),.25,1.);
-          float lip=clamp(dot(facets-plane,sun)*site.b,-.52,.59);
-          float shade=clamp((.38+.75*grain)*(.27+.80*recess)*exp2(lip*1.62),.24,2.2);
-          vec3 stone=hill*shade;
-          float stoneY=landscapeLuma(stone);
+          float joint=0.,cut=0.,lip=0.;
+          if(landscapeMineral.z>0.){
+            vec2 spans=vec2(485.,341.);
+            #ifdef LANDSCAPE_SANDSTONE
+              spans=vec2(280.,74.);
+            #endif
+            vec2 bed=(warp.yx*vec2(.52,.37)+vec2(.17*p.y,-p.y))/spans;
+            vec2 u=bed+vec2(p.z,.096*p.z)/spans;
+            vec2 v=bed+vec2(-p.x,-.097*p.x)/spans;
+            vec4 one=aerieMineralSample(u),two=aerieMineralSample(v);
+            vec4 ledge=mix(two,one,east);
+            vec2 x=(one.gb*2.-1.)*(1.-2.*mod(floor(u),2.));
+            vec2 z=(two.gb*2.-1.)*(1.-2.*mod(floor(v),2.));
+            facet+=vec3(-z.x*(1.-east),-mix(z.y,x.y,east),x.x*east)*1.59;
+            float local=1.-smoothstep(.037,.21,max(length(fwidth(u)),length(fwidth(v))));
+            joint=local*clamp(2.3*(ledge.r-.475)+1.26*(ledge.a-.78),-.95,.76);
+            cut=local*(1.-smoothstep(.59,.79,ledge.a));
+            lip=local*smoothstep(.81,.95,ledge.a);
+          }
+          vec3 normal=normalize(plane+1.7*(facet-plane*dot(plane,facet)));
+          float skySlope=dot(normal-plane,normalize(vec3(-sun.x,.89,-sun.z)));
+          float sunSlope=dot(normal-plane,sun);
+          float directional=clamp(skySlope*1.06+sunSlope*site.b*2.13,-1.32,1.14);
+          float detail=clamp(1.64*(grain-.98)+1.09*(recess-.87),-1.,.78);
+          float reflectance=exp2(clamp(detail+directional+joint*1.35-1.52*cut+.52*lip,-3.04,1.72));
+          float luma=landscapeLuma(hill);
+          // Retain detail in the shade. Compress the added beam on snow.
+          // The sky reaches outward-facing ledges even in the shadow of
+          // a whole mountain. A deep joint sees a narrow strip of sky.
+          vec3 ambient=landscapeSky*vec3(.070,.077,.086)*(.24+.76*sky);
+          #ifdef LANDSCAPE_SANDSTONE
+            ambient*=vec3(.61,.22,.09);
+          #endif
+          vec3 stone=(hill+ambient*(1.-cut))*reflectance;
+          stone*=mix(vec3(.76,.83,1.),vec3(1.12,1.03,.86),smoothstep(-.45,.59,directional));
+          stone/=1.+max(.0,reflectance-1.)*smoothstep(.18,.57,luma);
           #ifdef EXPOSED_HEADWALL
-            stone=mix(stone,stoneY*vec3(.98,.985,1.04),.34);
+            stone=mix(stone,landscapeLuma(stone)*vec3(.98,.985,1.04),.27);
           #endif
           hill=mix(hill,stone,cliffWeight);
         }

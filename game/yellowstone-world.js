@@ -336,8 +336,9 @@
 
             // Warped, elongated streaks of mineral sediment. Flow follows
             // a spring out to its fan, breaking into short fingers as it cools.
-            float lengthScale=pow(100./max(38.,length(outflow)),.60);
-            vec2 axis=outflow*lengthScale+3.57*bend;
+            float lengthScale=pow(100./max(38.,length(outflow)),.25);
+            vec2 crossFlow=vec2(-outflow.y,outflow.x)/max(28.,length(outflow));
+            vec2 axis=outflow*lengthScale+2.83*bend+crossFlow*2.4*(hue-.26);
             float furrow=sinterField(axis*.81);
             vec2 fault=axis+vec2(furrow-.5,ledges-.35)*.82;
             float grainDetail=1.-smoothstep(.39,1.7,metres);
@@ -346,7 +347,7 @@
             float rivulet=1.-smoothstep(.25,.47,run+.12*tooth);
             float border=smoothstep(.53,.76,run-.17*tooth);
             // Fade out the inferred pattern where competing vents meet.
-            float detail=(1.-smoothstep(1.2,4.1,metres))*smoothstep(.0,.10,nextApron-apron);
+            float detail=(1.-smoothstep(.96,3.26,metres))*smoothstep(.0,.10,nextApron-apron);
             run=mix(.5,run,detail);
             float hot=smoothstep(.113,.425,hue+.16*(run-.5)+.18*tooth);
             float flood=smoothstep(.07,.27,hue+.18*(run-.5));

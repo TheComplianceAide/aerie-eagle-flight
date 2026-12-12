@@ -24,13 +24,20 @@ window.aerieApproachSurface=(()=>{
       return texture2D(approachGround,st);
       #endif
     }
-    vec3 rockGrain(vec3 p,vec3 n){
-      vec3 a=abs(n);vec2 uv=p.xz;
-      if(a.x>a.y&&a.x>a.z)uv=vec2(p.z,-p.y);else if(a.z>a.y)uv=vec2(p.x,-p.y);
+    vec3 stoneWeights(vec3 n){
+      vec3 a=n*n;
+      a*=a;
+      return a/max(.0001,a.x+a.y+a.z);
+    }
+    vec3 stonePlane(vec2 uv){
       vec2 q=uv*.48;vec4 stone=approachTex(q,0.);
       vec4 seams=approachTex(mat2(.82,.57,-.57,.82)*uv*.136+vec2(.37,.83),0.);
       float light=clamp(1.+.49*(stone.a-.48)+.56*(seams.a-.47),.66,1.29);
       return mix(stone.rgb,seams.rgb,.29)*light;
+    }
+    vec3 rockGrain(vec3 p,vec3 n){
+      vec3 w=stoneWeights(n);
+      return w.x*stonePlane(vec2(p.z,-p.y))+w.y*stonePlane(p.xz)+w.z*stonePlane(vec2(-p.x,-p.y));
     }
     vec3 localSurface(vec3 base,vec3 p,vec3 n,float canopy,float wall,float cover,float protect,float d){
       float w=approachStrength*(1.-smoothstep(160.,314.,d))*protect;

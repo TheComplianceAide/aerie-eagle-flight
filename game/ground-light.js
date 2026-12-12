@@ -24,9 +24,14 @@ window.aerieGroundLight=`
   }
   void aerieReadScan(vec2 st,float slot,out vec3 tone,out vec3 shading){
     vec2 uv=aerieScanUV(st);
-    vec4 colour=texture2D(landscapeSheet,groundScanRect.xy+(vec2(slot,0.)+uv)*groundScanRect.zw);
-    vec3 normal=texture2D(landscapeSheet,groundScanRect.xy+(vec2(slot,1.)+uv)*groundScanRect.zw).rgb;
+    // Differentiate the unwrapped plane. The gradient of the reflected
+    // coordinate can collapse at a tile edge and flash as the camera banks.
     vec2 direction=vec2(1.)-2.*mod(floor(st),2.);
+    vec2 scale=direction*.99*groundScanRect.zw;
+    vec2 dx=dFdx(st)*scale,dy=dFdy(st)*scale;
+    vec2 sampleAt=groundScanRect.xy+(vec2(slot,0.)+uv)*groundScanRect.zw;
+    vec4 colour=textureGrad(landscapeSheet,sampleAt,dx,dy);
+    vec3 normal=textureGrad(landscapeSheet,sampleAt+vec2(0.,groundScanRect.w),dx,dy).rgb;
     tone=colour.rgb*2.;
     shading=vec3((normal.rg*2.-1.)*direction,normal.b);
   }
@@ -98,15 +103,13 @@ window.aerieGroundLight=`
     float beach=shore*(1.-smoothstep(.15,.65,slope));
     vec3 colour=vec3(1.);float occlusion=1.;
     if(groundScanRect.z>0.&&distanceToEye<6200.){
-      // The two projections keep photograph scale on both the floor and steep
-      // faces. Variation spans several capture widths and is continuous in space.
+      // Blend the samples in world space. Mixing the coordinates would
+      // slide the rock across a curved face by an amount proportional
+      // to its distance from the map origin.
       vec2 groundPlane=vec2(.91*p.x+.41*p.z,-.41*p.x+.91*p.z);
-      vec2 wall=vec2(.82*p.x-.57*p.z,-p.y+.21*p.x+.16*p.z);
-      vec2 rock=mix(groundPlane,wall,smoothstep(.18,.68,slope));
       vec2 warp=vec2(sin(.0081*p.x+.0032*p.z)+.46*sin(.0137*p.z),
                      sin(.0053*p.z-.0071*p.x)+.39*sin(.0183*p.x));
-      vec3 rockTone,rockN,lowTone,lowN;
-      aerieReadScan(rock/groundScanMetres.x+warp*.19,0.,rockTone,rockN);
+      vec3 lowTone,lowN;
       float deposited=clamp(max(beach,.53*ridge+.40*smoothstep(.04,.23,slope))*(1.-.55*forest),0.,1.);
       vec2 uvFlat=groundPlane+vec2(.095*p.y,.17*p.y);
       vec3 looseTone,looseN,soilTone,soilN;
@@ -114,13 +117,28 @@ window.aerieGroundLight=`
       aerieReadScan(uvFlat/groundScanMetres.z-warp*.16+vec2(.28,.17),2.,soilTone,soilN);
       lowTone=mix(soilTone,looseTone,deposited);lowN=mix(soilN,looseN,deposited);
       float bed=clamp(ridge*(1.-.77*forest),0.,1.);
-      colour=mix(lowTone,rockTone,bed);vec3 micro=mix(lowN,rockN,bed);
+      vec3 micro=vec3(.91*lowN.x-.41*lowN.y,0.,.41*lowN.x+.91*lowN.y);
+      colour=lowTone;
+      float ao=lowN.z;
+      if(bed>.001){
+        vec3 wt=stoneWeights(measured);
+        vec3 top,topN,east,eastN,north,northN;
+        float width=groundScanMetres.x;
+        aerieReadScan(groundPlane/width+warp*.19,0.,top,topN);
+        aerieReadScan(vec2(p.z,-p.y)/width+warp*.15,0.,east,eastN);
+        aerieReadScan(vec2(-p.x,-p.y)/width-warp.yx*.13,0.,north,northN);
+        vec3 rockSlope=wt.x*vec3(0.,-eastN.y,eastN.x)
+                      +wt.y*vec3(.91*topN.x-.41*topN.y,0.,.41*topN.x+.91*topN.y)
+                      +wt.z*vec3(-northN.x,-northN.y,0.);
+        micro=mix(micro,rockSlope,bed);
+        ao=mix(ao,dot(wt,vec3(eastN.z,topN.z,northN.z)),bed);
+        colour=mix(colour,wt.x*east+wt.y*top+wt.z*north,bed);
+      }
       float detail=(1.-smoothstep(700.,6200.,distanceToEye))*(1.-.70*forest);
       colour=mix(vec3(1.),clamp(colour,vec3(.34),vec3(1.78)),detail);
-      vec3 tangent=vec3(.91,0.,.41);tangent=normalize(tangent-measured*dot(tangent,measured));
-      vec3 across=normalize(cross(tangent,measured));
-      measured=normalize(measured+(tangent*micro.x+across*micro.y)*(.54+.46*bed)*detail);
-      occlusion=mix(1.,micro.z,.67*detail);
+      micro-=measured*dot(micro,measured);
+      measured=normalize(measured+micro*(.54+.78*bed)*detail);
+      occlusion=mix(1.,ao,.67*detail);
     }
     vec3 skyAxis=normalize(vec3(-sun.x*.65,1.,-sun.z*.65));
     float underSky=(.46+.54*max(0.,dot(measured,skyAxis)))*(.38+.62*skyView);

@@ -61,3 +61,40 @@ test('the water response travels with rocks, preserves bank survey channels and 
   assert.ok(pixels.every(x=>x===255));
   m.dispose();mesh.geometry.dispose();field.dispose();
 });
+
+test('the shingle material shares its scan and leaves flight clearance on the surveyed triangles',async()=>{
+  const window={
+    aerieCanopyProfile:()=>({landAt:()=>3}),
+    makeFlightGroundShade:()=>({update(){},dispose(){}}),
+    makeFlightLandforms:()=>({time(){},rebuild(){},dispose(){},stones:[],clearance:()=>-Infinity})
+  };
+  const source=fs.readFileSync(path.join(__dirname,'../game/terrain-surface.js'),'utf8');
+  require('node:vm').runInNewContext(source,{window,fetch:global.fetch,matchMedia:()=>({matches:false})});
+  // Mount Major already uses the pebble scan for the shore. Oeschinen
+  // has a separate deposit. Both must load and dispose each map once.
+  for(const region of ['winnipesaukee','swiss']){
+    const scene=new T.Scene(),requests=[],released=[];
+    class Loader {
+      async loadAsync(url){
+        assert.ok(fs.existsSync(path.join(__dirname,'../game',url)),url);
+        requests.push(url);
+        const texture=new T.Texture();
+        texture.addEventListener('dispose',()=>released.push(url));
+        return texture;
+      }
+    }
+    const world={region,height:()=>1.5,waterLevel:0,openRoadAt:x=>x>24};
+    const bank=await window.installFlightTerrain({...T,TextureLoader:Loader},scene,world);
+    const {shoreMap,shingleMap}=bank.groundMaterial.uniforms;
+    assert.equal(shingleMap.value===shoreMap.value,region==='winnipesaukee');
+    assert.equal(new Set(requests).size,requests.length);
+    bank.update({x:0,z:0});
+    const down=new T.Raycaster(new T.Vector3(8.7,20,6.1),new T.Vector3(0,-1,0));
+    const hit=down.intersectObject(bank.group,true)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-bank.clearance(8.7,6.1))<1e-5);
+    assert.equal(bank.clearance(38,6),-Infinity);
+    bank.dispose();
+    assert.deepEqual(released.sort(),requests.sort());
+    assert.equal(scene.children.length,0);
+  }
+});
