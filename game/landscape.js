@@ -701,6 +701,30 @@
         mineral*=mix(vec3(.62,.76,.96),vec3(1.18,1.06,.89),smoothstep(-.57,.61,light));
         ground=mix(ground,mineral,openShelf*.90);
       }
+      // At low altitude, give shaded ground a diffuse floor derived
+      // from the survey. Long joints follow the face instead of the view.
+      float nearBed=coverage*protection*(1.-smoothstep(180.,1450.,d))*(1.-shore);
+      if(groundScanRect.z>0.&&nearBed>.001){
+        vec2 plane=mat2(.8,.6,-.6,.8)*p.xz;
+        vec2 drift=vec2(sin(.061*plane.y+.034*p.y),sin(.079*plane.x));
+        vec2 course=plane+vec2(.17,-.46)*p.y+1.8*drift;
+        vec3 slab,groove,scree,chips;
+        aerieReadScan(course/vec2(39.,16.),0.,slab,groove);
+        aerieReadScan((plane.yx+.21*p.y+.37*drift)/7.6,1.,scree,chips);
+        vec2 tilt=mat2(.8,-.6,.6,.8)*(groove.xy+.58*chips.yx);
+        vec3 facet=normalize(n+vec3(tilt.x,0.,tilt.y));
+        vec3 shade=landscapeSky*(.52+.34*exposed+.19*facet.y)
+                  +landscapeBeam*max(0.,dot(facet,sun))*exposed;
+        vec3 pigment=mix((raw+.04)/(photoY+.04),nativeHue,.42);
+        #ifdef LANDSCAPE_SANDSTONE
+          pigment=mix(pigment,vec3(1.52,.82,.49),.65);
+        #endif
+        vec3 grainColor=mix(slab,scree,.36)*(.38+.62*groove.z*chips.z);
+        float floorY=.048+.12*photoY+.028*cliff;
+        vec3 diffuse=clamp(pigment,.28,1.92)*floorY*grainColor*shade;
+        float weight=nearBed*(.36+.37*cliff)*(1.-.64*max(closure,woody));
+        ground=mix(ground/(1.+weight*max(0.,landscapeLuma(ground)-.20)*4.),diffuse,weight);
+      }
       return ground;
     }
   `;

@@ -1,7 +1,7 @@
 // Photogrammetric outcrops and grass tufts share a single regional draw per
 // specimen. Their source coordinates are in metres. The underside of each
 // mineral form is embedded in the surveyed slope.
-window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,site,bed,eye,rockTone,grassTone) {
+window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,site,bed,eye,rockTone,grassTone,shade) {
   const path=f=>window.aerieAssetURL?.('flight-geology/'+f)||'flight-geology/'+f;
   const get=async f=>{const r=await fetch(path(f));if(!r.ok)throw Error('Missing '+f);return r;};
   const [desc,binary,photo]=await Promise.all([get('forms.json').then(r=>r.json()),get('forms.bin').then(r=>r.arrayBuffer()),new T.TextureLoader().loadAsync(path('forms.webp'))]);
@@ -16,6 +16,28 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
     if(region==='acadia')m.color.setRGB(.65,.75,.89);
     m.onBeforeCompile=shader=>{
       shader.uniforms.terrainBird={value:eye};shader.uniforms.terrainTime=clock;
+      // Preserve the local horizon at the stone's foot and let the same
+      // crown shadows move over the soil and the scanned surfaces above it.
+      if(!grass){
+        // The moonlit coast has almost no direct beam. Keep its cool
+        // diffuse skylight on upper facets, including wet shoreline stone.
+        if(region==='acadia'){
+          shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.047,.086,.129)*(.38+.62*crown);
+          `);
+        }
+        shader.uniforms.stoneShade={value:shade.map};
+        shader.uniforms.shadeOrigin={value:shade.center};
+        shader.vertexShader='varying vec3 stoneSite;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+          stoneSite=vec3((instanceMatrix*vec4(transformed,1.)).xz,position.y);
+        `);
+        shader.fragmentShader='uniform sampler2D stoneShade;uniform vec2 shadeOrigin;varying vec3 stoneSite;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          float opening=texture2D(stoneShade,(stoneSite.xy-shadeOrigin)/512.+.5).r;
+          float crown=smoothstep(.02,.84,stoneSite.z);
+          vec3 skyFill=mix(vec3(.28,.36,.49),vec3(1.),opening);
+          diffuseColor.rgb*=skyFill*mix(.39,1.,crown);
+        `);
+      }
       shader.vertexShader='uniform vec2 terrainBird;uniform float terrainTime;\n'+shader.vertexShader;
       shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         vec2 root=instanceMatrix[3].xz;
@@ -24,7 +46,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         ${grass?'float tip=smoothstep(.025,.25,position.y);transformed.x+=.020*tip*(sin(root.x*.19+root.y*.11+terrainTime*1.7)+.35*sin(terrainTime*2.8+root.x*.13));':''}
       `);
     };
-    m.customProgramCacheKey=()=>grass?'flight-grass-2':'flight-stone-2';
+    m.customProgramCacheKey=()=>grass?'flight-grass-2':region==='acadia'?'flight-moonstone-3':'flight-stone-3';
     return m;
   });
   function floorIndex(pos,index,size) {
@@ -66,7 +88,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       const dx=Math.max(-.9,Math.min(.9,(ground(x+2,z)-ground(x-2,z))*.25));
       const dz=Math.max(-.9,Math.min(.9,(ground(x,z+2)-ground(x,z-2))*.25));
       const y=p.h-embed;
-      objects.push({i,x,z,y,sx,sz,sy,s,c,dx,dz,stain});
+      objects.push({i,x,z,y,sx,sz,sy,s,c,dx,dz,stain,exposure:p.a?.[4]??1});
     }
     const localLevel=world.waterLevel;
     for(let j=0;j<14;j++){
@@ -181,6 +203,14 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       m.mesh.setMatrixAt(index,matrix);
       const tint=m.grass?grassTone:rockTone;
       color.setRGB(stain*(.52+1.03*tint[0]),stain*(.52+1.03*tint[1]),stain*(.52+1.03*tint[2]));
+      if(!m.grass&&region!=='acadia'){
+        // The atlas already contains sunlit stone. Reintroduce local
+        // reflectance before Three applies the world lighting.
+        const beam=o.exposure;
+        color.r*=tint[0]*(.27+.71*beam);
+        color.g*=tint[1]*(.36+.66*beam);
+        color.b*=tint[2]*(.54+.55*beam);
+      }
       if(o.bank){color.r*=.64;color.g*=.84;color.b*=.94;}
       if(m.grass&&region==='yosemite')color.multiply(new T.Color(0xffdfa0));
       m.mesh.setColorAt(index,color);m.mesh.count++;

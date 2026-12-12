@@ -13,7 +13,8 @@ test('bank remains aligned with the scanned stone tops after a tile unload',asyn
   const world={region:'lofoten',height,waterLevel:0,sunDirection:new T.Vector3(.4,.8,.4),
     openRoadAt:(x,z)=>Math.abs(z)<8,blocksLooseStone:(x,z)=>z>100,
     buildings:{clearance:(x,z)=>z>42&&z<60?8:-Infinity}};
-  const forms=await makeFlightLandforms(T,world,scene,()=>[0,0,0,0],()=>-Infinity,eye,[.5,.5,.5],[.3,.4,.2]);
+  const shade={map:new T.Texture(),center:new T.Vector2()};
+  const forms=await makeFlightLandforms(T,world,scene,()=>[0,0,0,0],()=>-Infinity,eye,[.5,.5,.5],[.3,.4,.2],shade);
   forms.rebuild(0,0);
   const first=forms.stones.slice();
   assert.ok(first.length>40);
@@ -36,6 +37,29 @@ test('bank remains aligned with the scanned stone tops after a tile unload',asyn
   eye.set(0,0);forms.rebuild(0,0);
   assert.deepEqual(forms.stones,first);
   forms.dispose();assert.equal(scene.children.length,0);
+});
+
+test('rocks follow the moving shadow field and keep moonlight separate from daylight',async()=>{
+  const keys=new Set();
+  for(const region of ['acadia','lofoten']){
+    const scene=new T.Scene(),eye=new T.Vector2();
+    const world={region,height:x=>.09*x,waterLevel:0,sunDirection:new T.Vector3(.4,.8,.4)};
+    const shade={map:new T.Texture(),center:new T.Vector2()};
+    const forms=await makeFlightLandforms(T,world,scene,()=>[0,0,0,0],()=>-Infinity,eye,[.5,.5,.5],[.3,.4,.2],shade);
+    forms.rebuild(0,0);
+    const material=scene.children[0].children.find(mesh=>mesh.count>0).material;
+    keys.add(material.customProgramCacheKey());
+    const shader={...T.ShaderLib.standard,uniforms:{}};
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.stoneShade.value,shade.map);
+    assert.equal(shader.uniforms.shadeOrigin.value,shade.center);
+    assert.match(shader.vertexShader,/stoneSite=vec3/);
+    assert.match(shader.fragmentShader,/texture2D\(stoneShade/);
+    assert.equal(shader.fragmentShader.includes('reflectedLight.indirectDiffuse+=diffuseColor.rgb'),region==='acadia');
+    forms.dispose();
+    shade.map.dispose();
+  }
+  assert.equal(keys.size,2);
 });
 
 test('the water response travels with rocks, preserves bank survey channels and clears on departure',()=>{

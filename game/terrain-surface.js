@@ -343,7 +343,9 @@
         vec3 tint=mix(vec3(.79,.87,1.),vec3(1.19,1.02,.79),warmth);
         float strataLight=clamp(.77+.74*vein-.42*fissure+.72*sheet.a,.49,1.64);
         base*=mix(vec3(1.),tint*strataLight,summit*mask.x);
-        alpha*=1.-.93*summit*mask.x;`:''}
+        // Preserve the survey between fissures while giving the lichen
+        // and exposed rock enough relief to read in a moving low pass.
+        alpha*=1.-(.26+.31*fissure)*summit*mask.x;`:''}
         ${region==='labrador'?`
         // Low hummocks and dry lichen share the underlying heath, including
         // the shadow of each surrounding spruce. Retain the gravel at water.
@@ -352,7 +354,36 @@
         vec3 moss=mix(vec3(.21,.26,.095),vec3(.59,.57,.35),matCover);
         base=mix(base,moss*clamp(.36+1.16*meadow.a+.36*(forest.a-.5),.51,1.48),boreal);
         alpha*=1.-.29*boreal;`:''}
-        gl_FragColor=vec4(clamp(base*shade,0.,1.),alpha);
+        // Separate the colour of the substrate from the accumulated
+        // highlights in the relief layers. Sample broad bedding along the
+        // regional strike and finer chips across it, both in world metres.
+        vec2 course=field+vec2(.18,-.45)*wp.y+1.6*(pasture.ag-.5);
+        vec4 bedPhoto=texture2D(rockMap,course/vec2(25.,10.));
+        vec4 chip=texture2D(rockMap,mat2(.8,.6,-.6,.8)*fineField/4.2);
+        float crack=1.-smoothstep(.21,.49,.63*bedPhoto.a+.37*primary.a);
+        float embedded=clamp(mask.x+.26*(1.-n.y),0.,1.);
+        vec3 slabColor=dyed(mix(bedPhoto,chip,.38),rockTone,${means[stone]},.61);
+        slabColor*=mix(vec3(1.07,1.02,.91),vec3(.48,.50,.53),crack);
+        vec3 sward=dyed(closeCover,grassTone,${means[grass]},.61);
+        // Long runs of grass bent across a slope. Vary the proportion of
+        // green growth and standing straw over multiple metres.
+        vec2 sweep=mat2(.89,.456,-.456,.89)*field+vec2(1.6*pasture.a,.47*meadow.a);
+        vec4 swath=texture2D(openMap,sweep/vec2(16.,4.3));
+        float dry=smoothstep(.33,.68,.59*swath.a+.32*pasture.a+.24*hummock-.08);
+        float stalk=clamp((.29+lum(swath.rgb))/(.29+${means[grass]}),.49,1.57);
+        sward*=mix(vec3(.49,.68,.56),vec3(1.44,1.23,.91),dry)*stalk;
+        sward=mix(sward,dyed(forest,grassTone,${means[litter]},.51)*.73,mask.z);
+        vec3 bedSoil=mix(sward,slabColor,embedded);
+        vec3 fill=vec3(.59,.70,.87)*sky;
+        vec3 bedBeam=vec3(1.51,1.15,.80)*direct*lightInfo.x;
+        vec3 daylight=(fill+bedBeam)*lightInfo.y*mix(vec3(1.),blueSky,occlusion);
+        vec3 surface=base*shade;
+        float weight=(.70+.10*embedded)*extent*(1.-moon)*(1.-mask.y);
+        alpha+=alpha*(1.-alpha)*turfWeight*extent*.81*(1.-moon);
+        float peak=max(0.,lum(surface)-.40);
+        surface=mix(surface,surface/(1.+1.78*peak),weight);
+        surface=mix(surface,bedSoil*daylight,weight);
+        gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
     const grid=new Map();
@@ -665,7 +696,7 @@
       const val=(array,step,offset)=>array[tri[0]*step+offset]*tri[3]+array[tri[1]*step+offset]*tri[4]+array[tri[2]*step+offset]*tri[5];
       return val(tile.mask,4,3)>.25?val(tile.pos,3,1):-Infinity;
     }
-    forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor);
+    forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor,shade);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}
     return {update,clearance,group,ledges,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();scree.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
   };
