@@ -255,7 +255,7 @@
     // The darker, continuous understorey reaches the same slope later.
     const firstTree=touch?448:780,fullTree=touch?797:1320;
     const material=new T.ShaderMaterial({
-      uniforms:params,side:T.FrontSide,
+      uniforms:params,side:T.FrontSide,userData:{crownLight:true},
       vertexShader:`
         attribute float crownHeight;varying vec3 place;varying float amount;
         void main(){
@@ -332,14 +332,31 @@
           #else
             land*=mix(1.,.76,smoothstep(.22,.80,amount)*(1.-smoothstep(3100.,5500.,d)));
           #endif
-          gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000020)),1.);
+          // Across the last rows of trees separate light from the open sky
+          // and the sun. Only the latter vanishes beneath a passing cloud.
+          float gapLight=0.,obscured=0.;
+          #ifdef AERIE_CLOUD_SHADE
+            obscured=smoothstep(.0,.64,AERIE_CLOUD_SHADE);
+            gapLight=smoothstep(.0,.45,-AERIE_CLOUD_SHADE);
+          #endif
+          vec3 branchLight=landscapeBeam*(1.-.89*obscured)*(1.+vec3(1.93,1.32,.68)*gapLight);
+          float aperture=clamp(.47+.43*n.y-.39*shelter,.14,1.);
+          float highLeaf=clamp(dot(land,vec3(1.,2.,.5)),0.,1.);
+          vec3 pigmentTip=mix(vec3(.044,.072,.047),vec3(.129,.145,.061),grove);
+          ${autumn?'pigmentTip=mix(vec3(.159,.039,.012),vec3(.32,.18,.048),grove);':''}
+          vec3 diffuseLeaf=landscapeSky*aperture*(.38+.84*highLeaf);
+          vec3 sunlightLeaf=branchLight*exposure*(.22+1.81*highLeaf);
+          vec3 foliage=pigmentTip*(diffuseLeaf+sunlightLeaf);
+          vec3 crown=land*(vec3(1.)-vec3(.63,.57,.47)*obscured+vec3(2.1,1.42,.73)*gapLight);
+          land=mix(crown,foliage,.47*(1.-smoothstep(2200.,6700.,d)));
+          gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000026)),1.);
           #include <colorspace_fragment>
         }`
     });
     // Between the sliced trees and the distant sheet, break the skyline
     // with irregular groups of tree tops. The instances only exist above
     // surveyed, closed triangles, and never take part in flight collisions.
-    const tips=new T.ShaderMaterial({uniforms:params,defines:{STAND_TIPS:1},
+    const tips=new T.ShaderMaterial({uniforms:params,userData:{crownLight:true},defines:{STAND_TIPS:1},
       fragmentShader:material.fragmentShader,
       vertexShader:`
         attribute vec4 standRoot;attribute float secondary;

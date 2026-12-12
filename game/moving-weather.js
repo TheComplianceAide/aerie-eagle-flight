@@ -12,7 +12,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   // the sunlight crossing the canopy. Keep weather independent of flight RNG.
   function cloudVolume(){
     const size=64,mask=size-1,total=size**3;
-    const out=new Uint8Array(total),humidity=new Float32Array(total);
+    const out=new Uint8Array(total*2),humidity=new Float32Array(total);
     let seed=7613;
     for(let pitch=16;pitch>=1;pitch/=2){
       const field=new Float32Array(total);
@@ -33,9 +33,28 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       }
       for(let i=0;i<total;i++)humidity[i]+=field[i];
     }
-    for(let i=0;i<total;i++)out[i]=Math.max(0,Math.min(255,128+humidity[i]*186));
+    // Keep the existing humidity in R. G stores the distance to the nearest
+    // rising cell, with periodic neighbours across each face of the volume.
+    // The same mip chain now resolves rounded lobes without another sampler.
+    const centres=new Float32Array(8**3*3);
+    for(let i=0;i<centres.length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      centres[i]=.11+.78*seed/4294967296;
+    }
+    for(let z=0,i=0;z<size;z++)for(let y=0;y<size;y++)for(let x=0;x<size;x++,i++){
+      const a=(x+.5)/8,b=(y+.5)/8,c=(z+.5)/8;
+      const u=x>>3,v=y>>3,w=z>>3;
+      let nearest=1.;
+      for(let k=w-1;k<=w+1;k++)for(let j=v-1;j<=v+1;j++)for(let l=u-1;l<=u+1;l++){
+        const id=3*((l&7)+8*(j&7)+64*(k&7));
+        const dx=a-l-centres[id],dy=b-j-centres[id+1],dz=c-k-centres[id+2];
+        nearest=Math.min(nearest,dx*dx+dy*dy+dz*dz);
+      }
+      out[2*i]=Math.max(0,Math.min(255,128+humidity[i]*186));
+      out[2*i+1]=Math.round(255*(1-Math.sqrt(nearest)));
+    }
     const tex=new THREE.Data3DTexture(out,size,size,size);
-    tex.format=THREE.RedFormat;
+    tex.format=THREE.RGFormat;
     tex.wrapS=tex.wrapT=tex.wrapR=THREE.RepeatWrapping;
     tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;
     tex.generateMipmaps=true;tex.needsUpdate=true;
@@ -96,7 +115,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       vec3 scatter=vec3(0.);
       const int steps=${mobile?11:22};
       const float layerDepth=${build}.;
-      float depth=layerDepth/max(ray.y,.18);
+      float depth=layerDepth/ray.y;
       // Resolve each octave over the actual distance between samples.
       // The high frequencies need wider filtering near the horizon where
       // the view is almost parallel to the cloud base.
@@ -108,33 +127,54 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       vec2 bottom=cameraPosition.xz+path*ray.xz;
       vec3 axis=vec3(valleySun.x,.12*valleySun.y*7100./layerDepth,valleySun.z);
       float climb=axis.y/.12;
-      // The higher frequency shape of a cloud is correlated vertically.
-      // Sample a column once per ray. Use the swept footprint for distant
-      // lobes to avoid stripes where the step is long at the horizon.
-      vec2 draft=(bottom-valleyWind*valleyDrift)/1750.;
-      vec2 spiral=mat2(.78,.626,-.626,.78)*draft;
-      float draftMip=clamp(log2(max(1.,path/(10700.*max(ray.y,.13)))),0.,4.);
-      float plume=textureLod(valleyVapour,vec3(spiral,.386),draftMip).r-.5;
-      vec2 neck=3.23*draft+.28*vec2(plume,-plume);
-      float finger=textureLod(valleyVapour,vec3(neck,.724),draftMip+.27).r-.5;
-      float eddy=textureLod(valleyVapour,vec3(2.29*neck+.24*spiral,.22),draftMip+.66).r-.5;
-      float draftShape=.29*plume+.158*finger+.097*eddy;
-      float shift=.21*sin(spiral.x*5.45+spiral.y*4.35+5.4*plume)+.18*sin(spiral.y*7.3);
+      // March through the volume in metres. A shallow view should see the
+      // front and lit top of a tower, not a stretched copy of its footprint.
+      vec3 start=vec3(bottom.x,0.,bottom.y)-vec3(valleyWind.x,0.,valleyWind.y)*valleyDrift;
+      vec3 sweep=vec3(depth*ray.x,layerDepth,depth*ray.z);
+      sweep.xz-=valleyWind*145.;
+      // Across a shell the footprint is angular. Filter the small lobes
+      // over this footprint and let their contribution fall with distance.
+      float cellMip=clamp(lod-.51,0.,3.5);
+      // Sampling horizontal planes projects repeated stripes near the
+      // horizon. Use spherical shells around the eye instead. A geometric
+      // progression gives each ray the same count inside the layer.
+      float logStep=log(1.+layerDepth/rise)/float(steps);
+      // Centre the spacing around the middle distance so climbing through
+      // a pass barely shifts samples at the visible cloud face.
+      float first=ceil(log(path/3600.)/logStep)*logStep;
       for(int i=0;i<steps;i++){
-        float h=(float(i)+.5+shift)/float(steps);
+        float along=3600.*exp(first+float(i)*logStep);
+        float h=(along-path)/depth;
+        float border=smoothstep(.0,.085,h)*(1.-smoothstep(.82,1.,h));
         vec3 uv=bankUV(bottom+ray.xz*(depth*h),h);
         float field=textureLod(valleyVapour,uv,mip).r;
         // Cumulus grows upward over the moist core. Erode its cap with
         // smaller, wind-sheared eddies, keeping the cool base almost level.
         float envelope=.216*h*h+.11*exp(-23.*h);
         float coarse=field-${night?'.553':lakeTowers?'.441':'.472'}-envelope;
-        if(coarse<-.31)continue;
+        // Feather the dry boundary so the last fine curls recede
+        // continuously even when a sample passes the early exit.
+        if(coarse<-.39)continue;
+        border*=smoothstep(-.39,-.26,coarse);
         vec3 swirl=uv.zxy*3.64+uv.yzx*.75;
         float detail=textureLod(valleyVapour,swirl,lobeMip).r-.5;
         vec3 displaced=uv.yzx*12.8+swirl+.15*detail;
         float curl=textureLod(valleyVapour,displaced,edgeMip).r-.5;
-        float full=coarse+.36*detail+.185*curl+draftShape*(1.-.64*h);
-        float density=smoothstep(-.073,.144,full);
+        // Two radii of rising cells. Bend each outline with the same
+        // moving humidity as the rest of the bank. Filter over the step.
+        vec3 cell=(start+h*sweep)/2560.+.085*vec3(detail,field,curl);
+        float dome=textureLod(valleyVapour,cell,cellMip).g;
+        vec3 fringe=cell.yzx*2.78+vec3(.14*curl,.03*field,.09*detail);
+        float bead=textureLod(valleyVapour,fringe,cellMip+.34).g;
+        vec3 lace=cell.zxy*8.74+fringe*.54;
+        float level=clamp(log2(along*${mobile?'.00117':'.00072'}),.56,3.4);
+        vec2 fold=textureLod(valleyVapour,lace,level).rg-.5;
+        vec3 smallCell=lace.yzx*2.37+vec3(fold.x,fold.y,-fold.x)*.32;
+        float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
+        float scallop=dot(fold,vec2(.109,.209))+.091*tuft;
+        float draftShape=.48*(dome-.50)+.32*(bead-.50)+scallop;
+        float full=coarse+.21*detail+.15*curl+draftShape-.058;
+        float density=border*smoothstep(-.063,.157,full);
         if(density<.001)continue;
         // Three distances on the way to the sun. A bulging foreground
         // lobe can receive direct light while a hollow behind it is dark.
@@ -146,13 +186,18 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float fine=textureLod(valleyVapour,swirl+axis.zxy*.069+axis.yzx*.014,lobeMip).r;
         float mid=textureLod(valleyVapour,uv+axis*.071,mip+.26).r;
         float farCloud=textureLod(valleyVapour,uv+axis*.166,mip+.6).r;
-        float shade=max(0.,lip+.36*(fine-.5)-.47-profile.x+.52*draftShape);
+        vec3 probeCell=cell+.038*valleySun;
+        float domeSun=textureLod(valleyVapour,probeCell,cellMip).g;
+        float beadSun=textureLod(valleyVapour,fringe+.106*valleySun.yzx,cellMip+.34).g;
+        vec2 litFold=textureLod(valleyVapour,lace+valleySun.zxy*.149,level).rg-.5;
+        float rimShape=.48*(domeSun-.50)+.32*(beadSun-.50)+dot(litFold,vec2(.109,.209));
+        float shade=max(0.,lip+.21*(fine-.5)-.51-profile.x+rimShape);
         shade+=.96*max(0.,mid-.50-profile.y)+.64*max(0.,farCloud-.52-profile.z);
         // A narrow probe sees light through the sunward edge of a tower.
         // The longer probes still shadow concave pockets below its cap.
-        float sunlight=max(0.,full-lip-.36*(fine-.5)+.47+profile.x-.52*draftShape);
+        float sunlight=max(0.,full-lip-.21*(fine-.5)+.51+profile.x-rimShape);
         float crest=smoothstep(.005,.165,sunlight)*smoothstep(-.055,.104,full);
-        float direct=exp(-shade*10.8-.49*density);
+        float direct=exp(-shade*10.3-.66*density);
         float rim=smoothstep(.014,.16,full-shade*.38)*(1.-smoothstep(.06,.32,shade));
         float silver=pow(costheta,28.)*(.37+1.58*rim);
         vec3 day=mix(vec3(1.105,1.025,.905),vec3(1.34,.652,.274),late);
@@ -167,20 +212,20 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Moonlit fringes against the aurora, cool shadow on the underside.
         source*=vec3(.019,.036,.073)*(.36+1.93*phase);
         source+=vec3(.002,.011,.008)*exposure;`:''}
-        source*=clamp(1.+.68*draftShape+.21*finger+.145*eddy,.67,1.42);
-        float integral=1.-exp(-density*(5.5/float(steps))*(1.42-.61*ray.y));
+        source*=clamp(1.+1.29*draftShape+1.06*scallop,.67,1.42);
+        float integral=1.-exp(-density*5.2*along*logStep/depth*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
         trans*=1.-integral;
         if(trans<.018)break;
       }
-      float optical=smoothstep(.045,.183,ray.y)*reach;
+      float optical=smoothstep(.073,.29,ray.y)*reach;
       optical*=1.-.85*smoothstep(.988,1.,costheta);
       // Keep fine structure and the local ambient hue of the sky behind
       // the translucent fringes. Opaque cores contribute their own light.
       float key=dot(sky,vec3(.23,.62,.15));
       vec3 reflected=mix(vec3(1.),sky/max(.078,key),.32);
       scatter*=mix(vec3(1.),clamp(reflected,vec3(.67),vec3(1.24)),.79);
-      return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.42':'.76'});
+      return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.42':'.83'});
     }
   `:'';
   if (night) return installCirrus(await cirrusImage);
@@ -455,6 +500,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Retain the sunlit faces in a dark valley. On the shaded side
         // preserve indirect light instead of multiplying two deep shadows.
         cloudShade=mix(cloudShade,cloudShade*.55,nearFade*(1.-openSky));
+        // The regional photographs already contain distant air. At the
+        // horizon only the surface fraction can receive a passing shadow.
+        cloudShade*=1.-.46*smoothstep(2900.,14100.,span);
+        float groundPath=smoothstep(360.,2780.,span)*(1.-smoothstep(3800.,14500.,span));
+        float crossSun=1.-forward;
+        vec3 away=vec3(.090,.183,.349);
+        vec3 litAir=mix(away,beam*(.63+.76*forward),fraction);
+        airLight.rgb=mix(airLight.rgb,column*litAir,groundPath*(.66+.28*crossSun));
       }
       ${valleyMist}
     }
@@ -530,7 +583,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         transmittance *= transmit;
       }
       float distanceFade = smoothstep(.025,.158,cloudRay.y)*exp(-path/21400.)*smoothstep(0.,190.,headroom);
-      float amount = distanceFade*(1.-.85*smoothstep(.977,.999,intoSun))*
+      float amount = mix(.22,1.,smoothstep(.09,.45,cloudRay.y))*distanceFade*(1.-.85*smoothstep(.977,.999,intoSun))*
         ${({dixville:'.54',surry:'.29',winnipesaukee:'.72',crater:'.66',labrador:'.31',canyon:'.39'})[world.region]||'.41'};
       vec3 plate = ${inside?'lit':linearOutput ? 'gl_FragColor.rgb' : 'pow(max(vec3(0.),gl_FragColor.rgb),vec3(2.2))'};
       vec3 weatherLight = plate*(1.-amount*(1.-transmittance)) + amount*radiance;
@@ -784,6 +837,10 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           const surveyedCliff=(world.region==='milford'||penumbra)&&material.uniforms?.halfMap&&material.uniforms.terrainLight;
           const direct=surveyedCliff?'(.10+.90*sunlit*max(.0,dot(normal,sun)))':'1.';
           const linear=shader.fragmentShader.includes('#include <colorspace_fragment>');
+          // Existing regional haze leaves different shares of the air path
+          // for the cloud volume. Trees and linear terrain share this weight.
+          const landPath=({swiss:'.20',canyon:'.15',lofoten:'.28',crater:'.19',
+            surry:'.22',alaska:'.30',winnipesaukee:'.24',labrador:'.37'})[world.region]||'.32';
           const shadeRGB=(brokenLight||slantLight)&&volume?`{
             vec3 softened=gl_FragColor.rgb;
             float reserve=1.-smoothstep(${linear?'.052,.66':'.21,.83'},max(softened.r,max(softened.g,softened.b)));
@@ -800,7 +857,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             softened+=reflected*(.39+.92*occlusion);
             gl_FragColor.rgb=softened*spectral;
             // The low fjord path already includes haze in the reflection.
-            float pathWeight=${water?'.23':linear?'.19':slantLight?'.72':'.82'};
+            float pathWeight=${water?'.23':linear?landPath:slantLight?'.72':'.82'};
             gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;
           }`:'gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
             // Preserve the shadow detail already in the photograph. The
@@ -851,7 +908,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             // separately, before tone mapping and window emission.
             // Only the intervening air is composited here.
             const air=volume?`
-              float pathWeight=${linear?'.19':slantLight?'.72':'.47'};
+              float pathWeight=${linear?landPath:slantLight?'.72':'.47'};
               gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;`:'';
             const source=varying+'#define AERIE_CLOUD_SHADE cloudShade\n';
             shader.fragmentShader=source+lightSurface(shader.fragmentShader,crownLight||shader.architecturalSun?air:shadeRGB);

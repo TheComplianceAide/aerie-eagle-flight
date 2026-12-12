@@ -464,6 +464,13 @@ window.aerieWoodland=(()=>{
                     vec3(.83,1.09,.85)*(.72+.56*sunward)*bounce;
           color=mix(color,deep,border*broad*.58*needle);
           color/=1.+.75*max(0.,dot(color,vec3(.24,.61,.15))-.20);
+          // Beyond a few hundred metres, the sunlit sprays and the shaded
+          // crown interior project into one pixel. Let the stand exposure
+          // absorb the brightest leaf tips before the last sections recede.
+          float distanceMix=smoothstep(235.,1280.,range);
+          vec3 canopyLight=landscapeSky*(.32+.61*viewSky)+beam*(.21+.89*sunward)*openSun;
+          vec3 crownMean=pigment*(.14+.23*reflectance)*canopyLight;
+          color=mix(color,crownMean,.46*distanceMix);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

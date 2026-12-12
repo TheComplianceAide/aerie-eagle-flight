@@ -35,9 +35,22 @@ async function flight(advanced,region='surry',withRain=false){
 test('one advected volume feeds sky, ground, reflected view and streamed stands',async()=>{
   const {tick,sky,ground,stand,water}=await flight(true);
   const volume=sky.uniforms.valleyVapour.value;
-  assert.equal(volume.image.data.length,64**3);
+  assert.equal(volume.image.data.length,2*64**3);
+  assert.equal(volume.format,T.RGFormat);
+  const humidity=volume.image.data.filter((_,i)=>i%2===0);
+  const cell=volume.image.data.filter((_,i)=>i%2===1);
+  // Preserve the old humidity field that drives the shadow and mist maps.
+  assert.equal(require('node:crypto').createHash('sha256').update(humidity).digest('hex'),
+    'b305ebea9e66ce1170c05c05def2282e60543670cb880bb2c09caf23859d37c9');
+  assert.ok(new Set(cell).size>225);
+  // Distance to the nearest centre varies by at most one voxel per step,
+  // including across the repeating edges on all three axes.
+  for(const stride of [1,64,4096])for(let i=0;i<cell.length;i++){
+    const next=i+stride*((Math.floor(i/stride)&63)===63?-63:1);
+    assert.ok(Math.abs(cell[i]-cell[next])<=32);
+  }
   assert.equal(volume.wrapR,T.RepeatWrapping);
-  assert.ok(new Set(volume.image.data).size>225);
+  assert.ok(new Set(humidity).size>225);
   for(const material of [ground,stand,water]){
     assert.equal(material.uniforms.valleyVapour.value,volume);
     assert.equal(material.uniforms.valleyDrift,sky.uniforms.valleyDrift);
@@ -247,4 +260,29 @@ test('nearby cumulus occludes the upper cloud deck before local precipitation',a
   const night=(await flight(true,'acadia')).sky.fragmentShader;
   assert.match(night,/vec3 arcLight=/);
   assert.doesNotMatch(night,/weatherLight =/);
+});
+
+test('cloud samples stay within the layer as the camera pitches through a shell boundary',async()=>{
+  for(const touch of [false,true]){
+    const previous=global.matchMedia;
+    global.matchMedia=()=>({matches:touch});
+    try{
+      const {sky}=await flight(true,'canyon');
+      const shader=sky.fragmentShader;
+      const count=touch?11:22;
+      assert.ok(shader.includes('const int steps='+count+';'));
+      assert.ok(shader.includes('ceil(log(path/3600.)/logStep)*logStep'));
+      assert.ok(shader.includes('float h=(along-path)/depth;'));
+      assert.ok(shader.includes('float border=smoothstep(.0,.085,h)*(1.-smoothstep(.82,1.,h))'));
+      assert.ok(shader.includes('textureLod(valleyVapour,cell,cellMip).g'));
+      for(const rise of [1,120,475,970,1800,3200])for(const depth of [420,880,1230]){
+        const logStep=Math.log(1+depth/rise)/count;
+        for(let y=.074;y<=1;y+=.007){
+          const path=rise/y,first=Math.ceil(Math.log(path/3600)/logStep)*logStep;
+          const h=i=>(3600*Math.exp(first+i*logStep)-path)*y/depth;
+          assert.ok(h(-1)<=1e-8&&h(0)>=-1e-8&&h(count-1)<1+1e-8&&h(count)>=1-1e-8);
+        }
+      }
+    }finally{global.matchMedia=previous;}
+  }
 });
