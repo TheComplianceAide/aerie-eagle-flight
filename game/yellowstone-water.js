@@ -230,9 +230,27 @@
             vec3 broken=vec3(.35,.39,.36)*foam*resolving*(.61+fine*(crest-.33));
             vec3 moving=reflected+glare+broken+.052*turn*resolving*smoothstep(.46,.86,seams);
             surfaceRGB=mix(surfaceRGB,moving,.78*(1.-smoothstep(150.,430.,d)));
+            // Resolve shallow current sliding over fixed shelves in river
+            // coordinates. Keep the narrow patches of broken water rooted
+            // to the shallows while their bubbles travel downstream.
+            vec2 tongues=vec2(.39*branch+.63*shelf,.43*bend-.32*trough);
+            vec2 twist=q+vec2(.92*seams,.61*ripple)+tongues;
+            float folds=noise(mat2(.84,.54,-.54,.84)*twist*vec2(2.46,1.29));
+            float thread=noise(mat2(.94,-.34,.34,.94)*twist*vec2(.76,3.83));
+            float rippleSlope=.29*(ripple-.5)+(.55*(folds-.5)+.26*(seams-.5))*resolving;
+            float share=.023+.85*pow(1.-clamp(view.y+rippleSlope,.02,1.),5.);
+            vec3 transmitted=mix(vec3(.007,.051,.043),stones,clarity);
+            vec3 skyPatch=sky*vec3(.60,.75,.82)*(.51+.49*visibility);
+            vec3 run=mix(transmitted,skyPatch,share+.047);
+            run*=clamp(.84+.64*(thread-.5)-1.47*rippleSlope,.36,1.59);
+            float lip=smoothstep(.44,.87,.61*knee+.45*(1.-trough)+.16*branch);
+            float sheet=smoothstep(.46,.82,.45*thread+.27*seams+.28*folds);
+            vec3 froth=vec3(.58,.61,.55)*(.71+.48*crest*fine);
+            run=mix(run,froth,lip*sheet*(.12+.55*spray));
+            surfaceRGB=mix(surfaceRGB,run,.84*peak*(1.-smoothstep(.56,.96,edge)));
             surfaceRGB=mix(surfaceRGB,gravelBed,.62*smoothstep(.50,.94,bar)*(1.-fresnel));
             surfaceRGB=mix(surfaceRGB,gravelBed*.58+.016,.74*riffle.w*(1.-fresnel));
-            surfaceRGB=mix(surfaceRGB,vec3(.81,.90,.86),min(.62,.68*riffle.z));
+            surfaceRGB=mix(surfaceRGB,vec3(.81,.90,.86),min(.58,.67*riffle.z*(.13+.87*sheet)));
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}

@@ -314,7 +314,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       // emerges between surges. The ortho mask remains authoritative at range.
       float shorePhase=dot(wp.xz,vec2(.15,-.083))+riverGrain(wp.xz*.13)*2.8;
       float wash=.28*sin(shorePhase-clock*1.32)+.13*sin(shorePhase*1.93-clock*.87);
-      float waterline=1.-smoothstep(wash-.29,wash+.31,signedBank);
+      float waterline=1.-smoothstep(wash-.46,wash+.48,signedBank);
       #ifdef AERIE_HORSESHOE_DRY_BANK
         waterline*=visibleWater;
       #endif
@@ -761,6 +761,23 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float facets=smallWave*(furrow-.5)+.39*(surge-.5);
         bankLight*=clamp(.52+1.04*tilt+.44*facets,.44,1.68);
         bankLight+=vec3(.14,.15,.14)*glints*(.44+openSky);
+        // The high red wall occludes much of the sky. Short facets
+        // alternate between its warm return and cooler transmitted light.
+        // Filter the two advected parcels before blending around the bend.
+        vec2 push=vec2(1.32*furrow+.76*branch,.93*tongue-.43*drift);
+        vec2 scale=vec2(1.89,3.47);
+        float flake=mix(channelNoise(p0*scale+push),channelNoise(p1*scale+push),weight);
+        float current=mix(channelNoise(p0*vec2(1.27,.53)+.41*push),
+                          channelNoise(p1*vec2(1.27,.53)+.41*push),weight);
+        float resolved=1.-smoothstep(.09,.39,waterFootprint);
+        float slopeTurn=.43*(lightTurn-.5)+resolved*(.69*(flake-.5)+.21*(furrow-.5));
+        float grazing=pow(1.-clamp(eye.y+slopeTurn,.035,1.),4.7);
+        vec3 clearRun=mix(sandLight*vec3(.57,.65,.60),vec3(.020,.140,.133),deepPool);
+        vec3 wall=returnCliff*vec3(1.12,.98,.91)+vec3(.051,.026,.017);
+        vec3 rockReturn=mix(clearRun,wall,.13+.82*grazing);
+        rockReturn*=clamp(.95-1.56*slopeTurn+.62*(drift-.5),.38,1.64);
+        rockReturn+=vec3(.15,.21,.23)*resolved*smoothstep(.52,.85,.73*flake+.27*current+.33*(tilt-.5));
+        bankLight=mix(bankLight,rockReturn,.73*(1.-smoothstep(.19,1.3,waterFootprint)));
         color=mix(color,bankLight,wet*nearReach*smoothstep(.32,2.6,bankMeters)*.91*(1.-split.w)*(1.-.78*split.z));
       }
       /* landscape canyon */
@@ -956,6 +973,22 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           lit=mix(lit,plate,.87*shelfMask);
         }
         color=mix(color,lit,dryReach);
+      }
+      // The local ground overlay stops short of the active waterline.
+      // Carry dry sandstone down to the wash on the underlying survey,
+      // keeping the wet fraction and the height of the bank unchanged.
+      float beach=closeGround*(1.-wet)*(1.-smoothstep(2.,15.,signedBank))
+                  *smoothstep(.20,.59,normal.y)*(1.-smoothstep(8.,18.,wp.y));
+      if(beach>.001){
+        float sandPatch=channelNoise(wp.xz*.36+1.1*grains);
+        float silt=channelNoise(wp.xz*2.42);
+        float variation=.68+.42*sandPatch+.19*silt+.31*(grains-.5);
+        vec3 sandReturn=vec3(.76,.345,.152)*variation*(1.+.12*sunVisibility);
+        sandReturn*=mix(vec3(.94,.91,.89),vec3(1.),smoothstep(.0,2.1,signedBank+.53*(silt-.5)));
+        float lip=1.-smoothstep(.17,1.64,abs(signedBank-wash+.23*(silt-.5)));
+        vec3 washed=mix(sandReturn,vec3(.23,.162,.109)*variation,.72);
+        color=mix(color,sandReturn,beach*.94);
+        color=mix(color,washed,lip*closeGround*.46);
       }
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));
       float dusty=.000030+.000041*exp(-max(0.,wp.y+cameraPosition.y-50.)/380.);

@@ -413,7 +413,10 @@
       float wake=arms*(.36+.64*crest);
       float flank=lateral/max(.18,abs(lateral));
       vec2 slope=dir*(.29*bow-.18*wake)+side*(.22*flank*wake-.16*bow*y/radius);
-      float froth=bow*(.48+.35*roughness)+wake*smoothstep(.15,.75,roughness+.20*crest);
+      // A bow holds its position but the foam that escapes along
+      // either arm breaks into irregular patches downstream.
+      float lace=smoothstep(.14,.88,.64*roughness+.36*crest);
+      float froth=bow*(.13+.58*lace)+wake*lace*smoothstep(.15,.75,roughness+.20*crest);
       float bed=1.-smoothstep(-.45*radius,.16+pixel,rim);
       return vec4(slope,froth,bed)*strength;
     }
@@ -715,10 +718,39 @@
             poolLight+=vec3(.083,.106,.117)*resolved*smoothstep(.5,.90,riffles)*cut;
             float seam=smoothstep(.63,.90,.46*wrinkle+.54*riffles);
             poolLight+=vec3(.22,.25,.23)*resolved*seam*(.15+.85*riffle);
+            // Deeper runs absorb the bright return of the valley floor.
+            // The reflected bank breaks up across short waves carried by
+            // the same two parcels as the foam, including at phase wraps.
+            vec2 bend=vec2(1.23*bar+.81*eddies,.77*coarse+.39*rills);
+            vec2 rate=vec2(2.83,1.24);
+            float ruck=mix(streamNoise(parcel*rate+bend),streamNoise(parcel2*rate+bend),blend);
+            float sharp=1.-smoothstep(.053,.24,px);
+            float back=clamp((rills-.5)*.49+(ruck-.5)*sharp+.76*dot(n.xz,v.xz),-.46,.46);
+            float shine=.021+.979*pow(1.-clamp(v.y+back,.04,1.),5.);
+            vec3 through=mix(vec3(.003,.037,.034),bedLight,exp(-2.54*path));
+            vec3 mirror=skyLight*mix(vec3(.57,.72,.79),vec3(.075,.14,.12),pines);
+            float poolShade=.36+.64*smoothstep(.19,.86,coarse+.19*eddies);
+            vec3 stream=mix(through,mirror,clamp(.018+.85*shine,.0,.93))*poolShade;
+            stream*=clamp(.81-1.25*back+.49*(streak-.5),.38,1.57);
+            // Flecks stretch out behind high gravel, leaving the deep
+            // pockets clear enough for the reflection to reappear.
+            float tongue=smoothstep(.45,.86,.54*bar+.32*coarse+.31*riffle);
+            float wash=smoothstep(.43,.82,.49*streak+.27*wrinkle+.24*ruck);
+            stream=mix(stream,vec3(.53,.64,.61),tongue*wash*sharp*.71);
+            poolLight=mix(poolLight,stream,.94*(1.-smoothstep(.28,.97,px)));
             c=mix(c,poolLight,.91*smoothstep(.12,1.04,margin)*(1.-smoothstep(80.,184.,length(wp-cameraPosition))));
           }
           c=mix(c,deposits*vec3(.61,.76,.69)+.018,split.w*.84*(1.-fr));
           foam=max(foam,split.z*(.38+.61*shoal));
+          if(station>=0.){
+            // Under the overhanging bank the wet gravel is darker than
+            // the dry bars. Vary the extent in metres along each bend.
+            float toe=margin+.72*(bar-.5)+.39*(macro-.5);
+            float shade=(1.-smoothstep(.15,1.8+1.4*coarse,toe))*stoneBank;
+            vec3 cobble=substrate*vec3(.39,.36,.30)*(.41+.66*pebble);
+            vec3 rim=mix(cobble,vec3(.017,.043,.038),smoothstep(.09,1.1,depth));
+            c=mix(c,rim,shade*(.79-.23*fr));
+          }
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>

@@ -668,6 +668,21 @@
           runLight=mix(runLight,substrate*vec3(.9,.93,.75),exp(-depth*1.43));
           runLight=mix(runLight,reflected,.12+.24*core);
           c=mix(c,runLight,(1.-margin)*(.48+.22*channelSpeed)*(1.-fres));
+          // A rough central current separates smooth pockets of reflected
+          // woodland. Use metres along the Ashuelot so these streaks bend
+          // with its surveyed channel and move with the moving ripples.
+          float crest=clamp(.5+2.6*dot(V.xz,N.xz)+1.42*fast.x+.24*packet,0.,1.);
+          float shelter=smoothstep(.16,.82,core+.42*eddy.y);
+          vec3 body=mix(vec3(.005,.032,.023),vec3(.016,.091,.064),shelter);
+          body=mix(body,substrate,trans);
+          float visible=clamp(V.y+.31*(crest-.56),.02,1.);
+          float shine=.021+.979*pow(1.-visible,5.);
+          vec3 foliage=reflected*vec3(.49,.67,.72)*(.51+.42*shelter);
+          vec3 reach=mix(body,foliage,.064+.91*shine);
+          reach*=clamp(.67+.53*packet+.41*core-.72*(crest-.5),.39,1.58);
+          float flash=smoothstep(.47,.94,.56*packet+.41*core+.73*slow.y);
+          reach+=vec3(.079,.122,.135)*flash*crest*detail+glint*vec3(.53,.44,.31);
+          c=mix(c,reach,(1.-margin)*.83*(1.-smoothstep(.58,2.6,px)));
           c=mix(c,stones*vec3(.56,.65,.52)+.018,split.w*.87*(1.-fres));
           foam=max(foam,split.z*(.64+.31*outlet));
           c=mix(c,vec3(.51,.61,.55),foam*.81);

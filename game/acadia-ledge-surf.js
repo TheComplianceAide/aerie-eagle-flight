@@ -173,7 +173,7 @@
           float lip=smoothstep(.89,.999,cos(broken));
           float ridge=smoothstep(.975,.999,cos(broken+.12));
           float wake=smoothstep(.19,.96,cos(broken-.86))*(1.-.89*lip);
-          float film=.64*froth+.36*web;
+          float film=.22*froth+.78*web;
           float white=(lip*(.19+.68*film)+ridge*.34)*(.14+.86*breaking)+
                       wake*(.022+.69*film)*breaking;
           // The wind shears spray back off the crest. Below it, the
@@ -196,12 +196,31 @@
           float peel=fold+.46*pulse+.54*sin(.121*x+.42*seconds)+1.68*chop.y;
           float sheet=smoothstep(.51,.98,cos(peel+.32+.87*eddy.x));
           float flood=smoothstep(-.31,.93,cos(peel-1.03))*(1.-.67*sheet);
-          float fizz=smoothstep(.18,.71,.69*froth+.31*web+.67*eddy.y);
+          float fizz=smoothstep(.18,.71,.24*froth+.76*web+.67*eddy.y);
           float tendrils=flood*reach*(.21+.93*fizz);
           float tip=sheet*(.42+.75*fizz)*(.18+.82*reach);
           float waterfall=tip+tendrils+.36*white*reach;
           float crestLight=smoothstep(.31,1.,cos(fold+.86))*setSize;
           float groove=smoothstep(.23,.99,cos(fold+1.85))*(.56+.37*reach);
+          // A breaking sheet entrains tiny bubbles. As the sheet drains
+          // it separates into streaks sheared along the advancing front.
+          // Resolve the bubble field in metres so it recedes during a bank.
+          vec2 drawdown=along+vec2(.41,1.59)*seconds+vec2(1.4*chop.y,.78*pulse);
+          vec2 shear=drawdown*vec2(.083,.157)+eddy*.22;
+          vec2 lather=textureGrad(normalSampler,shear,coveDx*.19,coveDy*.19).rg-.5;
+          float foamGrain=textureGrad(foamCells,shear*2.16+lather*.37,coveDx*.49,coveDy*.49).r;
+          float aerated=smoothstep(.12,.69,.13*web+.53*foamGrain+.11*froth+.81*lather.y+.23*reach);
+          float holes=smoothstep(.19,.76,.52*reach+.45*breaking+1.35*chop.x+.85*eddy.y);
+          float breakup=.37+.63*holes;
+          float oldWake=smoothstep(-.39,.84,cos(peel-1.23))*(1.-.78*sheet);
+          float brokenLip=smoothstep(.63,.98,cos(peel+.29+1.09*eddy.x+.43*lather.y));
+          float feather=brokenLip*(.46+.47*breaking)+oldWake*reach*(.12+.84*aerated);
+          float churn=feather*(.59+.94*aerated)+.31*white*(.47+.72*foamGrain);
+          waterfall=mix(waterfall,churn*breakup,.98*nearFace);
+          // Under the broken lip the sea darkens between separate
+          // wakes. The foam above the surface keeps its own brightness.
+          groove=max(groove,nearFace*(.50+.33*holes+.14*lather.y));
+          crestLight*=.63+.42*aerated;
           coveSurf=cove*vec3(waterfall,crestLight*(.91+.63*film),max(groove,undercut*.83));
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
@@ -240,7 +259,7 @@
           vec3 sea=radiance*mix(vec3(.025,.07,.112),vec3(.37,.56,.59),smoothstep(-.31,.83,rim+.81*spill));
           sea+=vec3(.003,.164,.105)*wall*(.32+.68*force);
           vec3 milk=vec3(.53,.69,.78)*(.54+.83*cells+.19*streak);
-          radiance=mix(radiance,mix(sea,milk,min(.96,smoothstep(.09,.62,sheet))),reach);
+          radiance=mix(radiance,mix(sea,milk,min(.96,smoothstep(.09,.62,sheet))*(1.-.91*cove)),reach);
         }
         gl_FragColor=vec4(radiance,alpha);`)
       .replace('float surfLine=outerBar*','float surfLine=outerBar*(1.-.92*cove)*')
