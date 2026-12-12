@@ -172,7 +172,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
-    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);scene.add(mesh);
+    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);
+    if(world.region==='surry')scene.userData.keeneAir?.(mesh);
+    scene.add(mesh);
     return mesh;
   }
   // Survey-only roots have no native branch model. Give those nearest the
@@ -233,6 +235,60 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     }
     sprays.count=n;sprays.instanceMatrix.needsUpdate=kinds.needsUpdate=true;
   }
+  // At each receiver, trace three parallel solar rays under the leaders
+  // growing uphill and down. Cache the height of the shadow line across
+  // the crown, in units of that tree's own height. Index by the direction
+  // across the sunlight, so the search never traverses an entire stand.
+  const fixedLight=new WeakSet();
+  function castBetweenTrees(mesh,bx,bz){
+    if(!mesh||fixedLight.has(mesh))return;
+    const a=mesh.geometry.attributes,roots=a.treeRoot.array,forms=a.crownSize.array;
+    const shade=a.solarLine?.array||new Float32Array(3*mesh.geometry.instanceCount);
+    const x0=bx*span,z0=bz*span,bins=[];
+    let surrounded=true;
+    for(let j=bz-1;j<=bz+1;j++)for(let i=bx-1;i<=bx+1;i++){
+      const key=i+','+j;
+      if(!blocks.has(key)){surrounded=false;continue;}
+      const neighbour=blocks.get(key);
+      if(!neighbour)continue;
+      const trees=neighbour.geometry.attributes;
+      const xyz=trees.treeRoot.array,shape=trees.crownSize.array;
+      for(let k=0;k<xyz.length;k+=4){
+        const x=xyz[k]-x0,z=xyz[k+2]-z0;
+        if(x< -86||z< -86||x>span+86||z>span+86)continue;
+        const across=z*dx-x*dz,row=Math.floor(across/16)+48;
+        const radius=Math.min(11,shape[k+1]*(shape[k+2]>=4?.30:.39));
+        if(radius<.4)continue;
+        const bin=bins[row]||(bins[row]=[]);
+        bin.push(x*dx+z*dz,across,xyz[k+1]+shape[k],1/radius,shape[k]*(shape[k+2]>=4?.49:.22));
+      }
+    }
+    for(let k=0;k<roots.length;k+=4){
+      const x=roots[k]-x0,z=roots[k+2]-z0;
+      const toward=x*dx+z*dz,across=z*dx-x*dz;
+      const offset=Math.min(7,forms[k+1]*.24),row=Math.floor(across/16)+48;
+      let low=0,mid=0,high=0;
+      for(let i=row-2;i<=row+2;i++){
+        const bin=bins[i];if(!bin)continue;
+        for(let b=0;b<bin.length;b+=5){
+          const distance=bin[b]-toward;
+          if(distance<1||distance>72)continue;
+          const height=bin[b+2]-roots[k+1]-distance*slope;
+          if(height<=0)continue;
+          const shift=bin[b+1]-across,r=bin[b+3],cap=bin[b+4];
+          const l=(shift+offset)*r,m=shift*r,h=(shift-offset)*r;
+          if(Math.abs(l)<1)low=Math.max(low,height-cap*l*l);
+          if(Math.abs(m)<1)mid=Math.max(mid,height-cap*m*m);
+          if(Math.abs(h)<1)high=Math.max(high,height-cap*h*h);
+        }
+      }
+      const idx=k/4*3,h=Math.max(1,forms[k]);
+      shade[idx]=Math.min(1.35,low/h);shade[idx+1]=Math.min(1.35,mid/h);shade[idx+2]=Math.min(1.35,high/h);
+    }
+    if(!a.solarLine)mesh.geometry.setAttribute('solarLine',new T.InstancedBufferAttribute(shade,3));
+    else a.solarLine.needsUpdate=true;
+    if(surrounded)fixedLight.add(mesh);
+  }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
   return {
     update(camera){
@@ -243,6 +299,11 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         if(Math.hypot(Math.max(0,Math.abs(i-x)-1)*span,Math.max(0,Math.abs(j-z)-1)*span)>reach)continue;
         const key=i+','+j;keep.add(key);
         if(!blocks.has(key))blocks.set(key,block(i,j));
+      }
+      for(const key of keep){
+        const mesh=blocks.get(key);if(!mesh||fixedLight.has(mesh))continue;
+        const [i,j]=key.split(',').map(Number);
+        castBetweenTrees(mesh,i,j);
       }
       refreshSprays(camera.position);
       for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}

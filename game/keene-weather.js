@@ -49,10 +49,10 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
       float path=min(dist,29000.);
       float change=clamp(ray.y*path/345.,-10.,10.);
       float column=abs(change)<.015 ? 1.-change*.5 : (1.-exp(-change))/change;
-      float aerosol=.000065*exp(clamp((166.-eye.y)/345.,-8.,.55))*path*column;
+      float aerosol=.000046*exp(clamp((166.-eye.y)/345.,-8.,.55))*path*column;
       float facing=pow(max(0.,dot(ray,keeneDaySun)),2.4);
       vec3 air=mix(vec3(.431,.479,.518),vec3(.613,.566,.477),facing);
-      return mix(color,air,1.-exp(-min(.29*density+aerosol,7.)));
+      return mix(color,air,1.-exp(-min(.18*density+aerosol,7.)));
     }`;
   function appendMain(shader,code){
     const main=shader.indexOf('void main'),body=shader.indexOf('{',main);
@@ -75,8 +75,10 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
   return ()=>{
     if(attached)return;
     attached=true;
-    const seen=new Set();
-    scene.traverse(mesh=>{
+    // Scanned trees stream in after the first traversal. Late blocks
+    // share a material, so register its air path once per world.
+    const seen=new WeakSet();
+    const receive=mesh=>{
       if(!mesh.isMesh||mesh===sky)return;
       for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
         if(!material||seen.has(material)||material.isShadowMaterial||(!material.depthWrite&&material.transparent))continue;
@@ -99,6 +101,8 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
         material.customProgramCacheKey=()=>cache+'-ashuelot-fog';
         material.needsUpdate=true;
       }
-    });
+    };
+    scene.userData.keeneAir=receive;
+    scene.traverse(receive);
   };
 };

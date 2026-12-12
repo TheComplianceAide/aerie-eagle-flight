@@ -104,10 +104,10 @@ window.aerieWoodland=(()=>{
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
-        attribute vec4 treeRoot,crownSize;attribute vec4 standExposure;attribute vec2 section;
+        attribute vec4 treeRoot,crownSize;attribute vec4 standExposure;attribute vec3 solarLine;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle;
+        varying float visibility,axisWeight,range,needle,shadowLine;
         void main(){
           float h=crownSize.x,r=crownSize.y*.53,phase=treeRoot.w;
           float variant=crownSize.z;needle=step(3.5,variant);
@@ -155,6 +155,12 @@ window.aerieWoodland=(()=>{
             float sectionFade=smoothstep(.32,.88,range/branchRadius);
             visibility*=mix(.14,1.,sectionFade);
           }
+          // The leaf's horizontal offset toward the sun also changes
+          // the height of its shadow intercept. Use actual deformed limbs.
+          vec2 sunAxis=landscapeSun.xz/max(.08,length(landscapeSun.xz));
+          float across=dot(foot,vec2(-sunAxis.y,sunAxis.x))/max(.1,min(7.,crownSize.y*.24));
+          float horizon=mix(solarLine.y,across<0.?solarLine.x:solarLine.z,min(1.,abs(across)));
+          shadowLine=horizon+dot(foot,sunAxis)*landscapeSun.y/(max(.08,length(landscapeSun.xz))*h);
           stand=vec4(standExposure.xyz,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
@@ -204,7 +210,7 @@ window.aerieWoodland=(()=>{
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle;
+        varying float visibility,axisWeight,range,needle,shadowLine;
         float crownSunlight(vec3 p,vec3 direction,float mip){
           vec3 a=abs(direction);
           float axis=a.z>=a.x&&a.z>=a.y?0.:a.x>=a.y?1.:2.;
@@ -418,7 +424,15 @@ window.aerieWoodland=(()=>{
           vec3 leaves=mix(vec3(.44,.56,.73),vec3(1.40,1.28,1.02),lit);
           color*=mix(vec3(1.),leaves,mid*(.46+.51*stand.y));
           color+=mid*gleam*crest*vec3(.069,.054,.021)*landscapeBeam*(.46+.54*relative);
-          color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));
+          // Tall neighbours interrupt the warm beam but leave indirect
+          // skylight. Irregular edges stay attached to photographed foliage.
+          float directSun=smoothstep(.04,.26,landscapeSun.y);
+          float boundary=height+.094*(tuftSky-.5)+.07*(sampleTree.g-.5);
+          float daylightGap=smoothstep(shadowLine-.105,shadowLine+.096,boundary);
+          vec3 filtered=mix(vec3(.22,.34,.51),vec3(1.07,1.07,.99),daylightGap);
+          color*=mix(vec3(1.),filtered,directSun*smoothstep(26.,114.,range));
+          // Ashuelot banks already integrate the whole path in Surry.
+          ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

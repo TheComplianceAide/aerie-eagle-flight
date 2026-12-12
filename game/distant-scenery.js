@@ -250,7 +250,10 @@
     if(!survey||world.region==='canyon')return {triangles:0};
     const spires=({dixville:.18,winnipesaukee:.44,surry:.38,moosehead:.64,lofoten:.13,acadia:.80})[world.region]??.91;
     const autumn=world.region==='dixville';
-    const begin=touch?520:860,end=touch?1120:1660,far=touch?2940:4850;
+    const begin=touch?495:790,end=touch?940:1460,far=touch?3400:5680;
+    // Let a high crown reach full size before the scanned canopy thins.
+    // The darker, continuous understorey reaches the same slope later.
+    const firstTree=touch?448:780,fullTree=touch?797:1320;
     const material=new T.ShaderMaterial({
       uniforms:params,side:T.FrontSide,
       vertexShader:`
@@ -259,7 +262,7 @@
           place=position;
           float range=distance(position,cameraPosition);
           amount=smoothstep(${begin}.0,${end}.0,range);
-          place.y+=mix(-8.,crownHeight,amount);
+          place.y+=mix(-5.,.76*crownHeight,amount);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
         }`,
       fragmentShader:`
@@ -306,12 +309,26 @@
           #ifdef STAND_TIPS
             // A sunward shoulder and cool underside, attached to the
             // growing shape. Face normals alone would expose the facets.
-            vec3 normal=normalize(tipNormal);
-            float diffuse=max(0.,dot(normal,landscapeSun));
-            vec3 sky=mix(vec3(.25,.36,.47),vec3(.91,1.,1.09),tipLight.x);
-            vec3 beam=vec3(1.40,1.19,.87)*diffuse*(.21+.79*exposure);
-            land=mix(land,pow(max(capture,.012),vec3(2.2))*light,.53);
-            land*=(sky+beam)*mix(.55,1.02,tipLight.y);
+            // Relief in the canopy atlas represents wakes between
+            // individual branches. Project it along the slope of the crown.
+            vec2 branchUV=(place.xz+vec2(.43,-.72)*place.y)/102.;
+            vec3 lobes=canopyTexture(branchUV);
+            vec3 normal=normalize(tipNormal+vec3(lobes.x-.5,lobes.z-.55,lobes.y-.5)*1.5);
+            float edge=smoothstep(-.44,.85,dot(normal,landscapeSun));
+            float cap=smoothstep(.46,.93,tipLight.x+.3*(lobes.z-.5));
+            float high=.56*cap+.44*edge;
+            vec3 greenLeaf=mix(vec3(.046,.072,.036),vec3(.11,.129,.058),grove);
+            ${autumn?'greenLeaf=mix(vec3(.164,.038,.011),vec3(.31,.181,.041),grove);':''}
+            // The sun reaches tall leaders. Lower layers remain blue
+            // under light from the sky, with deep gaps between the trees.
+            vec3 fill=landscapeSky*vec3(.78,.91,1.08);
+            vec3 direct=landscapeBeam*(.25+.75*exposure)*(.24+1.08*edge);
+            vec3 bud=greenLeaf*(fill+direct);
+            vec3 canopy=mix(land,bud,.58);
+            vec3 exposed=mix(vec3(.31,.45,.63),vec3(1.58,1.46,1.13),high);
+            float openings=smoothstep(.24,.79,lobes.z);
+            land=canopy*exposed*(.51+.76*tipLight.y)*(.53+.59*cap)*(.51+.93*openings);
+            land+=landscapeSky*vec3(.13,.132,.066)*cap*edge*openings;
           #else
             land*=mix(1.,.76,smoothstep(.22,.80,amount)*(1.-smoothstep(3100.,5500.,d)));
           #endif
@@ -325,31 +342,36 @@
     const tips=new T.ShaderMaterial({uniforms:params,defines:{STAND_TIPS:1},
       fragmentShader:material.fragmentShader,
       vertexShader:`
-        attribute vec4 standRoot;
+        attribute vec4 standRoot;attribute float secondary;
         varying vec3 place,tipNormal;varying vec2 tipLight;varying float amount;
         void main(){
           vec3 root=standRoot.xyz;
           float d=distance(root,cameraPosition);
           vec3 seed=fract(vec3(root.xxz)*vec3(.137,.017,.121));
-          float first=${begin}.0+seed.x*132.;
-          amount=smoothstep(first,${end}.0,d)*(1.-smoothstep(${Math.round(far*.67)}.0,${far}.0,d));
+          float first=${firstTree}.0+seed.x*107.;
+          amount=smoothstep(first,${fullTree}.0+seed.x*72.,d)*
+                 (1.-smoothstep(${Math.round(far*.62)}.0,${far}.0,d));
           if(amount<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
           float fir=1.-step(${spires.toFixed(2)},seed.z);
           float h=standRoot.w;
-          float radius=min(9.2,h*(.38+.23*seed.y))*(1.-.31*fir);
+          float radius=min(8.2,h*(.37+.18*seed.y))*(1.-.39*fir);
           float angle=6.2831853*seed.y;
           vec2 axis=vec2(cos(angle),sin(angle));
-          vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*position.xz;
+          mat2 turn=mat2(axis,vec2(-axis.y,axis.x));
+          float limb=secondary;
           float level=position.y;
-          float high=smoothstep(.28,.92,level);
-          vec2 limb=offset*(1.-high*.57*fir)+high*(seed.zx-.5)*.33;
-          float top=h*(1.02+.34*seed.x);
-          float y=mix(-2.,top,level)+h*.09*dot(offset,seed.yz-.5);
-          // Raise and lower crowns through their own stand while the full
-          // trees take over. Both passes use the same camera and world units.
-          place=root+vec3(limb.x*radius*amount,mix(-5.,y,amount),limb.y*radius*amount);
-          tipNormal=vec3(offset.x,level*level*(1.1-.60*fir)+.04,offset.y);
-          tipLight=vec2(level,seed.y);
+          vec2 radial=turn*position.xz;
+          float shoulder=smoothstep(.16,.81,level);
+          float width=(1.-shoulder*(.07+.52*fir))*(1.-.28*limb);
+          vec2 lean=shoulder*(seed.zx-.5)*.41;
+          vec2 offset=radial*width+lean+limb*axis*(.85+.66*fir+.38*seed.x);
+          float top=h*(1.00+.19*seed.x)*(1.-limb*(.06+.31*seed.z));
+          float y=mix(-2.,top,level)+h*.16*dot(radial,seed.zx-.5);
+          // Sink a clump under the photographed crowns. Reducing height
+          // before spread keeps a low, open wood from fading into pinpoints.
+          place=root+vec3(offset.x*radius*sqrt(amount),mix(-4.,y,amount),offset.y*radius*sqrt(amount));
+          tipNormal=vec3(radial.x,(level-.48)*(1.8-1.00*fir),radial.y);
+          tipLight=vec2(level,seed.x*.57+seed.y*.43);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
         }`
     });
@@ -382,16 +404,25 @@
         if(!touch&&(seed&4))scatter(b,c,a,Math.imul(seed,1013904223));
       }
       if(!roots.length)return;
-      const geo=new T.InstancedBufferGeometry(),verts=[],faces=[];
-      for(let row=0;row<2;row++)for(let i=0;i<5;i++){
-        const a=i*Math.PI*.4,r=row ? .69 : 1;
-        verts.push(r*Math.sin(a),row?.74:0,r*Math.cos(a));
-        const next=(i+1)%5;
-        if(!row)faces.push(i,next,i+5,next,next+5,i+5);
-        else faces.push(i+5,next+5,10);
+      const geo=new T.InstancedBufferGeometry(),verts=[],faces=[],branches=[];
+      // Two overlapping lobes per group on desktop. The off-axis
+      // leader gives adjacent slopes a broken skyline in both reflections
+      // and chase view, with a single, shared root and no extra draw call.
+      function leader(count,limb){
+        const base=verts.length/3,tip=base+count*2;
+        for(let row=0;row<2;row++)for(let i=0;i<count;i++){
+          const a=i*2*Math.PI/count+.32*row,r=row?.84:1;
+          verts.push(r*Math.sin(a),row?.75:0,r*Math.cos(a));branches.push(limb);
+          const k=base+i,next=base+(i+1)%count;
+          if(!row)faces.push(k,next,k+count,next,next+count,k+count);
+          else faces.push(k+count,next+count,tip);
+        }
+        verts.push(0,1,0);branches.push(limb);
       }
-      verts.push(0,1,0);
+      leader(5,0);
+      if(!touch)leader(4,1);
       geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+      geo.setAttribute('secondary',new T.Float32BufferAttribute(branches,1));
       geo.setAttribute('standRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
       geo.instanceCount=roots.length/4;geo.setIndex(faces);geo.boundingSphere=bounds.clone();
       geo.boundingSphere.radius+=35;

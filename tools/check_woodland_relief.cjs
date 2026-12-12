@@ -259,3 +259,35 @@ test('dry canyon and absent survey leave the distant canopy empty',()=>{
     assert.equal(group.children.length,0);
   }
 });
+
+test('solar transects follow a neighbouring leader across a tile boundary',()=>{
+  function trace(direction,obstruction){
+    const scene=new T.Scene();
+    // Suppress inferred stems. Make both measured crowns the same height
+    // and put the caster in the next tile, just off the recipient's axis.
+    const world={region:'canyon',height:()=>110};
+    const survey={closureAt:()=>0,heightAt:()=>0,lightAt:()=>1,
+      addInBlock(left,top,right,bottom,contains,append){
+        if(top!==0)return;
+        if(left===0)append(315,110,105,20,14,false,true,false,'maple',true);
+        if(left===320&&obstruction)append(327,110,108.36,20,7,false,true,false,'maple',true);
+      }};
+    const params={landscapeSun:{value:new T.Vector3(direction,.25,0).normalize()},
+      landscapeStation:{value:new T.Vector3()}};
+    const canopy=makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],survey);
+    const read=()=>{
+      const root=scene.children.find(o=>o.geometry?.attributes.treeRoot?.getX(0)===315);
+      return [...root.geometry.attributes.solarLine.array];
+    };
+    const move=x=>canopy.update({position:new T.Vector3(x,145,105)});
+    move(279);const rays=read();
+    move(370);assert.deepEqual(read(),rays);
+    move(-2180);move(315);assert.deepEqual(read(),rays);
+    canopy.dispose();return rays;
+  }
+  assert.deepEqual(trace(1,false),[0,0,0]);
+  assert.deepEqual(trace(-1,true),[0,0,0]);
+  const [left,centre,right]=trace(1,true);
+  assert.equal(left,0);assert.equal(centre,0);
+  assert.ok(Math.abs(right-.85)<.0001);
+});

@@ -85,6 +85,12 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       float costheta=max(0.,dot(ray,valleySun));
       float late=1.-smoothstep(.07,.39,valleySun.y);
       float phase=pow(costheta,6.);
+      // Outside the sun's forward-scattering cone, clear air is bluer
+      // than the neutral light beneath the bank. Preserve hot highlights.
+      float side=smoothstep(.118,.52,ray.y)*(1.-smoothstep(.61,.98,costheta));
+      float silverSky=smoothstep(.48,.84,dot(sky,vec3(.22,.64,.14)));
+      vec3 clearSky=mix(sky*vec3(.29,.57,1.06),sky*vec3(.81,.95,1.08),late);
+      sky=mix(sky,clearSky,side*(1.-silverSky)*${night||world.region==='crater'?'0.':'.91'});
       float trans=1.;
       vec3 scatter=vec3(0.);
       const int steps=${mobile?11:22};
@@ -99,13 +105,15 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       float lobeMip=clamp(lod+1.88,.0,4.35);
       float edgeMip=clamp(lod+3.72,.0,5.4);
       vec2 bottom=cameraPosition.xz+path*ray.xz;
+      vec3 axis=vec3(valleySun.x,.12*valleySun.y*7100./layerDepth,valleySun.z);
+      float climb=axis.y/.12;
       for(int i=0;i<steps;i++){
         float h=(float(i)+.5)/float(steps);
         vec3 uv=bankUV(bottom+ray.xz*(depth*h),h);
         float field=textureLod(valleyVapour,uv,mip).r;
         // Cumulus grows upward over the moist core. Erode its cap with
         // smaller, wind-sheared eddies, keeping the cool base almost level.
-        float envelope=.246*h*h+.11*exp(-23.*h);
+        float envelope=.216*h*h+.11*exp(-23.*h);
         float coarse=field-${night?'.59':lakeTowers?'.442':'.478'}-envelope;
         if(coarse<-.31)continue;
         vec3 swirl=uv.zxy*3.64+uv.yzx*.75;
@@ -117,20 +125,23 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         if(density<.001)continue;
         // Three distances on the way to the sun. A bulging foreground
         // lobe can receive direct light while a hollow behind it is dark.
-        vec3 axis=vec3(valleySun.x,.12*valleySun.y*7100./layerDepth,valleySun.z);
+        // Follow the rising light ray beyond the cloud cap. The cloud
+        // above a lobe can be thinner than the layer facing the camera.
+        vec3 probe=h+climb*vec3(.019,.071,.166);
+        vec3 profile=.246*probe*probe+.11*exp(-23.*probe);
         float lip=textureLod(valleyVapour,uv+axis*.019,mip).r;
-        float fine=textureLod(valleyVapour,swirl+axis.zxy*.069,lobeMip).r;
+        float fine=textureLod(valleyVapour,swirl+axis.zxy*.069+axis.yzx*.014,lobeMip).r;
         float mid=textureLod(valleyVapour,uv+axis*.071,mip+.26).r;
         float farCloud=textureLod(valleyVapour,uv+axis*.166,mip+.6).r;
-        float shade=max(0.,lip+.36*(fine-.5)-.47-envelope);
-        shade+=.96*max(0.,mid-.50-envelope)+.64*max(0.,farCloud-.52-envelope);
-        float direct=exp(-shade*6.4-.52*density);
+        float shade=max(0.,lip+.36*(fine-.5)-.47-profile.x);
+        shade+=.96*max(0.,mid-.50-profile.y)+.64*max(0.,farCloud-.52-profile.z);
+        float direct=exp(-shade*9.0-.39*density);
         float rim=smoothstep(.014,.16,full-shade*.38)*(1.-smoothstep(.06,.32,shade));
         float silver=pow(costheta,28.)*(.37+1.58*rim);
-        vec3 day=mix(vec3(1.03,1.01,.93),vec3(1.34,.652,.274),late);
-        vec3 ambient=mix(vec3(.041,.068,.12),vec3(.31,.384,.54),h);
+        vec3 day=mix(vec3(1.105,1.025,.905),vec3(1.34,.652,.274),late);
+        vec3 ambient=mix(vec3(.024,.048,.105),vec3(.24,.31,.52),h);
         ambient=mix(ambient,ambient*vec3(1.24,.79,.82),late*.65);
-        vec3 source=ambient*(.72+.50*direct)+day*(.54+.34*phase+.30*rim+silver)*direct;
+        vec3 source=ambient*(.72+.50*direct)+day*(.56+.41*phase+.69*rim+silver)*direct;
         ${night?'source*=vec3(.024,.042,.088)*(.64+1.7*phase);':''}
         float integral=1.-exp(-density*(5.5/float(steps))*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
@@ -167,11 +178,35 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   const photographedDeck = lakePanorama || !!world.cloudDensityMap;
   // The low Yosemite sun crosses a long column through the cloud deck.
   // Its surface shadow samples the integrated density from that same field.
-  const [ice, texture, penumbraImage] = await Promise.all([
+  // Reuse the CC0 Citrus Orchard panorama for the fine detail inside
+  // the high banks. Crop to the sky and bound the GPU allocation. Worlds
+  // with their own photographed moving deck keep that native exposure.
+  async function upperClouds(){
+    if(!volume||photographedDeck||world.region==='crater'||typeof document==='undefined')return null;
+    let tex;
+    try{
+      tex=await loader.loadAsync('atlas-moosehead-sky.webp');
+      const canvas=document.createElement('canvas'),src=tex.image;
+      canvas.width=mobile?1792:3328;canvas.height=canvas.width/4;
+      const g=canvas.getContext('2d');
+      g.imageSmoothingQuality='high';
+      g.drawImage(src,0,0,src.width,src.height*.5,0,0,canvas.width,canvas.height);
+      tex.image=canvas;tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;
+      tex.needsUpdate=true;
+      return tex;
+    }catch(error){
+      tex?.dispose();
+      console.warn('Aerie kept the regional sky without the upper bank.',error);
+      return null;
+    }
+  }
+  const [ice, texture, penumbraImage,altocumulus] = await Promise.all([
     cirrusImage, lakePanorama ? world.skyTexture : loader.loadAsync(world.cloudDensityMap || 'cloud-field.png'),
-    world.region === 'yosemite' ? loader.loadAsync('yosemite-cloud-penumbra.webp') : null
+    world.region === 'yosemite' ? loader.loadAsync('yosemite-cloud-penumbra.webp') : null,
+    upperClouds()
   ]);
-  const moveCirrus = installCirrus(ice);
+  if(!ice)altocumulus?.dispose();
+  const moveCirrus = installCirrus(ice,altocumulus);
   const penumbra = penumbraImage ? {value:penumbraImage} : null;
   if(penumbra)penumbra.value.wrapS=penumbra.value.wrapT=THREE.RepeatWrapping;
   if (!lakePanorama) texture.wrapS = THREE.RepeatWrapping;
@@ -218,6 +253,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     uniform vec2 cloudDirection, cloudSeed;
     uniform float cloudHeight, cloudWidth, cloudSpan, cloudThreshold, cloudStrength, cloudTravel;
     ${deckCoordinates}
+    ${!photographedDeck?`vec4 deckLookup(vec2 uv,float mip){
+      return ${advanced?'textureLod(cloudField,uv,mip)':'texture2D(cloudField,uv)'};
+    }`:''}
     float cloudDensity(vec2 p){
       ${photographedDeck ? `
       ${lakePanorama?`vec3 sky=deckSample(cloudField,p);
@@ -381,44 +419,67 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       float path = headroom/cloudRay.y;
       vec2 entry = cameraPosition.xz + path*cloudRay.xz;
       vec2 startUV = windBasis*entry - vec2(cloudTravel/cloudSpan,0.) + cloudSeed;
-      vec2 slant = windBasis*(cloudRay.xz*(95./max(.26,cloudRay.y)) + cloudDirection*46.);
+      vec2 slant = windBasis*(cloudRay.xz*(177./max(.23,cloudRay.y)) + cloudDirection*46.);
       vec2 lightUV = windBasis*cloudSun.xz;
       float intoSun = max(0.,dot(cloudRay,cloudSun));
       float forward = pow(intoSun,6.);
       float late = 1.-smoothstep(.08,.37,cloudSun.y);
       float golden = late*(.46+.54*forward);
-      vec3 shadeColor = mix(vec3(.19,.252,.352),vec3(.135,.135,.21),golden);
-      vec3 rimColor = mix(vec3(.98,1.,1.03),vec3(1.25,.605,.24),golden);
+      vec3 shadeColor = mix(vec3(.077,.135,.233),vec3(.132,.135,.212),golden);
+      vec3 rimColor = mix(vec3(1.14,1.065,.957),vec3(1.28,.664,.315),golden);
       // A wider weather cell interrupts the repeating field. Average its
       // slow variation once near the middle of the column.
       float cell = texture2D(cloudField,mat2(.347,.221,-.221,.347)*(startUV+slant*.5)).r-.5;
+      // Small eroded edges ride the existing broken deck. Use the
+      // advected entry coordinates for both sides of each sun probe.
+      // Sampling a view-dependent mean depth would stretch filaments
+      // across the gap between two separate clouds.
+      mat2 lobeBasis=mat2(4.2,-3.3,3.3,4.2);
+      vec2 grainUV=mat2(28.,17.,-17.,28.)*startUV;
+      // Filter the thin deck along the ray as well as across a pixel.
+      // At a shallow elevation the gap between layers is wider than a
+      // texel. Filter across that gap to avoid visible parallel contours.
+      const float deckSteps=${mobile?'7.':'11.'};
+      const float mapSize=${Number(texture.image?.width||1024).toFixed(1)};
+      float stride=length(slant)/deckSteps;
+      float px=${advanced?'max(length(dFdx(startUV)),length(dFdy(startUV)))':'stride'};
+      float deckMip=log2(max(1.,mapSize*max(px,.78*stride)));
+      float puffMip=log2(max(1.,mapSize*max(5.34*px,3.9*stride)));
+      float grain=texture2D(cloudField,grainUV).r-.5;
+      float litGrain=texture2D(cloudField,grainUV+mat2(28.,17.,-17.,28.)*(lightUV*13.)).r-.5;
       vec3 radiance = vec3(0.);
       float transmittance = 1.;
-      for (int layer=0;layer<7;layer++) {
-        float h = (float(layer)+.5)/7.;
+      for (int layer=0;layer<${mobile?7:11};layer++) {
+        float h = (float(layer)+.5)/deckSteps;
         vec2 uv = startUV + h*slant;
-        float bank = texture2D(cloudField,uv,.8).r+.45*cell;
-        vec2 eddy = mat2(4.2,-3.3,3.3,4.2)*uv + h*vec2(.04,.015);
-        float curls = texture2D(cloudField,eddy).r - .5;
+        float bank = deckLookup(uv,deckMip).r+.45*cell;
+        vec2 eddy = lobeBasis*uv + h*vec2(.04,.015);
+        float curls = deckLookup(eddy,puffMip).r - .5;
         float rip = texture2D(cloudField,startUV*23.3 + h*vec2(.15,-.14)).r - .5;
         float profile = .253*h*h + .11*exp(-19.*h);
+        float bulge = smoothstep(.045,.32,curls+.34*rip);
+        profile -= .092*bulge*h;
         float depth = bank - cloudThreshold + .43*curls + .177*rip - profile;
-        float density = smoothstep(-.038,.147,depth);
+        depth+=.105*grain;
+        float density = smoothstep(-.026,.158,depth);
         // Sunlit margins stay translucent. A column of water between a
         // sample and the sun cools and darkens the cloud base.
-        float sunBank = texture2D(cloudField,uv + lightUV*124.,.8).r+.45*cell;
-        float shadow = max(0.,sunBank - cloudThreshold - profile + .052 + curls*.21);
+        float sunBank = deckLookup(uv + lightUV*124.,deckMip).r+.45*cell;
+        float sunCurl=deckLookup(eddy+lobeBasis*(lightUV*52.),puffMip).r-.5;
+        float shadow = max(0.,sunBank - cloudThreshold - profile + .052 + sunCurl*.26);
+        float face=smoothstep(.018,.21,curls-sunCurl+.36*(grain-litGrain));
+        float margin=(1.-smoothstep(.18,.44,depth))*face;
         float direct = exp(-shadow*6.8 - density*.82);
         float edge = clamp(.54 + 3.3*(bank-sunBank)+.62*curls,0.,1.);
         vec3 scatter = mix(shadeColor*(.81+.32*h),rimColor,
-                         clamp(direct*(.73+.5*edge+.28*forward)+.115*edge,0.,1.));
-        float transmit = exp(-density*(.47-.21*cloudRay.y));
+                         clamp(direct*(.68+.56*edge+.28*forward)+.095*edge+.26*margin,0.,1.));
+        float transmit = exp(-density*(.47-.21*cloudRay.y)*7./deckSteps);
         radiance += (1.-transmit)*transmittance*scatter;
         transmittance *= transmit;
       }
       float distanceFade = smoothstep(.025,.158,cloudRay.y)*exp(-path/21400.)*smoothstep(0.,190.,headroom);
       float amount = distanceFade*(1.-.85*smoothstep(.977,.999,intoSun))*
-        ${({dixville:'.54',surry:'.74',winnipesaukee:'.72',crater:'.66',labrador:'.65',canyon:'.83'})[world.region]||'.94'};
+        ${({dixville:'.54',surry:'.29',winnipesaukee:'.72',crater:'.66',labrador:'.31',canyon:'.39'})[world.region]||'.41'};
       vec3 plate = ${linearOutput ? 'gl_FragColor.rgb' : 'pow(max(vec3(0.),gl_FragColor.rgb),vec3(2.2))'};
       vec3 weatherLight = plate*(1.-amount*(1.-transmittance)) + amount*radiance;
       gl_FragColor.rgb = ${linearOutput ? 'weatherLight' : 'pow(max(vec3(0.),weatherLight),vec3(1./2.2))'};
@@ -438,7 +499,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   }
   // Project photographed ice filaments onto a high layer in survey coordinates.
   // Shore reflections use their own camera position and see the same cloud bank.
-  function installCirrus(image) {
+  function installCirrus(image,bank=null) {
     if (!image) return elapsed => {lowLayer.valleyDrift.value=elapsed*world.windField.advection*1.82;};
     image.wrapS = image.wrapT = THREE.RepeatWrapping;
     const sky = scene.children.find(object => object.renderOrder === -1000).material;
@@ -453,6 +514,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       cirrusSun: {value:world.sunDirection}, cirrusLight: {value:sun.color},
       cirrusDensity: {value:night ? .52 : .69}
     });
+    if(bank)sky.uniforms.cloudStructure={value:bank};
     const source = sky.fragmentShader;
     const output = '#include <colorspace_fragment>';
     const linear = source.includes(output);
@@ -463,6 +525,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     const composed = source.includes(marker) ? source.replace(marker, apply + '\n' + marker) : appendMain(source, apply);
     sky.fragmentShader = `
       ${billows}
+      ${bank?'uniform sampler2D cloudStructure;':''}
       uniform sampler2D cirrusMap;
       uniform vec2 cirrusWind, cirrusOffset;
       uniform vec3 cirrusSun, cirrusLight;
@@ -538,6 +601,36 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         `}
         vec3 lit = mix(scattered, skyLight, exp(-column));
         ${volume?'lit=brokenCumulus(lit,sight);':''}
+        ${bank?`
+        // A photographed, high cumulus layer in the clear area between
+        // the upper ice trails and the nearest patches of drifting rain.
+        // Rotate the bank's solar azimuth onto the local sun. Bounded
+        // shifts from the wind and the observer keep that bearing over a
+        // long flight. The reflected eye has its own vertical displacement.
+        vec2 shear=valleyWind*sin(valleyDrift*.00044)*.104;
+        vec3 offset=vec3(cameraPosition.x, cameraPosition.y-valleyBase,cameraPosition.z);
+        vec3 direction=normalize(sight+offset*.000009+vec3(shear.x,0.,shear.y));
+        float az=atan(direction.z,direction.x)-atan(cirrusSun.z,cirrusSun.x);
+        float altitude=asin(clamp(direction.y,0.,1.));
+        vec2 coords=vec2(.26665+.15915494*az,.63661977*altitude);
+        // Longitude wraps at pi. Wrapped gradients prevent a black mip
+        // stripe along the meridian when banking through that direction.
+        vec2 dx=dFdx(coords),dy=dFdy(coords);
+        dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+        vec3 photo=textureGrad(cloudStructure,coords,dx,dy).rgb;
+        float level=dot(photo,vec3(.21,.71,.08));
+        float lightBank=smoothstep(.084,.69,level);
+        vec3 cool=vec3(.61,.80,1.06);
+        vec3 warm=mix(vec3(1.16,1.04,.96),vec3(1.53,.87,.59),lowSun);
+        vec3 bankLight=mix(photo,level*mix(cool,warm,lightBank),.46)*(.76+.77*lightBank);
+        // Retain the warmth of the sky near the horizon. The translucent
+        // layer follows the existing illumination of the regional panorama.
+        vec3 key=lit/max(.035,dot(lit,vec3(.21,.71,.08)));
+        bankLight*=mix(vec3(1.),clamp(key,vec3(.55),vec3(1.65)),.74);
+        float extent=smoothstep(.039,.192,altitude)*(1.-smoothstep(.63,1.22,altitude));
+        extent*=1.-smoothstep(.90,.988,dot(direction,cirrusSun));
+        float strength=${({surry:'.94',labrador:'.86',yosemite:'.54',canyon:'.58',swiss:'.58',dixville:'.71'})[world.region]||'.73'};
+        lit=mix(lit,bankLight,extent*strength);`:''}
         return ${linear ? 'lit' : 'pow(max(lit, vec3(0.)), vec3(1./2.2))'};
       }
     ` + composed;
