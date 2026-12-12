@@ -323,3 +323,30 @@ test('only matched spruce retire at the surveyed crown, including a stationary l
   update(eye,2);
   assert.deepEqual([200,204,50].map(range),[390,390,390]);
 });
+
+test('the section footprint maps to the same texel distance on every scan axis',()=>{
+  const g=aerieWoodland.geometry(T);
+  const {position,uv}=g.attributes;
+  for(const width of [2304,1152]){
+    const texelsPerCell=width/12;
+    const scanWidth=texelsPerCell*184/192;
+    const material=aerieWoodland.material(T,{region:'yosemite'},
+      {landscapeStation:{value:new T.Vector3()}},'',[{image:{width}},null],900,false);
+    const shader=material.fragmentShader;
+    assert.equal(material.alphaToCoverage,false);
+    assert.match(shader,/textureLod\(woodlandColour,sampleUV,level\)/);
+    assert.match(shader,/textureLod\(woodlandNormals,sampleUV,level\)/);
+    assert.doesNotMatch(shader,/fwidth\(tierY\)|dFd[xy]\(branch\)/);
+    const radius=scanWidth/2;
+    for(let i=0;i<g.index.count;i+=3){
+      const ids=[0,1,2].map(j=>g.index.getX(i+j));
+      for(let j=0;j<3;j++){
+        const a=ids[j],b=ids[(j+1)%3];
+        const distance=(V,attr)=>new V().fromBufferAttribute(attr,a).distanceTo(new V().fromBufferAttribute(attr,b));
+        assert.ok(Math.abs(radius*distance(T.Vector3,position)-scanWidth*distance(T.Vector2,uv))<.00002);
+      }
+    }
+    material.dispose();
+  }
+  g.dispose();
+});

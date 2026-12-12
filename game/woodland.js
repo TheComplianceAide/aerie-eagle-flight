@@ -248,14 +248,19 @@ window.aerieWoodland=(()=>{
           return light;
         }
         void main(){
-          vec4 sampleTree=texture2D(woodlandColour,sampleUV);
-          // A sun ray steps between atlas cells. Its implicit derivatives jump
-          // at each section boundary. Use the visible leaf footprint instead,
-          // broadening the penumbra as the ray travels through the tree.
-          vec2 pixels=sampleUV*${atlasSize}.;
-          vec2 dx=dFdx(pixels),dy=dFdy(pixels);
-          float mip=.5*log2(max(1.,max(dot(dx,dx),dot(dy,dy))));
-          vec4 observedNormal=texture2D(woodlandNormals,sampleUV);
+          // Perspective-correct derivatives of each flat scan section.
+          // Multiplying through by reciprocal depth restores a linear plane.
+          float invZ=gl_FragCoord.w;
+          vec3 sectionX=(dFdx(specimenPoint*invZ)-specimenPoint*dFdx(invZ))/invZ;
+          vec3 sectionY=(dFdy(specimenPoint*invZ)-specimenPoint*dFdy(invZ))/invZ;
+          float stretch=max(dot(sectionX,sectionX),dot(sectionY,sectionY));
+          // The 184 texel scan spans [-1,1] at the full atlas resolution.
+          // Clamp before adjacent cells blend into the crown silhouette.
+          const float radiusTexels=92.*${atlasSize}./2304.;
+          float mip=.5*log2(max(1.,stretch*radiusTexels*radiusTexels));
+          float level=min(${maxShadowMip.toFixed(1)},mip);
+          vec4 sampleTree=textureLod(woodlandColour,sampleUV,level);
+          vec4 observedNormal=textureLod(woodlandNormals,sampleUV,level);
           float edge=smoothstep(.08,.83,axisWeight);
           float alpha=sampleTree.a*edge*visibility;
           // Keep the leaf edge attached to its photographed section. Filtered alpha
@@ -277,16 +282,26 @@ window.aerieWoodland=(()=>{
                       dot(specimenPoint.xz,v.xz)*.54+incident.y*9.;
           float band=abs(2.*fract(tierY)-1.);
           float farDetail=smoothstep(32.,104.,range);
-          float sprays=(1.-smoothstep(.13,.62,fwidth(tierY)))*needle*farDetail;
+          // Use the section plane to estimate the width of each tier.
+          // Direct differences sample opposite sides of a fold on alternate pixels.
+          vec2 radial=specimenPoint.xz/max(.025,reach);
+          vec2 outward=1.22*radial+.54*v.xz;
+          vec3 tierSlope=vec3(outward.x,3.6+1.9*incident.y,outward.y);
+          float width=abs(dot(tierSlope,sectionX))+abs(dot(tierSlope,sectionY));
+          float sprays=(1.-smoothstep(.13,.62,width))*needle*farDetail;
           float gapsAtTips=smoothstep(.18,.79,reach+.21*specimenPoint.y);
           float under=smoothstep(.37,.94,band)*sprays*gapsAtTips;
           // Crossed, irregular leaf sprays sampled in the local tree volume.
           // Filter the finer twigs away before the outer branch masses.
-          vec3 p=specimenPoint*mix(vec3(1.,1.28,1.),vec3(.83,1.74,.83),needle);
+          vec3 growth=mix(vec3(1.,1.28,1.),vec3(.83,1.74,.83),needle);
+          vec3 p=specimenPoint*growth;
           p.y+=.38*needle*reach;
           vec3 branch=p*(12.+6.*incident.y)+incident.y*31.;
           vec3 twig=mat3(.36,.8,-.48,-.48,.6,.64,.8,0.,.6)*branch*2.21;
-          float footprint=max(length(dFdx(branch)),length(dFdy(branch)));
+          vec3 sprayX=sectionX*growth,sprayY=sectionY*growth;
+          sprayX.y+=.38*needle*dot(radial,sectionX.xz);
+          sprayY.y+=.38*needle*dot(radial,sectionY.xz);
+          float footprint=max(length(sprayX),length(sprayY))*(12.+6.*incident.y);
           float resolved=(1.-smoothstep(.87,3.5,footprint))*mix(.14,1.,farDetail);
           float fine=1.-smoothstep(.36,1.8,footprint);
           // Derivatives are defined above for the whole fragment quad.
@@ -393,8 +408,19 @@ window.aerieWoodland=(()=>{
           vec3 wax=mix(vec3(.025,.040,.035),vec3(.117,.129,.038),.68*cohort+.32*incident.y);
           float shoot=smoothstep(.24,.91,albedo*.64+.52*height);
           shoot*=mix(.37,1.16,transmission)*(.55+.61*albedo);
-          color+=wax*landscapeSky*sideLight*pineneedle*shoot*(.22+.78*viewSky)*
-                 (.29+.71*outside)*textureLight*(.24+.52*transmission+.47*sunGap);
+          // A pixel spanning several shoots receives light from the whole
+          // whorl. Integrate the scattered light over the crown there, while
+          // keeping the resolved needles and the tree's silhouette intact.
+          float broad=smoothstep(.42,2.44,footprint);
+          float shell=clamp(.26+.48*height+.32*sunward,.09,1.);
+          float diffuseTip=shell*(.17+.83*outside)*(.43+.57*sunGap);
+          // Preserve the stand's warm and cool patches as individual sprays
+          // recede, so the outer boughs still follow breaks in the cloud.
+          vec3 bounce=mix(vec3(.54,.74,.81),vec3(1.47,1.31,.82),cohort);
+          bounce*=.67+.32*opening+.36*sunbreak-.18*shade;
+          float glint=sideLight*shoot*(.22+.78*viewSky)*
+                      (.29+.71*outside)*textureLight*(.24+.52*transmission+.47*sunGap);
+          color+=wax*landscapeSky*pineneedle*mix(vec3(glint),bounce*diffuseTip*1.47,broad);
           // Leaf clusters share the direction of the branch normal. Keep
           // the space between the forks cool as direct light passes through.
           float deciduous=(1.-needle)*waxLight;
@@ -431,6 +457,12 @@ window.aerieWoodland=(()=>{
           ${world.region==='acadia'?`
           float fringe=cap*(.23+.77*sunward)*outside;
           color+=landscapeSky*vec3(.041,.092,.109)*fringe*(.55+.45*relative);`:''}
+          // A thin leaf projects less than its full area at the silhouette.
+          // In very small gaps use diffuse stand light behind the outer tips.
+          float border=1.-smoothstep(0.,.36,alpha-threshold-.51*recess*gapsAtTips);
+          vec3 deep=landscapeSky*(.030+.134*height*height)*pigment*
+                    vec3(.83,1.09,.85)*(.72+.56*sunward)*bounce;
+          color=mix(color,deep,border*broad*.58*needle);
           color/=1.+.75*max(0.,dot(color,vec3(.24,.61,.15))-.20);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
