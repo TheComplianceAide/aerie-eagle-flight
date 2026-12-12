@@ -64,14 +64,18 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
       const h=(k+.25*rnd())/tiers,y=y0+(1-y0)*h;
       const spread=pine?(1.02-.7*h)*(.7+.3*Math.sin(Math.PI*(h+.03))):Math.pow(1-h,.73);
       const count=pine?6:6+((k+variant)%2);
-      const az=k*2.39996+rnd()*.47;
+      const az=k*2.39996+rnd()*.86;
+      const sweep=.5+.5*Math.sin(k*2.6+variant);
       for(let j=0;j<count;j++){
-        const a=az+(j+(rnd()-.5)*.42)*tau/count,r=spread*(.65+.44*rnd());
+        const a=az+(j+(rnd()-.5)*.42)*tau/count,r=spread*(.62+.42*rnd())*(.87+.17*sweep+.12*Math.sin(2*a+variant));
         const d=dir(a),root=trunk(y+(rnd()-.5)*.063);
         const joint=root.clone().addScaledVector(d,r*.48);
-        joint.y-=r*(pine?.019:.035);
+        // Drooping lower whorls turn up at the tips. Alternate longer
+        // horizontal pine boughs with short, ascending secondary limbs.
+        joint.y-=r*((pine?.032:.054)*(1.-h)+.013*sweep);
+        joint.addScaledVector(dir(a+Math.PI/2),r*(.089*Math.sin(a*4.1+k)));
         const tip=root.clone().addScaledVector(d,r);
-        tip.y+=r*((pine?.064:.042)*h-.033+.035*(rnd()-.5));
+        tip.y+=r*((pine?.086:.064)*h-.047+.067*(rnd()-.5));
         // The survey scales Y by full height and XZ by crown radius.
         // Slim the lateral wood and seat each spray on the bent limb.
         limb(root,joint,.010*(1-h)+.002,.004,.52,4);
@@ -79,54 +83,77 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
         const tufts=contactNeedles?5:3;
         for(let tuft=0;tuft<tufts;tuft++){
           const last=tuft===tufts-1;
-          const progress=last?.61:.12+.52*tuft/(tufts-1),sign=(tuft+j)%2?1:-1;
+          const progress=last?.63:.17+.49*tuft/(tufts-1),sign=(tuft+j)%2?1:-1;
           const axis=last?a:a+sign*(.28+.61*rnd()),outward=dir(axis),across=dir(axis+Math.PI/2);
           const base=progress<.48?root.clone().lerp(joint,progress/.48):joint.clone().lerp(tip,(progress-.48)/.52);
           const length=r*(last?.54:(contactNeedles?.36:.48)+.18*rnd());
           const end=last?tip.clone().addScaledVector(d,.15*r):base.clone().addScaledVector(outward,length);
           // Older, hanging side shoots flank an upturned terminal bud.
-          end.y+=length*(last?.038+.057*h:-.102+.097*rnd()+.055*h);
+          end.y+=length*(last?.054+.077*h:-.146+.139*rnd()+.075*h);
           const tilted=vec(across.x,sign*(last?.28:.25+.41*rnd()),across.z);
           const tile=pine&&(tuft+j)%3===0?1:0;
-          spray(base,end,tilted,length*(.24+.14*rnd()),length*(.064+.075*rnd()),tile,.76+.18*h+.09*rnd(),.027);
+          spray(base,end,tilted,length*(.31+.15*rnd()),length*(.064+.075*rnd()),tile,.76+.18*h+.09*rnd(),.027);
         }
       }
     }
   }
   function hardwood(){
-    const brush=form==='shrub',y0=brush?.10:.26,stem=vec((rnd()-.5)*.16,y0,(rnd()-.5)*.14);
-    limb(vec(0,-.035,0),stem,brush?.035:.078,brush?.025:.055,.78,7);
-    const leaders=brush?8:12;
+    const brush=form==='shrub',leaders=brush?8:20;
+    // A single, tapering spine carries ascending scaffold branches.
+    // Move the centre of growth towards an opening higher up the trunk.
+    const lean=dir(variant*2.31+.4).multiplyScalar(brush?.20:.15);
+    const levels=brush?4:10;
+    const spine=[vec(0,-.035,0)];
+    for(let j=1;j<=levels;j++){
+      const t=j/levels,bend=dir(variant+j*2.1).multiplyScalar(.049*t);
+      const node=lean.clone().multiplyScalar(t*t).add(bend);
+      node.y=brush?.07+.51*t:.20+.51*t;
+      limb(spine[j-1],node,(brush?.042:.064)*(1-(j-1)/levels)+.012,
+           (brush?.042:.064)*(1-t)+.012,.78,7);
+      spine.push(node);
+    }
     for(let j=0;j<leaders;j++){
-      const a=j*2.39996+rnd()*.48,d=dir(a),side=dir(a+Math.PI/2);
-      const radius=.36+.57*rnd(),start=stem.clone().multiplyScalar(.4+.59*rnd());
-      const shoulder=start.clone().addScaledVector(d,radius*.39);shoulder.y=.29+.20*rnd();
-      const fork=shoulder.clone().addScaledVector(d,radius*.41);fork.y=.57+.21*rnd();
-      limb(start,shoulder,brush?.022:.043,.023,.78,5);limb(shoulder,fork,.025,.013,.78,4);
-      for(let k=0;k<5;k++){
-        const ang=a+(k-1.5)*.65+(.45*rnd()-.225),forward=dir(ang),across=dir(ang+Math.PI/2);
-        const twig=fork.clone().addScaledVector(forward,.19+.23*rnd());twig.y+=.09+.11*rnd();
-        limb(fork,twig,.014,.005,.77,4);
-        const tip=twig.clone().addScaledVector(forward,.16+.26*rnd());tip.y+=.044+.12*rnd();
+      const rank=Math.floor(j/2)+1,h=rank/levels;
+      const a=2.39996*j+.55*rnd(),d=dir(a),side=dir(a+Math.PI/2);
+      const start=spine[rank-1].clone().lerp(spine[rank],.62+.38*rnd());
+      const rise=.132+.143*rnd()-.067*h;
+      const spread=Math.sqrt(1-h*h);
+      const radius=(.18+.70*spread)*(.71+.37*rnd());
+      const shoulder=start.clone().addScaledVector(d,radius*.45);
+      shoulder.y+=rise*(.37+.25*rnd());
+      const fork=start.clone().addScaledVector(d,radius*.76).addScaledVector(side,(rnd()-.5)*.26);
+      fork.y+=rise;
+      limb(start,shoulder,brush?.021:.031,.017,.74,5);
+      limb(shoulder,fork,.018,.009,.78,4);
+      const arms=brush?5:3;
+      for(let k=0;k<arms;k++){
+        // A lower lateral emerges along the shoulder. The others share
+        // a fork, with an upright shoot between hooked outer twigs.
+        const upright=k===Math.floor(arms/2),lateral=k===0;
+        const base=lateral?shoulder.clone().lerp(fork,.36+.35*rnd()):fork;
+        const ang=a+(k-Math.floor(arms/2))*(brush?.81:1.19)+.49*(rnd()-.5),forward=dir(ang),across=dir(ang+Math.PI/2);
+        const length=.134+.15*rnd(),height=(upright?.087:.05)+.058*rnd();
+        const twig=base.clone().addScaledVector(forward,length);
+        twig.y+=height;
+        limb(base,twig,.011,.003,.76,4);
+        const tip=twig.clone().addScaledVector(forward,.129+.14*rnd());
+        tip.y+=upright?.048+.037*rnd():.121*rnd()-.011;
         const tile=brush?(k%2?5:11):autumn?(j%3?4:3):j%3?2:3;
-        const width=(brush?.095:.13)+.085*rnd(),shade=.68+.27*rnd();
-        const subRoot=fork.clone().lerp(twig,.46);
-        // The terminal cluster grows from the twig. A smaller fan grows
-        // from its base with the petioles facing up into the crown.
-        const roll=Math.sin(ang*4.3+variant)*.44,hand=k%2?1:-1;
+        const width=(brush?.099:.132)+.084*rnd(),shade=.72+.18*h+.22*rnd();
+        const roll=Math.sin(ang*4.3+variant)*.59,hand=k%2?1:-1;
         const top=across.clone();top.y=roll;
-        spray(twig,tip,top,width*.82,brush?.022:.064,tile,shade,.055);
+        spray(twig,tip,top,width,brush?.025:.056,tile,shade,.043);
         if(!brush){
-          const bud=twig.clone().addScaledVector(across,-hand*width*1.16);
-          bud.y+=.028+.022*roll;
-          const normal=dir(ang+Math.PI/2-hand*.79);
-          normal.y=-hand*.47+.26*roll;
-          spray(subRoot,bud,normal,width*.74,.068,tile,shade*.89,.043);
+          const bud=twig.clone().addScaledVector(across,-hand*width*1.49);
+          bud.y+=.047+.032*roll;
+          const normal=dir(ang+Math.PI/2-hand*.94);
+          normal.y=-hand*.53+.28*roll;
+          spray(base.clone().lerp(twig,.33),bud,normal,width*.87,.054,tile,shade*.86,.038);
         }
-        const outside=tip.clone().addScaledVector(across,hand*width*.96);
-        outside.y-=.089+.041*roll;
-        const underside=vec(.63*across.x,-hand*.68+.28*roll,.63*across.z);
-        spray(twig,outside,underside,width*.72,brush?.018:.062,tile,shade*.91,.06);
+        const outside=tip.clone().addScaledVector(across,hand*width*1.09);
+        outside.y-=.092+.068*roll;
+        const underside=vec(.68*across.x,-hand*.62+.21*roll,.68*across.z);
+        spray(twig,outside,underside,width*.78,brush?.018:.054,tile,shade*.88,.055);
       }
     }
   }

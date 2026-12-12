@@ -519,3 +519,46 @@ test('spruce keep survey indices through skipped rows, stand changes and a retur
   move(new T.Vector3(800,9,0),2);snapshot([]);
   move(eye,3);assert.deepEqual(snapshot([-47,-45,-42]),first);
 });
+
+test('hardwood forks meet their own trunk and lateral twigs in both seasons',()=>{
+  require('../game/approach-botany.js');
+  for(const form of ['broad','shrub'])for(let variant=0;variant<3;variant++){
+    const summer=makeApproachSpecimen(T,form,variant,false);
+    const autumn=makeApproachSpecimen(T,form,variant,true);
+    const p=summer.attributes.position;
+    assert.deepEqual(p.array,autumn.attributes.position.array);
+    const point=i=>new T.Vector3().fromBufferAttribute(p,i);
+    // A limb consists of two rings. Ignore the seam's duplicated vertex.
+    let i=0;
+    function limb(sides){
+      const ring=()=>{
+        const centre=new T.Vector3();
+        for(let n=0;n<sides;n++)centre.add(point(i++));
+        i++;
+        return centre.divideScalar(sides);
+      };
+      return new T.Line3(ring(),ring());
+    }
+    const bush=form==='shrub',levels=bush?4:10;
+    const spine=Array.from({length:levels},()=>limb(7));
+    assert.ok(spine[0].start.y<0);
+    for(let j=0;j<levels;j++){
+      assert.ok(spine[j].end.y>spine[j].start.y);
+      if(j)assert.ok(spine[j-1].end.distanceTo(spine[j].start)<1e-5);
+    }
+    const onBranch=(line,q)=>line.closestPointToPoint(q,true,new T.Vector3()).distanceTo(q)<1e-5;
+    for(let j=0;j<2*levels;j++){
+      const low=limb(5),high=limb(4);
+      assert.ok(onBranch(spine[Math.floor(j/2)],low.start));
+      assert.ok(low.end.distanceTo(high.start)<1e-5);
+      for(let k=0;k<(bush?5:3);k++){
+        const twig=limb(4);
+        assert.ok(onBranch(high,twig.start));
+        assert.ok(twig.end.y>twig.start.y);
+        i+=9*(bush?2:3);
+      }
+    }
+    assert.equal(i,p.count);
+    summer.dispose();autumn.dispose();
+  }
+});

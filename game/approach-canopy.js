@@ -43,6 +43,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     fragmentShader:`
       uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
+      vec4 twigSample(vec2 st,vec2 cell,vec2 dx,vec2 dy){
+        vec2 uv=vec2(st.x,1.-st.y);
+        // Transparent padding at the edge of the photographed spray.
+        vec2 p=(cell+.008+.984*clamp(uv,0.,1.))*.25;
+        #if __VERSION__ >= 300
+          return textureGrad(plantAtlas,p,vec2(.246,-.246)*dx,vec2(.246,-.246)*dy);
+        #else
+          return texture2D(plantAtlas,p);
+        #endif
+      }
       void main(){
         float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
         vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
@@ -84,23 +94,41 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float fade=1.-smoothstep(.26,1.,span);
         float tipEdge=min(prong,extent);
         cut+=pine*(.19*flanks+.93*fade*smoothstep(tipEdge-.18,tipEdge+.09,side));
-        // Preserve holes between the photographed leaf clusters in the
-        // near crown. At range the atlas mip chain carries their coverage.
-        float blade=(1.-smoothstep(.012,.066,max(fwidth(plantUV.x),fwidth(plantUV.y))))*
-                     step(1.5,id)*(1.-step(4.5,id));
-        vec2 shootUV=plantUV*vec2(2.9,3.85)+vec2(.38*plantUV.y+pigment.x,.45*side);
-        vec2 replica=(tile+.025+.95*fract(shootUV))*.25;
-        vec4 leaves=vec4(1.);
-        #if __VERSION__ >= 300
-          vec2 dx=dFdx(shootUV),dy=dFdy(shootUV);
-          if(blade>0.)leaves=textureGrad(plantAtlas,replica,.2375*dx,.2375*dy);
-        #else
-          leaves=texture2D(plantAtlas,replica);
-        #endif
-        float gap=1.-smoothstep(.0,.65,leaves.a);
-        cut+=blade*gap*(.48+.53*side);
+        // A tip and two mirrored pairs of side shoots from the photographed
+        // bank plants. Blend into the crown sample once the twig is subpixel.
+        vec2 dx=dFdx(plantUV),dy=dFdy(plantUV);
+        vec2 footprint=abs(dx)+abs(dy);
+        float blade=(1.-smoothstep(.079,.263,max(footprint.x,footprint.y)))*
+                    step(1.5,id)*(1.-step(4.5,id));
+        vec4 leaves=vec4(0.);
+        if(blade>0.){
+          // Transform the continuous gradients before folding the two
+          // sides of a twig together. No derivatives across the midrib.
+          float hand=twigUV.x<0.?-1.:1.;
+          mat2 lower=mat2(1.93*(-.87*hand-.10),2.19*hand,1.93,0.);
+          mat2 upper=mat2(2.07*(-.74*hand+.10),2.55*hand,2.07,0.);
+          mat2 terminal=mat2(1.99,0.,.16*pigment.x,1.94);
+          float stagger=.025*pigment.x;
+          vec2 first=lower*twigUV+vec2(.59-1.93*(.17+stagger),0.);
+          vec2 last=upper*twigUV+vec2(.53-2.07*(.45-stagger),0.);
+          vec2 top=terminal*twigUV+vec2(.5-.0976*pigment.x,-.9506);
+          vec2 oak=vec2(1.,2.),ash=vec2(1.,1.);
+          vec4 a=twigSample(first,oak,lower*dx,lower*dy);
+          vec4 b=twigSample(last,ash,upper*dx,upper*dy);
+          vec4 c=twigSample(top,oak,terminal*dx,terminal*dy);
+          leaves=c+(1.-c.a)*(b+(1.-b.a)*a);
+          float spine=1.-smoothstep(.007,.019+.38*footprint.x,abs(twigUV.x));
+          float leafAlpha=max(leaves.a,spine*(1.-smoothstep(.54,.86,twigUV.y)));
+          alpha=mix(alpha,leafAlpha*plantInfo.z*aperture,blade);
+          cut=mix(cut,.292,blade);
+        }
         if(alpha<cut)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
+        if(blade>0.){
+          vec3 petiole=vec3(.21,.16,.10);
+          vec3 leaf=leaves.rgb/max(.02,leaves.a);
+          albedo=mix(albedo,mix(petiole,leaf,smoothstep(.02,.36,leaves.a)),blade);
+        }
         float l=dot(albedo,vec3(.25,.61,.14));
         albedo=mix(albedo,mix(vec3(l),albedo,.73)*vec3(.92,.98,.87),foliage*.60);
         float y=dot(albedo,vec3(.25,.60,.15));
@@ -177,7 +205,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light+=vec3(1.13,.91,.38)*beam*outside*veins*back*endLeaf;
           vec3 smallLeaf=leaves.rgb/max(.03,leaves.a);
           float inner=dot(smallLeaf,vec3(.24,.63,.13));
-          float vein=mix(.72,clamp(.55+1.21*inner,.65,1.42),leaves.a);
+          float vein=mix(1.,clamp(.55+1.21*inner,.65,1.42),leaves.a);
           light*=mix(1.,vein,blade);
           float tissue=clamp(.25+.71*y+.20*endLeaf+.18*margin,0.,1.);
           float scatter=mantle*(.22+.78*plantInfo.w)*tissue;
@@ -195,7 +223,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           maple=mix(maple,vec3(.805,.358,.142),blush);
           maple=mix(maple,vec3(.94,.723,.204),lemon);
           float value=dot(albedo,vec3(.25,.61,.14));
-          float veinShade=clamp(.39+.96*inner,.51,1.26);
+          float veinShade=clamp(.68+.93*inner,.71,1.34);
           albedo=mix(albedo,maple*(.094+1.15*value+.185*tissue),.81);
           light*=mix(1.,veinShade,blade*.72)*(.67+.48*outside);
           light+=vec3(.66,.48,.19)*mantle*tissue*(.49+.72*endLeaf)*(.48+.52*sunWash);
@@ -226,6 +254,11 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           crownLight+=beam*edge*back*back*plantInfo.w*vec3(.98,.61,.27);
           albedo=mix(albedo,dye,.80);
           light=mix(light,crownLight*path,.59);
+          // A thin leaf returns more light from behind than the stem.
+          // Follow the scanned blade instead of brightening the whole fan.
+          float tissueLight=dot(leaves.rgb,vec3(.24,.61,.15))/max(.04,leaves.a);
+          vec3 glow=beam*vec3(1.,.83,.51)*plantInfo.w;
+          light+=glow*blade*tissueLight*(.25+.83*back)*(.42+.86*apertureLight);
         }
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
         #include <tonemapping_fragment>

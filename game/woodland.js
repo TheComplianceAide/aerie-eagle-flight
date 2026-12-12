@@ -145,7 +145,7 @@ window.aerieWoodland=(()=>{
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
         attribute vec4 treeRoot,crownSize;attribute vec4 standExposure,skyline;attribute vec3 solarLine;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId,groveAge;
-        varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
+        varying vec2 stemAxis,sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         void main(){
           float h=crownSize.x,r=crownSize.y*.53,phase=treeRoot.w;
@@ -204,8 +204,28 @@ window.aerieWoodland=(()=>{
             asymmetry+=.091*(1.-radius)-min(.95*(1.+position.y),drop)*radius;
           }
           asymmetry=clamp(asymmetry,-1.-position.y,1.-position.y);
-          float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
-          foot*=1.-.95*root;
+          // The bottom of a scanned section has very few opaque texels.
+          // Narrow its depth towards the root, but preserve enough width
+          // across the plane to resolve bark all the way down to grade.
+          bool stemPlane=section.x<1.5&&abs(section.y-2.5)<1.;
+          float root=stemPlane?1.-smoothstep(-1.,-.58,position.y):0.;
+          stemAxis=vec2(0.,0.);
+          if(stemPlane){
+            vec2 across=section.x<.5?spin[0]:spin[1];
+            float signX=section.x<.5?position.x:position.z;
+            float y=.5+.5*position.y;
+            vec2 core=spin*(grownBranch(vec2(0.),y,habit,needle)+lean*.3*y)*r;
+            float radius=clamp(.016*h,.043*r,.139*r);
+            // Both sides of the scan use the same trunk axis and width
+            // even when the upper crown leans into an opening.
+            float shoulder=smoothstep(.0,.40,y);
+            float width=mix(.32*r,r,shoulder);
+            vec2 sectionAxis=spin*(section.x<.5?vec2(0.,position.z):vec2(position.x,0.));
+            vec2 stem=core+signX*width*across+sectionAxis*r*shoulder;
+            foot=mix(stem,foot,shoulder);
+            asymmetry*=shoulder;
+            stemAxis=vec2(dot(foot-core,across)/radius,1.);
+          }
           vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*(position.y+asymmetry))*h-.26*root,foot.y);
           ${boughs?`
           if(needle<.5&&(crownSize.w<.999||crownSize.w>=1.999)){
@@ -283,7 +303,7 @@ window.aerieWoodland=(()=>{
         uniform sampler2D woodlandColour,woodlandNormals;
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
         varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId,groveAge;
-        varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
+        varying vec2 stemAxis,sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         float crownSunlight(vec3 p,vec3 direction,float mip){
           vec3 a=abs(direction);
@@ -322,6 +342,28 @@ window.aerieWoodland=(()=>{
           // Keep the leaf edge attached to its photographed section. Filtered alpha
           // retains smaller branches in the more distant mip levels.
           float leafCut=mix(.215,.097,smoothstep(180.,950.,range));
+          // A narrow stem often falls below the alpha threshold of a mip.
+          // Restore its opaque core on the two upright cuts, using distance
+          // in bark radii. Reuse the existing depth and tree visibility.
+          if(stemAxis.y>.5&&specimenPoint.y<-.10){
+            float y=.5+.5*specimenPoint.y;
+            float taper=1.05-.99*y+.34*(1.-smoothstep(.0,.105,y));
+            float wood=1.-smoothstep(taper*.65,taper+.09,abs(stemAxis.x));
+            wood*=1.-smoothstep(.26,.45,y);
+            if(wood*edge*visibility>.25){
+              float skyGap=smoothstep(-.28,.60,y-shelter);
+              float side=.5+.5*stemAxis.x;
+              float sunGap=smoothstep(-.04,.24,y-shadowLine)*incident.x;
+              vec3 bark=vec3(.107,.072,.044)*(.77+.38*incident.y);
+              vec3 light=landscapeSky*(.41+.49*skyGap)+landscapeBeam*sunGap*(.22+.38*side);
+              vec3 trunk=bark*light;
+              ${world.region==='surry'?'':'trunk=mix(trunk,landscapeAir,.47*(1.-exp(-range*.000071)));'}
+              gl_FragColor=vec4(trunk,1.);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+              return;
+            }
+          }
           if(alpha<leafCut)discard;
           // Thin the outside of the upper sprays in specimen space.
           // The edge follows the branches through a bank. A wide footprint
@@ -720,6 +762,31 @@ window.aerieWoodland=(()=>{
             autumnLeaf+=dye*beam*.14*windowLight*(.44+.56*height);
             autumnLeaf+=landscapeSky*vec3(.014,.020,.030)*skyAccess;
             color=mix(color,autumnLeaf,.68*broadLeaf);`:''}
+            // Preserve the dark interior of a stand even in direct sun.
+            // A sunlit spray transmits light through its fine margins, while
+            // the deep foliage below intercepts the beam. Use the measured
+            // skyline and the same local shading axes as the close branches.
+            float deep=smoothstep(.06,.72,reach);
+            float plane=mix(.5,pocket,fineBranch);
+            float crownFace=clamp(.16+.41*sunnySide+.31*caught+.24*plane,0.,1.);
+            float sunPass=skyAccess*sunAccess*openSun*crownFace;
+            float rim=smoothstep(.32,.91,.46*height+.45*deep+.25*plane);
+            float daylight=clamp(.20+.47*height+.29*skyAccess+.19*plane,0.,1.);
+            float stemShade=.43+.47*daylight+.16*deep;
+            vec3 fir=mix(vec3(.34,.62,.58),vec3(.78,1.02,.57),.66*group+.34*rim);
+            vec3 hardwood=mix(vec3(.49,.77,.49),vec3(.99,1.08,.51),.53*group+.47*rim);
+            ${world.region==='dixville'?`
+            vec3 maple=mix(vec3(.83,.27,.088),vec3(1.21,.81,.19),smoothstep(.23,.81,seed.z+.23*rim));
+            hardwood=mix(maple,vec3(.62,.75,.27),smoothstep(.81,.97,seed.y));`:''}
+            vec3 bladeColour=mix(hardwood,fir,needle);
+            float energy=dot(color,vec3(.24,.61,.15));
+            float reflected=energy/(1.+3.1*energy);
+            float shade=mix(.19,.81,daylight)*(.49+.51*rim);
+            vec3 sky=landscapeSky*vec3(.036,.056,.068)*shade;
+            vec3 sun=beam*bladeColour*sunPass*(.016+.064*rim)*(.42+.58*transmission);
+            vec3 grove=reflected*bladeColour*stemShade*(.25+.97*sunPass+.22*plane)+sky+sun;
+            float canopyMix=smoothstep(23.,79.,range)*(1.-smoothstep(850.,1860.,range));
+            color=mix(color,grove,.86*canopyMix);
           }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
