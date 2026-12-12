@@ -688,6 +688,9 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     for(let v=0;v<vertices.count;v++)relative[v]=vertices.getY(v)-height(vertices.getX(v),vertices.getZ(v));
     geo.setAttribute('streetHeight',new T.BufferAttribute(relative,1));scene.add(mesh);
   }
+  // Three now owns the vertex buffers. The clearance callback keeps the roof
+  // index alive, so release the temporary construction arrays it can retain.
+  groups.clear();
   const clearance=(x,z) => {
     let floor=colony.collision(x,z);
     for(const {ring,top} of roofs.get(Math.floor(x/cellSize)*1024+Math.floor(z/cellSize))||[]){
