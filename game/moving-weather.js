@@ -164,7 +164,11 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Cumulus grows upward over the moist core. Erode its cap with
         // smaller, wind-sheared eddies, keeping the cool base almost level.
         float envelope=.216*h*h+.11*exp(-23.*h);
-        float coarse=field+humidityBias-${night?'.553':lakeTowers?'.441':'.472'}-envelope;
+        // Broad lifting along the wet side of each cloud cell. Key the
+        // updraft to the same field that modulates surface irradiance.
+        float front=textureLod(valleyVapour,uv*vec3(1.7,.91,1.7)+vec3(.32,.05,.11),mip+.73).r;
+        float push=smoothstep(.21,.68,.62*field+.38*front);
+        float coarse=field+.42*(push-.43)+.62*humidityBias-${night?'.591':lakeTowers?'.487':'.462'}-envelope;
         // Feather the dry boundary so the last fine curls recede
         // continuously even when a sample passes the early exit.
         if(coarse<-.39)continue;
@@ -186,7 +190,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
         float scallop=dot(fold,vec2(.066,.136))+.050*tuft;
         float draftShape=.37*(dome-.50)+.20*(bead-.50)+scallop;
-        float full=coarse+.19*detail+.11*curl+draftShape-.045;
+        float full=coarse+.19*detail+.11*curl+1.41*draftShape-.035;
+        float towerHeight=.29+.64*push+.174*detail;
+        full-=.36*smoothstep(towerHeight-.15,towerHeight+.045,h);
         float density=border*smoothstep(-.063,.157,full);
         if(density<.001)continue;
         // Three distances on the way to the sun. A bulging foreground
@@ -211,11 +217,12 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // The longer probes still shadow concave pockets below its cap.
         float sunlight=max(0.,full-lip-humidityBias-.21*(fine-.5)+.51+profile.x-rimShape);
         float crest=smoothstep(.005,.165,sunlight)*smoothstep(-.055,.104,full);
-        float direct=exp(-shade*10.3-.66*density);
+        float cavity=smoothstep(.012,.24,mid+.14*domeSun-field);
+        float direct=exp(-shade*11.1-.72*density-1.44*cavity);
         float rim=smoothstep(.014,.16,full-shade*.38)*(1.-smoothstep(.06,.32,shade));
         float silver=pow(costheta,28.)*(.37+1.58*rim);
         vec3 day=mix(vec3(1.105,1.025,.905),vec3(1.34,.652,.274),late);
-        vec3 ambient=mix(vec3(.024,.048,.105),vec3(.24,.31,.52),h);
+        vec3 ambient=mix(vec3(.018,.031,.074),vec3(.26,.35,.56),h);
         ambient=mix(ambient,ambient*vec3(1.24,.79,.82),late*.65);
         vec3 source=ambient*(.72+.50*direct)+day*(.56+.41*phase+.69*rim+silver)*direct;
         float exposure=smoothstep(.048,.58,h+.21*detail);
@@ -227,19 +234,19 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         source*=vec3(.019,.036,.073)*(.36+1.93*phase);
         source+=vec3(.002,.011,.008)*exposure;`:''}
         source*=clamp(1.+.85*draftShape+.51*scallop,.67,1.42);
-        float integral=1.-exp(-density*5.2*along*logStep/depth*(1.42-.61*ray.y));
+        float integral=1.-exp(-density*7.6*along*logStep/depth*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
         trans*=1.-integral;
         if(trans<.018)break;
       }
-      float optical=smoothstep(.073,.29,ray.y)*reach;
+      float optical=smoothstep(.044,.212,ray.y)*reach;
       optical*=1.-.85*smoothstep(.988,1.,costheta);
       // Keep fine structure and the local ambient hue of the sky behind
       // the translucent fringes. Opaque cores contribute their own light.
       float key=dot(sky,vec3(.23,.62,.15));
       vec3 reflected=mix(vec3(1.),sky/max(.078,key),.32);
       scatter*=mix(vec3(1.),clamp(reflected,vec3(.67),vec3(1.24)),.79);
-      return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.42':'.83'});
+      return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.47':'.92'});
     }
   `:'';
   // The night sky exits early but shares the air volume with the display pass.

@@ -302,20 +302,27 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       // Away from this bank the rest of the photographic sky remains live.
       float az=atan(heading.z,heading.x)-atan(calderaSun.z,calderaSun.x);
       az=atan(sin(az),cos(az));
-      vec2 plate=vec2(.097+az/2.36,.164+.125*smoothstep(.11,.72,az)+asin(clamp(heading.y,-1.,1.))/1.04);
+      // The trailing shelf wraps around the rim. Let its base lift away
+      // from the western light, exposing the rain below the overhang.
+      float flank=smoothstep(.18,2.16,az);
+      float elevation=asin(clamp(heading.y,-1.,1.));
+      vec2 plate=vec2(.097+az/3.32,.164+.125*smoothstep(.11,.72,az)+.19*flank+elevation*.97);
       float coverage=smoothstep(.0,.143,plate.x)*(1.-smoothstep(.88,1.,plate.x))*
         (1.-smoothstep(.88,1.08,plate.y))*smoothstep(-.075,.032,ray.y);
       vec3 shelf=texture2D(calderaArcus,clamp(plate,0.,1.)).rgb;
       float coal=smoothstep(2.25,4.3,shelf.r/max(.012,shelf.g))*(1.-smoothstep(.13,.37,plate.y));
       shelf=mix(shelf,vec3(.21,.142,.095)+.17*shelf,.91*coal);
       shelf*=mix(vec3(.96,1.01,1.06),vec3(1.09,.982,.89),glow);
+      // Skylight reaches the outer flank through thinner, ice-rich cloud.
+      float edge=flank*smoothstep(.25,.78,plate.y);
+      shelf*=1.+edge*1.18;
       base=mix(base,shelf,coverage*(.95+.035*cloudDepth));
 
 
       // Sunlight just grazes the front. Resolve billows against the
       // neighbouring part of the same photographed bank toward the light.
       vec2 face=clamp(plate,0.,1.);
-      vec3 upstream=texture2D(calderaArcus,clamp(face+vec2(-.019,-.008),0.,1.)).rgb;
+      vec3 upstream=texture2D(calderaArcus,clamp(face+vec2(-.019,-.008),0.,1.)).rgb*(1.+edge*1.18);
       float rim=max(0.,dot(shelf-upstream,vec3(.24,.63,.13)));
       float faceLight=pow(cosSun,3.)*coverage;
       vec3 storm=mix(vec3(.55,.73,.98),vec3(1.28,.92,.71),smoothstep(.05,.52,shelf.r));
