@@ -27,7 +27,7 @@ test('without a lake the sky remains untouched',()=>{
   assert.equal(sky.onBeforeRender,before);
   assert.equal(sky.material.uniforms.skyCoverage,undefined);
 });
-for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville'],['world','swiss'],['alaska-world','alaska']]){
+for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville'],['atlas-worlds','acadia'],['atlas-worlds','crater'],['atlas-worlds','moosehead'],['world','swiss'],['alaska-world','alaska']]){
   test(region+' uses the existing mirror and restores the main sky after reflection',()=>{
     const {scene,sky,calls}=makeScene();
     const source=fs.readFileSync(path.join(__dirname,'../game/'+name+'.js'),'utf8');
@@ -39,6 +39,19 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     assert.equal(aerieSceneryRelief.water(T,scene,{region}),1);
     assert.equal(aerieSceneryRelief.water(T,scene,{region}),0);
     assert.equal(mat.fragmentShader.includes('lod+.92*smoothstep(.065,.76,pixel)'),region==='dixville');
+    // The crossing trains share the original normal texture. Resolve the
+    // open water only after classifying the reflected shoreline. The
+    // nighttime coast keeps its separate aurora reflection.
+    const glsl=mat.fragmentShader;
+    assert.match(glsl,/textureGrad\(normals,windrow,/);
+    assert.match(glsl,/textureGrad\(normals,crossRow,/);
+    const pass=name==='atlas-worlds'?'radiance':'outgoingLight';
+    const resolve=glsl.indexOf(pass+'=lakeReach(');
+    assert.equal(resolve!==-1,region!=='acadia');
+    if(resolve!==-1){
+      assert.ok(resolve>glsl.indexOf(pass+'=reflectedRidge('));
+      assert.ok(resolve<glsl.lastIndexOf('gl_FragColor'));
+    }else assert.match(glsl,/float aurora=/);
     assert.equal(mat.uniforms.mirrorSampler,tex);
     assert.equal(mat.uniforms.reachWind,wind);
     assert.match(mat.fragmentShader,/vec4 sceneReturn=surfaceMirror\(mirrorSampler/);

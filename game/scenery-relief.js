@@ -212,13 +212,66 @@ window.aerieSceneryRelief=(()=>{
       // Short crossing runs catch skylight at the edge of a gust.
       // They use the same metre scale and filtered wave field as the
       // normal, even when wind rows become smaller than a pixel.
-      vec2 pitch=vec2(.0044,.00128);
-      vec2 windrow=(flow-vec2(t*3.1,0.)+group*9.)*pitch;
-      float ridges=textureGrad(normals,windrow,dFdx(flow)*pitch*1.22,dFdy(flow)*pitch*1.22).r-.498;
-      float fleck=clamp(4.2*ridges+1.95*streak.x+.84*roller.y,-1.,1.);
-      float face=mix(swell*chop,(.27*swell+fleck)*(.42+.58*chop),smoothstep(.18,1.7,px));
-      tilt+=along*fleck*.095*smoothstep(.24,1.8,px);
+      // Two crossing trains move at different speeds. Differentiate the
+      // unbent water plane so a sharp gust boundary cannot choose the mip.
+      mat2 slant=mat2(.88,-.475,.475,.88);
+      mat2 crossing=mat2(.60,.80,-.80,.60);
+      vec2 pitch=vec2(.0054,.0032),shortPitch=vec2(.0092,.0074);
+      vec2 travel=flow-vec2(t*2.15,0.);
+      vec2 windrow=slant*(travel+group*13.)*pitch;
+      vec2 crossRow=crossing*(flow+group.yx*8.)*shortPitch-vec2(.008,.002)*t;
+      vec2 dx=dFdx(flow),dy=dFdy(flow);
+      vec2 up=textureGrad(normals,windrow,slant*dx*pitch,slant*dy*pitch).rg-.498;
+      vec2 down=textureGrad(normals,crossRow,crossing*dx*shortPitch,crossing*dy*shortPitch).rg-.498;
+      vec2 ripple=up*slant+down*crossing*.69;
+      float resolved=1.-smoothstep(3.6,24.,px);
+      float fleck=clamp(dot(ripple,vec2(3.45,1.67))+.91*roller.y,-1.,1.)*resolved;
+      float face=mix(swell*chop,(.15*swell*resolved+fleck)*(.16+.60*chop),smoothstep(.18,1.7,px));
+      // Long rollers still break up a distant mirror. They turn in
+      // patches where the prevailing wind bends around a headland.
+      face+=clamp(dot(group,vec2(.91,-.66)),-.34,.34)*smoothstep(.7,4.,px)*(1.-smoothstep(8.,41.,px));
+      tilt+=(along*ripple.x+side*ripple.y)*.29*resolved*smoothstep(.24,1.8,px);
       return vec3(tilt*(.21+.79*chop),face);
+    }
+    // A broad gust roughens the surface in patches. It hides the mirror
+    // of a bright cloud from above and exposes the cooler water beneath.
+    // Grazing rays still carry the far horizon and the reflected ridgeline.
+    vec3 lakeReach(vec3 light,vec4 mirror,vec3 dye,vec3 viewRay,vec2 position,
+                   float t,float px,float bank,float gust,float crest,float gain,vec3 sun,float direct){
+      vec2 d=normalize(reachWind+vec2(.0001));
+      vec2 uv=vec2(dot(position,d)-t*1.68,dot(position,vec2(-d.y,d.x)));
+      float drift=surfaceNoise(uv*vec2(.0031,.0047));
+      float cove=surfaceNoise(uv*vec2(.007,.012)+vec2(drift,-drift)*1.25);
+      cove=mix(cove,.48,smoothstep(8.,47.,px));
+      float streak=surfaceNoise(uv*vec2(.019,.033)+vec2(cove,drift)*1.63);
+      float spreadMap=mix(cove,streak,.36*(1.-smoothstep(1.4,8.,px)));
+      float rough=smoothstep(.22,.73,.55*spreadMap+.29*gust+.16*drift);
+      rough=mix(rough,.5,smoothstep(24.,95.,px));
+      float nv=clamp(viewRay.y,.0,1.);
+      float grazing=pow(1.-nv,4.2);
+      float rim=clamp(mirror.a,.0,1.);
+      float reflection=.034+.94*grazing;
+      reflection+=(1.-reflection)*(.55-.53*rough)*(.81-.63*nv);
+      float lift=1.+(.27+.27*rough)*crest;
+      vec3 sky=mirror.rgb*lift*mix(vec3(1.),vec3(.50,.68,.86),rough);
+      vec3 body=dye*(.26+.66*drift+.19*rough)*(.77+.32*crest);
+      vec3 scatter=body+vec3(.010,.023,.029)*rough*rough;
+      vec3 water=mix(scatter,sky,reflection);
+      // The glint path widens in the rougher water. The sun-facing
+      // waves interrupt it, breaking up the sky in the same wind frame.
+      vec3 h=normalize(viewRay+sun);
+      vec2 halfSlope=h.xz/max(.11,h.y);
+      vec2 offset=vec2(dot(halfSlope,d),dot(halfSlope,vec2(-d.y,d.x)));
+      float cone=.041+.105*rough+.041*smoothstep(.4,6.,px);
+      vec2 ellipse=offset/(vec2(1.,.78)*cone);
+      float flash=exp(-.5*dot(ellipse,ellipse))*direct;
+      float glitter=pow(max(.0,.49+.68*crest),5.);
+      vec3 pathColor=mix(vec3(1.,.51,.17),vec3(1.,.91,.72),smoothstep(.08,.48,sun.y));
+      water+=pathColor*flash*(.48+4.2*glitter)*(.6+.93*rough);
+      // Preserve bottom detail, wakes and the close reflection. Narrow
+      // ripples merge into a band of scattered light at the horizon.
+      float area=smoothstep(5.,56.,bank)*smoothstep(.035,.39,px)*(1.-smoothstep(13.,92.,px));
+      return mix(light,water,gain*area*(1.-.90*rim)*(1.-.71*grazing));
     }
     // Near water has two different apparent speeds. The shorter
     // capillaries ride across longer sloping faces and lose contrast as
@@ -435,6 +488,10 @@ window.aerieSceneryRelief=(()=>{
         radiance=mix(radiance,quietWater,reflectedReach*${id==='acadia'?'.18':id==='crater'?'.29':'.59'}*(.58+.42*lee));
         radiance=reflectedRidge(radiance,sceneReturn,v,depthWindPatch,bank,viewDistance,packet.z,
           ${id==='acadia'?'.31':id==='crater'?'.39':'1.'});
+        ${id==='acadia'?'':`
+        radiance=lakeReach(radiance,sceneReturn,basinDye*(.47+.82*daylight),v,p,time,
+                             footprint,bank,depthWindPatch,packet.z,${id==='crater'?'.23':'.78'},sunDirection,sunlit);
+        `}
         // On an open reach the sky breaks into warmer reflections on
         // the wave faces. Restrict the brightest flecks to the sun path.
         float openFace=smoothstep(1.,25.,bank)*(1.-smoothstep(3.5,10.,footprint));
@@ -545,6 +602,8 @@ window.aerieSceneryRelief=(()=>{
         `:''}
         outgoingLight=reflectedRidge(outgoingLight,sceneReturn,eyeDirection,depthWindPatch,
           edgeDistance,distance,packet.z,.93);
+        outgoingLight=lakeReach(outgoingLight,sceneReturn,basinHue*(.32+.71*lakeSun),
+                                eyeDirection,worldPosition.xz,time,pixel,edgeDistance,depthWindPatch,packet.z,.79,sunDirection,lakeSun);
         float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
         outgoingLight*=1.+offshore*(faceLight-.49)*.52;
         outgoingLight+=offshore*alpineBeam*pow(faceLight,4.)*1.17;
