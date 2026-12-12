@@ -56,24 +56,24 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
         joint.y-=r*(pine?.019:.035);
         const tip=root.clone().addScaledVector(d,r);
         tip.y+=r*((pine?.064:.042)*h-.033+.035*(rnd()-.5));
-        limb(root,joint,.019*(1-h)+.004,.008,.70,5);
-        limb(joint,tip,.009,.0025,.76,4);
-        // Keep the bow of a spray proportional to its branch length. A constant
-        // fraction of overall tree height folds the topmost needles into peaks.
-        const tufts=contactNeedles?4:2;
+        // The survey scales Y by full height and XZ by crown radius.
+        // Slim the lateral wood and seat each spray on the bent limb.
+        limb(root,joint,.010*(1-h)+.002,.004,.52,4);
+        limb(joint,tip,.004,.0016,.54,3);
+        const tufts=contactNeedles?5:3;
         for(let tuft=0;tuft<tufts;tuft++){
-          const progress=.24+.58*tuft/tufts,sign=(tuft+j)%2?1:-1;
-          const axis=a+sign*(.25+.39*rnd()),outward=dir(axis),across=dir(axis+Math.PI/2);
-          const base=root.clone().lerp(tip,progress);
-          base.y-=.014*r*Math.sin(Math.PI*progress);
-          const tuftLength=r*((contactNeedles?.24:.37)+.17*rnd());
-          const end=base.clone().addScaledVector(outward,tuftLength);
-          end.y+=tuftLength*(-.047+.102*rnd());
-          const tilted=vec(across.x,sign*(.39+.51*rnd()),across.z);
+          const last=tuft===tufts-1;
+          const progress=last?.61:.12+.52*tuft/(tufts-1),sign=(tuft+j)%2?1:-1;
+          const axis=last?a:a+sign*(.28+.61*rnd()),outward=dir(axis),across=dir(axis+Math.PI/2);
+          const base=progress<.48?root.clone().lerp(joint,progress/.48):joint.clone().lerp(tip,(progress-.48)/.52);
+          const length=r*(last?.54:(contactNeedles?.36:.48)+.18*rnd());
+          const end=last?tip.clone().addScaledVector(d,.15*r):base.clone().addScaledVector(outward,length);
+          // Older, hanging side shoots flank an upturned terminal bud.
+          end.y+=length*(last?.038+.057*h:-.102+.097*rnd()+.055*h);
+          const tilted=vec(across.x,sign*(last?.19:.17+.29*rnd()),across.z);
           const tile=pine&&(tuft+j)%3===0?1:0;
-          spray(base,end,tilted,tuftLength*(.29+.11*rnd()),tuftLength*(.012+.016*rnd()),tile,.75+.18*h+.09*rnd(),.047);
+          spray(base,end,tilted,length*(.33+.13*rnd()),length*(.032+.035*rnd()),tile,.76+.18*h+.09*rnd(),.027);
         }
-
       }
     }
   }

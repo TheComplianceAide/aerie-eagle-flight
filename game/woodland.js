@@ -290,7 +290,9 @@ window.aerieWoodland=(()=>{
           float tierY=specimenPoint.y*(3.6+1.9*incident.y)+1.22*reach+
                       dot(specimenPoint.xz,v.xz)*.54+incident.y*9.;
           float band=abs(2.*fract(tierY)-1.);
-          float farDetail=smoothstep(32.,104.,range);
+          // At close range split the measured silhouette along the same
+          // local growth tiers as the outer whorls. Keep broad leaves intact.
+          float farDetail=mix(smoothstep(32.,104.,range),1.,needle);
           // Use the section plane to estimate the width of each tier.
           // Direct differences sample opposite sides of a fold on alternate pixels.
           vec2 radial=specimenPoint.xz/max(.025,reach);
@@ -430,7 +432,7 @@ window.aerieWoodland=(()=>{
           color*=textureLight;
           // Wax on exposed tips catches overhead sky even on the shaded
           // side. Let whorls carry colour well below the bright leader.
-          float waxLight=smoothstep(14.,88.,range);
+          float waxLight=mix(smoothstep(14.,88.,range),1.,needle);
           float cohort=smoothstep(.14,.91,reflectance*2.8);
           float pineneedle=needle*waxLight;
           float sideLight=.35+.65*clamp(n.y*.7+sunward*.66,0.,1.);
@@ -500,7 +502,7 @@ window.aerieWoodland=(()=>{
           vec3 canopyLight=landscapeSky*(.32+.61*viewSky)+beam*(.21+.89*sunward)*openSun;
           vec3 crownMean=pigment*(.14+.23*reflectance)*canopyLight;
           color=mix(color,crownMean,.46*distanceMix);
-          float spire=needle*smoothstep(12.,74.,range)*(1.-smoothstep(.085,.41,widthLeaf));
+          float spire=needle*(1.-smoothstep(.085,.41,widthLeaf));
           if(bough>0.){
             // Catch light on the raised side of a fork, leaving a cool
             // opening between it and the next leader. Preserve the autumn hue.
@@ -525,6 +527,19 @@ window.aerieWoodland=(()=>{
             vec3 spraysLit=mix(vec3(.34,.44,.58),vec3(1.37,1.28,1.07),recessLight);
             color*=mix(vec3(1.),spraysLit,spire);
             color+=beam*vec3(.054,.062,.023)*spire*openSun*forkLight*sunward*outside;
+          }
+          // Light close whorls by their own sloping shoots, so a broad
+          // sheet does not reflect a single bright patch of sky at the eye.
+          float closeFir=needle*(1.-smoothstep(32.,109.,range));
+          if(closeFir>0.){
+            float upper=smoothstep(-.72,.85,tuftNormal.y+.35*v.x);
+            float facet=smoothstep(-.36,.85,dot(tuftNormal,sunInCrown));
+            float facing=.45*upper+.55*facet;
+            float scale=dot(color,vec3(.25,.61,.14));
+            vec3 cool=color/(1.+2.6*scale)*vec3(.65,.91,.86);
+            cool*=.37+1.39*facing;
+            cool+=landscapeSky*vec3(.021,.037,.031)*(.23+.77*upper)*viewSky;
+            color=mix(color,cool,closeFir*(.43+.57*resolved));
           }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}

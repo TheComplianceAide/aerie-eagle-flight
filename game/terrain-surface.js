@@ -193,16 +193,25 @@
           vec3 eye=normalize(cameraPosition-wp);
           vec2 look=vec2(dot(eye.xz,vec2(angle.x,-angle.y)),dot(eye.xz,angle.yx));
           float resolved=1.-smoothstep(.015,.077,max(length(dFdx(shoreUV)),length(dFdy(shoreUV))));
+          // Sort gravel into tongues of fine washed silt and coarser bars.
+          // The broad band follows changes in the height of the shore.
+          vec2 run=turn*field;
+          float beach=wp.y*.31+.11*run.x+.12*sin(run.y*.63)+.21*pasture.a;
+          vec4 scatter=texture2D(shoreMap,(run+.54*gravel.a)/5.7);
+          float band=smoothstep(.19,.79,.44*scatter.a+.32*gravel.a+.22*cos(beach*3.3)+.26*forest.a);
+          float granular=clamp(lum(scatter.rgb)/${means[deposit]},.42,1.57);
+          vec3 detritus=mix(vec3(.55,.66,.74),vec3(1.25,1.11,.93),band);
+          shade*=mix(vec3(1.),detritus*granular,shingleWeight*.86*fade);
           if(resolved>.005){
             vec4 pebbles=shingle(shoreUV,turn*look/max(.32,eye.y),turn*ray,.017*resolved);
             // Finer material settles into hollows between the larger stones.
             vec4 gravelBed=texture2D(shingleMap,mat2(.36,.933,-.933,.36)*field/.67);
             float drift=smoothstep(.31,.64,.61*gravel.a+.39*meadow.a);
-            float above=smoothstep(.18,.60,pebbles.a+.54*(drift-.56));
+            float above=smoothstep(.18,.60,pebbles.a+.54*(drift-.56)+.35*(band-.5));
             vec3 sand=gravelBed.rgb*(.42+.74*gravelBed.a);
             vec3 deposit=mix(sand,pebbles.rgb,.26+.74*above);
             deposit*=mix(vec3(.72,.76,.78),vec3(.97,.87,.76),drift);
-            base=mix(base,deposit,shingleWeight*resolved*(.48+.29*drift));
+            base=mix(base,deposit,shingleWeight*resolved*(.39+.40*band));
           }
         }
         // Follow the bedding across exposed summit shelves. The broken
@@ -249,7 +258,13 @@
         }
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
-        shade*=mix(vec3(.49,.60,.71),vec3(1.),localLight);
+        // Keep sky fill beneath overlapping crowns. Resolve shafts through
+        // the same photographed ground cover on either side of a tile.
+        float shelter=1.-localLight;
+        float holes=clamp((pasture.a-.48)*.8+(forest.a-.5)*.64+(meadow.g-.32)*.31,-.5,.5);
+        float occlusion=clamp(shelter*(1.-.74*holes*fade),0.,1.);
+        vec3 blueSky=mix(vec3(.16,.25,.36),vec3(.37,.48,.62),moon);
+        shade*=mix(vec3(1.),blueSky,occlusion);
         shade*=1.-.19*mask.x*(1.-smoothstep(.03,.34,sun.y));
         // The bank and cliff remain visible through the broad feather
         // into the fixed survey. This never alters the flight contact mesh.
@@ -459,8 +474,105 @@
       world.receiveWeather?.(patch);
       group.add(patch);return patch;
     }
+    // Loose fragments on the local relief. A cluster sits on the same
+    // triangle as the understory. The largest grains rise less than 8 cm.
+    const scree=new T.ShaderMaterial({
+      uniforms,side:T.DoubleSide,
+      vertexShader:`
+        attribute vec4 bed,shape;
+        varying vec3 worldStone;
+        varying vec2 grit;
+        uniform vec2 who;
+        void main(){
+          float gap=max(distance(who,bed.xz),.64*distance(cameraPosition,bed.xyz));
+          if(gap>=47.){gl_Position=vec4(2.,2.,2.,1.);return;}
+          float coverage=1.-smoothstep(24.,47.,gap);
+          float size=bed.w*coverage;
+          float c=cos(shape.z),s=sin(shape.z);
+          vec2 q=position.xz*vec2(.76+shape.w*.47,.61);
+          vec2 offset=mat2(c,s,-s,c)*q*size;
+          float relief=min(.078,size*(.31+.28*shape.w))*position.y;
+          worldStone=bed.xyz+vec3(offset.x,dot(offset,shape.xy)+relief,offset.y);
+          grit=vec2(position.y,shape.w);
+          gl_Position=projectionMatrix*viewMatrix*vec4(worldStone,1.);
+        }`,
+      fragmentShader:`
+        uniform sampler2D rockMap,shadowField;
+        uniform vec2 fieldCenter;
+        uniform vec3 rockTone,sun;
+        uniform float moon;
+        varying vec3 worldStone;
+        varying vec2 grit;
+        void main(){
+          vec3 n=normalize(cross(dFdx(worldStone),dFdy(worldStone)));
+          vec4 scan=texture2D(rockMap,worldStone.xz*.83+grit.y);
+          float daylight=texture2D(shadowField,(worldStone.xz-fieldCenter)/512.+.5).r;
+          float facet=max(.0,dot(sun,n));
+          float edge=smoothstep(.0,.84,grit.x);
+          vec3 grain=mix(rockTone,scan.rgb,.64)*(.30+.52*grit.y);
+          vec3 bounce=vec3(.41,.49,.59)*(.37+.58*max(0.,n.y));
+          vec3 beam=vec3(1.24,1.04,.84)*facet*daylight;
+          vec3 light=(bounce+beam)*(.16+.78*edge)*(.37+.63*daylight)*mix(1.,.31,moon);
+          gl_FragColor=vec4(grain*light,1.);
+          #include <colorspace_fragment>
+        }`
+    });
+    function fragments({pos,mask},ox,oz){
+      const beds=[],shapes=[];
+      let seed=Math.imul(ox+311,271003)^Math.imul(oz-25,389311);
+      const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+      const bands=onPhone?59:116;
+      for(let i=0;i<bands;i++){
+        const cx=rand()*span,cz=rand()*span,angle=6.283*rand();
+        const east=Math.cos(angle),south=Math.sin(angle);
+        const k=4*(Math.floor(cz/spacing)*count+Math.floor(cx/spacing));
+        const bank=mask[k+1],exposed=Math.max(bank,mask[k]);
+        if(mask[k+3]<.28||exposed<.23||rand()>exposed)continue;
+        for(let j=0;j<(onPhone?13:26);j++){
+          const run=6.*(rand()-.5),cross=(rand()-.5)*(1.2+.52*Math.abs(run));
+          const x=cx+run*east-cross*south,z=cz+run*south+cross*east;
+          if(x<0||z<0||x>=span||z>=span)continue;
+          const u=x/spacing,v=z/spacing,a=Math.floor(u),b=Math.floor(v);
+          const fx=u-a,fz=v-b,reverse=fx+fz>1,step=reverse?-1:1;
+          const p=b*count+a+(reverse?count+1:0),q=p+step,r=p+step*count;
+          if(Math.min(mask[4*p+3],mask[4*q+3],mask[4*r+3])<.28)continue;
+          const y=pos[3*p+1],dx=pos[3*q+1]-y,dz=pos[3*r+1]-y;
+          if(dx*dx+dz*dz>.69*spacing*spacing)continue;
+          const h=y+(reverse?dx*(1-fx)+dz*(1-fz):dx*fx+dz*fz);
+          const wx=ox+x,wz=oz+z;
+          if((Number.isFinite(level)&&h<=level+.35)||world.openRoadAt?.(wx,wz,.28)||world.blocksLooseStone?.(wx,wz)||
+             world.glacierDistance?.(wx,wz)>0||world.habitat?.wet(wx,wz,h)||
+             (world.landscape?.outcrops?.clearance(wx,wz)??-Infinity)>h+.09||
+             (world.buildings?.clearance(wx,wz)??-Infinity)>h+.09)continue;
+          const size=(.045+.26*rand()**2)*(1.-.16*Math.abs(run));
+          beds.push(wx,h,wz,size);
+          shapes.push(dx*step/spacing,dz*step/spacing,angle+2.7*rand(),rand());
+        }
+      }
+      if(!beds.length)return null;
+      const geo=new T.InstancedBufferGeometry(),verts=[],faces=[];
+      for(let j=0;j<6;j++){
+        const t=j*Math.PI/3,x=Math.cos(t),z=Math.sin(t),a=2*j,b=(a+2)%12;
+        verts.push(x,-.27,z,.62*x+.09,.48+.19*Math.sin(3.7*j),.58*z-.11);
+        faces.push(a,a+1,b,b,a+1,b+1,a+1,12,b+1);
+      }
+      verts.push(-.14,1.,.08);
+      geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(faces);
+      geo.setAttribute('bed',new T.InstancedBufferAttribute(new Float32Array(beds),4));
+      geo.setAttribute('shape',new T.InstancedBufferAttribute(new Float32Array(shapes),4));
+      geo.instanceCount=beds.length/4;
+      geo.boundingSphere=new T.Box3().setFromBufferAttribute(new T.BufferAttribute(pos,3)).getBoundingSphere(new T.Sphere());
+      geo.boundingSphere.radius+=.5;
+      const mesh=new T.Mesh(geo,scree);mesh.name='Loose shingle and scree';
+      // At altitude even the nearest point on this tile can be
+      // outside the 47 m fade. The lake mirror has its own camera.
+      mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+        geo.drawRange.count=geo.boundingSphere.distanceToPoint(camera.position)>75?0:Infinity;
+      };
+      group.add(mesh);return mesh;
+    }
     function clearTile(v){
-      for(const mesh of [v.mesh,v.herbs])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
+      for(const mesh of [v.mesh,v.herbs,v.fragments])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
     }
     let lx=Infinity,lz=Infinity;
     function update(point,time=0) {
@@ -472,6 +584,11 @@
       for(const [k,v] of grid){if(Math.abs(v.x-cx)>4||Math.abs(v.z-cz)>4){clearTile(v);grid.delete(k);}}
       for(let b=cz-4;b<=cz+4;b++)for(let a=cx-4;a<=cx+4;a++){
         const k=key(a,b);if(!grid.has(k))grid.set(k,Object.assign(makeTile(a,b),{x:a,z:b}));
+      }
+      for(const v of grid.values()){
+        const adjacent=Math.max(Math.abs(v.x-cx),Math.abs(v.z-cz))<=1;
+        if(adjacent&&v.mesh&&v.fragments===undefined)v.fragments=fragments(v,v.x*span,v.z*span);
+        if(v.fragments)v.fragments.visible=adjacent;
       }
       if(tuft)for(const v of grid.values()){
         const near=Math.max(Math.abs(v.x-cx),Math.abs(v.z-cz))<=2;
@@ -491,6 +608,6 @@
     }
     forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}
-    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
+    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();scree.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
   };
 })();

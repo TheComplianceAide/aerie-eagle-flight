@@ -41,6 +41,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
         vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
         vec4 texel=texture2D(plantAtlas,st);float foliage=1.-step(11.5,id);
+        // Pair short side sprays along the twig. Integrate the narrow
+        // gaps before a pixel becomes wider than a spray.
+        vec2 twigUV=plantUV-vec2(.5,0.);
+        float pitch=9.*twigUV.y-4.1*abs(twigUV.x)+.32*twigUV.x;
+        float span=fwidth(pitch);
+        float comb=1.-abs(2.*fract(pitch)-1.);
         float aperture=1.;
         if(approachSeat.w>.5&&foliage>.5){
           vec3 rel=plantWorld-approachSeat.xyz;
@@ -58,6 +64,10 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           vec2 tip=(plantUV-vec2(.5,.51))*vec2(1.94,1.70);
           cut+=.54*smoothstep(.66,1.21,dot(tip,tip))+.085;
         }
+        float frond=(1.-smoothstep(.17,.72,span))*(1.-step(1.5,id));
+        float rim=smoothstep(.055,.42,abs(twigUV.x));
+        float fork=smoothstep(.53,.97,comb);
+        cut+=.83*frond*rim*fork;
         if(alpha<cut)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
         float l=dot(albedo,vec3(.25,.61,.14));
@@ -94,6 +104,25 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         light=mix(light,indirect+direct*(1.+.34*back*back*tips),.83*shoots);
         // Light each fan around its curved centre. Use the leaf atlas and
         // twig UVs so bright tips travel with the branch through a turn.
+        if(needles>.5){
+          // Model the illuminated edge of a shoot relative to the twig.
+          // The scan supplies the spaces between individual needles.
+          float tip=smoothstep(.13,.88,plantUV.y);
+          float edge=smoothstep(.09,.48,abs(plantUV.x-.5));
+          float sunSide=smoothstep(-.22,.81,rawDot);
+          float openTip=tips*(.42+.58*plantInfo.w);
+          light*=mix(vec3(.42,.61,.71),vec3(1.63,1.54,1.10),.38*sunSide+.37*tip+.25*edge);
+          light+=beam*vec3(.45,.43,.21)*openTip*tip*(.24+.76*sunSide+.48*back);
+          float vein=clamp(.61+1.17*y-.57*fork*edge+.25*tip,.39,1.35);
+          light*=mix(1.,vein,frond);
+          albedo*=vec3(.89,1.02,.94);
+        }else if(id==12.){
+          // The underside of a wooden limb sees the ground. Preserve
+          // the photographed ridges while shading bark inside the crown.
+          float exterior=smoothstep(.19,.81,shoot.y);
+          albedo=mix(albedo,vec3(1.05,.94,.84)*y,.69);
+          light*=.24+.26*exterior+.26*max(.0,rawDot);
+        }
         if(id>=2.&&id<4.5){
           float margin=smoothstep(.24,.95,2.*abs(plantUV.x-.5));
           float endLeaf=smoothstep(.15,.88,plantUV.y);

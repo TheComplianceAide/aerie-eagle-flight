@@ -1,4 +1,4 @@
-// Local irradiance on the new terrain follows the native tree positions, the
+// Local irradiance on the new terrain follows native and surveyed trees, the
 // new rock footprints and the world's directional light. A one-metre texel
 // remains anchored to the same ground coordinate as the local tile advances.
 window.makeFlightGroundShade=function makeFlightGroundShade(T,world) {
@@ -46,6 +46,26 @@ window.makeFlightGroundShade=function makeFlightGroundShade(T,world) {
           project(stoneStamp,t.x,t.z,w*.75,w*.72,.17);
         }
       }
+    }
+    // The close relief is drawn over the regional terrain. Its own
+    // light map needs the additional survey trees as well. Exclude the
+    // native grid above so the same tree never casts twice.
+    const stands=world.landscape?.woodland;
+    if(stands?.visit){
+      const reach=264; // 153 m visible, 24 m to the tile edge, up to 66 m of shade
+      stands.visit(center.x-reach,center.y-reach,center.x+reach,center.y+reach,(x,y,z,h,width,id)=>{
+        const w=Math.max(1,width*(id>=4?.78:.88));
+        // Keep the contact patch at the foot even on a steep bank.
+        project(stoneStamp,x,z,w*.96+1.1,w*.91+1.1,.68);
+        if(direction.y<=.015)return;
+        const run=projectLength(x,z,h,66);
+        if(id>=4){
+          project(canopyStamp,x+ux*run*.37,z+uz*run*.37,run*.72+w*.53,w,.66);
+          project(canopyStamp,x+ux*run*.77,z+uz*run*.77,run*.49+w*.37,w*.56,.57);
+        }else{
+          project(canopyStamp,x+ux*run*.62,z+uz*run*.62,run*.84+w*.68,w*1.09,.76);
+        }
+      },true);
     }
     for(const r of stones){
       if(Math.abs(r.x-center.x)>208||Math.abs(r.z-center.y)>208)continue;

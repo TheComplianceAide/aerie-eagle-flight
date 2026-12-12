@@ -222,6 +222,11 @@ test('near branches follow survey roots across a tile boundary and fall back to 
     const forest=makeLandscapeCanopy(T,scene,world,params,'',touch,[null,null],survey);
     const move=x=>forest.update({position:new T.Vector3(x,130,100)});
     move(318);
+    const extra=[],all=[];
+    forest.visit(300,90,340,110,(...row)=>extra.push(row.slice(0,4)),true);
+    forest.visit(300,90,340,110,(x)=>all.push(x));
+    assert.deepEqual(extra,roots);
+    assert.deepEqual(all.sort((a,b)=>a-b),[310,319,321]);
     const first=batches[0];
     assert.deepEqual(first.rows.map(row=>row.slice(0,4)),roots);
     const uniforms=scene.getObjectByName('Photographed forest crowns').material.uniforms;
@@ -374,4 +379,33 @@ test('the section footprint maps to the same texel distance on every scan axis',
     material.dispose();
   }
   g.dispose();
+});
+
+test('fir and pine fan centres follow the bent limb through to the bud',()=>{
+  require('../game/approach-botany.js');
+  for(const form of ['fir','pine'])for(const close of [false,true])for(let id=0;id<3;id++){
+    const g=makeApproachSpecimen(T,form,id,false,close);
+    const {position,uv,organ}=g.attributes;
+    const point=i=>new T.Vector3().fromBufferAttribute(position,i);
+    const middle=(i,j)=>point(i).lerp(point(j),.5);
+    let i=6*16,limbs=0;
+    while(i<position.count){
+      const root=middle(i,i+2),joint=middle(i+5,i+7);
+      const tip=point(i+14).add(point(i+15)).add(point(i+16)).multiplyScalar(1/3);
+      const segments=[new T.Line3(root,joint),new T.Line3(joint,tip)];
+      i+=18;limbs++;
+      const fans=close?5:3;
+      for(let k=0;k<fans;k++,i+=9){
+        const attachment=point(i+1);
+        assert.ok(segments.some(line=>line.closestPointToPoint(attachment,true,new T.Vector3()).distanceTo(attachment)<.00001));
+        assert.equal(uv.getY(i+1),0);
+        assert.equal(uv.getY(i+7),1);
+        assert.ok(organ.getX(i+1)<2);
+        if(k===fans-1)assert.ok(point(i+7).y>tip.y);
+      }
+    }
+    assert.equal(i,position.count);
+    assert.ok(limbs>=35);
+    g.dispose();
+  }
 });

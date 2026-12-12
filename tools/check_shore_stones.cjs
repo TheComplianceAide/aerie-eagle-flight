@@ -93,6 +93,26 @@ test('the shingle material shares its scan and leaves flight clearance on the su
     const hit=down.intersectObject(bank.group,true)[0];
     assert.ok(hit&&Math.abs(hit.point.y-bank.clearance(8.7,6.1))<1e-5);
     assert.equal(bank.clearance(38,6),-Infinity);
+    const clusters=()=>bank.group.children.filter(m=>m.name==='Loose shingle and scree'&&m.visible);
+    const first=clusters().map(m=>Array.from(m.geometry.attributes.bed.array));
+    assert.ok(first.length>0);
+    for(const m of clusters()){
+      const {bed,shape}=m.geometry.attributes;
+      assert.equal(shape.count,bed.count);
+      for(let j=0;j<bed.count;j++){
+        const x=bed.getX(j),z=bed.getZ(j);
+        assert.ok(x<=24,'Open road must stay clear');
+        assert.ok(Math.abs(bed.getY(j)-bank.clearance(x,z))<1e-4);
+      }
+      m.onBeforeRender(null,null,{position:new T.Vector3(0,650,0)});
+      assert.equal(m.geometry.drawRange.count,0);
+      m.onBeforeRender(null,null,{position:m.geometry.boundingSphere.center});
+      assert.equal(m.geometry.drawRange.count,Infinity);
+    }
+    bank.update({x:850,z:0});
+    assert.equal(clusters().length,0);
+    bank.update({x:0,z:0});
+    assert.deepEqual(clusters().map(m=>Array.from(m.geometry.attributes.bed.array)),first);
     bank.dispose();
     assert.deepEqual(released.sort(),requests.sort());
     assert.equal(scene.children.length,0);
