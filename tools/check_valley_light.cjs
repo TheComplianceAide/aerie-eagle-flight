@@ -7,7 +7,7 @@ global.matchMedia=()=>({matches:false});
 require('../game/moving-weather.js');
 require('../game/landscape-sheet.js');
 
-async function flight(advanced,region='surry'){
+async function flight(advanced,region='surry',withRain=false){
   const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture({width:512,height:256});}}};
   const scene=new T.Scene(),sun=new T.DirectionalLight();
   function mesh(){
@@ -17,6 +17,8 @@ async function flight(advanced,region='surry'){
     }));
   }
   const sky=mesh(),ground=mesh(),water=mesh();water.isWater=true;
+  if(withRain)sky.material.fragmentShader=sky.material.fragmentShader.replace('#include <colorspace_fragment>',
+    '/* before local precipitation */\ngl_FragColor.rgb*=.75;\n#include <colorspace_fragment>');
   sky.renderOrder=-1000;scene.add(sky,ground,water,sun);
   const world={region,spawn:{x:0,y:30,z:0},sunDirection:new T.Vector3(.8,.6,0),
     windField:{phase:.3,direction:{x:.8,z:.6},advection:4}};
@@ -226,4 +228,23 @@ for(const advanced of [true,false])test('crown lighting takes the cloud field on
   assert.equal(fragment.includes('airLight.rgb'),advanced);
   if(advanced)assert.ok(fragment.indexOf('airLight.rgb')<fragment.indexOf('#include <colorspace_fragment>'));
   assert.notEqual(fragment,ground.fragmentShader);
+});
+
+test('nearby cumulus occludes the upper cloud deck before local precipitation',async()=>{
+  const source=(await flight(true,'surry',true)).sky.fragmentShader;
+  const deck=source.indexOf('lit = weatherLight;');
+  const towers=source.indexOf('lit=brokenCumulus(lit,sight);');
+  assert.ok(deck>=0&&towers>deck);
+  assert.equal(source.match(/weatherLight =/g)?.length,1);
+  assert.match(source,/reach\*side\*\(1\.-silverSky\)/);
+  assert.doesNotMatch(source,/upper weather deck/);
+  const marker=source.indexOf('/* before local precipitation */');
+  const composite=source.indexOf('gl_FragColor.rgb = scatterCirrus(');
+  assert.ok(composite>towers&&marker>composite);
+  const classic=(await flight(false)).sky.fragmentShader;
+  assert.match(classic,/gl_FragColor.rgb = weatherLight/);
+  assert.doesNotMatch(classic,/brokenCumulus/);
+  const night=(await flight(true,'acadia')).sky.fragmentShader;
+  assert.match(night,/vec3 arcLight=/);
+  assert.doesNotMatch(night,/weatherLight =/);
 });

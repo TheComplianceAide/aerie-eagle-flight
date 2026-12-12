@@ -359,9 +359,15 @@ window.aerieSceneryRelief=(()=>{
         // The night panorama is already reflected by the mirror camera.
         // Keep green and blue bands in quiet water between the foam lines.
         float airglowReach=smoothstep(9.,62.,bank)*(1.-smoothstep(12.,65.,footprint));
-        vec3 nocturne=coveMirror*vec3(.52,.94,1.08);
-        float stillWater=.18+.45*(1.-depthWindPatch);
-        radiance=mix(radiance,nocturne,airglowReach*stillWater*(.20+.80*mirrorWeight));
+        // Mirror the emitted green and violet light only where the
+        // reflected ray actually sees it, leaving the cliffs in silhouette.
+        float ionLight=max(coveMirror.g-.78*coveMirror.r,coveMirror.b-.84*coveMirror.g);
+        float aurora=smoothstep(.012,.116,ionLight);
+        vec3 nocturne=coveMirror*vec3(.61,1.05,1.08);
+        float stillWater=.22+.58*(1.-depthWindPatch);
+        float lunarGlance=pow(1.-clamp(v.y,0.,1.),3.);
+        float skyReturn=stillWater*(.16+.72*mirrorWeight)+aurora*(.24+.45*lunarGlance);
+        radiance=mix(radiance,nocturne,airglowReach*min(.84,skyReturn));
         `:`
         float offBank=smoothstep(2.,54.,bank)*(1.-smoothstep(14.,94.,footprint));
         float exposureWeight=smoothstep(.18,.93,depthWindPatch);
