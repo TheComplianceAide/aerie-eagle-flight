@@ -710,11 +710,19 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         // Rapid and slow bands bend by different amounts through an eddy.
         chopPhase+=vec4(6.5*a.x+2.2*furrow,5.4*a.y-3.4*surge,
                         3.2*b.z+6.2*a.y,4.9*b.y-5.3*a.x);
+        // A submerged gravel tongue splits incoming wave fronts.
+        // Spread the highlights across broken arcs instead of lighting
+        // every intersection of two regular wave trains.
+        float tongue=channelNoise(here*.32+vec2(.13*clock,-.081*clock));
+        float branch=channelNoise(here.yx*.46+vec2(.075*clock,.18*clock));
+        chopPhase+=vec4(tongue,branch,tongue-branch,tongue+branch)*vec4(3.2,4.7,3.8,5.1);
         vec4 faces=mix(sin(kx*p0.x+kz*p0.y+chopPhase),
                        sin(kx*p1.x+kz*p1.y+chopPhase),weight);
         faces*=1.-smoothstep(vec4(.68),vec4(2.4),waterFootprint*sqrt(kx*kx+kz*kz));
-        float lightTurn=clamp(.5+dot(faces,vec4(.19,.15,.14,.13))+.79*dot(wn.xz,eye.xz),0.,1.);
-        float glints=smoothstep(.69,.99,lightTurn)*(.24+.76*furrow);
+        float lightTurn=clamp(.5+dot(faces,vec4(.14,.103,.126,.095))+.79*dot(wn.xz,eye.xz),0.,1.);
+        float scatter=smallWave*(.48*furrow+.27*branch+.25*tongue-.5);
+        lightTurn=clamp(lightTurn+.52*scatter,.0,1.);
+        float glints=smoothstep(.66,.96,lightTurn)*(.21+.63*furrow);
         vec3 wallTint=mix(vec3(.038,.126,.128),max(warmWall,plateau*.43),fres);
         vec3 skyBand=mix(vec3(.073,.192,.215),vec3(.39,.48,.56),glints);
         vec3 waveLight=mix(wallTint,skyBand,lightTurn*.75)*(.31+lightTurn+.37*openSky);
@@ -728,7 +736,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         // Let short sky reflections sit above the suspended silt, after
         // the channel lighting has resolved. Preserve the mouths of eddies.
         float returnWeight=wet*leePool*(.48+.32*deepView)*(1.-.71*split.z);
-        waveLight+=vec3(.067,.094,.096)*lightTurn+vec3(.27,.22,.17)*glints;
+        waveLight+=vec3(.067,.094,.096)*lightTurn+vec3(.17,.15,.11)*glints;
         color=mix(color,waveLight,returnWeight);
       }
       /* landscape canyon */
