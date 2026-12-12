@@ -5,25 +5,27 @@ window.makeLandscapeSheet=(()=>{
   // The height survey can describe a stand without resolving its leaves.
   // Construct a periodic field of crowns for the sub-grid relief, in metres.
   // This is a shading normal and a sky aperture, never a new tree location.
-  function crownRelief(ctx,rect){
+  function crownRelief(ctx,rect,region){
+    const spruce=({surry:.38,dixville:.18,moosehead:.64,winnipesaukee:.44,lofoten:.13,acadia:.80})[region]??.91;
     const n=320,pad=32,stride=n+2*pad;
     const height=new Float32Array(n*n);
     let seed=17087;
     function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-    function lobe(x,z,r,h,depth){
+    function lobe(x,z,r,h,depth,spire=false){
       for(let j=Math.ceil(z-r);j<=z+r;j++)for(let i=Math.ceil(x-r);i<=x+r;i++){
         const t=((i-x)**2+(j-z)**2)/(r*r);
         if(t>=1)continue;
         const k=((j+n)%n)*n+(i+n)%n;
-        height[k]=Math.max(height[k],h-depth*(1-Math.sqrt(1-t)));
+        height[k]=Math.max(height[k],h-depth*(spire?Math.sqrt(t):1-Math.sqrt(1-t)));
       }
     }
     for(let i=0;i<2100;i++){
       const x=random()*n,z=random()*n,r=3+random()*4,h=10+random()*9;
-      lobe(x,z,r,h,r*1.4);
+      const needle=random()<spruce;
+      lobe(x,z,r,h,needle?1.78*r:1.4*r,needle);
       for(let j=0;j<5;j++){
         const a=j*1.2566+random(),s=r*(.29+.41*random());
-        lobe(x+s*Math.sin(a),z+s*Math.cos(a),r*.46,h-.62*s+1.6*random(),r*.7);
+        lobe(x+s*Math.sin(a),z+s*Math.cos(a),r*(needle?.33:.46),h-(needle?1.36:.62)*s+1.6*random(),r*.7,needle);
       }
     }
     const tile=ctx.createImageData(stride,stride);
@@ -145,7 +147,7 @@ window.makeLandscapeSheet=(()=>{
     }
     const crowns=rect('crowns');
     if(places.crowns){
-      crownRelief(ctx,places.crowns);
+      crownRelief(ctx,places.crowns,distance.region);
       crowns.set(crowns.x+32/width,crowns.y+32/height,320/width,320/height);
     }
     return {tex,scale,crowns,lightReader,distance:rect('distance',places.distance?.w),slope:rect('slope',places.slope?.w),flightPhoto:rect('flightPhoto',places.flightPhoto?.w),inset:rect('inset'),forestRect:rect('forest',wood?.h),mineralRect:rect('mineral'),

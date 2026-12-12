@@ -748,6 +748,31 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec3 fillLight=vec3(.22,.122,.073)*(.56+.44*openSky);
         vec3 stained=lit*oxide*(.84+.27*hard)+fillLight*shelter*(.48+.36*pale);
         lit=mix(lit,stained,wall*(.88-.22*mappedBed));
+        // Cast out from the receiver towards the opposite bank. A ledge
+        // opposite a sunlit wall picks up warm reflected light. The same
+        // strata around the next bend may only see blue sky.
+        if(wall>.01){
+          vec2 outward=normal.xz/max(.01,length(normal.xz));
+          float bounceHeight=0.;
+          for(int i=0;i<5;i++){
+            float range=92.+83.*float(i)+36.*float(i*i);
+            float high=groundHeight(wp.xz+range*outward)-wp.y;
+            float angle=smoothstep(-.04,.44,high/range);
+            bounceHeight+=angle*(1.-bounceHeight);
+          }
+          float facing=smoothstep(-.35,.86,-dot(outward,sun.xz));
+          float warm=shelter*bounceHeight*facing;
+          vec2 fall=vec2(.81*wp.x-.59*wp.z,wp.y);
+          float streak=channelNoise(fall/vec2(17.,59.)+.63*setB.rg+.32*setA.gb);
+          float cut=channelNoise(strike/vec2(126.,8.)+.21*setB.gb);
+          float lip=smoothstep(.30,.79,.49*hard+.51*cut);
+          float runs=smoothstep(.42,.83,streak)*(.45+.55*varnished);
+          vec3 bounceFace=lit*mix(vec3(.75,.68,.62),vec3(1.24,1.14,1.03),lip);
+          bounceFace+=vec3(.32,.129,.047)*warm*(.65+.35*lip);
+          bounceFace+=vec3(.079,.047,.026)*shelter*(1.-bounceHeight)*openSky;
+          bounceFace*=mix(vec3(1.),vec3(.72,.77,.84),runs);
+          lit=mix(lit,bounceFace,wall);
+        }
         // Dry, rolling uplands retain pale windblown deposits on the higher
         // rims. Preserve level roads and the survey in the immediate foreground.
         float plateauWeight=bench*smoothstep(120.,390.,dist)*smoothstep(143.,255.,wp.y);

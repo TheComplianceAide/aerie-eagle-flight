@@ -52,6 +52,9 @@ function tree(slope,solarX,x,width=10,h=18,inspect=false){
   const crowns=scene.getObjectByName('Photographed forest crowns');
   assert.equal(crowns.geometry.instanceCount,1);
   const horizon=crowns.geometry.attributes.standExposure.getZ(0);
+  const aspect=crowns.geometry.attributes.standExposure.getW(0);
+  assert.ok(Number.isFinite(aspect)&&Math.abs(aspect)<=1);
+  if(slope)assert.equal(Math.sign(aspect),-Math.sign(slope*solarX));
   const {treeRoot,crownSize}=crowns.geometry.attributes;
   const specimen=[treeRoot.getX(0),treeRoot.getY(0),treeRoot.getZ(0),crownSize.getX(0),crownSize.getZ(0)];
   canopy.dispose();
@@ -88,7 +91,8 @@ test('a distant stand tapers into clearings and leaves the opening empty',()=>{
     if(x===43&&z===43){assert.ok(h>15);full++;}
   }
   assert.equal(full,1);assert.equal(edge,1);
-  group.children[0].geometry.dispose();result.material.dispose();
+  for(const o of group.children)o.geometry.dispose();
+  result.material.dispose();result.tips.dispose();
 });
 
 
@@ -215,5 +219,43 @@ test('near branches follow survey roots across a tile boundary and fall back to 
     move(318);
     assert.deepEqual(batches.at(-1),first);
     forest.dispose();
+  }
+});
+
+test('far crowns stay on surveyed dry land and keep their roots across distance changes',()=>{
+  for(const touch of [false,true]){
+    const group=new T.Group(),survey={heightAt:()=>18,closureAt:(x,z)=>z>310?0:.94};
+    const world={region:'surry',height:(x,z)=>100+x*.05,waterLevel:90,
+      channelWater:(x,z)=>z<65?103:null,glacierDistance:x=>x-410,
+      blockVegetationAt:x=>x<65,buildings:{clearance:(x,z)=>x>101&&x<180?200:-Infinity}};
+    const result=aerieDistanceScenery.addStands(T,group,world,[0,0,520,520],survey,{},touch);
+    const tiles=group.children.filter(o=>o.name==='Surveyed stand crowns');
+    assert.ok(tiles.length);
+    const move=x=>result.update({position:new T.Vector3(x,165,160)});
+    for(const o of tiles){
+      const attr=o.geometry.attributes.standRoot;
+      assert.ok(attr.count>20);
+      for(let j=0;j<attr.count;j++){
+        const x=attr.getX(j),z=attr.getZ(j);
+        assert.ok(x>=65&&x<=410&&(x<=101||x>=180)&&z>=65&&z<=310);
+        assert.ok(Math.abs(attr.getY(j)-world.height(x,z))<1e-4);
+        assert.ok(attr.getW(j)>0&&attr.getW(j)<=18);
+      }
+      const copy=attr.array.slice();
+      move(1700);assert.equal(o.visible,true);
+      move(12000);assert.equal(o.visible,false);
+      move(1700);assert.equal(o.visible,true);
+      assert.deepEqual(attr.array,copy);
+    }
+    for(const mesh of group.children)mesh.geometry.dispose();
+    result.material.dispose();result.tips.dispose();
+  }
+});
+
+test('dry canyon and absent survey leave the distant canopy empty',()=>{
+  for(const [region,survey] of [['canyon',{}],['alaska',null]]){
+    const group=new T.Group();
+    assert.equal(aerieDistanceScenery.addStands(T,group,{region},[0,0,100,100],survey,{},false).triangles,0);
+    assert.equal(group.children.length,0);
   }
 });

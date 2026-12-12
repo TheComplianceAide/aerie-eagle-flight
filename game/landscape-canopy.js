@@ -121,7 +121,12 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         const topY=altitude(sx,sz)+survey.heightAt(sx,sz);
         if(Number.isFinite(topY))horizon=Math.max(horizon,(topY-y-r*slope)/height);
       }
-      exposure.push(gray[id],closure,Math.min(1.2,horizon));
+      // Measure the fall line towards the sun on a wider baseline than
+      // the individual branches. The shared 10 m lattice extends 60 m
+      // across the tile edge, including both sides of this transect.
+      const drop=altitude(x-dx*46,z-dz*46)-altitude(x+dx*46,z+dz*46);
+      const aspect=Number.isFinite(drop)?Math.max(-1,Math.min(1,drop/44)):0;
+      exposure.push(gray[id],closure,Math.min(1.2,horizon),aspect);
       // Infill saplings already include a skirt in their width. Limiting the
       // final diameter after both growth and scan compensation keeps young
       // spruces slender. Retain the existing measured and native footprints.
@@ -163,7 +168,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.setIndex(base.index);
     geo.setAttribute('treeRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
     geo.setAttribute('crownSize',new T.InstancedBufferAttribute(new Float32Array(forms),4));
-    geo.setAttribute('standExposure',new T.InstancedBufferAttribute(new Float32Array(exposure),3));
+    geo.setAttribute('standExposure',new T.InstancedBufferAttribute(new Float32Array(exposure),4));
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);

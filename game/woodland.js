@@ -104,7 +104,7 @@ window.aerieWoodland=(()=>{
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
-        attribute vec4 treeRoot,crownSize;attribute vec3 standExposure;attribute vec2 section;
+        attribute vec4 treeRoot,crownSize;attribute vec4 standExposure;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle;
@@ -155,7 +155,7 @@ window.aerieWoodland=(()=>{
             float sectionFade=smoothstep(.32,.88,range/branchRadius);
             visibility*=mix(.14,1.,sectionFade);
           }
-          stand=vec4(standExposure,max(0.,-dot(look,landscapeSun)));
+          stand=vec4(standExposure.xyz,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
           axisWeight=weights[int(section.x)]/max(.01,max(weights.x,max(weights.y,weights.z)));
@@ -186,6 +186,14 @@ window.aerieWoodland=(()=>{
           float humid=smoothstep(.25,.77,hollow*.70+.30*(1.-grove));
           vec3 shadowTint=mix(vec3(1.02,.98,.91),vec3(.65,.80,.93),humid);
           pigment*=mix(vec3(1.),shadowTint,.83*stand.y);
+          // A grove on a sheltered slope sees a cooler, smaller portion
+          // of the sky. The broad slope does not replace the leaf normal.
+          float aspect=standExposure.w;
+          float soil=smoothstep(.24,.78,.41*grove+.34*standAge+.25*(1.-hollow));
+          vec3 north=mix(vec3(.58,.77,.84),vec3(.83,.98,.76),soil);
+          vec3 south=mix(vec3(.80,.92,.95),vec3(1.12,1.09,.85),soil);
+          vec3 crop=mix(north,south,smoothstep(-.52,.59,aspect));
+          pigment*=mix(vec3(1.),crop,smoothstep(25.,230.,range)*(.58+.42*stand.y));
           reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
@@ -401,7 +409,16 @@ window.aerieWoodland=(()=>{
           color*=mix(1.,clamp(.57+1.19*coverLight-.28*recess,.36,1.53),resolved*.79);
           color+=tips*resolved*exposure*mix(.24,1.,daylight)*(.083*landscapeSky*tuftSky*tuftSky+
                  .23*landscapeBeam*incident.x*sunlitTip)*(.23+.77*overcast);
-          color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
+          // Let the upper sprays catch the sun before the lower layers,
+          // especially in a closed stand seen from a high launch.
+          float mid=smoothstep(40.,210.,range);
+          float crest=smoothstep(.48,.96,height)*(.22+.78*opening);
+          float gleam=smoothstep(-.26,.89,dot(lobe,sunInCrown))*incident.x;
+          float lit=crest*(.46+.54*gleam);
+          vec3 leaves=mix(vec3(.44,.56,.73),vec3(1.40,1.28,1.02),lit);
+          color*=mix(vec3(1.),leaves,mid*(.46+.51*stand.y));
+          color+=mid*gleam*crest*vec3(.069,.054,.021)*landscapeBeam*(.46+.54*relative);
+          color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

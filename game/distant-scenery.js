@@ -12,7 +12,7 @@
         dFdx(uv)*scale,dFdy(uv)*scale).rgb;
     }
     vec3 woodedSlope(vec3 land,vec3 p,vec3 n,vec3 sun,float cover,float d){
-      float w=cover*smoothstep(510.,1390.,d)*(1.-smoothstep(5700.,11400.,d));
+      float w=cover*smoothstep(450.,1180.,d)*(1.-smoothstep(6700.,12700.,d));
       if(distantCrownRect.z<=0.)return land;
       // Follow the shoulders of each stand instead of laying the same
       // 320 m crown patch along a grid. Both layers stay anchored on land.
@@ -51,6 +51,10 @@
       relief*=mix(vec3(1.),standTint,.8*(1.-smoothstep(2400.,5800.,d)));
       float moist=smoothstep(.25,.77,wet*.70+.30*(1.-grove));
       relief*=mix(vec3(1.18,1.1,.93),vec3(.38,.56,.81),moist);
+      // Retain the dark gaps under the tallest groups. Heights come from
+      // the same filtered relief as the normals so they soften together.
+      float hollow=1.-smoothstep(.32,.72,high);
+      relief*=mix(vec3(1.),vec3(.37,.49,.63),hollow*screenSize);
       return mix(land,relief,w);
     }
   `;
@@ -132,6 +136,28 @@
         float pigment=clamp(exp2(.87*bands.r+.73*bands.g+.53*bands.b),.62,1.63);
         result=mix(result,mix(result,matched,.54-.32*stone)*pigment,local*(.95-.34*stone));
       }
+      // Look both ways along the solar azimuth across the surveyed slope.
+      // Opposing normals indicate a recess or an exposed rib. Integrating
+      // the near and broad baselines breaks up a long uniformly lit wall.
+      vec2 axis=sun.xz/max(.08,length(sun.xz));
+      vec2 delta=axis*landscapeBounds.zw*mix(41.,116.,smoothstep(1100.,5100.,d));
+      vec3 front=aerieDistantNormal(distancePanel(distantCoreRect,coreUv+delta,1.));
+      vec3 behind=aerieDistantNormal(distancePanel(distantCoreRect,coreUv-delta,1.));
+      vec3 facing=normalize(front+behind+2.1*n+vec3(0.,.001,0.));
+      vec3 high=aerieDistantNormal(distancePanel(distantCoreRect,coreUv+delta*3.35,1.));
+      float rim=clamp(dot(front.xz-behind.xz,axis),-.82,.82);
+      float down=dot(facing,sun);
+      float litSlope=smoothstep(-.29,.68,.72*down+.28*dot(high,sun));
+      float pocket=clamp(.76*cavity-.67*rim-.48*(incidence-down),-.76,.81);
+      float sunlit=clamp(litSlope-.54*pocket,.0,1.);
+      float daylight=smoothstep(.06,.60,landscapeSky.g);
+      vec3 twilight=mix(vec3(.43,.57,.79),vec3(1.48,1.19,.90),sunlit);
+      vec3 day=mix(vec3(.48,.62,.83),vec3(1.32,1.19,1.04),sunlit);
+      vec3 fall=mix(twilight,day,smoothstep(.06,.36,sun.y));
+      fall*=exp2(-.81*pocket+.37*(incidence-down));
+      float preserve=1.-smoothstep(.24,.67,max(result.r,max(result.g,result.b)));
+      fall=min(fall,vec3(1.))+max(fall-1.,vec3(0.))*preserve;
+      result*=mix(vec3(1.),clamp(fall,vec3(.32),vec3(1.83)),core*(.43+.55*daylight));
       return mix(previous,result,amount);
     }
   `;
@@ -151,7 +177,7 @@
       return samples;
     })()]);
     if(wide.height!==2*wide.width||core.height!==2*core.width)throw Error('Invalid regional photograph');
-    return {wide,core,approach,bounds:bounds[region],h,half:eastern.has(region)?56000:36500};
+    return {region,wide,core,approach,bounds:bounds[region],h,half:eastern.has(region)?56000:36500};
   }
   function extend(T,scene,world,data,params){
     const group=new T.Group();group.name='Distant surveyed landforms';scene.add(group);
@@ -222,6 +248,9 @@
   }
   function addStands(T,group,world,box,survey,params,touch){
     if(!survey||world.region==='canyon')return {triangles:0};
+    const spires=({dixville:.18,winnipesaukee:.44,surry:.38,moosehead:.64,lofoten:.13,acadia:.80})[world.region]??.91;
+    const autumn=world.region==='dixville';
+    const begin=touch?520:860,end=touch?1120:1660,far=touch?2940:4850;
     const material=new T.ShaderMaterial({
       uniforms:params,side:T.FrontSide,
       vertexShader:`
@@ -229,7 +258,7 @@
         void main(){
           place=position;
           float range=distance(position,cameraPosition);
-          amount=smoothstep(850.,1800.,range);
+          amount=smoothstep(${begin}.0,${end}.0,range);
           place.y+=mix(-8.,crownHeight,amount);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
         }`,
@@ -239,6 +268,9 @@
         uniform vec4 distantApproachRect,distantApproachBounds;uniform float distantStandExposure;
         ${window.aerieWoodland.standGLSL}
         ${crownSource}
+        #ifdef STAND_TIPS
+          varying vec3 tipNormal;varying vec2 tipLight;
+        #endif
         varying vec3 place;varying float amount;
         void main(){
           if(amount<.019)discard;
@@ -247,7 +279,20 @@
           vec2 auv=(place.xz-distantApproachBounds.xy)*distantApproachBounds.zw;
           float inside=smoothstep(0.,.06,min(min(auv.x,auv.y),min(1.-auv.x,1.-auv.y)));
           vec3 trees=texture2D(landscapeSheet,distantApproachRect.xy+clamp(auv,.001,.999)*distantApproachRect.zw).rgb;
-          capture=mix(capture,trees,inside*.78);
+          // The second row holds the registered detail of the departure
+          // photograph. Keep both it and the colour in the same projection.
+          vec2 second=clamp(auv,.001,.999)+vec2(0.,1.);
+          vec3 bands=texture2D(landscapeSheet,distantApproachRect.xy+second*distantApproachRect.zw).rgb*2.-1.;
+          float fine=clamp(dot(bands,vec3(1.22,.91,.54)),-.82,.71);
+          capture=mix(capture,trees,inside*.86);
+          float grove=standGrowth(place);
+          float lightness=dot(capture,vec3(.24,.61,.15));
+          vec3 green=mix(vec3(.39,.70,.77),vec3(.87,.99,.69),grove);
+          ${autumn?`
+          green=mix(vec3(1.41,.66,.44),vec3(1.29,1.05,.58),grove);
+          green=mix(green,vec3(.76,.90,.66),smoothstep(.72,1.,grove));`:''}
+          vec3 pigment=mix(capture,lightness*green,${autumn?'.73':'.49'});
+          capture=pigment*exp2(.42*fine*inside);
           vec3 slope=texture2D(landscapeSheet,distantCoreRect.xy+(uv+vec2(0.,1.))*distantCoreRect.zw).rgb;
           vec2 xz=slope.rg*2.-1.;vec3 terrainNormal=normalize(vec3(xz.x,sqrt(max(.01,1.-dot(xz,xz))),xz.y));
           vec3 face=normalize(cross(dFdx(place),dFdy(place)));
@@ -258,10 +303,100 @@
           vec3 land=pow(max(capture,.003),vec3(2.2))*light*distantStandExposure;
           float d=distance(place,cameraPosition);
           land=woodedSlope(land,place,n,landscapeSun,1.,d);
+          #ifdef STAND_TIPS
+            // A sunward shoulder and cool underside, attached to the
+            // growing shape. Face normals alone would expose the facets.
+            vec3 normal=normalize(tipNormal);
+            float diffuse=max(0.,dot(normal,landscapeSun));
+            vec3 sky=mix(vec3(.25,.36,.47),vec3(.91,1.,1.09),tipLight.x);
+            vec3 beam=vec3(1.40,1.19,.87)*diffuse*(.21+.79*exposure);
+            land=mix(land,pow(max(capture,.012),vec3(2.2))*light,.53);
+            land*=(sky+beam)*mix(.55,1.02,tipLight.y);
+          #else
+            land*=mix(1.,.76,smoothstep(.22,.80,amount)*(1.-smoothstep(3100.,5500.,d)));
+          #endif
           gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000020)),1.);
           #include <colorspace_fragment>
         }`
     });
+    // Between the sliced trees and the distant sheet, break the skyline
+    // with irregular groups of tree tops. The instances only exist above
+    // surveyed, closed triangles, and never take part in flight collisions.
+    const tips=new T.ShaderMaterial({uniforms:params,defines:{STAND_TIPS:1},
+      fragmentShader:material.fragmentShader,
+      vertexShader:`
+        attribute vec4 standRoot;
+        varying vec3 place,tipNormal;varying vec2 tipLight;varying float amount;
+        void main(){
+          vec3 root=standRoot.xyz;
+          float d=distance(root,cameraPosition);
+          vec3 seed=fract(vec3(root.xxz)*vec3(.137,.017,.121));
+          float first=${begin}.0+seed.x*132.;
+          amount=smoothstep(first,${end}.0,d)*(1.-smoothstep(${Math.round(far*.67)}.0,${far}.0,d));
+          if(amount<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+          float fir=1.-step(${spires.toFixed(2)},seed.z);
+          float h=standRoot.w;
+          float radius=min(9.2,h*(.38+.23*seed.y))*(1.-.31*fir);
+          float angle=6.2831853*seed.y;
+          vec2 axis=vec2(cos(angle),sin(angle));
+          vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*position.xz;
+          float level=position.y;
+          float high=smoothstep(.28,.92,level);
+          vec2 limb=offset*(1.-high*.57*fir)+high*(seed.zx-.5)*.33;
+          float top=h*(1.02+.34*seed.x);
+          float y=mix(-2.,top,level)+h*.09*dot(offset,seed.yz-.5);
+          // Raise and lower crowns through their own stand while the full
+          // trees take over. Both passes use the same camera and world units.
+          place=root+vec3(limb.x*radius*amount,mix(-5.,y,amount),limb.y*radius*amount);
+          tipNormal=vec3(offset.x,level*level*(1.1-.60*fir)+.04,offset.y);
+          tipLight=vec2(level,seed.y);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
+        }`
+    });
+    const tiles=[];
+    function crownTile(bounds){
+      const roots=[];
+      // Stratify each triangular patch, then jitter inside each subtriangle.
+      // Geographic seeds keep the same trees on a return pass or in a mirror.
+      function scatter(a,b,c,seed){
+        const u=(seed&1023)/1024,v=((seed>>>10)&1023)/1024;
+        const i=.06+.36*u,j=.06+(.44-i)*v,k=1-i-j;
+        const x=i*positions[a]+j*positions[b]+k*positions[c];
+        const z=i*positions[a+2]+j*positions[b+2]+k*positions[c+2];
+        const height=survey.heightAt(x,z);
+        if(height<6||survey.closureAt(x,z)<.48)return;
+        const cover=habitat?.landAt(x,z)||0;
+        if(cover&&cover!==1&&cover!==10)return;
+        const y=elev(x,z);
+        if(!Number.isFinite(y)||y<=water+1||(sea&&y<1)||world.blockVegetationAt?.(x,z,y)||
+           (world.buildings?.clearance(x,z)??-Infinity)>y+.4||world.glacierDistance?.(x,z)>0||
+           world.habitat?.wet?.(x,z,y)||Number.isFinite(world.channelWater?.(x,z)))return;
+        const roof=i*heights[a/3]+j*heights[b/3]+k*heights[c/3];
+        if(roof>3)roots.push(x,y,z,Math.min(roof*1.38,height,40));
+      }
+      for(let i=0;i<indices.length;i+=3){
+        const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
+        let seed=Math.imul(Math.round(positions[a]),73856093)^Math.imul(Math.round(positions[b+2]),19349663);
+        seed=Math.imul(seed^(seed>>>16),0x45d9f3b);
+        scatter(a,b,c,seed);scatter(c,a,b,Math.imul(seed,1812433253));
+        if(!touch&&(seed&4))scatter(b,c,a,Math.imul(seed,1013904223));
+      }
+      if(!roots.length)return;
+      const geo=new T.InstancedBufferGeometry(),verts=[],faces=[];
+      for(let row=0;row<2;row++)for(let i=0;i<5;i++){
+        const a=i*Math.PI*.4,r=row ? .69 : 1;
+        verts.push(r*Math.sin(a),row?.74:0,r*Math.cos(a));
+        const next=(i+1)%5;
+        if(!row)faces.push(i,next,i+5,next,next+5,i+5);
+        else faces.push(i+5,next+5,10);
+      }
+      verts.push(0,1,0);
+      geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+      geo.setAttribute('standRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
+      geo.instanceCount=roots.length/4;geo.setIndex(faces);geo.boundingSphere=bounds.clone();
+      geo.boundingSphere.radius+=35;
+      const mesh=new T.Mesh(geo,tips);mesh.name='Surveyed stand crowns';tiles.push(mesh);group.add(mesh);
+    }
     const elev=world.elevation||world.height, habitat=window.aerieCanopyProfile?.(world);
     const water=Number.isFinite(world.waterLevel)?world.waterLevel:-Infinity;
     const [l,t,r,b]=box;
@@ -302,6 +437,7 @@
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('crownHeight',new T.Float32BufferAttribute(heights,1));
       geo.setIndex(indices);geo.computeBoundingSphere();geo.boundingSphere.radius+=55;
       const mesh=new T.Mesh(geo,material);mesh.name='Surveyed woodland skyline';group.add(mesh);
+      crownTile(geo.boundingSphere);
       total+=indices.length/3;positions.length=0;heights.length=0;indices.length=0;
     }
     for(let v=0;v<nz;v+=48)for(let u=0;u<nx;u+=48){
@@ -318,7 +454,13 @@
       }
       flush();
     }
-    return {triangles:total,material};
+    return {triangles:total,material,tips,
+      update(camera){
+        for(const m of tiles){
+          const sphere=m.geometry.boundingSphere;
+          m.visible=camera.position.distanceTo(sphere.center)<sphere.radius+far;
+        }
+      }};
   }
 
   window.aerieDistanceScenery={load,extend,addStands,slopeSource};

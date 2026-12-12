@@ -498,6 +498,26 @@
         wall*=pow(fit,.45);
         vec3 faceLight=mix(ground,wall,(1.-.83*grass)*.74);
         faceLight*=mix(.48,1.46,smoothstep(.42,1.43,chute));
+        // Cliff faces retain narrow seams between buttresses even when
+        // the footprint spans several metres. Light each groove across
+        // the slope, keeping the colour of bare and vegetated ledges apart.
+        vec2 lateral=normalize(vec2(-face.z,face.x)+vec2(.0001));
+        vec2 block=vec2(.83*p.x-.56*p.z,-p.y+.18*p.z);
+        vec2 axisA=block/vec2(123.,376.);
+        vec2 axisB=vec2(.67*p.z+.74*p.x,-p.y-.25*p.x)/vec2(74.,188.);
+        vec4 vein=aerieMineralSample(axisA+.11*slip/plane);
+        vec4 flake=aerieMineralSample(axisB+.16*vein.gb);
+        float groove=smoothstep(.18,.69,.61*vein.a+.39*flake.a);
+        float tilt=dot(lateral,sun.xz)*(.68*(vein.g-.5)+.43*(flake.g-.5));
+        float crestLight=clamp(.24+.86*dot(sun,face)+tilt,0.,1.);
+        vec3 fold=mix(vec3(.46,.56,.75),vec3(1.47,1.31,1.07),crestLight);
+        float trace=clamp(.94*(vein.r-.5)+.62*(flake.r-.5)+.77*(groove-.63),-.86,.68);
+        faceLight*=fold*exp2(trace);
+        #ifndef ALPINE_BEDS
+          float grasses=smoothstep(.31,.77,face.y)*grass;
+          vec3 bare=vec3(.76,.79,.87)*landscapeLuma(faceLight);
+          faceLight=mix(faceLight,bare,.45*(1.-grasses));
+        #endif
         ground=mix(ground,faceLight,faceMix*mix(.65,1.,protection));
       }
       #endif
@@ -692,9 +712,9 @@
         approachCanopy?.update(player,seconds,target);
         const height=renderer.getDrawingBufferSize(raster).y;
         const focal=.5*height/Math.tan(camera.fov*Math.PI/360);
-        stands?.update(camera);standLight.update(player);outcrops?.update(camera.position,focal);
+        farStands?.update?.(camera);stands?.update(camera);standLight.update(player);outcrops?.update(camera.position,focal);
       },
-      dispose(){restoreStreetLight();standLight.dispose();world.standLight=null;groundSlot.approachStrength.value=0;groundSlot.approachGround.value?.dispose();groundSlot.approachGround.value=null;approachCanopy?.dispose();world.approachCanopy=null;if(outer){scene.remove(outer.group);outer.group.traverse(o=>o.geometry?.dispose());outer.material?.dispose();farStands?.material?.dispose();}outcrops?.dispose();stands?.dispose();textures?.forEach(tex=>tex.dispose());pack.tex.dispose();},
+      dispose(){restoreStreetLight();standLight.dispose();world.standLight=null;groundSlot.approachStrength.value=0;groundSlot.approachGround.value?.dispose();groundSlot.approachGround.value=null;approachCanopy?.dispose();world.approachCanopy=null;if(outer){scene.remove(outer.group);outer.group.traverse(o=>o.geometry?.dispose());outer.material?.dispose();farStands?.material?.dispose();farStands?.tips?.dispose();}outcrops?.dispose();stands?.dispose();textures?.forEach(tex=>tex.dispose());pack.tex.dispose();},
       crown(mat,root,card=false){
         const linear=mat.fragmentShader?.includes('#include <colorspace_fragment>');
         if(lightCrown(mat,params,root,card,linear,region==='dixville'))result.crowns++;
