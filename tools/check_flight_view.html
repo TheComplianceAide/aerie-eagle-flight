@@ -98,8 +98,8 @@
         vec3 bankUV(vec2 point,float h){return vec3(fract(point*.0005),h);}
       `};
       const air=makeFlightView(T,r,world);
-      function sample(){
-        air.render(scene,eye);
+      function sample(pass=air){
+        pass.render(scene,eye);
         const pixels=new Uint8Array(512*320*4);
         gl.readPixels(0,0,512,320,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         return pixels;
@@ -123,7 +123,25 @@
         peak=Math.max(peak,Math.abs(overcast[i+4]-pan[i]));
       }
       check('Distant light stays on the slope during a pan',peak<2);
-      air.dispose();volume.dispose();eye.clearViewOffset();
+      eye.clearViewOffset();
+      // The same dense volume now intersects the low marine layer. In
+      // particular verify that a nearby object occludes the distant mist.
+      world.region='acadia';
+      world.flightAir.night=true;
+      const mist=makeFlightView(T,r,world);
+      eye.position.y=block.position.y=14;
+      eye.lookAt(0,14,-870);
+      const plain=sample(),sea=sample(mist),center=4*(160*512+256);
+      check('Mist is visible beyond the beach',Math.abs(plain[center]-sea[center])>8);
+      eye.setViewOffset(512,320,1,0,512,320);
+      const shifted=sample(mist);
+      check('Marine layer tracks the view offset',Math.abs(shifted[center]-sea[center+4])<2);
+      eye.clearViewOffset();
+      block.scale.setScalar(2);block.position.z=-4;
+      const front=sample(mist);
+      voxels.fill(0);volume.needsUpdate=true;
+      check('Foreground stays clear inside the inversion',front[center]===sample(mist)[center]);
+      mist.dispose();air.dispose();volume.dispose();
     }
     view.dispose();
     check(api+' released the display target',r.info.memory.textures===0);

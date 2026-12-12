@@ -240,6 +240,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.42':'.83'});
     }
   `:'';
+  // The night sky exits early but shares the air volume with the display pass.
+  if(volume)world.flightAir={densitySource,lowLayer,mobile,night};
   if (night) return installCirrus(await cirrusImage);
   // Layer height in survey coordinates, pattern span, cloud threshold, shadow
   // strength, upper-wind multiplier, and elongation across the prevailing wind.
@@ -944,8 +946,6 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   }
   scene.traverse(receiveWeather);
   world.receiveWeather=receiveWeather;
-  // The display pass reuses the sky volume and its live uniform objects.
-  if(volume)world.flightAir={densitySource,lowLayer,mobile,night};
   // Trees created after the initial traversal share the surrounding bank.
   if((brokenLight||slantLight)&&volume)world.receiveValleyWeather=receiveWeather;
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);

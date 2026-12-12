@@ -52,6 +52,14 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float relief=smoothstep(.006,.115,quillLight);
     reflectedLight.indirectDiffuse+=plumage*bounceTint*(1.03+.41*relief)*celestial*vanePigment;
     reflectedLight.indirectSpecular+=coldSky*featherLobe*(.12+.41*relief)*vanePigment;
+    // A cool reflection of the northern sky along the outer vanes. Keep
+    // the dark shafts distinct, even as a wing sweeps through the lobe.
+    ${world.region==='acadia'?`
+    float arc=smoothstep(-.42,.84,reflectedRay.y+.55*reflectedRay.x);
+    vec3 moon=mix(vec3(.12,.20,.30),vec3(.20,.37,.40),arc);
+    float mantle=clamp(.4+.6*facing.y,.0,1.)*(1.-.72*cover);
+    reflectedLight.indirectDiffuse+=plumage*moon*(1.55+1.74*arc)*mantle;
+    reflectedLight.indirectSpecular+=moon*(.006+.14*relief)*(.27+graze)*mantle*vanePigment;`:''}
     // Optical scattering in the unpigmented head and tail tracts.
     vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.105,.119,.131)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
@@ -220,6 +228,60 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
   const strength={value:world.region==='acadia' ? .24 : .83};
   const air=world.flightAir;
+  // Elevation, half-depth and horizontal scale in metres, then optical
+  // density. The inversion stays in the basin when the eagle climbs out.
+  const inversion=({
+    acadia:[14,13,119,.46],alaska:[164,146,660,.79],
+    canyon:[68,66,340,.55],crater:[1973,75,600,.57],
+    dixville:[618,51,329,.65],labrador:[405,42,354,.78],
+    lofoten:[104,72,630,.54],moosehead:[363,46,318,.62],
+    surry:[230,67,402,.65],swiss:[209,158,660,.82],
+    winnipesaukee:[315,110,845,.54],yellowstone:[139,38,210,.4],
+    yosemite:[1324,117,470,.54]
+  })[world.region];
+  const driftLayer=air&&inversion?`
+      // Integrate only the visible part of this low altitude band. World
+      // space noise travels with the wind, with faster air along the top.
+      vec3 driftLayer(vec3 color,vec3 ray,float path,float forward,float evening){
+        const vec4 layer=vec4(${inversion.map(n=>n.toFixed(3)).join(',')});
+        float y0=origin.y-layer.x;
+        float slope=abs(ray.y)<.00001 ? .00001 : ray.y;
+        vec2 crossings=(vec2(-layer.y,layer.y)-y0)/slope;
+        float start=max(24.,min(crossings.x,crossings.y));
+        float reach=layer.z*4.3;
+        float end=min(min(path,reach),max(crossings.x,crossings.y));
+        if(end<=start)return color;
+        const int count=${air.mobile?'7':'12'};
+        float stride=(end-start)/float(count);
+        float lod=clamp(log2(stride*6.8/layer.z),.0,2.6);
+        float sum=0.,lit=0.;
+        vec2 crosswind=vec2(-valleyWind.y,valleyWind.x);
+        for(int i=0;i<count;i++){
+          float dist=start+(float(i)+.5)*stride;
+          vec3 p=origin+ray*dist;
+          float h=(p.y-layer.x)/layer.y;
+          vec2 flow=vec2(dot(p.xz,valleyWind)-valleyDrift*(.18+.027*h),dot(p.xz,crosswind))/layer.z;
+          vec3 coord=vec3(flow*vec2(.29,.54),.32+.186*h);
+          vec2 cell=textureLod(valleyVapour,coord,lod).rg-.5;
+          vec3 eddy=coord*2.71+vec3(cell.g*.21,cell.r*.24,.13*cell.r);
+          vec2 billow=textureLod(valleyVapour,eddy,lod+.23).rg-.5;
+          float fold=textureLod(valleyVapour,eddy*2.17+.31*billow.g,lod+.56).r-.5;
+          float humid=cell.r+.42*cell.g+.57*billow.r+.33*billow.g+.45*fold;
+          float shape=smoothstep(.163,.50,humid-.37*h*h);
+          float edge=(1.-smoothstep(.50,1.,abs(h)))*(1.-smoothstep(.6,1.,dist/reach));
+          float mass=shape*edge*smoothstep(24.,118.,dist);
+          sum+=mass;
+          lit+=mass*clamp(.55+.51*h+.71*billow.g+.47*fold-.30*cell.r,.05,1.);
+        }
+        float top=lit/max(.001,sum);
+        vec3 shade=${air.night?'vec3(.018,.039,.062)':'vec3(.18,.26,.39)'};
+        vec3 sun=${air.night?'vec3(.105,.25,.27)':'mix(vec3(.92,.91,.90),vec3(1.,.52,.26),evening)'};
+        vec3 light=mix(shade,sun*(.83+.52*forward),top);
+        float opacity=1.-exp(-layer.w*sum*stride/layer.y);
+        return mix(color,light,opacity*.69);
+      }
+  `:'';
+
   const viewToWorld={value:new T.Matrix3()},origin={value:new T.Vector3()},centre={value:new T.Vector2()};
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
@@ -236,6 +298,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       uniform mat3 viewToWorld;
       uniform vec3 origin;
       uniform vec2 centre;
+      ${driftLayer}
       // Estimate the sunlit fraction of the air column inside the scene.
       // All samples use the same deck, shear and drift as the visible clouds.
       // Resolve broad penumbrae when far depth has only a few useful bits.
@@ -293,6 +356,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 color=surface*surface;
         float strengthAir=column*${air.night?'.036':'.27'};
         color=color*(1.-strengthAir)+source*source*strengthAir;
+        ${inversion?'color=driftLayer(color,ray,path,forward,evening);':''}
         return sqrt(max(vec3(0.),color));
       }
 `:''}
