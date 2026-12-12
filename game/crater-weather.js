@@ -469,6 +469,19 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     lavaToe*=.47+.52*lee+.28*sunFace+.23*flank;
     gl_FragColor.rgb=mix(gl_FragColor.rgb,lavaToe,wallBelt*(.29+.28*bankSlope));
     gl_FragColor.rgb*=1.+wallBelt*(.85*(roughStone-.48)+.24*crackShade);
+    // Broken lava covers the shallow apron too. Follow the flank in
+    // metres and read the broad steps and loose blocks in separate bands.
+    vec2 fan=mat2(.96,.28,-.28,.96)*wp.xz;
+    vec2 run=vec2(fan.x+.41*wp.y,fan.y+.17*wp.y);
+    vec2 faults=texture2D(fracture,run/vec2(174.,278.)+.079*warp).rg*2.-1.;
+    vec2 stones=texture2D(fracture,fan/vec2(51.,65.)-.057*warp).rg*2.-1.;
+    vec3 slopeN=normalize(normal+vec3(faults.x+.82*stones.x,0.,faults.y+.82*stones.y)*1.8);
+    float facets=dot(slopeN-normal,calderaSun);
+    float gritLight=clamp(.86*(roughStone-.45)+1.2*(cavity-.51)+facets*1.72,-1.65,1.3);
+    float screeMask=rimDistance*(1.-.75*needles)*(1.-.82*veg)*smoothstep(-.1,3.,wp.y-shoreLevel);
+    vec3 baseStone=mix(vec3(.036,.047,.064),vec3(.25,.165,.09),lee*(1.-.64*squallShade));
+    vec3 broken=mix(gl_FragColor.rgb,baseStone,.47)*exp2(gritLight);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,broken,screeMask*.89);
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){

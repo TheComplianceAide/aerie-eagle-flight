@@ -808,6 +808,23 @@ class Water extends Mesh {
         c=pow(max(c,vec3(0.)),vec3(2.2))*(ambient+direct)*(1.+(.32+.42*desert)*relief);
         /* landscape atlas */
         ${region==='lofoten'?`
+        // Diffuse skylight reaches the ribs of the fjord even when the
+        // ridge cuts off the low sun. Read the runnels in two vertical
+        // projections and follow the measured face down to the waterline.
+        vec2 cutX=a/vec2(148.,398.)+.056*warp;
+        vec2 cutZ=b/vec2(148.,398.)-.049*warp;
+        vec2 rockX=texture2D(fracture,cutX).rg*2.-1.;
+        vec2 rockZ=texture2D(fracture,cutZ).rg*2.-1.;
+        vec3 splitFace=vec3(rockZ.x*(1.-axis),mix(rockZ.y,rockX.y,axis),rockX.x*axis);
+        vec3 rockN=normalize(normal+1.73*(splitFace-normal*dot(normal,splitFace)));
+        float raking=dot(rockN-normal,sun)*sunlit;
+        float skySide=rockN.y-normal.y;
+        float lip=clamp(1.67*skySide+2.31*raking+1.95*(fissure-.36),-1.64,1.08);
+        float scarp=smoothstep(.034,.34,1.-normal.y)*smoothstep(4.,81.,wp.y-shoreLevel)*
+                    smoothstep(28.,171.,d)*(1.-smoothstep(4300.,8700.,d));
+        vec3 wetStone=mix(vec3(.55,.68,.86),vec3(1.21,1.08,.89),smoothstep(-.63,.62,lip));
+        vec3 litRock=(c+.012*skyView*vec3(.43,.71,1.))*wetStone*exp2(lip);
+        c=mix(c,litRock,scarp*(1.-.86*snow)*(1.-.53*veg));
         // Block direct light at the fjord wall before adding aerial haze.
         // The shaded slope still sees the whole open sky above the ridge.
         vec3 sunShare=direct/max(ambient+direct,vec3(.001));
@@ -815,7 +832,13 @@ class Water extends Mesh {
         /* lake bank surface */
         /* canopy transmission */
         float dep=1.-exp(-d*(.000032-.000007*temperate));
-        vec3 aerialHaze=haze*mix(vec3(.79,.86,1.0),vec3(1.12,1.01,.88),.5+.5*dot(normalize(wp-cameraPosition),sun));
+        // A long path facing the low sun warms exposed slopes. Shaded
+        // ridges receive mainly blue skylight even on the same bearing.
+        float viewSun=dot(normalize(wp-cameraPosition),sun);
+        float pathGlow=pow(max(0.,viewSun),12.)*sunlit;
+        vec3 pathTint=mix(vec3(.38,.58,.83),vec3(1.19,1.02,.85),pathGlow);
+        vec3 aerialHaze=haze*mix(vec3(.79,.86,1.0),vec3(1.12,1.01,.88),.5+.5*viewSun);
+        aerialHaze*=mix(vec3(1.),pathTint,smoothstep(1150.,9200.,d));
         gl_FragColor=vec4(mix(c,aerialHaze,dep*(.72+.28*skyView)),1.);
         #include <colorspace_fragment>
       }`});

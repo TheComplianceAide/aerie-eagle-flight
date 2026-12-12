@@ -675,6 +675,35 @@
         float contour=clamp(.32+1.23*skyGap+.52*litEdge+.61*dot(normalLeaf-n,sun),.16,2.39);
         ground=mix(ground,(ground*.37+lower*.77*groundGrain)*contour,bedWeight*.96);
       }
+      // Low-angle shelves and scree fans need a plan projection. Projecting
+      // the wall texture onto a gentle slope stretches joints into bands.
+      // Keep it below closed crowns, off beaches and out of snow and water.
+      float openShelf=coverage*protection*smoothstep(.54,.87,n.y)*
+          (1.-smoothstep(.03,.63,max(closure,woody)))*(1.-shore)*
+          (1.-smoothstep(2600.,5400.,d));
+      #ifdef LANDSCAPE_SANDSTONE
+        openShelf*=.62;
+      #endif
+      if(openShelf>.006&&landscapeMineral.z>0.){
+        mat2 strike=mat2(.887,.461,-.461,.887);
+        vec2 bed=strike*p.xz;
+        vec2 bend=vec2(sin(.049*bed.y+.036*p.y),sin(.041*bed.x-.083*p.y));
+        vec2 ledges=(bed+.94*bend+.17*p.y)/vec2(46.,29.);
+        vec2 runs=(bed+4.1*bend.yx+.42*p.y)/vec2(193.,136.);
+        vec4 block=aerieMineralSample(ledges);
+        vec4 stratum=aerieMineralSample(runs);
+        vec2 across=(block.gb*2.-1.)*(1.-2.*mod(floor(ledges),2.));
+        vec2 broad=(stratum.gb*2.-1.)*(1.-2.*mod(floor(runs),2.));
+        vec2 tilt=transpose(strike)*(1.7*across+1.12*broad);
+        vec3 raised=normalize(n+vec3(tilt.x,0.,tilt.y));
+        float sunWall=max(0.,dot(raised,sun))-max(0.,dot(n,sun));
+        float seam=1.-smoothstep(.53,.81,min(block.a,stratum.a));
+        float albedo=clamp((block.r-.475)*2.5+(stratum.r-.475)*1.65,-.92,.81);
+        float light=clamp(sunWall*2.6*exposed+albedo-1.62*seam,-2.6,1.22);
+        vec3 mineral=ground*exp2(light);
+        mineral*=mix(vec3(.62,.76,.96),vec3(1.18,1.06,.89),smoothstep(-.57,.61,light));
+        ground=mix(ground,mineral,openShelf*.90);
+      }
       return ground;
     }
   `;

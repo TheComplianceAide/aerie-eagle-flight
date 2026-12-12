@@ -246,22 +246,40 @@ window.craterRimShore = function(loop){
     const d=Math.min(east-x,x-west),edge=x-west<east-x?lo:hi;
     const f=Math.min(1,d/19);return [x,z+(edge.z-z)*(1-f)*(1-f)];
   }).reverse();
-  // The parent raster is sampled every 19.7 m. Round its blocky
-  // corners inside half a cell. Keep the full Cleetwood survey and the
-  // two splice points intact. Water, contact and bank use this same loop.
+  // The regional shore is traced on 19.7 m cells. Filter in metres along
+  // the contour so short staircase steps don't outweigh long straight runs.
+  // Keep every sample within half a cell of its source segment. Water,
+  // contact and the bank apron all use this same line.
+  const path=[...loop.slice(lo.i+1),...loop.slice(0,hi.i+1)];
+  const length=[0];
+  for(let i=1;i<path.length;i++)
+    length.push(length[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
+  const last=length.at(-1);
+  function at(i,d){
+    if(d<=0)return path[0];
+    if(d>=last)return path.at(-1);
+    while(d<length[i])i--;
+    while(d>=length[i+1])i++;
+    const t=(d-length[i])/(length[i+1]-length[i]);
+    return path[i].map((v,k)=>v+(path[i+1][k]-v)*t);
+  }
   const edge=[];
-  for(let i=0;i<loop.length;i++){
-    if(i===hi.i){edge.push(loop[i],...local);i=lo.i;continue;}
-    const [x,z]=loop[i],a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];
-    if(i===lo.i+1){edge.push(loop[i]);continue;}
-    const da=Math.hypot(a[0]-x,a[1]-z),db=Math.hypot(b[0]-x,b[1]-z);
-    const span=Math.min(17,.46*da,.46*db);
-    if(span<2){edge.push(loop[i]);continue;}
-    for(const t of [0,.25,.5,.75,1]){
-      const l=(1-t)**2*span/da,r=t*t*span/db;
-      edge.push([x+l*(a[0]-x)+r*(b[0]-x),z+l*(a[1]-z)+r*(b[1]-z)]);
+  for(let i=0;i<path.length-1;i++){
+    const span=length[i+1]-length[i],steps=Math.ceil(span/9);
+    for(let j=0;j<steps;j++){
+      const d=length[i]+j*span/steps,[x,z]=at(i,d);
+      let dx=0,dz=0;
+      for(let k=1;k<=6;k++){
+        const a=at(i,d-9*k),b=at(i,d+9*k);
+        dx+=(a[0]+b[0]-2*x)*(7-k)/49;
+        dz+=(a[1]+b[1]-2*z)*(7-k)/49;
+      }
+      const scale=Math.min(1,d/35,(last-d)/35,9.55/Math.max(.001,Math.hypot(dx,dz)));
+      edge.push([x+scale*dx,z+scale*dz]);
     }
   }
+  // Preserve both splice points and the measured Cleetwood section.
+  edge.push(path.at(-1),...local);
   return edge;
 };
 

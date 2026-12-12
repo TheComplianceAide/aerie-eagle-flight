@@ -784,6 +784,31 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           bounceFace+=vec3(.32,.129,.047)*warm*(.65+.35*lip);
           bounceFace+=vec3(.079,.047,.026)*shelter*(1.-bounceHeight)*openSky;
           bounceFace*=mix(vec3(1.),vec3(.72,.77,.84),runs);
+          // Follow the bedding in elevation across the bend. Keep the
+          // scanned wall relief at ridge distance by sampling a broader
+          // set of ledges, in the same orientation as the close face.
+          float shelfY=ledgeZ+.85*(setA.g-.5)+1.7*(setB.r-.5);
+          vec2 sectionX=vec2(wp.z*sign(normal.x)/85.,shelfY/41.);
+          vec2 sectionZ=vec2(-wp.x*sign(normal.z)/85.,shelfY/41.);
+          ${scannedRock?`
+          vec3 faceX=texture(wallRelief,vec3(sectionX,0.)).rgb;
+          vec3 faceZ=texture(wallRelief,vec3(sectionZ,0.)).rgb;
+          `:`
+          vec3 faceX=texture2D(wallRelief,sectionX).rgb;
+          vec3 faceZ=texture2D(wallRelief,sectionZ).rgb;
+          `}
+          float axis=smoothstep(.24,.76,sideMix);
+          vec3 relief=mix(faceX,faceZ,axis);
+          vec3 tangent=vec3(-outward.y,0.,outward.x);
+          vec3 rise=normalize(vec3(0.,1.,0.)-normal*normal.y);
+          vec3 slabN=normalize(normal+5.1*(tangent*(relief.x-.5)+rise*(relief.y-.5)));
+          float skyFace=dot(slabN-normal,vec3(0.,1.,0.));
+          float litFace=dot(slabN-normal,sun)*sunVisibility;
+          float occluded=1.-smoothstep(.47,.94,relief.b);
+          float tilt=clamp(1.37*skyFace+1.14*litFace-1.25*occluded,-1.59,.87);
+          vec3 crossLight=bounceFace*exp2(tilt);
+          crossLight+=vec3(.162,.085,.046)*max(0.,skyFace)*shelter*openSky;
+          bounceFace=mix(bounceFace,crossLight,1.-smoothstep(1500.,4200.,dist));
           lit=mix(lit,bounceFace,wall);
         }
         // Dry, rolling uplands retain pale windblown deposits on the higher
@@ -794,6 +819,16 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float stain=smoothstep(.23,.79,weather+1.6*(oxideStain.r-.53));
         vec3 mesaTint=mix(vec3(.52,.47,.49),vec3(1.12,1.22,1.36),stain);
         lit*=mix(vec3(1.),mesaTint,plateauWeight*.87);
+        // Where the exposed shelf wraps onto the plateau, dip and
+        // erosion interrupt the pale cap at the edge of the cliff.
+        vec2 shelf=mat2(.89,.456,-.456,.89)*wp.xz;
+        vec2 wash=shelf/vec2(94.,49.)+.21*oxideStain.rg;
+        vec4 ledge=texture2D(strata,wash);
+        float slope=ledge.a-texture2D(strata,wash+.048*sun.xz).a;
+        float paleSand=clamp((lum(ledge.rgb)-.41)*1.73+.31*(stain-.5),-.57,.59);
+        float lowLight=clamp(2.94*slope*sunVisibility+paleSand,-.91,.62);
+        float capRock=smoothstep(.42,.93,normal.y)*(1.-smoothstep(1300.,3200.,dist));
+        lit*=exp2(lowLight*capRock);
         color=mix(color,lit,dryReach);
       }
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));

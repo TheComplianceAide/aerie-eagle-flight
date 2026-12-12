@@ -349,6 +349,9 @@
           vec3 foliage=pigmentTip*(diffuseLeaf+sunlightLeaf);
           vec3 crown=land*(vec3(1.)-vec3(.63,.57,.47)*obscured+vec3(2.1,1.42,.73)*gapLight);
           land=mix(crown,foliage,.47*(1.-smoothstep(2200.,6700.,d)));
+          float lateral=smoothstep(.18,.81,exposure)*(.23+.77*aperture);
+          vec3 shade=mix(vec3(.52,.66,.78),vec3(1.20,1.07,.88),lateral);
+          land*=mix(vec3(1.),shade,.79*(1.-.76*obscured));
           gl_FragColor=vec4(mix(land,landscapeAir,1.-exp(-d*.000026)),1.);
           #include <colorspace_fragment>
         }`

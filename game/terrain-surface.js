@@ -284,7 +284,7 @@
         vec3 tint=mix(vec3(.79,.87,1.),vec3(1.19,1.02,.79),warmth);
         float strataLight=clamp(.77+.74*vein-.42*fissure+.72*sheet.a,.49,1.64);
         base*=mix(vec3(1.),tint*strataLight,summit*mask.x);
-        alpha*=1.-.26*summit*mask.x;`:''}
+        alpha*=1.-.93*summit*mask.x;`:''}
         ${region==='labrador'?`
         // Low hummocks and dry lichen share the underlying heath, including
         // the shadow of each surrounding spruce. Retain the gravel at water.

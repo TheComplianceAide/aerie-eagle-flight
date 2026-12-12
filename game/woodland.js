@@ -567,6 +567,15 @@ window.aerieWoodland=(()=>{
           branchLight+=beam*vec3(.028,.033,.014)*sunCap*transmission*albedo*openSun;
           // The edge of a shaded clump returns cool scattered sky.
           branchLight+=landscapeSky*vec3(.010,.017,.025)*needle*aperture*viewSky*outside;
+          // A broad crown scatters light into its neighbours. Keep bright
+          // shoulders and cool gaps distinct when several sprays share a
+          // pixel. Preserve the warm colour of senescent leaves in the notch.
+          float leafBeamFraction=clamp(sunCap*openSun*(.29+.71*transmission),0.,1.);
+          float sumLeaf=dot(branchLight,vec3(.24,.61,.15));
+          vec3 canopyShade=mix(vec3(.46,.63,.79),vec3(1.18,1.03,.84),leafBeamFraction);
+          vec3 scattered=branchLight*canopyShade/(1.+1.38*sumLeaf);
+          scattered+=landscapeSky*vec3(.005,.013,.016)*upperLobe*(1.-leafBeamFraction);
+          branchLight=mix(branchLight,scattered,${world.region==='dixville'?'.43':'.83'});
           color=mix(color,branchLight,aerial*.90);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
