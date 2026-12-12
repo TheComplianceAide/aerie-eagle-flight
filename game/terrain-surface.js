@@ -527,6 +527,33 @@
         vec3 bedLight=leanSoil*mix(.76,1.27,leafHeight);
         surface*=mix(vec3(1.),bedLight,.85*rootZone);
         alpha+=alpha*(1.-alpha)*rootZone*.57;
+        ${region==='canyon'?`
+        // Sandstone beds dip across one another. Trace them through the
+        // bank in world metres so that the lines stay on the same ledge.
+        float dip=.167*bench.x-.11*bench.y+1.32*sin(.089*bench.x+.04*bench.y);
+        float heightBand=wp.y+.041*bench.y+.49*(pasture.a-.48);
+        float roll=sin(1.13*heightBand+.39*dip);
+        float beds=heightBand+.46*roll+dip+.11*(joint.a-.53);
+        float bedWidth=max(.001,fwidth(beds));
+        float band=cos(6.13*beds+.68*sin(2.71*beds));
+        float lamina=cos(17.91*beds+band*.7)*(1.-smoothstep(.048,.155,bedWidth));
+        float rib=band*(1.-smoothstep(.16,.55,bedWidth));
+        float exposedBand=smoothstep(.14,.89,roll+.32*(bedPhoto.a-.5)+.23*rib);
+        float calcite=smoothstep(.63,.92,rib+.26*(chips.a-.5));
+        float undercut=smoothstep(.24,.86,roll)*smoothstep(.14,.91,-rib);
+        float rust=smoothstep(.21,.74,.47*rock.a+.42*pasture.a-.27*roll);
+        vec3 oxide=mix(vec3(.44,.174,.092),vec3(.79,.412,.197),rust);
+        vec3 buff=mix(vec3(.81,.50,.267),vec3(.95,.692,.37),fines);
+        vec3 stoneAlbedo=mix(oxide,buff,.85*exposedBand+.14*calcite);
+        float ridges=(1.+.195*rib+.09*lamina)*(1.-.39*undercut);
+        float pits=mix(.62,1.19,fissures)*mix(.53,1.07,1.-crack);
+        float abrasion=clamp(-.06+.36*rockDetail+.29*grains+.23*strata+.42*chip.a,.48,1.35);
+        vec3 reflectedLight=vec3(.50,.206,.094)*sky*(.67+.33*localLight);
+        vec3 irradiated=stoneAlbedo*(fieldSky+fieldSun+reflectedLight);
+        irradiated/=1.+1.26*max(0.,irradiated.r-.59);
+        vec3 ledgeLight=irradiated*ridges*pits*abrasion;
+        surface=mix(surface,ledgeLight,broad*(1.-mask.y)*(1.-.74*mask.z)*.83);
+        `:''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
