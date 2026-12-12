@@ -251,25 +251,43 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float reach=layer.z*4.3;
         float end=min(min(path,reach),max(crossings.x,crossings.y));
         if(end<=start)return color;
-        const int count=${air.mobile?'7':'12'};
-        float stride=(end-start)/float(count);
-        float lod=clamp(log2(stride*6.8/layer.z),.0,2.6);
+        // Fixed radial shells. The old end-dependent spacing swept every
+        // sample across the valley as soon as the ray touched the cloud top.
+        // Only the weights of boundary shells depend on terrain depth.
+        const int count=${air.mobile?'9':'15'};
         float sum=0.,lit=0.;
         vec2 crosswind=vec2(-valleyWind.y,valleyWind.x);
+        vec3 rate=vec3(.29*dot(ray.xz,valleyWind)/layer.z,
+                       .54*dot(ray.xz,crosswind)/layer.z,.186*ray.y/layer.y);
+        float footprint=max(.0001,64.*length(rate));
+        float left=24.;
         for(int i=0;i<count;i++){
-          float dist=start+(float(i)+.5)*stride;
+          float f=float(i+1)/float(count);
+          float right=24.+(reach-24.)*f*(.32+.68*f);
+          float dist=.5*(left+right);
+          float stride=right-left;
+          float covered=min(end,right)-max(start,left);
+          left=right;
+          if(covered<=0.)continue;
+          // The volume is 64 texels per period. Filter each octave at its
+          // own wavelength and retain the coarse humidity field at range.
+          float lod=log2(max(1.,footprint*stride*.285));
           vec3 p=origin+ray*dist;
           float h=(p.y-layer.x)/layer.y;
           vec2 flow=vec2(dot(p.xz,valleyWind)-valleyDrift*(.18+.027*h),dot(p.xz,crosswind))/layer.z;
           vec3 coord=vec3(flow*vec2(.29,.54),.32+.186*h);
           vec2 cell=textureLod(valleyVapour,coord,lod).rg-.5;
           vec3 eddy=coord*2.71+vec3(cell.g*.21,cell.r*.24,.13*cell.r);
-          vec2 billow=textureLod(valleyVapour,eddy,lod+.23).rg-.5;
-          float fold=textureLod(valleyVapour,eddy*2.17+.31*billow.g,lod+.56).r-.5;
+          vec2 billow=textureLod(valleyVapour,eddy,lod+1.44).rg-.5;
+          float fold=textureLod(valleyVapour,eddy*2.17+.21*billow.g,lod+2.56).r-.5;
           float humid=cell.r+.42*cell.g+.57*billow.r+.33*billow.g+.45*fold;
-          float shape=smoothstep(.163,.50,humid-.37*h*h);
+          // Eddies raise and lower the condensation boundary locally.
+          // The outer envelope still vanishes at both clipping planes.
+          float core=h+.49*cell.g-.32*billow.r;
+          float shape=smoothstep(.133,.428,humid-.52*core*core);
+          float ragged=smoothstep(-.19,.19,billow.r+fold*.81+.34*cell.g);
           float edge=(1.-smoothstep(.50,1.,abs(h)))*(1.-smoothstep(.6,1.,dist/reach));
-          float mass=shape*edge*smoothstep(24.,118.,dist);
+          float mass=covered*shape*edge*(.40+.94*ragged)*smoothstep(24.,118.,dist);
           sum+=mass;
           lit+=mass*clamp(.55+.51*h+.71*billow.g+.47*fold-.30*cell.r,.05,1.);
         }
@@ -277,8 +295,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 shade=${air.night?'vec3(.018,.039,.062)':'vec3(.18,.26,.39)'};
         vec3 sun=${air.night?'vec3(.105,.25,.27)':'mix(vec3(.92,.91,.90),vec3(1.,.52,.26),evening)'};
         vec3 light=mix(shade,sun*(.83+.52*forward),top);
-        float opacity=1.-exp(-layer.w*sum*stride/layer.y);
-        return mix(color,light,opacity*.69);
+        float opacity=1.-exp(-.61*layer.w*sum/layer.y);
+        return mix(color,light,opacity*.54);
       }
   `:'';
 

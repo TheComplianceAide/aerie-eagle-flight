@@ -145,7 +145,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       sweep.xz-=valleyWind*145.;
       // Across a shell the footprint is angular. Filter the small lobes
       // over this footprint and let their contribution fall with distance.
-      float cellMip=clamp(lod-.51,0.,3.5);
+      // Cells repeat over 2.56 km rather than the 7.1 km humidity field.
+      // A finer outline repeats 2.78 times per cell in both light passes.
+      float cellMip=clamp(log2(stride*64./(2560.*bankScale))-.73,0.,4.);
       // Sampling horizontal planes projects repeated stripes near the
       // horizon. Use spherical shells around the eye instead. A geometric
       // progression gives each ray the same count inside the layer.
@@ -176,9 +178,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec3 cell=(start+h*sweep)/(2560.*vec3(bankScale,1.,bankScale))+.085*vec3(detail,field,curl);
         float dome=textureLod(valleyVapour,cell,cellMip).g;
         vec3 fringe=cell.yzx*2.78+vec3(.14*curl,.03*field,.09*detail);
-        float bead=textureLod(valleyVapour,fringe,cellMip+.34).g;
+        float bead=textureLod(valleyVapour,fringe,cellMip+1.47).g;
         vec3 lace=cell.zxy*8.74+fringe*.54;
-        float level=clamp(log2(along*${mobile?'.00117':'.00072'}),.56,3.4);
+        float level=clamp(max(cellMip+1.25,log2(along*${mobile?'.00117':'.00072'})),.56,4.6);
         vec2 fold=textureLod(valleyVapour,lace,level).rg-.5;
         vec3 smallCell=lace.yzx*2.37+vec3(fold.x,fold.y,-fold.x)*.32;
         float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
@@ -200,7 +202,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec3 sunStep=valleySun/vec3(bankScale,1.,bankScale);
         vec3 probeCell=cell+.038*sunStep;
         float domeSun=textureLod(valleyVapour,probeCell,cellMip).g;
-        float beadSun=textureLod(valleyVapour,fringe+.106*sunStep.yzx,cellMip+.34).g;
+        float beadSun=textureLod(valleyVapour,fringe+.106*sunStep.yzx,cellMip+1.47).g;
         vec2 litFold=textureLod(valleyVapour,lace+sunStep.zxy*.149,level).rg-.5;
         float rimShape=.37*(domeSun-.50)+.20*(beadSun-.50)+dot(litFold,vec2(.066,.136));
         float shade=max(0.,lip+humidityBias+.21*(fine-.5)-.51-profile.x+rimShape);

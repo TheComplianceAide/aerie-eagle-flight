@@ -63,7 +63,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     for(let k=0;k<tiers;k++){
       const h=(k+.25*rnd())/tiers,y=y0+(1-y0)*h;
       const spread=pine?(1.02-.7*h)*(.7+.3*Math.sin(Math.PI*(h+.03))):Math.pow(1-h,.73);
-      const count=pine?5:5+((k+variant)%2);
+      const count=pine?6:6+((k+variant)%2);
       const az=k*2.39996+rnd()*.47;
       for(let j=0;j<count;j++){
         const a=az+(j+(rnd()-.5)*.42)*tau/count,r=spread*(.65+.44*rnd());
@@ -86,9 +86,9 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
           const end=last?tip.clone().addScaledVector(d,.15*r):base.clone().addScaledVector(outward,length);
           // Older, hanging side shoots flank an upturned terminal bud.
           end.y+=length*(last?.038+.057*h:-.102+.097*rnd()+.055*h);
-          const tilted=vec(across.x,sign*(last?.19:.17+.29*rnd()),across.z);
+          const tilted=vec(across.x,sign*(last?.28:.25+.41*rnd()),across.z);
           const tile=pine&&(tuft+j)%3===0?1:0;
-          spray(base,end,tilted,length*(.33+.13*rnd()),length*(.032+.035*rnd()),tile,.76+.18*h+.09*rnd(),.027);
+          spray(base,end,tilted,length*(.24+.14*rnd()),length*(.064+.075*rnd()),tile,.76+.18*h+.09*rnd(),.027);
         }
       }
     }
@@ -111,15 +111,22 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
         const tile=brush?(k%2?5:11):autumn?(j%3?4:3):j%3?2:3;
         const width=(brush?.095:.13)+.085*rnd(),shade=.68+.27*rnd();
         const subRoot=fork.clone().lerp(twig,.46);
-        // Roll the two fans off opposite sides of a leader. Vary the
-        // droop along the bough without changing its seed or triangle count.
+        // The terminal cluster grows from the twig. A smaller fan grows
+        // from its base with the petioles facing up into the crown.
         const roll=Math.sin(ang*4.3+variant)*.44,hand=k%2?1:-1;
         const top=across.clone();top.y=roll;
-        spray(subRoot,tip,top,width,brush?.027:.068,tile,shade,.055);
+        spray(twig,tip,top,width*.82,brush?.022:.064,tile,shade,.055);
+        if(!brush){
+          const bud=twig.clone().addScaledVector(across,-hand*width*1.16);
+          bud.y+=.028+.022*roll;
+          const normal=dir(ang+Math.PI/2-hand*.79);
+          normal.y=-hand*.47+.26*roll;
+          spray(subRoot,bud,normal,width*.74,.068,tile,shade*.89,.043);
+        }
         const outside=tip.clone().addScaledVector(across,hand*width*.96);
-        outside.y-=.118+.052*roll;
+        outside.y-=.089+.041*roll;
         const underside=vec(.63*across.x,-hand*.68+.28*roll,.63*across.z);
-        spray(twig,outside,underside,width*.88,brush?.018:.039,tile,shade*.91,.06);
+        spray(twig,outside,underside,width*.72,brush?.018:.062,tile,shade*.91,.06);
       }
     }
   }

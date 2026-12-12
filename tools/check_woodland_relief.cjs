@@ -451,3 +451,32 @@ test('spray tilt follows the crown radius while twig ends follow the measured he
     }
   }
 });
+
+test('terminal and side clusters grow from the actual hardwood twig in both seasons',()=>{
+  require('../game/approach-botany.js');
+  for(const autumn of [false,true])for(const form of ['broad','shrub'])for(let id=0;id<3;id++){
+    const g=makeApproachSpecimen(T,form,id,autumn);
+    const {position,organ}=g.attributes;
+    const point=i=>new T.Vector3().fromBufferAttribute(position,i);
+    let twigs=0;
+    for(let i=0;i<position.count;){
+      if(organ.getX(i)===12){i++;continue;}
+      // The four-sided twig ends in two rings of five vertices each.
+      const a=point(i-10).lerp(point(i-8),.5),b=point(i-5).lerp(point(i-3),.5);
+      const twig=new T.Line3(a,b);
+      const axes=[];
+      do {
+        const root=point(i+1),tip=point(i+7);
+        assert.ok(twig.closestPointToPoint(root,true,new T.Vector3()).distanceTo(root)<1e-5);
+        assert.ok(root.distanceTo(tip)>.05);
+        axes.push(tip.sub(root).normalize());
+        i+=9;
+      }while(i<position.count&&organ.getX(i)!==12);
+      assert.equal(axes.length,form==='broad'?3:2);
+      assert.ok(axes.some(axis=>axis.dot(axes[0])<.99));
+      twigs++;
+    }
+    assert.ok(twigs>=40);
+    g.dispose();
+  }
+});

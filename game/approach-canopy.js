@@ -49,7 +49,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         // Pair short side sprays along the twig. Integrate the narrow
         // gaps before a pixel becomes wider than a spray.
         vec2 twigUV=plantUV-vec2(.5,0.);
-        float pitch=9.*twigUV.y-4.1*abs(twigUV.x)+.32*twigUV.x;
+        float pitch=8.*twigUV.y-3.6*abs(twigUV.x)+.36*twigUV.x+.15*sin(14.*twigUV.y);
         float span=fwidth(pitch);
         float comb=1.-abs(2.*fract(pitch)-1.);
         float aperture=1.;
@@ -70,9 +70,34 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           cut+=.54*smoothstep(.66,1.21,dot(tip,tip))+.085;
         }
         float frond=(1.-smoothstep(.17,.72,span))*(1.-step(1.5,id));
-        float rim=smoothstep(.055,.42,abs(twigUV.x));
-        float fork=smoothstep(.53,.97,comb);
-        cut+=.83*frond*rim*fork;
+        float fork=1.-smoothstep(.27,.86,comb);
+        // There is a woody midrib down each fan, and each lateral shoot
+        // tapers to an irregular tip. Filter the spaces before they reach
+        // pixel size so the gaps stay attached to their own branch.
+        float taper=1.-smoothstep(.55,1.,plantUV.y);
+        float side=abs(twigUV.x)*2.;
+        float extent=.17+.71*taper+.14*sin(pitch*2.51+pigment.x);
+        float flanks=smoothstep(.02,.24,side);
+        float pine=1.-step(1.5,id);
+        float prong=.11+(.66+.28*taper)*(.49+.48*comb);
+        float fade=1.-smoothstep(.26,1.,span);
+        float tipEdge=min(prong,extent);
+        cut+=pine*(.19*flanks+.93*fade*smoothstep(tipEdge-.18,tipEdge+.09,side));
+        // Preserve holes between the photographed leaf clusters in the
+        // near crown. At range the atlas mip chain carries their coverage.
+        float blade=(1.-smoothstep(.012,.066,max(fwidth(plantUV.x),fwidth(plantUV.y))))*
+                     step(1.5,id)*(1.-step(4.5,id));
+        vec2 shootUV=plantUV*vec2(2.9,3.85)+vec2(.38*plantUV.y+pigment.x,.45*side);
+        vec2 replica=(tile+.025+.95*fract(shootUV))*.25;
+        vec4 leaves=vec4(1.);
+        #if __VERSION__ >= 300
+          vec2 dx=dFdx(shootUV),dy=dFdy(shootUV);
+          if(blade>0.)leaves=textureGrad(plantAtlas,replica,.2375*dx,.2375*dy);
+        #else
+          leaves=texture2D(plantAtlas,replica);
+        #endif
+        float gap=1.-smoothstep(.0,.65,leaves.a);
+        cut+=blade*gap*(.48+.53*side);
         if(alpha<cut)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
         float l=dot(albedo,vec3(.25,.61,.14));
@@ -89,7 +114,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float shell=clamp(.74*shoot.x+.41*shoot.y,0.,1.);
         if(needles>.5){
           float value=dot(albedo,vec3(.22,.65,.13));
-          vec3 cool=mix(vec3(.59,.90,.86),vec3(.85,1.02,.78),shell);
+          vec3 cool=mix(vec3(.56,.76,.71),vec3(.87,.98,.62),shell);
           albedo=mix(albedo,value*cool,.83);
         }
         float rawDot=dot(normalize(leafNormal),landscapeSun);
@@ -120,6 +145,10 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light+=beam*vec3(.45,.43,.21)*openTip*tip*(.24+.76*sunSide+.48*back);
           float vein=clamp(.61+1.17*y-.57*fork*edge+.25*tip,.39,1.35);
           light*=mix(1.,vein,frond);
+          float collar=smoothstep(.0,.55,side);
+          float slope=.45+.55*smoothstep(-.18,.92,rawDot);
+          light*=mix(.69,1.32,collar*slope);
+          light+=vec3(.35,.29,.10)*collar*slope*tips*beam;
           // The crown sees skylight through the upper whorls and only
           // diffuse ground reflection on the lower, hanging shoots.
           float tierLight=.24+.43*tip+.33*openTip;
@@ -138,6 +167,17 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           float endLeaf=smoothstep(.15,.88,plantUV.y);
           float mantle=smoothstep(.34,.95,shell);
           float faceLight=.5+.5*rawDot;
+          // Darken recessed axils. Transmitted light picks out thin tips
+          // on the far side of the crown, without lifting the woody core.
+          float outside=smoothstep(.31,.96,shell);
+          float sunWash=smoothstep(-.2,.91,rawDot);
+          float veins=.5+.5*smoothstep(.14,.68,y);
+          light*=.48+.46*outside+.32*sunWash;
+          light+=vec3(1.13,.91,.38)*beam*outside*veins*back*endLeaf;
+          vec3 smallLeaf=leaves.rgb/max(.03,leaves.a);
+          float inner=dot(smallLeaf,vec3(.24,.63,.13));
+          float vein=mix(.72,clamp(.55+1.21*inner,.65,1.42),leaves.a);
+          light*=mix(1.,vein,blade);
           float tissue=clamp(.25+.71*y+.20*endLeaf+.18*margin,0.,1.);
           float scatter=mantle*(.22+.78*plantInfo.w)*tissue;
           light*=.56+.39*faceLight+.29*endLeaf+.24*margin;
