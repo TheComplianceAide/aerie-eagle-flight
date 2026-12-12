@@ -807,14 +807,21 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         // strata around the next bend may only see blue sky.
         if(wall>.01){
           vec2 outward=normal.xz/max(.01,length(normal.xz));
-          float bounceHeight=0.;
+          float bounceHeight=0.,bankAngle=0.;
+          vec3 bankLight=vec3(.0);
           for(int i=0;i<5;i++){
             float range=92.+83.*float(i)+36.*float(i*i);
             vec2 point=wp.xz+range*outward;
             vec2 ridge=textureLod(terrainField,vec2(point.x,-point.y)/6400.+.5,0.).rg;
             float high=dot(ridge,vec2(1020.,3.984375))-250.-wp.y;
             float angle=smoothstep(-.04,.44,high/range);
-            bounceHeight+=angle*(1.-bounceHeight);
+            float arc=angle*(1.-bounceHeight);
+            vec2 opposite=vec2(point.x,-point.y)/6400.+.5;
+            float rim=min(min(opposite.x,opposite.y),min(1.-opposite.x,1.-opposite.y));
+            float view=arc*smoothstep(.0,.04,rim);
+            bankLight+=view*textureLod(bankRadiance,opposite,3.7).rgb;
+            bankAngle+=view;
+            bounceHeight+=arc;
           }
           float facing=smoothstep(-.35,.86,-dot(outward,sun.xz));
           float warm=shelter*bounceHeight*facing;
@@ -853,6 +860,33 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           vec3 crossLight=bounceFace*exp2(tilt);
           crossLight+=vec3(.162,.085,.046)*max(0.,skyFace)*shelter*openSky;
           bounceFace=mix(bounceFace,crossLight,1.-smoothstep(1500.,4200.,dist));
+          // Weight the opposite bank by its visible angle. Use the same
+          // reflected colour as the river, filtered over a broad patch of
+          // sandstone. Shelves see more of the sky, the recesses below
+          // them receive the red return from the sunlit bank.
+          vec3 returnLight=bankLight/max(.001,bankAngle);
+          float horizon=smoothstep(.04,.59,bankAngle);
+          float exposure=smoothstep(.06,.63,lum(returnLight))*horizon;
+          float cutFace=clamp(.18+.49*lip+.24*hard+.21*skyFace,.02,1.);
+          float reliefShadow=clamp(.41+.79*cutFace-.29*occluded,.19,1.16);
+          vec3 reflected=returnLight*vec3(.84,.58,.34)*(.23+.77*exposure);
+          vec3 openFace=vec3(.124,.091,.071)*(.63+.37*openSky);
+          vec3 skylightFace=vec3(.14,.16,.19)*max(0.,skyFace+.2)*(1.-.57*horizon);
+          vec3 incidentLight=(reflected+openFace+skylightFace)*reliefShadow;
+          float absorb=(1.-.67*runs)*(.63+.49*pale);
+          float hidden=shelter*(1.-smoothstep(.20,.55,lum(bounceFace)));
+          bounceFace+=incidentLight*absorb*hidden;
+          // Close the gaps left by a thin ledge that falls between the
+          // ridge samples. Keep indirect light in the blue shade too.
+          vec3 dust=vec3(.245,.122,.061)*(.37+.63*openSky);
+          vec3 ferric=mix(vec3(.36,.19,.106),vec3(.66,.405,.242),cutFace);
+          float dryGroove=clamp(.41+.76*pale+.35*lip-.47*runs,.23,1.26);
+          vec3 bedTint=ferric*dryGroove+skylightFace*.63;
+          float skyDoor=smoothstep(.04,.74,slabN.y+.25);
+          vec3 canyonLight=bedTint*(.54+.55*skyDoor+.37*exposure)+.52*reflected+dust;
+          float retained=1.-smoothstep(.24,.72,lum(bounceFace));
+          bounceFace=mix(bounceFace,max(bounceFace,canyonLight),shelter*retained*.76);
+          bounceFace*=mix(vec3(1.),vec3(.86,.95,1.06),smoothstep(.37,.94,bounceFace.r));
           lit=mix(lit,bounceFace,wall);
         }
         // Dry, rolling uplands retain pale windblown deposits on the higher
@@ -873,6 +907,30 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float lowLight=clamp(2.94*slope*sunVisibility+paleSand,-.91,.62);
         float capRock=smoothstep(.42,.93,normal.y)*(1.-smoothstep(1300.,3200.,dist));
         lit*=exp2(lowLight*capRock);
+        // Trace wind-worn shelves across the rim. Project into the
+        // bedding plane, then light each step from the neighbouring scan
+        // sample on its sunward side. Leave mapped scrub and the river alone.
+        float shelfMask=capRock*smoothstep(141.,248.,wp.y)*
+            (1.-smoothstep(.015,.092,aerial.g-aerial.r));
+        if(shelfMask>.005){
+          vec2 grainDir=mat2(.89,.456,-.456,.89)*sun.xz;
+          vec2 foot=shelf+vec2(3.4,-.98)*wp.y;
+          vec2 layerUV=foot/vec2(134.,37.)+.24*(oxideStain.gb-.5);
+          vec4 crossSection=texture2D(strata,layerUV);
+          vec4 lipSample=texture2D(strata,layerUV+.92*grainDir/vec2(134.,37.));
+          float band=.44*lum(crossSection.rgb)+.56*crossSection.a;
+          float upper=.44*lum(lipSample.rgb)+.56*lipSample.a;
+          float flake=smoothstep(.24,.72,band);
+          float worn=smoothstep(.14,.73,lum(oxideStain)+.55*(band-.43));
+          vec3 ferric=vec3(.57,.49,.51);
+          vec3 paleBed=vec3(1.01,1.11,1.28);
+          vec3 tone=mix(ferric,paleBed,worn);
+          float rake=clamp((band-upper)*3.1,-.91,.68)*sunVisibility;
+          vec3 plate=lit*tone*exp2(rake+.71*(flake-.68));
+          float film=smoothstep(.42,.95,plate.r);
+          plate=mix(plate,vec3(lum(plate))*vec3(1.19,1.03,.89),.41*film);
+          lit=mix(lit,plate,.87*shelfMask);
+        }
         color=mix(color,lit,dryReach);
       }
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));

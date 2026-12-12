@@ -100,3 +100,19 @@ for(const touch of [false,true])test('short spruce follow the survey outside res
   const perHectare=stand.length*10000/(162*192-47*116);
   assert.ok(perHectare>(touch?75:170),perHectare);
 });
+
+for(const touch of [false,true])test('boreal gaps survive infill at flight scale on '+(touch?'touch':'desktop'),()=>{
+  // A constant survey return isolates the placement model. Compare equally
+  // sized groups of plots, so a single empty corner cannot pass this check.
+  const plots=new Array(64).fill(0);
+  const world={region:'labrador',height:()=>76,waterLevel:61};
+  const short={heightAt:()=>7,closureAt:()=>.83};
+  addStandInterior(world,short,320,0,320,touch,[],(x,y,z)=>{
+    assert.ok(x>=320&&x<640&&z>=0&&z<320);
+    plots[Math.floor((x-320)/40)+8*Math.floor(z/40)]++;
+  });
+  plots.sort((a,b)=>a-b);
+  const stems=list=>list.reduce((a,b)=>a+b,0);
+  assert.ok(stems(plots.slice(0,8))<.60*stems(plots.slice(-8)));
+  assert.ok(plots[32]>=(touch?14:36));
+});

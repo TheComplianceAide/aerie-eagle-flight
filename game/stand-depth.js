@@ -8,7 +8,7 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
   // Confine the extra stems to mapped forest. Keep clearings, roads, peat,
   // water and buildings open, using the same exclusions as the wider grid.
   const boreal=world.region==='labrador';
-  const pitch=boreal?(touch?10:6):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
+  const pitch=boreal?(touch?8:5):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
   const key=(i,j)=>i+','+j;
   function add(x,z){
     const cell=key(Math.floor(x/spacing),Math.floor(z/spacing));
@@ -37,9 +37,15 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
       // Wind-exposed ground has isolated clumps below survey resolution.
       const low=observed<4||closure<.20;
       if(low&&!boreal)continue;
+      // Keep groups of short spruce around sheltered patches. The two
+      // fine scales follow the same terrain even across a block boundary.
       const community=.5+.26*Math.sin(.019*x+.013*z)+.16*Math.sin(.047*z-.025*x);
+      if(boreal){
+        const shelter=community+.23*Math.sin(.18*x-.12*z)+.14*Math.cos(.27*z+.11*x);
+        if(shelter<.22&&noise(i,j,608)>.19)continue;
+      }
       if(low){
-        if(community<.44||noise(i,j,103)>.84*community||cover.zone(x,z).cover<.68)continue;
+        if(community<.39||noise(i,j,103)>.99*community||cover.zone(x,z).cover<.68)continue;
       }else if(noise(i,j,103)>.35+.49*closure+.24*community)continue;
       const needle=noise(i,j,163)<needleShare;
       // Keep tall stands near their survey height. Shorter seedlings
@@ -47,7 +53,7 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
       const sapling=boreal&&needle&&noise(i,j,277)<.19+.47*(1.-community);
       const h=low?2.1+2.8*noise(i,j,41):Math.min(49,observed)*(sapling?.62+.34*noise(i,j,41):.67+.45*noise(i,j,41));
       const width=h*(sapling?.52+.21*noise(i,j,137):needle?.40+.16*noise(i,j,119):.63+.25*noise(i,j,119));
-      if(crowded(x,z,Math.max(sapling?2.6:3.4,Math.min(11,width*.53))))continue;
+      if(crowded(x,z,Math.max(sapling?2.2:boreal?2.9:3.4,Math.min(11,width*.53))))continue;
       const y=base(x,z);
       if(!Number.isFinite(y)||world.habitat?.wet(x,z,y)||world.openRoadAt?.(x,z,2.2)||
         y<(world.waterLevel??-Infinity)+.65||Number.isFinite(world.channelWater?.(x,z))||
