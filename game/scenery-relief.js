@@ -125,10 +125,14 @@ window.aerieSceneryRelief=(()=>{
   // Open-water scattering tints in linear light. Shallow margins retain
   // their own bottom colour, foam and shoreline reflections.
   const inland={
+    alaska:'vec3(.018,.067,.073)',
+    swiss:'vec3(.006,.090,.092)',
+    crater:'vec3(.003,.016,.052)',
     surry:'vec3(.012,.021,.016)',
     moosehead:'vec3(.008,.024,.023)',
     winnipesaukee:'vec3(.007,.027,.036)'
   };
+  const hasGlacialSilt=id=>id==='alaska'||id==='swiss';
   const makeWindSource=id=>`
     float surfaceNoise(vec2 p){
       vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -484,14 +488,29 @@ window.aerieSceneryRelief=(()=>{
       float gustFront=smoothstep(.24,.74,.64*rippleField+.36*lanes);
       float diffuseSky=mix(1.,.26,gustFront);
       vec3 tint=${inland[id]}*(.59+.70*reach+.29*light);
+      ${hasGlacialSilt(id)?`
+      // Suspended glacial flour scatters light back through the surface.
+      // Anchor the larger plumes to the basin, independently of the wind.
+      vec2 bed=position*vec2(.0023,.0034);
+      float basin=surfaceNoise(bed);
+      float eddy=surfaceNoise(bed*2.7+vec2(1.7,-1.1)*basin);
+      float plume=smoothstep(.19,.81,basin*.65+eddy*.35);
+      vec3 sediment=${id==='alaska'?'vec3(.159,.231,.210)':'vec3(.036,.253,.218)'};
+      tint=mix(tint,sediment*(.42+.52*light+.19*reach),(.16+.81*plume)*(1.-.53*land));`:''}
       vec3 reflection=mirror*mix(vec3(.75,.79,.82),vec3(.77,.84,.87),land);
       float escape=mix(diffuseSky,.94,land);
       vec3 inlandLight=mix(tint,reflection,skyShare*escape);
       float sunFacet=solar*(.23+1.48*max(.0,highlight+.25*windward));
       inlandLight+=hue*light*(1.-land)*sunFacet;
-      inlandLight*=clamp(1.+.42*windward+.15*crest+.68*(lanes-.50)+1.21*chop,.38,1.84);
+      ${hasGlacialSilt(id)?`// Glacial silt softens the dark troughs. Resolve the smaller
+      // crosswind ripples separately to break up long streaks of sky.
+      vec2 crossSea=mat2(.82,.57,-.57,.82)*advect*vec2(.11,.34)+vec2(breakup,yaw);
+      float detail=length(vec2(length(dFdx(crossSea)),length(dFdy(crossSea))));
+      float ruffle=(surfaceNoise(crossSea)-.5)*(1.-smoothstep(.32,.85,detail));
+      inlandLight*=clamp(1.+.19*windward+.08*crest+.17*(lanes-.50)+.46*chop+.51*ruffle,.61,1.50);`:
+      `inlandLight*=clamp(1.+.42*windward+.15*crest+.68*(lanes-.50)+1.21*chop,.38,1.84);`}
       vec3 margin=mix(surface,broken,breeze);
-      return mix(margin,inlandLight,reachMask*leeWater*.94);`:`return mix(surface,broken,breeze);`}
+      return mix(margin,inlandLight,reachMask*leeWater*${hasGlacialSilt(id)?'.86':'.94'});`:`return mix(surface,broken,breeze);`}
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];

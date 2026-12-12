@@ -760,6 +760,39 @@
           gravelLight=mix(gravelLight,gravelLight*vec3(.29,.41,.48)+waterSky,brine);
           surface=mix(surface,gravelLight,.65*washShare*(1.-moon));
         }
+        ${region==='swiss'||region==='alaska'?`
+        // Glacial till grades from pale rock flour in the hollows to
+        // coarse, dry cobbles on the old beach ridges. Trace the bars
+        // along contours, following the original survey down to the lake.
+        {
+          float fan=mask.y*(1.-mask.z)*smoothstep(.51,.93,smoothN.y)*broad;
+          vec2 fanUV=(barUV+.26*fold)/vec2(5.9,5.7);
+          vec2 dx=dFdx(fanUV),dy=dFdy(fanUV);
+          float span=max(length(dx),length(dy));
+          float run=rimHeight+.41*(gravel.a-.50)+.65*(pasture.a-.4);
+          float thickness=length(vec2(dFdx(run),dFdy(run)));
+          if(fan>.005){
+            vec4 cobble=textureGrad(shingleMap,fanUV,dx,dy);
+            vec2 lampRay=normalize(lamp+vec2(.001))*max(.013,.87*span);
+            float lift=textureGrad(shingleMap,fanUV+lampRay,dx,dy).a;
+            float toe=textureGrad(shingleMap,fanUV-lampRay,dx,dy).a;
+            float dissolved=1.-smoothstep(.09,.53,thickness);
+            float terrace=.5+.5*dissolved*sin(run*3.1+.93*sin(.62*run));
+            float channel=smoothstep(.21,.64,.38*terrace+.52*pasture.a+.56*(gravel.a-.46));
+            float grit=clamp(.36+.68*lum(chips.rgb)/.44+.64*(chips.a-.53),.53,1.49);
+            vec3 dust=mix(vec3(.34,.27,.17),vec3(.88,.76,.49),gravel.a)*grit;
+            float face=clamp(.55+1.41*(toe-lift),.09,.94);
+            float lee=1.-smoothstep(.023,.51,lift-cobble.a);
+            vec3 block=cobble.rgb*(.28+.96*face+.21*lee)*(.52+.93*cobble.a);
+            float dry=smoothstep(.4,2.8,run+.36*(cobble.a-.45));
+            vec3 gravelBed=mix(dust,block,(.05+.94*channel)*(1.-smoothstep(.026,.088,span)));
+            vec3 sunPatch=vec3(1.03,.89,.67)*lightInfo.x*direct*(.18+.82*lee);
+            vec3 overcast=vec3(.51,.67,.81)*sky*(.68+.32*smoothN.y);
+            vec3 sorted=gravelBed*(overcast+sunPatch)*(.57+.43*localLight);
+            sorted=mix(sorted*vec3(.42,.56,.64)+vec3(.056,.13,.16)*reflected,sorted,dry);
+            surface=mix(surface,sorted,fan*(.28+.57*channel));
+          }
+        }`:''}
         ${region!=='canyon'?`
         // The first plants to hold on an open slope gather in the lee
         // of rock. Sample a continuous patch of meadow across each hollow.

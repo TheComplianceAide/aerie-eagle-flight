@@ -752,6 +752,41 @@
           ground=mix(ground,plate,faceWeight*.92);
         }
       #endif
+      #ifdef CALDERA_WALL
+        // Eroded ash on the rim and darker spurs above the water.
+        // Keep the colour photograph in the forest and beneath the snow.
+        float rimWeight=coverage*protection*(1.-shore)*(1.-.91*closure)
+          *smoothstep(18.,121.,d)*(1.-smoothstep(2800.,7200.,d));
+        if(rimWeight>.004&&groundScanRect.z>0.){
+          vec3 face=normalize(n);
+          float axis=smoothstep(.17,.82,abs(n.x)/(.001+abs(n.x)+abs(n.z)));
+          float wall=smoothstep(.025,.32,1.-face.y);
+          // Broad folds deflect the vertical gullies at the foot of the wall.
+          float dip=.086*p.z-.139*p.x;
+          vec2 slip=vec2(.14*p.y,-p.y+dip);
+          slip+=vec2(6.,13.)*sin(.014*p.x+.009*p.z+.004*p.y);
+          vec3 sw,a,se,b,gravel,rockN;
+          aerieReadScan((slip+vec2(p.z,0.))/vec2(238.,481.),0.,sw,a);
+          aerieReadScan((slip-vec2(p.x,0.))/vec2(225.,503.),0.,se,b);
+          aerieReadScan(mat2(.6,.8,-.8,.6)*p.xz/vec2(171.,211.),1.,gravel,rockN);
+          vec3 flute=mix(vec3(-b.x,-b.y,0.),vec3(0.,-a.y,a.x),axis);
+          vec3 tilt=mix(vec3(rockN.x,0.,rockN.y),flute,wall);
+          vec3 facet=normalize(face+2.47*(tilt-face*dot(tilt,face)));
+          float light=dot(facet,sun);
+          float relief=clamp(landscapeLuma(mix(gravel,mix(se,sw,axis),wall)),.29,1.68);
+          float visibility=mix(rockN.z,mix(b.z,a.z,axis),wall);
+          float pocket=1.-smoothstep(.38,.92,visibility);
+          float incidence=smoothstep(-.12,.54,light)*exposed;
+          float basalt=smoothstep(.035,.54,1.-face.y+.12*(relief-1.));
+          vec3 ash=mix(vec3(.39,.26,.153),vec3(.126,.128,.136),basalt);
+          vec3 vault=landscapeSky*vec3(.39,.51,.67)*(.44+.58*max(0.,facet.y));
+          vec3 beam=vec3(1.68,.94,.49)*incidence*(.52+.56*light);
+          vec3 bed=mix(ground,ash*(vault+beam),.42+.36*wall);
+          float rake=dot(facet-face,vec3(-sun.x,.68,-sun.z));
+          bed*=exp2(clamp(2.86*(relief-.89)+2.10*rake-1.96*pocket,-2.58,1.66));
+          ground=mix(ground,bed,rimWeight*(.97-.84*woody));
+        }
+      #endif
       return ground;
     }
   `;
@@ -906,7 +941,7 @@
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
       const floorLight=region==='labrador'?'#define BERTE_HEATH\n':'';
-      const geology=cliffLight+floorLight+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      const geology=cliffLight+floorLight+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
       mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }

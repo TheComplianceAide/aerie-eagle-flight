@@ -54,7 +54,15 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     assert.ok(glsl.includes('float width=length(vec2(dFdx(metres.y),dFdy(metres.y)))'));
     assert.ok(glsl.includes('float ridge=1.-.67*land;'));
     assert.ok(glsl.includes('float breeze=amount*smoothstep('));
-    const inland=['surry','moosehead','winnipesaukee'].includes(region);
+    const glacial=['alaska','swiss'].includes(region);
+    const inland=glacial||['surry','moosehead','winnipesaukee','crater'].includes(region);
+    assert.equal(glsl.includes('tint=mix(tint,sediment*'),glacial);
+    assert.equal(glsl.includes('float ruffle='),glacial);
+    if(glacial){
+      assert.ok(glsl.includes('vec2 bed=position*'));
+      assert.ok(glsl.includes('dFdx(crossSea)')&&glsl.includes('dFdy(crossSea)'));
+      assert.ok(glsl.includes('reachMask*leeWater*.86'));
+    }
     assert.equal(glsl.includes('float reachMask='),inland);
     if(inland){
       // Leave the waterline intact. Resolve each pattern in screen space
