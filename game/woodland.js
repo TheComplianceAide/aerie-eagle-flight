@@ -852,6 +852,36 @@ window.aerieWoodland=(()=>{
             float canopyMix=smoothstep(18.,74.,range)*(1.-smoothstep(850.,1860.,range));
             color=mix(color,leaf,.91*canopyMix);
           }
+          // Small leaf clusters occupy different depths in the scan.
+          // Follow the drooping axis of conifer limbs, and break up the
+          // exposed upper edges with finer shoots as the eagle closes in.
+          float sprayDetail=1.-smoothstep(.042,.168,widthLeaf);
+          if(sprayDetail>.0){
+            vec3 buds=p*vec3(5.6,6.7,5.6)+seed*9.;
+            buds.y+=.19*tuftPos.y*resolved;
+            vec3 arc=sin(buds*3.40+sin(buds.zxy*1.93));
+            vec3 feather=sin(twig*1.73+phase.yzx);
+            float tips=dot(feather,vec3(.29,.38,.33))*(1.-smoothstep(.24,.82,footprint));
+            float shape=dot(arc,vec3(.27,.46,.27))+.22*resolved*tuftPos.x+.39*tips;
+            float sharp=1.-smoothstep(.026,.094,widthLeaf);
+            float split=mix(.23+.51*lineLight,smoothstep(-.18,.54,shape),sharp);
+            float rim=smoothstep(.02,.78,reach+.33*specimenPoint.y);
+            float holes=smoothstep(-.24,.48,-shape)*(.23+.68*rim);
+            if(alpha<threshold+sharp*holes)discard;
+            // Low sky light penetrates the crown from above and the sides.
+            // A clear tip also sees the sun if it clears the next tree.
+            float openSky=smoothstep(-.19,.74,height-.57*shelter+.19*reach);
+            float sunlit=smoothstep(-.12,.24,height-shadowLine)*incident.x;
+            float sideLight=smoothstep(-.32,.63,dot(specimenPoint,sunInCrown));
+            float gapLight=transmission*(.33+.67*sideLight)*sunlit;
+            vec3 returning=landscapeSky*vec3(.043,.065,.034)*openSky;
+            vec3 passing=beam*vec3(.14,.192,.058)*gapLight;
+            vec3 young=mix(vec3(1.08,1.,.86),vec3(.86,.95,.73),needle);
+            ${world.region==='dixville'?`
+            young=mix(vec3(1.83,.56,.26),young,needle);`:''}
+            vec3 fresh=(returning+passing)*young*(.09+.91*split)*(.31+.69*rim);
+            color=mix(color,color*(.49+.84*split)+fresh,sprayDetail);
+          }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

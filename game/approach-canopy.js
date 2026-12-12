@@ -46,11 +46,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       vec4 twigSample(vec2 st,vec2 cell,vec2 dx,vec2 dy){
         vec2 uv=vec2(st.x,1.-st.y);
         // Transparent padding at the edge of the photographed spray.
+        // A clamped border texel spreads across the whole fan once
+        // the mip footprint extends past a cutout. Integrate its support.
+        vec2 fw=max(abs(dx)+abs(dy),vec2(.01));
+        vec2 margin=min(uv,1.-uv);
+        vec2 coverage=smoothstep(-.18*fw,.44*fw,margin);
         vec2 p=(cell+.008+.984*clamp(uv,0.,1.))*.25;
         #if __VERSION__ >= 300
-          return textureGrad(plantAtlas,p,vec2(.246,-.246)*dx,vec2(.246,-.246)*dy);
+          return coverage.x*coverage.y*textureGrad(plantAtlas,p,vec2(.246,-.246)*dx,vec2(.246,-.246)*dy);
         #else
-          return texture2D(plantAtlas,p);
+          return coverage.x*coverage.y*texture2D(plantAtlas,p);
         #endif
       }
       void main(){
@@ -229,6 +234,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light+=vec3(.66,.48,.19)*mantle*tissue*(.49+.72*endLeaf)*(.48+.52*sunWash);
           `:'')+`
         }
+        vec3 filteredLight=vec3(0.);
         if(id<4.5){
           // The whole spray shares the light falling on its branch.
           // Root-relative directions stay fixed through the wind cycle.
@@ -259,8 +265,17 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           float tissueLight=dot(leaves.rgb,vec3(.24,.61,.15))/max(.04,leaves.a);
           vec3 glow=beam*vec3(1.,.83,.51)*plantInfo.w;
           light+=glow*blade*tissueLight*(.25+.83*back)*(.42+.86*apertureLight);
+          // Daylight filters through the exposed tips of each twig.
+          float facingSky=smoothstep(.02,.87,abs(leafNormal.y));
+          float vein=smoothstep(.09,.54,mix(y,tissueLight,blade));
+          float openTip=shell*(.25+.75*outer)*(.28+.72*vein);
+          vec3 diffuse=landscapeSky*vec3(.069,.106,.049)*(.53+.47*facingSky);
+          vec3 warm=glow*vec3(.22,.31,.075)*(.19+.81*apertureLight);
+          filteredLight=(diffuse+warm)*openTip*mix(.86,.47,needles);
+          `+(region==='dixville'?`
+          filteredLight*=mix(vec3(1.73,.59,.28),vec3(1.),needles);`:'')+`
         }
-        gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
+        gl_FragColor=vec4((pow(max(albedo,vec3(.001)),vec3(2.2))*light+filteredLight)*plantInfo.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
