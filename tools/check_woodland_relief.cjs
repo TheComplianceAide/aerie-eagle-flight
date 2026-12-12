@@ -135,3 +135,45 @@ test('inferred forest groups follow terrain across block edges and keep measured
   assert.ok(fill.some(t=>t[5]<4)&&fill.some(t=>t[5]>=4));
   assert.ok(new Set(fill.map(t=>Math.round(t[3]))).size>=4);
 });
+
+test('inferred conifers keep a leader above their skirt without narrowing survey measurements',()=>{
+  for(const region of ['labrador','yosemite','moosehead']){
+    const survey={closureAt:()=>1,heightAt:()=>13,lightAt:()=>.7,
+      addInBlock(left,top,right,bottom,contains,append){
+        if(left!==0||top!==0)return;
+        for(let x=5;x<320;x+=10){
+          append(x,80,50,6,4.3,true,true);
+          append(x,80,80,20,13,true,true);
+          append(x,80,110,10,10,true,true,false,'spruce',true);
+        }
+      }};
+    const scene=new T.Scene(),world={region,height:()=>80,blockVegetationAt:()=>true};
+    const params={landscapeSun:{value:new T.Vector3(1,.25,0).normalize()},
+      landscapeStation:{value:new T.Vector3()}};
+    const forest=makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],survey);
+    const collect=()=>{
+      forest.update({position:new T.Vector3(160,110,110)});
+      const trees=[];
+      forest.visit(0,0,320,320,(...row)=>trees.push(row));
+      return trees;
+    };
+    const all=collect();
+    assert.equal(all.length,96);
+    for(const z of [50,80,110]){
+      const sample=all.filter(t=>t[2]===z&&t[5]>=4);
+      assert.ok(sample.length>=5);
+      for(const [x,y,z,h,w,id] of sample){
+        if(z===110){
+          assert.equal(h,10);
+          assert.ok(Math.abs(w-12.3)<1e-5);
+        }else{
+          const cap=(region==='labrador'?.56:.75)+(id>=6?.09:0)+.09;
+          assert.ok(w>0&&w<=h*cap);
+        }
+      }
+    }
+    forest.update({position:new T.Vector3(2900,110,110)});
+    assert.deepEqual(all,collect());
+    forest.dispose();
+  }
+});

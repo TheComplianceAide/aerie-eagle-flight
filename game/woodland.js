@@ -28,7 +28,10 @@ window.aerieWoodland=(()=>{
       float lower=mix(.69,1.50,habit.x);
       float upper=mix(.73,1.40,habit.y);
       float radius=mix(1.,lower,skirt)+shoulder*(upper-1.);
-      radius*=mix(1.,mix(.70,1.15,habit.z),tip*conifer);
+      // Keep lower boughs long on open specimens while exposing the leader.
+      // This profile is shared by the shadow caster and the native firs.
+      float spire=smoothstep(.34,1.,t);
+      radius*=mix(1.,mix(.48,.88,habit.z),spire*conifer);
       vec2 ecc=vec2(habit.z,habit.x)-.5;
       vec2 bend=(ecc*(.42*t+.26*tip)+(.5-habit.yz)*.19*shoulder)*mix(.74,1.,conifer);
       return branch*radius*(1.+.36*ecc)+bend;
@@ -229,7 +232,33 @@ window.aerieWoodland=(()=>{
           float crownEdge=smoothstep(.36,.91,length(specimenPoint.xz));
           float hollow=smoothstep(-.24,.44,v.x+.76*v.z+.40*v.y);
           float gaps=crownEdge*detail*hollow*smoothstep(-.23,.59,specimenPoint.y);
-          if(alpha<leafCut+.41*gaps)discard;
+          // Sloping tiers of shoots around the stem. Filter each tier across
+          // its projected footprint before clipping the open branch ends.
+          float reach=length(specimenPoint.xz);
+          float tierY=specimenPoint.y*(3.6+1.9*incident.y)+1.22*reach+
+                      dot(specimenPoint.xz,v.xz)*.54+incident.y*9.;
+          float band=abs(2.*fract(tierY)-1.);
+          float sprays=(1.-smoothstep(.13,.62,fwidth(tierY)))*needle;
+          float gapsAtTips=smoothstep(.18,.79,reach+.21*specimenPoint.y);
+          float under=smoothstep(.37,.94,band)*sprays*gapsAtTips;
+          // Crossed, irregular leaf sprays sampled in the local tree volume.
+          // Filter the finer twigs away before the outer branch masses.
+          vec3 p=specimenPoint*mix(vec3(1.,1.28,1.),vec3(.83,1.74,.83),needle);
+          p.y+=.38*needle*reach;
+          vec3 branch=p*(12.+6.*incident.y)+incident.y*31.;
+          vec3 twig=mat3(.36,.8,-.48,-.48,.6,.64,.8,0.,.6)*branch*2.21;
+          float footprint=max(length(dFdx(branch)),length(dFdy(branch)));
+          float resolved=1.-smoothstep(.87,3.5,footprint);
+          float fine=1.-smoothstep(.36,1.8,footprint);
+          // Derivatives are defined above for the whole fragment quad.
+          // Reject empty texels before evaluating the finer structure.
+          float threshold=leafCut+.41*gaps+.39*under;
+          if(alpha<threshold)discard;
+          vec3 phase=branch+2.1*v.yzx+sin(branch.zxy*.69);
+          vec3 tuftPos=sin(phase+.64*sin(phase.yzx))+.79*fine*sin(twig+phase.zxy*.44);
+          float gap=dot(cos(phase)+fine*.67*cos(twig),vec3(.33));
+          float recess=smoothstep(.11,.75,gap)*resolved;
+          if(alpha<threshold+.51*recess*gapsAtTips)discard;
           vec3 n=observedNormal.rgb/max(.002,observedNormal.a)*2.-1.;
           vec2 horizontal=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*n.xz;
           n=normalize(vec3(horizontal.x,n.y,horizontal.y)+vec3(0.,.0001,0.));
@@ -344,6 +373,27 @@ window.aerieWoodland=(()=>{
           natural*=1./(1.+.89*max(.0,energy-.09));
           natural+=vec3(.009,.014,.017)*(.46+.54*cap)*(1.-highSun);
           color=mix(color,natural,daylight);
+          // Each whorl catches open sky on its upper sprays, while the
+          // underside is shaded by the branch above it. Keep the reflected
+          // light tied to local sky colour even under a cloud or at dusk.
+          float facing=mix(flank,light,.52);
+          float shootSky=(.19+.81*height)*(.32+.68*opening);
+          float tuft=mix(.52,1.-band,sprays);
+          float sprayLight=shootSky*(.35+.65*facing)*(.26+.74*tuft);
+          vec3 tipTint=mix(vec3(.42,.77,.68),vec3(1.17,1.14,.52),incident.y);
+          vec3 reflected=landscapeSky*tipTint*(.015+.17*sprayLight)*(.30+.70*relative);
+          color*=1.-.47*under;
+          color+=needle*reflected*(.15+.85*overcast)*(.29+.71*height);
+          vec3 tuftNormal=normalize(tuftPos+vec3(.0,.21,.0)+.001);
+          float tipSun=max(0.,dot(tuftNormal,sunInCrown));
+          float tuftSky=.5+.5*tuftNormal.y;
+          float exposure=mix(.6,1.,opening)*(.48+.52*tier);
+          float sunlitTip=tipSun*(.25+.75*facing)*transmission;
+          float coverLight=.40*tuftSky+.92*sunlitTip;
+          vec3 tips=mix(vec3(1.28,1.08,.57),tipTint,needle);
+          color*=mix(1.,clamp(.57+1.19*coverLight-.28*recess,.36,1.53),resolved*.79);
+          color+=tips*resolved*exposure*mix(.24,1.,daylight)*(.083*landscapeSky*tuftSky*tuftSky+
+                 .23*landscapeBeam*incident.x*sunlitTip)*(.23+.77*overcast);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

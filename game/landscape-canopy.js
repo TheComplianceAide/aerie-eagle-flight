@@ -122,7 +122,18 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         if(Number.isFinite(topY))horizon=Math.max(horizon,(topY-y-r*slope)/height);
       }
       exposure.push(gray[id],closure,Math.min(1.2,horizon));
-      forms.push(height,width*spread,id,(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
+      // Infill saplings already include a skirt in their width. Limiting the
+      // final diameter after both growth and scan compensation keeps young
+      // spruces slender. Retain the existing measured and native footprints.
+      let diameter=width*spread;
+      if(inferred&&needle){
+        const vigour=phase-Math.floor(phase);
+        const boreal=world.region==='labrador';
+        const juvenile=1.-T.MathUtils.smoothstep(height,6,18);
+        const ratio=(boreal?.37:.56)+.19*vigour+.09*juvenile+(id>=6?.09:0);
+        diameter=Math.min(diameter,height*ratio);
+      }
+      forms.push(height,diameter,id,(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
       low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;if(measured)measuredCount++;
     }
     function cells(x0,z0,x1,z1,visit){
