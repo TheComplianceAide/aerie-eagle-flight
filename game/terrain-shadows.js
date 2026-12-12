@@ -287,31 +287,33 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
 function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   const small=matchMedia('(pointer: coarse)').matches;
   const size=small?512:1024, radius=93, span=1024;
-  const atlas=new T.WebGLRenderTarget(size*2,size,{
+  const atlas=new T.WebGLRenderTarget(size*2,size*2,{
     format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false
   });
-  const depth=atlas.depthTexture=new T.DepthTexture(size*2,size,T.UnsignedIntType);
+  const depth=atlas.depthTexture=new T.DepthTexture(size*2,size*2,T.UnsignedIntType);
   depth.compareFunction=T.LessEqualCompare;depth.minFilter=depth.magFilter=T.LinearFilter;
   atlas.scissorTest=true;
   const camera=new T.OrthographicCamera(-radius,radius,radius,-radius,1,span);
   const casters=new T.Scene(),pairs=[],receivers=new Map();
   const material=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false,blending:T.NoBlending,
     polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
+  const townSun=new T.Matrix4(),townSky=new T.Matrix4(),townPos=new T.Vector3(Infinity,Infinity,Infinity);
   const sunPV=new T.Matrix4(),skyPV=new T.Matrix4(),station=new T.Vector3();
   const uniforms={builtStation:{value:station},builtDepth:{value:depth},builtSun:{value:sunPV},builtSky:{value:skyPV},
+    districtSun:{value:townSun},districtSky:{value:townSky},
     builtLight:{value:world.sunDirection},builtHorizon:{value:world.skyTexture},
     builtTexel:{value:1/size},builtStrength:{value:world.region==='acadia'?.26:1}};
   const glsl=`
     uniform highp sampler2DShadow builtDepth;
-    uniform mat4 builtSun,builtSky;
+    uniform mat4 builtSun,builtSky,districtSun,districtSky;
     uniform vec3 builtStation;
     uniform float builtTexel,builtStrength;
-    float coverAt(vec3 coord,float column,float spacing,float bias) {
+    float coverAt(vec3 coord,vec2 tile,float spacing,float bias) {
       vec2 edge=min(coord.xy,1.-coord.xy);
       float fade=smoothstep(.017,.054,min(edge.x,edge.y));
       if(fade<=0.||coord.z<=.001||coord.z>=.999)return 0.;
-      vec3 q=vec3(coord.x*.5+column,coord.y,coord.z-bias/1023.);
-      vec2 r=vec2(.5,1.)*spacing*builtTexel;
+      vec3 q=vec3(coord.xy*.5+tile,coord.z-bias/1023.);
+      vec2 r=vec2(.5)*spacing*builtTexel;
       vec3 a=vec3(r.x,r.y*.38,0.),b=vec3(-r.x*.38,r.y,0.);
       float visibility=.25*(texture(builtDepth,q+a)+texture(builtDepth,q-a)+
                              texture(builtDepth,q+b)+texture(builtDepth,q-b));
@@ -322,19 +324,33 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       vec3 beam=(builtSun*vec4(p,1.)).xyz*.5+.5;
       // Restrict local shade to the part shared by successive snapped
       // projections. Follow the bird continuously, even in a water mirror.
-      float reach=1.-smoothstep(42.,61.,length(p-builtStation));
-      if(reach<=0.)return vec3(1.);
-      float shade=coverAt(beam,0.,.78,.13);
+      float d=length(p-builtStation);
+      if(d>=245.)return vec3(1.);
+      // The wider tiles hold structures only. Keep street shadows under
+      // distant blocks without projecting a second woodland canopy.
+      vec3 wide=vec3(1.);
+      if(d>42.){
+        vec3 block=(districtSun*vec4(p,1.)).xyz*.5+.5;
+        vec3 cap=(districtSky*vec4(p,1.)).xyz*.5+.5;
+        float beamShade=coverAt(block,vec2(0.,.5),.85,.49);
+        float shelter=.59*coverAt(cap,vec2(.5),1.22,.74)+.41*coverAt(cap,vec2(.5),4.8,2.6);
+        vec3 sun=mix(vec3(1.),vec3(.22,.30,.44),beamShade*builtStrength);
+        vec3 ambient=mix(vec3(1.),vec3(.38,.42,.49),shelter);
+        wide=mix(.18+.82*sun*ambient,vec3(1.),smoothstep(164.,245.,d));
+        if(d>=64.)return wide;
+      }
+      float reach=1.-smoothstep(42.,64.,d);
+      float shade=coverAt(beam,vec2(0.),.78,.13);
       // A narrow contact edge at the sill and two successively wider
       // apertures. At the edge of a covered walk, cool light can still
       // enter from one side. Under a deep canopy only bounced light remains.
-      float sill=coverAt(sky,.5,1.35,.27);
-      float porch=coverAt(sky,.5,6.1,1.22);
-      float street=coverAt(sky,.5,19.,3.6);
+      float sill=coverAt(sky,vec2(.5,0.),1.35,.27);
+      float porch=coverAt(sky,vec2(.5,0.),6.1,1.22);
+      float street=coverAt(sky,vec2(.5,0.),19.,3.6);
       float contact=.39*sill+.35*porch+.26*street;
       vec3 penumbra=mix(vec3(1.),vec3(.26,.355,.51),shade*builtStrength);
       vec3 indirect=mix(vec3(1.),vec3(.41,.47,.54),contact);
-      return mix(vec3(1.),penumbra*indirect,reach);
+      return mix(wide,.105+.895*penumbra*indirect,reach);
     }`;
   // The terrain and its transparent relief use the same world-space lookup
   // as the walls. With no free sampler on the fragment stage, interpolate
@@ -400,7 +416,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const raised=/lakeside-metal|ribbed metal|roofMetal|campZinc/i.test(skin);
     const roof=raised||/roof|shingle|asphalt|slate/i.test(skin);
     const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
-    const finish=(opening||'')+detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
+    const finish=(lamp?'occupied':'')+(opening||'')+detail+(stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -408,9 +425,12 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       Object.assign(s.uniforms,uniforms);
       if(texture)s.uniforms.finishScan={value:mineral};
       const varying='varying vec3 builtPoint;\n'+(detail?'flat varying vec3 builtPlane;\n':'');
-      const bayVarying=opening?'varying vec4 aperture;\n':'';
+      const bayVarying=opening||lamp?'varying vec4 aperture;\n':'';
       s.vertexShader=(opening?'attribute vec4 bayOpening;\n':'')+bayVarying+varying+finishMain(s.vertexShader,`
-        ${opening?'aperture=bayOpening;':''}
+        ${opening?'aperture=bayOpening;':lamp?`
+        vec3 centre=instanceMatrix[3].xyz;
+        float roll=fract(sin(dot(centre,vec3(7.11,3.74,5.21)))*791.);
+        aperture=vec4(uv,centre.y<7.&&abs(centre.x)<12.?roll*.26:roll,1.);`:''}
         vec3 eyeBuilt=vec3((gl_Position.xy+projectionMatrix[2].xy*gl_Position.w)/
           vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-gl_Position.w);
         builtPoint=cameraPosition+eyeBuilt*mat3(viewMatrix);
@@ -587,12 +607,30 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           return mix(outside,room,.84*visible);
         }
       `:'';
+      // The room is lit from within. Add the warm contribution after
+      // exterior shadows, but before fog, exposure and tone mapping.
+      const rooms=lamp?`
+        uniform float occupiedDusk;
+        vec3 guestRoom(vec3 pigment){
+          float seed=aperture.z;
+          vec2 uv=aperture.xy;
+          float edge=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
+          float open=smoothstep(.012,.109,edge)*step(.05,aperture.w);
+          float lit=1.-smoothstep(.21,.34,seed);
+          float pool=exp(-3.2*distance(uv,vec2(.26+.5*fract(seed*21.),.4)));
+          float curtain=.52+.48*smoothstep(.1,.32,min(uv.x,1.-uv.x));
+          ${opening==='mapped'?'open*=1.-smoothstep(.09,.42,dot(pigment,vec3(.21,.72,.07)));':''}
+          ${opening==='sash'?'open*=smoothstep(.011,.054,abs(uv.y-.49));':''}
+          vec3 tint=mix(vec3(1.8,.47,.064),vec3(1.5,.63,.17),fract(seed*17.));
+          return tint*open*lit*occupiedDusk*curtain*(.53+pool*1.36);
+        }`:'';
+      if(lamp)s.uniforms.occupiedDusk={value:1-T.MathUtils.smoothstep(world.sunDirection.y,.14,.42)};
       const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.13,.14,.16)';
       const fill=lit?'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
         (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb);\n':''):'';
       if(s.fragmentShader.includes(slot)){
-        s.fragmentShader=bayVarying+varying+glsl+surface+horizon+interior+"\n"+s.fragmentShader.replace(slot,
-          fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+slot);
+        s.fragmentShader=bayVarying+varying+glsl+surface+horizon+interior+rooms+"\n"+s.fragmentShader.replace(slot,
+          fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+(lamp?'outgoingLight+=guestRoom(diffuseColor.rgb);\n':'')+slot);
       }else{
         s.fragmentShader=varying+glsl+surface+"\n"+finishMain(s.fragmentShader,'gl_FragColor.rgb*=sqrt('+light+');');
       }
@@ -712,24 +750,27 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   }
   const boughs=makeBoughs();
   const up=new T.Vector3(0,1,0),last=new T.Vector3(Infinity,Infinity,Infinity),dir=new T.Vector3();
-  const step=2*radius/size;
   function draw(pos,axis,slot,pv) {
-    camera.up.set(0,slot?0:1,slot?-1:0);
+    const extent=slot>1?330:radius,step=2*extent/size;
+    camera.left=camera.bottom=-extent;camera.right=camera.top=extent;
+    camera.updateProjectionMatrix();
+    camera.up.set(0,slot%2?0:1,slot%2?-1:0);
     camera.position.copy(pos).addScaledVector(axis,span/2);camera.lookAt(pos);camera.updateMatrixWorld();
     const v=camera.matrixWorldInverse.elements,proj=camera.projectionMatrix.elements;
-    proj[12]=(Math.round(v[12]/step)*step-v[12])/radius;
-    proj[13]=(Math.round(v[13]/step)*step-v[13])/radius;
+    proj[12]=(Math.round(v[12]/step)*step-v[12])/extent;
+    proj[13]=(Math.round(v[13]/step)*step-v[13])/extent;
     pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if(boughs){
       if(slot===0)boughs.update(pos);
       else boughs.mesh.visible=false;
     }
-    atlas.viewport.set(slot*size,0,size,size);atlas.scissor.copy(atlas.viewport);
+    atlas.viewport.set((slot%2)*size,slot>1?size:0,size,size);atlas.scissor.copy(atlas.viewport);
     renderer.setRenderTarget(atlas);renderer.clear();renderer.render(casters,camera);
   }
   function update(pos){
     station.copy(pos);
     if(pos.distanceToSquared(last)<20*20&&dir.dot(world.sunDirection)>.999999)return;
+    const redraw=townPos.distanceToSquared(pos)>=60*60||dir.dot(world.sunDirection)<=.999999;
     last.copy(pos);dir.copy(world.sunDirection).normalize();
     const old=renderer.getRenderTarget();
     try{
@@ -743,6 +784,10 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         o.updateWorldMatrix(true,false);proxy.matrix.copy(o.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
       }
       draw(pos,dir,0,sunPV);draw(pos,up,1,skyPV);
+      if(redraw){
+        draw(pos,dir,2,townSun);draw(pos,up,3,townSky);
+        townPos.copy(pos);
+      }
     }finally{renderer.setRenderTarget(old);}
   }
   const reset=()=>dir.set(0,0,0);

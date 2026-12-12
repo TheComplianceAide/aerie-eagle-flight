@@ -389,7 +389,8 @@
             const edge=dwelling?.22:.12;
             if(H>5&&dwelling&&L>5){const band=base+Math.min(3.14,H*.55);face('solid',.01,L-.01,band-.095,band+.08,.084,0xded6bf);}
             for(const u of [edge*.5,L-edge*.5])if(L>1.2)face('solid',u-edge/2,u+edge/2,lo,hi,.078,0xd5cdbc);
-            if(industrial&&L>8){
+            // The centre’s mill fronts already carry their own projecting piers.
+            if(industrial&&L>8&&!(reg==='surry'&&Math.hypot(r.x-1933,r.z-4530)<560&&L>9&&H>4.5)){
               const count=Math.min(16,Math.max(2,Math.round(L/(7+rand*2))));
               for(let j=0;j<=count;j++){const u=.22+(L-.44)*j/count;face('solid',u-.14,u+.14,lo,h-.23,.16,0xaaa99a);}
             }

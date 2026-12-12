@@ -64,6 +64,9 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   }
   const log=material(0x775137),logLight=material(0x967650),logDark=material(0x463b30),stone=material(0x7e7669);
   const trim=material(0x4e3e30),glass=material(0x465c5c,.38),deep=material(0x2c2924),planks=material(0x897760),metal=material(0x514b43);
+  // Each guest room has one lamp state across both faces of its glazing.
+  glass.userData.innPane=true;
+  sash.userData.aerieOpening='mapped';
   const box=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,8),up=new T.Vector3(0,1,0),rows=new Map(),skins=new Map();
   const p=(u,h,v)=>new T.Vector3(u,h,v);
   const rng=(()=>{let n=81723;return()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);})();
@@ -221,6 +224,15 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   }
   for(const x of [-10.2,-6.3,-2.4,2.4,6.3,10.2])pane(x,6.18,7.92,2.55,2.25,true);
   for(const x of [-8,0,8]){block(x,1.40,7.88,2.15,2.8,.21,trim);block(x,1.53,7.71,1.63,1.96,.11,glass);}
+  // Shade the same timber and paving that form the porch. Measure
+  // distances in the building's local frame, including the instanced logs.
+  const lantern=material(0xffdea6);
+  lantern.emissive.setRGB(3.2,1.05,.19);
+  for(const x of [-8.6,0,8.6]){
+    beam(p(x,3.44,1.45),p(x,4.04,1.45),.046,metal);
+    block(x,3.28,1.45,.43,.53,.43,lantern);
+    for(const h of [2.99,3.57])block(x,h,1.45,.56,.08,.56,metal);
+  }
   // A paved drive passes between the piers. Its diffuse tone darkens below
   // the deck so that the porte-cochère reads as a sheltered entrance.
   const pavement=material(0x918776),covered=material(0x5d584d);
@@ -291,6 +303,27 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
   for(let i=0;i<18;i++){
     const z=-43.5+i*1.94;
     sheet(pointOnGrade(-1.2,z,.42),pointOnGrade(1.2,z,.42),pointOnGrade(1.2,z+1.93,.42),pointOnGrade(-1.2,z+1.93,.42),curb);
+  }
+  for(const mat of [planks,logLight,logDark,log,stone,trim,metal,covered,pavement,lantern]){
+    mat.customProgramCacheKey=()=>mat===lantern?'faithful-lantern':'faithful-covered-drive';
+    mat.onBeforeCompile=shader=>{
+      const bridge='varying highp vec3 porchPoint;\n';
+      shader.vertexShader=bridge+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        #ifdef USE_INSTANCING
+          porchPoint=(instanceMatrix*vec4(transformed,1.)).xyz;
+        #else
+          porchPoint=transformed;
+        #endif`);
+      shader.fragmentShader=bridge+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        #include <opaque_fragment>
+        vec3 lightOffset=porchPoint-vec3(8.6*clamp(floor(porchPoint.x/8.6+.5),-1.,1.),3.28,1.45);
+        float pool=max(.0,1.-smoothstep(3.65,6.35,length(lightOffset)));
+        float falloff=pool/(.76+dot(lightOffset,lightOffset));
+        float ceiling=1.-smoothstep(3.98,4.38,porchPoint.y);
+        gl_FragColor.rgb+=diffuseColor.rgb*vec3(13.,4.52,1.04)*falloff*ceiling;
+        ${mat===lantern?'gl_FragColor.rgb+=vec3(2.,.59,.067);':''}`);
+    };
   }
   for(const [mat,data] of skins){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data.xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));g.computeVertexNormals();

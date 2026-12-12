@@ -403,7 +403,7 @@
   }
 
   window.installParkSettlements=async function(T,scene,world){
-    const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,entryRoofs:0,canvasCabins:0,localities:report};
+    const reg=world.region,{sites,profiles}=surveys.get(reg),report=[],stats={measuredRoofs:0,measuredRoofTriangles:0,buildings:0,windows:0,dormers:0,stacks:0,entryRoofs:0,canvasCabins:0,localities:report};
     const root=new T.Group();root.name='Mapped park settlements';scene.add(root);
     // Entrance covers extend past the surveyed wall ring. Index the two axes
     // and heights of each rendered rectangular roof plane in this scene only.
@@ -727,6 +727,57 @@
         }
         const tr=T.ShapeUtils.triangulateShape(ring.map(p=>new T.Vector2(...p)),[]);
         for(const tri of tr)for(const s of [-1,1]){const pts=cut(tri.map(i=>ring[i]),s);for(let j=1;j<pts.length-1;j++){const p=[pts[0],pts[j],pts[j+1]];face('roof',p.map(([x,z])=>[x,profile(x,z)+.09,z]),0xffffff,uv);}}
+        // Only dress regular pitched footprints without a measured
+        // roof. Use the same cap planes for rendering and bird clearance.
+        const run=hi-lo,span=vs1-vs0;
+        if(!flat&&!tent&&!shelter&&!hangar&&!isLodge&&ring.length===4&&rec.a>=65&&rec.a<=780&&
+           rec.a>.93*run*span&&span>6.5&&run>9&&Number.isSafeInteger(id)){
+          const cap=(points,tint)=>{slab('board',points,tint);indexCover(points);};
+          const fits=points=>points.every(([x,,z])=>inside(ring,x,z));
+          const slope=rise*2/span;
+          const peak=generalEave+rise+.09;
+          if(id%5<3&&rise>1.94){
+            const count=run>15&&id%3!==1?2:1;
+            const half=count===1?1.69:1.18;
+            for(let k=1;k<=count;k++){
+              const u=lo+run*k/(count+1),sign=id%2?1:-1;
+              const P=(a,h,d)=>frame(u+a,h,mid+sign*(.41*span-d));
+              const floor=peak-.82*rise,rim=floor+1.53,top=rim+.58*half;
+              const end=Math.min(.41*span,(top-floor)/slope);
+              if(!fits([-1,1].flatMap(j=>[-.2,end].map(d=>P(j*(half+.15),0,d)))))continue;
+              const body=town?'clapboard':'board';
+              face(body,[P(-half,floor-.05,0),P(half,floor-.05,0),P(half,rim,0),P(-half,rim,0)],wallColor);
+              face(body,[P(-half,rim,0),P(half,rim,0),P(0,top,0)],wallColor);
+              for(const j of [-1,1]){
+                const a=j*half;
+                face(body,[P(a,floor-.05,0),P(a,rim,0),P(a,rim,(rim-floor+.05)/slope)],wallColor);
+                const side=j*(half+.15);
+                cap([P(side,rim-.03,-.20),P(0,top+.06,-.20),P(0,top+.06,end),P(side,rim-.03,end)],0x554e48);
+                face('paint',[P(side,rim-.03,-.2),P(0,top+.06,-.2),P(0,top-.09,-.2),P(side,rim-.18,-.2)],trim);
+              }
+              if(top>peak)face(body,[P(-half,rim,end),P(half,rim,end),P(0,top,end)],wallColor);
+              const w=half*.64;
+              const panel=(kind,x,X,y,Y,d,tint)=>face(kind,[P(x,floor+y,d),P(X,floor+y,d),P(X,floor+Y,d),P(x,floor+Y,d)],tint);
+              panel('paint',-w-.11,w+.11,.18,1.43,-.035,trim);
+              panel('glass',-w,w,.29,1.32,-.065,0x344751);
+              panel('paint',-.043,.043,.26,1.36,-.09,trim);
+              panel('paint',-w,w,.8,.88,-.09,trim);
+              stats.dormers++;
+            }
+          }
+          if(id%3===1){
+            const u=lo+run*.21,v=mid+(id%2?-1:1)*.62;
+            const square=(w,h)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>frame(u+w*a,h,v+w*b));
+            const top=peak+1.08,lip=square(.49,top);
+            if(fits(lip)){
+              for(const [w,y,Y,m,tint] of [[.38,peak-slope*1.1,top-.21,'brick',0xb4846f],[.49,top-.21,top,'paint',0x85786a]]){
+                const a=square(w,y),b=square(w,Y);
+                for(let i=0;i<4;i++){const j=(i+1)%4;face(m,[a[i],a[j],b[j],b[i]],tint);}
+              }
+              cap(lip,0x494037);stats.stacks++;
+            }
+          }
+        }
         if(isLodge){
           for(const vSide of [-1,1])for(let i=1;i<Math.min(10,Math.floor((hi-lo)/5));i++){
             const u=lo+(hi-lo)*i/Math.min(10,Math.floor((hi-lo)/5)),v=mid+vSide*(vs1-vs0)*.36,foot=frame(u,0,v);
@@ -734,7 +785,11 @@
             const y=profile(foot[0],foot[2]),P=(uu,yy,vv)=>frame(u+uu,yy,v+vv*vSide);
             face('board',[P(-1,y-.33,.6),P(1,y-.33,.6),P(1,y+1.54,.6),P(-1,y+1.54,.6)],wallColor);
             face('glass',[P(-.68,y+.12,.64),P(.68,y+.12,.64),P(.68,y+1.32,.64),P(-.68,y+1.32,.64)],0x53696a);
-            for(const side of [-1,1])slab('board',[P(side*1.15,y+1.57,.85),P(0,y+2.38,.85),P(0,y+2.38,-2.2),P(side*1.15,y+1.57,-2.2)],0x685a4d);stats.dormers++;
+            for(const side of [-1,1]){
+              const panel=[P(side*1.15,y+1.57,.85),P(0,y+2.38,.85),P(0,y+2.38,-2.2),P(side*1.15,y+1.57,-2.2)];
+              slab('board',panel,0x685a4d);indexCover(panel);
+            }
+            stats.dormers++;
           }
         }
         stats.buildings++;

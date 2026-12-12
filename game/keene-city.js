@@ -137,30 +137,54 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     // Recess factory glazing between masonry piers. Keep the end
     // bays narrower on short returns and break the band at a loading door.
     if(style==='hall'&&length>9&&top-base>4.5){
-      const bays=Math.max(2,Math.round(length/5)),pitch=length/bays,H=top-base;
+      const bays=Math.max(2,Math.round(length/(4.1+feel*2.1))),pitch=length/bays,H=top-base;
       const levels=Math.max(1,Math.floor(H/3.3)),unit=H/levels;
       const bronze=color(0x493f38),slate=color(0x535956),ledge=color(0xc6b9a1);
       const shelf=(l,r,y,d,t)=>face('smooth',t,[point(l,y,0),point(r,y,0),point(r,y,d),point(l,y,d)]);
-      panel(slate,0,length,.04,.78,.032);
+      const stone=feel>.77;
+      const pier=color(stone?0xa59882:feel>.36?0x864c37:0x673e33);
+      const cap=stone?slate:ledge;
+      const reveal=(u,y0,y1,d,t)=>face('smooth',t,[point(u,y0,.03),point(u,y0,d),point(u,y1,d),point(u,y1,.03)]);
+      const post=(l,r,y0,y1,d,t)=>{
+        panel(t,l,r,y0,y1,d);reveal(l,y0,y1,d,bronze);reveal(r,y0,y1,d,bronze);
+        shelf(l,r,y1,d,t);
+      };
+      panel(slate,0,length,.04,.78,.051);
+      // A pair of bays shares a heavy pier. Intermediate steel frames
+      // sit further back in the same 26 cm stone surround.
+      const half=i=>i%2===0||i===bays?.43:.18;
+      for(let i=0;i<=bays;i++){
+        const t=i*pitch,w=half(i);
+        post(Math.max(0,t-w),Math.min(length,t+w),.06,H-.37,w>.2?.26:.17,w>.2?pier:bronze);
+      }
       for(let k=0;k<bays;k++){
-        const l=k*pitch+.43,r=(k+1)*pitch-.43;
+        const l=k*pitch+half(k),r=(k+1)*pitch-half(k+1);
         for(let j=0;j<levels;j++){
           const door=j===0&&k===Math.floor(feel*bays);
-          const low=door?.09:j*unit+.95,high=(j+1)*unit-.8;
-          panel(bronze,l-.09,r+.09,low-.1,high+.1,.045);
-          panel([lower,lower,upper,upper],l,r,low,high,.077,'glass');
-          for(let m=1;m<3;m++){
-            const u=l+(r-l)*m/3;
-            panel(slate,u-.049,u+.049,low,high,.12);
-          }
-          panel(bronze,l,r,high-.58,high-.49,.13);
-          panel(ledge,l-.15,r+.15,high+.04,high+.25,.26);
-          shelf(l-.15,r+.15,high+.25,.26,ledge);
+          const low=door?.09:j*unit+.66,high=(j+1)*unit-.58;
+          panel(bronze,l,r,low-.1,high+.1,.066);
           if(door){
             const t=color(shopColors[Math.floor(feel*shopColors.length)]);
-            shelf(l-.22,r+.22,high-.35,1.35,t);
-            panel(t,l-.22,r+.22,high-.64,high-.35,1.35);
-          }else shelf(l-.09,r+.09,low,.21,trim);
+            panel(slate,l+.09,r-.09,low,high,.095);
+            for(let y=.31;y<high-.08;y+=.32)panel(upper,l+.1,r-.1,y,y+.046,.11);
+            for(let m=0;m<4;m++){
+              const u=l+(r-l)*(m+.5)/4;
+              panel(lower,u-.25,u+.25,1.3,1.64,.13,'glass');
+            }
+            shelf(l-.18,r+.18,high-.35,1.35,t);
+            panel(t,l-.18,r+.18,high-.64,high-.35,1.35);
+          }else{
+            panel([lower,lower,upper,upper],l,r,low,high,.09,'glass');
+            const lights=feel<.47?4:3;
+            for(let m=1;m<lights;m++){
+              const u=l+(r-l)*m/lights;
+              panel(bronze,u-.049,u+.049,low,high,.137);
+            }
+            panel(slate,l,r,high-.58,high-.49,.149);
+            panel(ledge,l,r,low-.14,low,.21);shelf(l,r,low,.21,ledge);
+          }
+          if(j+1<levels)panel(pier,l,r,high+.1,high+1.08,.13);
+          panel(cap,l,r,high+.04,high+.21,.23);shelf(l,r,high+.21,.23,cap);
         }
       }
       panel(bronze,0,length,H-.52,H-.07,.08);
