@@ -12,13 +12,13 @@ test('photographed crowns have six textured depth layers along each of three axe
   const g=aerieWoodland.geometry(T);
   const p=g.getAttribute('position'),section=g.getAttribute('section');
   // Twelve uprights each have two shaping rows. Four also have a stem.
-  // The three upper cross sections also meet at the raised central leader.
-  assert.equal(p.count,3*6*4+12*4+4*2+3);
+  // All six cross sections meet at the central stem.
+  assert.equal(p.count,3*6*4+12*4+4*2+6);
   let start=0,faceStart=0;
   for(let axis=0;axis<3;axis++)for(let layer=0;layer<6;layer++){
     const coord=[2,0,1][axis];
     const segments=axis===2?1:(layer===2||layer===3)?4:3;
-    const leader=axis===2&&layer>=3;
+    const leader=axis===2;
     const vertices=2*(segments+1)+(leader?1:0);
     for(let i=start;i<start+vertices;i++){
       assert.equal(section.getX(i),axis);assert.equal(section.getY(i),layer);

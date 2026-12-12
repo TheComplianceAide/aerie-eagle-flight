@@ -244,6 +244,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     if(!mesh||fixedLight.has(mesh))return;
     const a=mesh.geometry.attributes,roots=a.treeRoot.array,forms=a.crownSize.array;
     const shade=a.solarLine?.array||new Float32Array(3*mesh.geometry.instanceCount);
+    // Elevation of the surrounding canopy in four quadrants relative
+    // to the local stem. Reuse the solar bins across adjacent patches.
+    const enclosure=a.skyline?.array||new Uint8Array(4*mesh.geometry.instanceCount);
     const x0=bx*span,z0=bz*span,bins=[];
     let surrounded=true;
     for(let j=bz-1;j<=bz+1;j++)for(let i=bx-1;i<=bx+1;i++){
@@ -268,25 +271,40 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       const toward=x*dx+z*dz,across=z*dx-x*dz;
       const offset=Math.min(7,forms[k+1]*.24),row=Math.floor(across/16)+48;
       let low=0,mid=0,high=0;
+      const h=Math.max(1,forms[k]),radius=Math.min(29,8+.83*h);
+      enclosure.fill(0,k,k+4);
       for(let i=row-2;i<=row+2;i++){
         const bin=bins[i];if(!bin)continue;
         for(let b=0;b<bin.length;b+=5){
           const distance=bin[b]-toward;
+          const side=bin[b+1]-across;
+          const d2=distance*distance+side*side;
+          if(d2>.25&&d2<radius*radius){
+            const range=Math.sqrt(d2),gap=Math.max(0,range-1/bin[b+3]);
+            // A narrow crown a long way away obscures less of the sky.
+            const cover=(bin[b+2]-roots[k+1]-.59*gap)/h;
+            const angle=Math.min(1,3.1/(range*bin[b+3]));
+            const quadrant=(distance<0?2:0)+(side<0?1:0);
+            const mask=170*Math.min(1.5,cover*angle)*(1-d2/(radius*radius));
+            if(mask>enclosure[k+quadrant])enclosure[k+quadrant]=Math.round(mask);
+          }
           if(distance<1||distance>72)continue;
           const height=bin[b+2]-roots[k+1]-distance*slope;
           if(height<=0)continue;
-          const shift=bin[b+1]-across,r=bin[b+3],cap=bin[b+4];
-          const l=(shift+offset)*r,m=shift*r,h=(shift-offset)*r;
+          const shift=side,r=bin[b+3],cap=bin[b+4];
+          const l=(shift+offset)*r,m=shift*r,rightEdge=(shift-offset)*r;
           if(Math.abs(l)<1)low=Math.max(low,height-cap*l*l);
           if(Math.abs(m)<1)mid=Math.max(mid,height-cap*m*m);
-          if(Math.abs(h)<1)high=Math.max(high,height-cap*h*h);
+          if(Math.abs(rightEdge)<1)high=Math.max(high,height-cap*rightEdge*rightEdge);
         }
       }
-      const idx=k/4*3,h=Math.max(1,forms[k]);
+      const idx=k/4*3;
       shade[idx]=Math.min(1.35,low/h);shade[idx+1]=Math.min(1.35,mid/h);shade[idx+2]=Math.min(1.35,high/h);
     }
     if(!a.solarLine)mesh.geometry.setAttribute('solarLine',new T.InstancedBufferAttribute(shade,3));
     else a.solarLine.needsUpdate=true;
+    if(!a.skyline)mesh.geometry.setAttribute('skyline',new T.InstancedBufferAttribute(enclosure,4,true));
+    else a.skyline.needsUpdate=true;
     if(surrounded)fixedLight.add(mesh);
   }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}

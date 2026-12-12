@@ -19,9 +19,9 @@ test('only the two central upright sections get a separate stem segment',()=>{
     assert.ok(Math.abs(uv.getY(j)-(.5-.5*row))<1e-6);
   }
   assert.equal(slices.size,18);
-  for(const [id,n] of slices)assert.equal(n,id>=15?5:id>=12?4:[2,3,8,9].includes(id)?10:8);
-  // Each upper horizontal section has a centre vertex at the leader.
-  for(let slice=3;slice<6;slice++){
+  for(const [id,n] of slices)assert.equal(n,id>=12?5:[2,3,8,9].includes(id)?10:8);
+  // Each horizontal section has a centre vertex at the leader.
+  for(let slice=0;slice<6;slice++){
     const centre=[];
     for(let j=0;j<position.count;j++)if(section.getX(j)===2&&section.getY(j)===slice&&
       position.getX(j)===0&&position.getZ(j)===0)centre.push(j);
@@ -277,7 +277,14 @@ test('solar transects follow a neighbouring leader across a tile boundary',()=>{
     const canopy=makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],survey);
     const read=()=>{
       const root=scene.children.find(o=>o.geometry?.attributes.treeRoot?.getX(0)===315);
-      return [...root.geometry.attributes.solarLine.array];
+      const {solarLine,skyline}=root.geometry.attributes;
+      assert.equal(skyline.normalized,true);
+      const covered=direction>0?0:3;
+      for(let i=0;i<4;i++){
+        if(obstruction&&i===covered)assert.ok(skyline.array[i]>0);
+        else assert.equal(skyline.array[i],0);
+      }
+      return [...solarLine.array];
     };
     const move=x=>canopy.update({position:new T.Vector3(x,145,105)});
     move(279);const rays=read();

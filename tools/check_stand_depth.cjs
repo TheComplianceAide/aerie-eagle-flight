@@ -64,17 +64,19 @@ for(const touch of [false,true])test('a spruce shadow follows the sun across atl
   }};
   const stands={visit:(left,top,right,bottom,add)=>add(100,15,0,20,10,4)};
   const light=makeStandLightField(T,renderer,world,controls,null,stands,touch);
-  function shadow(x){
+  function shadow(x,channel=0){
     const b=controls.standFieldBounds.value;
     const i=Math.floor((x-b.x)*b.z*n),j=Math.floor(-b.y*b.z*n);
-    return data[(j*n+i)*4];
+    return data[(j*n+i)*4+channel];
   }
   light.update({x:100,z:0});
-  const sample=shadow(80);
+  const sample=shadow(80),root=shadow(100,1);
+  assert.ok(root>100+Math.max(shadow(80,1),shadow(120,1)));
   assert.ok(sample>125&&shadow(120)===0&&shadow(40)===0);
   light.update({x:210,z:190});
   assert.equal(shadow(80),sample);
   sun.x*=-1;light.update({x:210,z:190});
   assert.ok(shadow(80)===0&&shadow(120)>125);
+  assert.equal(shadow(100,1),root);
   light.dispose();
 });

@@ -118,15 +118,30 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
       const nearest=(mix[j]<.5?(mix[i]<.5?a:b):(mix[i]<.5?c:d));
       fine[out+3]=pixels[nearest+3];
     }
-    if(!stands||sun.y<=.015)return;
+    if(!stands)return;
     // Step down-sun from the root. Correct the apparent solar elevation
     // using the local ground gradient, so uphill shadows are shorter.
     const stride=1/metres;
     stands.visit(x0-120,z0-120,x0+extent+120,z0+extent+120,(x,y,z,h,width,id)=>{
-      if(h<3||width<1)return;
+      if(h<1.8||width<.60)return;
       const px=(x-x0)*stride-.5,pz=(z-z0)*stride-.5;
       const u=Math.max(1,Math.min(size-2,Math.floor((x-x0)/step)));
       const v=Math.max(1,Math.min(size-2,Math.floor((z-z0)/step))),k=v*size+u;
+      // Sky blocked at the foot of a tree is independent of the
+      // direction of its cast shadow. Accumulate cover at the original
+      // root in the green channel. Keep wet and building fields intact.
+      const shadeRadius=Math.max(1.24,Math.min(5.25,(.41*width+.95)*stride));
+      const inv=1/(shadeRadius*shadeRadius);
+      for(let row=Math.max(0,Math.ceil(pz-shadeRadius));row<=Math.min(resolution-1,pz+shadeRadius);row++){
+        for(let col=Math.max(0,Math.ceil(px-shadeRadius));col<=Math.min(resolution-1,px+shadeRadius);col++){
+          const q=((col-px)**2+(row-pz)**2)*inv;
+          if(q>=1)continue;
+          const channel=(row*resolution+col)*4+1;
+          if(fine[channel+1]>=128||fine[channel+2])continue;
+          fine[channel]+=Math.round((255-fine[channel])*(1-q)*(1-q)*.95);
+        }
+      }
+      if(h<3||width<1||sun.y<=.015)return;
       const grade=((base[k+1]-base[k-1])*dx+(base[k+size]-base[k-size])*dz)/(2*step);
       const length=Math.min(118,h/Math.max(.13,tan-grade))*stride;
       const fir=id>=4,spread=Math.min(5.2,Math.max(.55,width*stride*(fir?.48:.54)));

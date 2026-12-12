@@ -14,7 +14,7 @@ window.aerieSceneryRelief=(()=>{
       float w;vec4 f=localStandField(point.xz,w);
       // Cool skylight in the projected crown. Preserve warm gaps between trees.
       vec3 shadow=mix(vec3(1.),vec3(.21,.32,.48),smoothstep(.08,.91,f.r));
-      return color*mix(vec3(1.),shadow*(1.-.30*f.g),w);
+      return color*mix(vec3(1.),shadow*(1.-.30*f.g-.42*f.g*f.g),w);
     }`;
   function terrain(region){
     const sandstone=region==='canyon',thermal=region==='yellowstone',coast=['lofoten','acadia','alaska','swiss','crater'].includes(region);

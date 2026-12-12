@@ -77,8 +77,8 @@ window.aerieWoodland=(()=>{
         else positions.push(x,depth,y);
         uvs.push(.5+.5*x,.5-.5*y);sections.push(axis,slice);
       }
-      if(axis===2&&slice>=3){
-        // A leader and four descending branches replace the flat upper layer.
+      if(axis===2){
+        // Each horizontal slice meets at the stem. Its four sectors droop independently.
         // The centre has the same UV as the original section at the stem.
         positions.push(0,depth,0);uvs.push(.5,.5);sections.push(axis,slice);
         for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]])faces.push(first+a,first+b,first+4);
@@ -104,10 +104,10 @@ window.aerieWoodland=(()=>{
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
-        attribute vec4 treeRoot,crownSize;attribute vec4 standExposure;attribute vec3 solarLine;attribute vec2 section;
+        attribute vec4 treeRoot,crownSize;attribute vec4 standExposure,skyline;attribute vec3 solarLine;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle,shadowLine;
+        varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         void main(){
           float h=crownSize.x,r=crownSize.y*.53,phase=treeRoot.w;
           float variant=crownSize.z;needle=step(3.5,variant);
@@ -129,13 +129,18 @@ window.aerieWoodland=(()=>{
           // and base at their surveyed elevations.
           float spread=dot(position.xz,habit.xy-.5);
           float shoulder=1.-position.y*position.y;
-          float asymmetry=.23*spread*shoulder*(1.-needle);
+          float asymmetry=.18*spread*shoulder*(1.-needle);
           // The taper follows each specimen, so leaning crowns retain the
           // same silhouette when the camera crosses their horizontal layers.
-          if(section.x>1.5&&section.y>=3.){
+          if(section.x>1.5){
             float radius=.5*dot(position.xz,position.xz);
-            float fall=mix(.16,.36,habit.z)*mix(1.,.54,needle);
-            asymmetry+=.096*(1.-radius)-fall*radius;
+            float shoulderHeight=smoothstep(.0,.54,1.-abs(position.y));
+            float fork=dot(habit.xy-.5,position.xz)*sin(2.4*section.y+phase);
+            float fall=mix(.15,.34,habit.z)*mix(.75,1.,needle);
+            // Fold each skirt down around the stem and vary the lengths
+            // from one tier to the next. Bound the lowest boughs at grade.
+            float drop=fall*(.56+.44*shoulderHeight+.32*fork);
+            asymmetry+=.091*(1.-radius)-min(.95*(1.+position.y),drop)*radius;
           }
           float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
           foot*=1.-.95*root;
@@ -161,6 +166,12 @@ window.aerieWoodland=(()=>{
           float across=dot(foot,vec2(-sunAxis.y,sunAxis.x))/max(.1,min(7.,crownSize.y*.24));
           float horizon=mix(solarLine.y,across<0.?solarLine.x:solarLine.z,min(1.,abs(across)));
           shadowLine=horizon+dot(foot,sunAxis)*landscapeSun.y/(max(.08,length(landscapeSun.xz))*h);
+          // The outside shoulder sees open sky at a gap. The opposite
+          // shoulder can be sheltered by a tree rooted across the tile.
+          float along=dot(foot,sunAxis)/max(.1,r);
+          vec2 quadrant=smoothstep(vec2(-.83),vec2(.83),vec2(across,along));
+          vec2 sides=mix(skyline.yw,skyline.xz,quadrant.x);
+          shelter=1.50*mix(dot(skyline,vec4(.25)),mix(sides.y,sides.x,quadrant.y),.72);
           stand=vec4(standExposure.xyz,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
@@ -210,7 +221,7 @@ window.aerieWoodland=(()=>{
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle,shadowLine;
+        varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         float crownSunlight(vec3 p,vec3 direction,float mip){
           vec3 a=abs(direction);
           float axis=a.z>=a.x&&a.z>=a.y?0.:a.x>=a.y?1.:2.;
@@ -301,140 +312,73 @@ window.aerieWoodland=(()=>{
           float height=.5+.5*specimenPoint.y;
           float exposed=smoothstep(stand.z-.25,stand.z+.16,height);
           float opening=mix(1.,exposed,stand.y);
-          float sky=(.21+.25*(.5+.5*n.y)+.48*outer+.18*incident.z)*(.50+.50*opening);
-          // Broad crown lobes orient the light even on the smallest mip level.
-          vec3 lobe=normalize(vec3(specimenPoint.x,specimenPoint.y+.18,specimenPoint.z)+vec3(0.,.01,0.));
-          float flank=smoothstep(-.55,.84,dot(lobe,sunInCrown));
-          // Once a pixel includes many needles, their mean normal has
-          // little direction. Shade the larger branch mass on that flank.
-          float clustered=smoothstep(1.2,4.4,mip);
-          diffuse=mix(diffuse,.13+.82*flank,.65*clustered);
-          float back=(.23+.93*stand.w*stand.w)*max(0.,-dot(n,landscapeSun))*(1.-.56*needle);
-          vec3 beam=landscapeBeam*incident.x*transmission*(.13+.87*opening);
-          // A continuous crown normal gives a common light direction to
-          // disconnected sprays. Keep scanned leaf normals for surface detail.
-          float tier=clamp(.61*height+.57*outer,.0,1.);
-          float pore=smoothstep(.14,.77,1.-sampleTree.a);
-          float rimLight=stand.w*stand.w*opening*(.25+.75*pore);
-          float cap=smoothstep(.41,.89,height);
-          float shield=mix(.48,1.,tier)*mix(1.,.64+.36*opening,stand.y);
-          vec3 fill=landscapeSky*sky*shield*vec3(.91,.99,1.06);
-          vec3 warm=mix(vec3(1.),vec3(1.17,1.04,.82),1.-smoothstep(.02,.43,landscapeSun.y));
-          vec3 sunlit=warm*beam*(.12+diffuse+.85*flank+.63*cap+back*vec3(1.25,1.,.54));
-          vec3 scatter=landscapeBeam*incident.x*vec3(1.62,1.31,.61)*
-              (.31*cap+.94*rimLight)*(.23+.77*flank)*(.49+.51*transmission);
-          vec3 color=base*(fill+sunlit+scatter);
-          // Broadly correlated colour within a stand, with lighter new
-          // growth along the top of a spruce. Avoid changing bark at its base.
-          color*=mix(vec3(.83,.95,.96),vec3(1.27,1.22,.93),needle*cap*opening);
-          color*=1.+.16*needle;
-          // Even on a shaded hillside a needle cluster sees scattered sky.
-          // A branch near the top sees blue sky even if its trunk is
-          // behind a ridge. Lower needles receive a warmer ground bounce.
-          vec3 skylight=mix(vec3(.45,.62,.54),vec3(.88,1.08,1.12),height);
-          float topLight=cap*(.23+.77*flank)*(.38+.62*opening);
-          float availableLight=mix(.17,1.,smoothstep(.15,.54,landscapeSky.g));
-          color+=base*availableLight*(skylight*(.14+.34*tier)+vec3(.74,.61,.32)*topLight);
-          float indirect=needle*max(.0,.022-dot(color,vec3(.23,.62,.15)));
-          color+=landscapeSky*vec3(.67,1.,.92)*indirect*(.31+.67*tier);
-          // New growth follows the sunlit shoots. Dim the sheltered interior
-          // of an evergreen and keep skylight cool on its opposite shoulder.
-          float shoot=flank*opening*(.35+.65*cap)*(.36+.64*transmission);
-          vec3 sideLight=mix(vec3(.62,.73,.83),vec3(1.54,1.34,.94),shoot);
-          color*=mix(vec3(1.),sideLight,availableLight*(.62+.38*needle));
-          // The lower layers of a closed stand receive mostly skylight.
-          // Resolve clumps of needles on the shaded side without whitening
-          // the treetops in direct light.
-          float interior=stand.y*(1.-smoothstep(.25,.88,height+.18*opening));
-          float overcast=1.-smoothstep(.025,.24,dot(color,vec3(.24,.61,.15)));
-          color*=mix(vec3(1.),vec3(.34,.44,.57),interior);
-          color+=landscapeSky*vec3(.020,.036,.041)*overcast*needle*
-                 (.14+.86*cap)*(.21+.79*flank)*(.3+.7*opening);
-          color/=1.+.82*max(0.,dot(color,vec3(.24,.61,.15))-.12);
-          ${world.region==='labrador'?`
-          // Top shoots of a rain-wet spruce reflect the overcast sky even
-          // when the trunk is in shade. Use the branch mass at coarse mips.
-          float tip=cap*(.37+.63*opening)*(.30+.70*flank);
-          float drip=mix(max(0.,n.y),flank,clustered);
-          float wet=tip*(.31+.69*drip*drip);
-          vec3 bounce=vec3(.040,.057,.041)*(.27+.73*tier)*(.36+.64*opening);
-          vec3 rim=vec3(.26,.23,.098)*wet*(.38+.62*incident.x);
-          // Pool overcast light on exposed branch whorls and keep wet lower boughs dark.
-          float whorl=clamp(.15+.85*tier,0.,1.)*(.20+.80*cap);
-          color*=mix(vec3(.48,.60,.68),vec3(1.18,1.19,1.03),whorl);
-          vec3 silver=vec3(.10,.18,.18)*whorl*(.22+.78*opening);
-          color+=needle*landscapeSky*(bounce+rim+silver)*(.52+.48*relative);
-          color*=mix(vec3(.78,.84,.85),vec3(1.19,1.13,.92),smoothstep(.19,.77,incident.y));`:''}
-          ${world.region==='acadia'?`
-          // Moon-facing tips catch cold skylight through the maritime canopy.
-          float fringe=(.16+.84*cap)*(.25+.75*flank)*(.37+.63*opening);
-          color+=landscapeSky*vec3(.056,.123,.145)*fringe*(.56+.44*relative);`:''}
-          // A branch cluster, unlike a single leaf, has a distinct sunward
-          // face. Use the atlas coordinates of this slice to locate the
-          // same clusters from every view, and filter with their footprint.
-          vec3 mass=normalize(lobe+1.14*v*detail+vec3(.0,.14,.0));
-          float slope=dot(mass,sunInCrown);
-          float light=smoothstep(-.32,.85,slope+.19*cap)*(.22+.78*opening);
-          float shell=.65*cap+.35*outer;
-          vec3 crownLight=mix(vec3(.35,.47,.69),vec3(1.24,1.08,.87),light);
-          float pale=smoothstep(.054,.32,dot(color,vec3(.21,.69,.10)));
-          color*=mix(vec3(1.),crownLight,availableLight*(.36+.56*pale));
-          color*=mix(1.,.61+.39*shell,availableLight*stand.y);
-          float glint=pow(light,3.)*transmission*incident.x*shell;
-          color+=vec3(.056,.064,.026)*glint*availableLight;
-          // Low-angle sunlight illuminates the leading tips first. Leaf
-          // undersides transmit warmer light than evergreen sprays.
-          float litShoot=smoothstep(.24,.97,light)*smoothstep(.31,.93,height);
-          vec3 pine=mix(vec3(.43,.61,.69),vec3(.95,1.03,.81),litShoot);
-          vec3 leafTone=mix(vec3(.65,.74,.84),vec3(1.07,1.04,.96),litShoot);
-          color*=mix(vec3(1.),mix(leafTone,pine,needle),availableLight);
-          // Steeper leaf angles absorb more light. Limit the yellow-green
-          // highlight where overlapping sun and sky wash out the pigment.
-          float energy=dot(color,vec3(.23,.62,.15));
-          float daylight=availableLight*${world.region==='dixville'?'.25':'1.'};
-          float highSun=smoothstep(.055,.44,energy);
-          vec3 shade=mix(vec3(.78,.92,1.06),vec3(.99,.94,.83),light);
-          vec3 natural=mix(color,vec3(energy)*shade,.32+.29*highSun);
-          natural*=1./(1.+.89*max(.0,energy-.09));
-          natural+=vec3(.009,.014,.017)*(.46+.54*cap)*(1.-highSun);
-          color=mix(color,natural,daylight);
-          // Each whorl catches open sky on its upper sprays, while the
-          // underside is shaded by the branch above it. Keep the reflected
-          // light tied to local sky colour even under a cloud or at dusk.
-          float facing=mix(flank,light,.52);
-          float shootSky=(.19+.81*height)*(.32+.68*opening);
-          float tuft=mix(.52,1.-band,sprays);
-          float sprayLight=shootSky*(.35+.65*facing)*(.26+.74*tuft);
-          vec3 tipTint=mix(vec3(.42,.77,.68),vec3(1.17,1.14,.52),incident.y);
-          vec3 reflected=landscapeSky*tipTint*(.015+.17*sprayLight)*(.30+.70*relative);
-          color*=1.-.47*under;
-          color+=needle*reflected*(.15+.85*overcast)*(.29+.71*height);
+          // Keep light and pigment separate. Scanned needles contribute
+          // a leaf normal up close. At distance the normal of the whole
+          // spray takes over as smaller variations fall into one pixel.
+          float cap=smoothstep(.39,.96,height);
+          float clustered=smoothstep(1.6,4.5,mip);
+          vec3 bulk=normalize(vec3(specimenPoint.x,.84*specimenPoint.y+.27,specimenPoint.z)+.001);
           vec3 tuftNormal=normalize(tuftPos+vec3(.0,.21,.0)+.001);
-          float tipSun=max(0.,dot(tuftNormal,sunInCrown));
-          float tuftSky=.5+.5*tuftNormal.y;
-          float exposure=mix(.6,1.,opening)*(.48+.52*tier);
-          float sunlitTip=tipSun*(.25+.75*facing)*transmission;
-          float coverLight=.40*tuftSky+.92*sunlitTip;
-          vec3 tips=mix(vec3(1.28,1.08,.57),tipTint,needle);
-          color*=mix(1.,clamp(.57+1.19*coverLight-.28*recess,.36,1.53),resolved*.79);
-          color+=tips*resolved*exposure*mix(.24,1.,daylight)*(.083*landscapeSky*tuftSky*tuftSky+
-                 .23*landscapeBeam*incident.x*sunlitTip)*(.23+.77*overcast);
-          // Let the upper sprays catch the sun before the lower layers,
-          // especially in a closed stand seen from a high launch.
-          float mid=smoothstep(40.,210.,range);
-          float crest=smoothstep(.48,.96,height)*(.22+.78*opening);
-          float gleam=smoothstep(-.26,.89,dot(lobe,sunInCrown))*incident.x;
-          float lit=crest*(.46+.54*gleam);
-          vec3 leaves=mix(vec3(.44,.56,.73),vec3(1.40,1.28,1.02),lit);
-          color*=mix(vec3(1.),leaves,mid*(.46+.51*stand.y));
-          color+=mid*gleam*crest*vec3(.069,.054,.021)*landscapeBeam*(.46+.54*relative);
-          // Tall neighbours interrupt the warm beam but leave indirect
-          // skylight. Irregular edges stay attached to photographed foliage.
-          float directSun=smoothstep(.04,.26,landscapeSun.y);
-          float boundary=height+.094*(tuftSky-.5)+.07*(sampleTree.g-.5);
-          float daylightGap=smoothstep(shadowLine-.105,shadowLine+.096,boundary);
-          vec3 filtered=mix(vec3(.22,.34,.51),vec3(1.07,1.07,.99),daylightGap);
-          color*=mix(vec3(1.),filtered,directSun*smoothstep(26.,114.,range));
+          vec3 sprayNormal=normalize(bulk+.45*v*detail+.58*tuftNormal*resolved);
+          float flank=dot(sprayNormal,sunInCrown);
+          float tilt=mix(n.y,.6*sprayNormal.y+.32,clustered);
+          float angle=mix(diffuse,max(.0,flank),.44+.49*clustered);
+          // Neighbour shadows affect the solar beam. Stems retain a
+          // diffuse bounce from the ground and sky between light gaps.
+          float boundary=height+.089*resolved*tuftNormal.y+.07*(sampleTree.g-.5);
+          float daylightGap=smoothstep(shadowLine-.115,shadowLine+.13,boundary);
+          float slit=mix(1.,daylightGap,smoothstep(22.,100.,range));
+          float viewSky=clamp(.14+.56*height+.28*outer+.19*tilt,.06,1.);
+          float exposure=mix(1.,.31+.69*opening,stand.y);
+          float space=viewSky*exposure;
+          float sunward=smoothstep(-.49,.78,flank);
+          float backlight=stand.w*stand.w*(1.-.56*needle);
+          float edgeGlow=(1.-sampleTree.a)*(.14+.86*backlight);
+          float tipSun=(.24+angle+.39*sunward+.36*cap+.45*edgeGlow)*(.35+.65*transmission);
+          float openSun=incident.x*slit*(.17+.83*opening);
+          vec3 direct=landscapeBeam*openSun*tipSun;
+          vec3 overcast=landscapeSky*(.23+1.06*space)*vec3(.85,.99,.91);
+          float groove=mix(1.,.78+.35*(1.-band),sprays);
+          float leafDetail=mix(.60,1.33,clamp(.5+.44*tuftNormal.y+.27*flank,0.,1.));
+          float textureLight=groove*mix(1.,leafDetail,resolved)*(1.-.47*under-.18*recess);
+          // Light catches the outer tips and is absorbed in the interior
+          // of a whorl. Preserve that silhouette even under a cloud.
+          vec3 sap=mix(vec3(.49,.76,.59),vec3(1.13,1.12,.64),incident.y);
+          float skyFace=space*(.32+.68*sunward)*(.61+.39*cap);
+          float albedo=clamp(.37+.56*relative,.21,1.22);
+          vec3 floorLight=(vec3(.011,.016,.009)+.070*skyFace*sap)*landscapeSky;
+          vec3 sheen=landscapeSky*vec3(.030,.058,.066)*viewSky*viewSky*opening;
+          vec3 scatter=landscapeBeam*vec3(.121,.104,.042)*openSun*sunward*
+            (cap*.78+.43*edgeGlow)*(.37+.63*transmission);
+          float gapSky=smoothstep(shelter-.24,shelter+.49,height);
+          float outside=.13+.87*gapSky;
+          float litFace=cap*(.19+.81*sunward);
+          float glow=litFace*openSun*(.43+.57*transmission);
+          vec3 daylight=landscapeBeam*glow*vec3(.115,.102,.044);
+          float bodyLight=(.28+.72*viewSky)*(.37+.63*sunward);
+          vec3 shadow=vec3(.47,.64,.73);
+          vec3 tips=mix(shadow,vec3(1.23,1.13,.81),bodyLight);
+          // Let light into gaps along the upper contour while adjacent
+          // branches share a cool shadow lower in the stand.
+          vec3 color=base*(overcast*outside*tips+direct*outside);
+          color+=albedo*((floorLight+.51*sheen)*(.26+.74*outside)*tips+
+                         (scatter+daylight)*outside);
+          float sunGap=opening*slit;
+          float retained=smoothstep(.09,.80,albedo);
+          color*=mix(.51,1.13,retained)*(.63+.37*sunGap);
+          color*=mix(vec3(.82,.94,.88),vec3(1.07,.96,.89),cap);
+          color+=landscapeSky*vec3(.007,.010,.009)*(.18+.82*height)*viewSky;
+          color*=textureLight;
+          ${world.region==='dixville'?`
+          // Warm the diffuse light reflected by the turning maples. Leave
+          // late green crowns and the evergreen understory cool.
+          float maple=(1.-needle)*(1.-smoothstep(.76,1.,pigment.g/max(.01,pigment.r)*.73));
+          vec3 copper=mix(vec3(1.42,.46,.33),vec3(1.63,.80,.39),cap*sunward);
+          color*=mix(vec3(.87,.83,.87),copper,maple);`:''}
+          ${world.region==='acadia'?`
+          float fringe=cap*(.23+.77*sunward)*outside;
+          color+=landscapeSky*vec3(.041,.092,.109)*fringe*(.55+.45*relative);`:''}
+          color/=1.+.75*max(0.,dot(color,vec3(.24,.61,.15))-.20);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);
