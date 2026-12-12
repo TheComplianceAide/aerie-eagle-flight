@@ -914,6 +914,116 @@
           const u=edge(1),v=edge(3),coords=[[0,0],[u,0],[u,v],[0,v]];
           face(m,points,tint,(_x,_z,_y,i)=>coords[i]);
         }
+        if(reg==='crater'&&rec.i==='146403389'&&ring.length===17){
+          // The two projecting wings put the bounding-box centre out in
+          // the courtyard. Join their ridges to the axis of the guest rooms
+          // instead. The surveyed perimeter is unchanged. The ridge heights,
+          // window bays and roof furniture are architectural interpretations.
+          const eave=floor+9.85,peak=eave+6.12;
+          const half=(i,j)=>[(ring[i][0]+ring[j][0])/2,peak,(ring[i][1]+ring[j][1])/2];
+          const W=half(4,5),E=half(13,14),S=half(16,0);
+          const A=[-1357.48,peak,4011.16],B=[-1318.61,peak,4046.85];
+          const along=t=>[A[0]+(B[0]-A[0])*t,peak,A[2]+(B[2]-A[2])*t];
+          const H=along(-.133);
+          const ridge=[S,B,along(.47),A,W,W,A,H,H,H,along(.68),along(.82),B,E,E,B,S];
+          const cap=(kind,points,tint)=>{
+            slab(kind,points,tint);
+            indexCover(points);
+          };
+          const bottom=Math.min(floor-.6,grade[0]-.55);
+          for(let i=0;i<ring.length;i++){
+            const j=(i+1)%ring.length,a=ring[i],b=ring[j],L=length(a,b);
+            const x=(b[0]-a[0])/L,z=(b[1]-a[1])/L;
+            const P=(s,h,d=0)=>[a[0]+s*x+d*z,h,a[1]+s*z-d*x];
+            const pane=(kind,c,u,v,y,h,d)=>face(kind,[P(u,y,d),P(v,y,d),P(v,h,d),P(u,h,d)],c);
+            const bay=(s,y,w,h,warm,k,d=0)=>{
+              const l=s-w,r=s+w,head=y+h;
+              pane('paint',0x362820,l-.17,r+.17,y-.15,head+.17,d+.035);
+              pane('paint',0xd2b98c,l-.087,r+.087,y-.085,head+.08,d+.072);
+              const pts=[P(l,y,d+.11),P(r,y,d+.11),P(r,head,d+.11),P(l,head,d+.11)];
+              face(warm?'warm':'window',pts,0xfff1db,(_x,_z,_y,n)=>
+                [(k%4+((n===1||n===2)?.96:.04))*.25,((k>>2)%4+(n>=2?.96:.04))*.25]);
+              pane('paint',0x947960,s-.04,s+.04,y,head,d+.14);
+              pane('paint',0xc0a477,l,r,y+.61*h,y+.61*h+.074,d+.15);
+              pane('paint',0xb39367,l-.18,r+.18,y-.16,y-.04,d+.21);
+              stats.windows++;
+            };
+            pane('stone',0xccbaa7,0,L,bottom,floor+3.59,0);
+            pane('shake',0xa07c5c,0,L,floor+3.59,eave,0);
+            pane('paint',0x5e4535,0,L,floor+3.46,floor+3.69,.11);
+            pane('paint',0xa98c6d,0,L,floor+3.68,floor+3.78,.14);
+            pane('paint',0x4f3b2f,0,L,floor+6.67,floor+6.82,.065);
+            const count=Math.floor(L/3.22);
+            for(let k=0;k<count;k++){
+              const s=L*(k+.5)/count;
+              for(let row=0;row<3;row++){
+                const y=floor+[.71,4.27,7.38][row];
+                bay(s,y,row===0?1.04:.78,row===0?2.04:1.78,(i*11+k*7+row*3)%13<5,i+k+5*row);
+              }
+            }
+            if(i===4||i===13||i===16){
+              face('shake',[P(0,eave),P(L,eave),P(L/2,peak)],0xab835f);
+              for(const sign of [-1,1]){
+                bay(L/2+sign*1.16,eave+.55,.79,1.65,sign===1,i+(sign+1));
+                const end=L/2+sign*(L/2+.45),y=eave-.45*12.24/L;
+                cap('shake',[P(end,y,-.03),P(L/2,peak,-.03),P(L/2,peak,.58),P(end,y,.58)],0x8c8273);
+                face('paint',[P(end,y,.58),P(L/2,peak,.58),P(L/2,peak-.24,.58),P(end,y-.24,.58)],0xa48560);
+              }
+              pane('paint',0x3b2f25,L*.5-.48,L*.5+.48,eave+3.15,eave+4.23,.06);
+              for(let k=0;k<5;k++)pane('paint',0x977a55,L*.5-.52,L*.5+.52,eave+3.15+k*.21,eave+3.23+k*.21,.11);
+              continue;
+            }
+            const tile=tri=>{
+              face('shake',tri,0x968b7d,(u,v)=>[(u*x+v*z)/3.1,(u*z-v*x)/2.25]);
+              indexCover(tri);
+            };
+            const l=P(0,eave),r=P(L,eave);
+            // The short return at the east wing is concave at its far
+            // corner. Use the interior diagonal through that corner.
+            if(i===11){
+              tile([l,r,ridge[i]]);
+              tile([r,ridge[j],ridge[i]]);
+            }else{
+              tile([l,r,ridge[j]]);
+              if(ridge[i]!==ridge[j])tile([l,ridge[j],ridge[i]]);
+            }
+            cap('shake',[l,r,P(L,eave-.43,.48),P(0,eave-.43,.48)],0x847868);
+            pane('paint',0x795d46,0,L,eave-.67,eave-.43,.48);
+            // Set each dormer into the pitch. A shallow roof reaches back
+            // into the main slope, with its actual cap used for clearance.
+            if(![1,2,3,5,9,10,12].includes(i))continue;
+            const n=Math.floor(L/5.2);
+            for(let k=0;k<n;k++){
+              const s=L*(k+.5)/n;
+              if(i===9&&s<6||i===3&&s<5||i===5&&s>L-4)continue;
+              const base=eave+.69,top=base+2.10;
+              pane('board',0x947358,s-1.26,s+1.26,eave+.29,top,-.64);
+              bay(s,base,1.01,1.44,(i+k)%3!==0,i+k,-.64);
+              for(const sign of [-1,1]){
+                const u=s+sign*1.26;
+                face('board',[P(u,eave+.29,-.64),P(u,top,-.64),P(u,top+.55,-4.08),P(u,eave+.29,-4.08)],0x795740);
+              }
+              cap('shake',[P(s-1.48,top,-.31),P(s+1.48,top,-.31),P(s+1.48,top+.59,-4.08),P(s-1.48,top+.59,-4.08)],0x847971);
+              pane('paint',0xb69874,s-1.48,s+1.48,top-.15,top,-.31);
+              stats.dormers++;
+            }
+          }
+          // Masonry stacks straddle the central ridge.
+          for(const t of [.26,.72]){
+            const [x,,z]=along(t);
+            const course=(r,y)=>[[-r,-r],[r,-r],[r,r],[-r,r]].map(([u,v])=>[x+dx*u-dz*v,y,z+dz*u+dx*v]);
+            for(const [r,y,h,c] of [[.94,peak-2,peak+1.67,0xab9d86],[1.06,peak+1.67,peak+1.96,0xc2b09e]]){
+              const low=course(r,y),high=course(r,h);
+              for(let k=0;k<4;k++)face('stone',[low[k],low[(k+1)%4],high[(k+1)%4],high[k]],c);
+              cap('stone',high,c);
+            }
+            stats.stacks++;
+          }
+          // Every roof triangle, eave and cover is in the local height index.
+          roofProfiles.set(rec,()=>-Infinity);
+          stats.buildings++;
+          continue;
+        }
         if(reg==='acadia'&&rec.i==='483506398'){
           const parishSurvey=surveyedRoof(churchRoof,floor);
           roofProfiles.set(rec,localChurchFacade(floor,face,parishSurvey,indexCover));

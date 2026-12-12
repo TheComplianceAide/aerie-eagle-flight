@@ -816,6 +816,105 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         }
       }
     }
+    // Small working boats at the outer end of the surveyed pier. The
+    // berths and fittings are interpretive. Keep these in the same static
+    // batches and clearance triangles as the wharf, including the mast.
+    function moorBoats(line,ya,yb){
+      const berth=wallFrame(line[0],line[1],0,0,1);
+      const sea=world.waterLevel;
+      const dock=(u,y,v)=>berth.pt(u,sea+y,v);
+      const brown=0x725039, dark=0x293335, red=0xb33122;
+      const beam=(a,b,d,c)=>plank(paint,a,b,d,d,c);
+      function rope(a,b,sag){
+        const mid=a.map((v,i)=>(v+b[i])*.5-(i===1?sag:0));
+        beam(a,mid,.046,brown);beam(mid,b,.046,brown);
+      }
+      function boat(at,side,length,radius,h,launch){
+        // Stations run from stern to stem. Each strake follows the
+        // flaring section and the rising sheer rather than a flat deck.
+        const point=(u,y,v)=>dock(at-u,y,side+v);
+        const paintwork=launch?red:0x247b80,rail=launch?chalk:0xbd854d;
+        const half=t=>radius*Math.sqrt(Math.max(0,1-t*t))*(1-.26*t);
+        const sheer=t=>h*(1+.22*t+.38*t*t);
+        const shell=(t,s,r,z)=>point(t*length*.5,z<0?h*z*(1-.85*t*t):sheer(t)*z,s*half(t)*r);
+        const courses=[[.42,-.33,.78,.09,dark],[.78,.09,.91,.37,paintwork],
+          [.91,.37,.96,.61,launch?0xc6402d:0x328489],[.96,.61,1,.83,paintwork],
+          [1,.83,1.01,.95,rail],[1.01,.95,1,1,dark],[1,1,.91,1,brown],
+          [.91,1,.8,.42,0x9c886b]];
+        for(let i=0;i<16;i++){
+          const a=-Math.cos(i*Math.PI/16),b=-Math.cos((i+1)*Math.PI/16);
+          for(const s of [-1,1])for(const [r,z,R,Z,tint] of courses)
+            face(paint,[shell(a,s,r,z),shell(b,s,r,z),shell(b,s,R,Z),shell(a,s,R,Z)],tint);
+          face(woodBoards,[shell(a,-1,.8,.42),shell(a,1,.8,.42),shell(b,1,.8,.42),shell(b,-1,.8,.42)],
+            0xb89166,[[0,i*.14],[1.6,i*.14],[1.6,(i+1)*.14],[0,(i+1)*.14]]);
+        }
+        const inner=-Math.sign(side);
+        for(const t of [-.58,.50]){
+          const bollard=t>0?.26:launch?2.23:3.13;
+          beam(dock(bollard,-.5,-inner*.57),dock(bollard,1.56,-inner*.57),.19,brown);
+          rope(shell(t,inner,1,1),dock(bollard,1.4,-inner*.57),.21);
+        }
+        if(!launch){
+          for(const t of [-.54,0,.54])
+            plank(woodBoards,shell(t,-1,.91,.84),shell(t,1,.91,.84),.31,.086,0xdeae73);
+          for(const s of [-1,1])beam(point(-1.98,.54,.28*s),point(1.72,.52,.45*s),.063,0xc09761);
+          return;
+        }
+        // White wheelhouse with sloped forward lights and a blue visor.
+        const corners=[[-.64,-.93],[1.48,-.93],[1.48,.93],[-.64,.93]];
+        for(let j=0;j<4;j++){
+          const [u,v]=corners[j],[x,z]=corners[(j+1)%4];
+          const wall=(t,y)=>point(u+(x-u)*t+.14*Math.max(0,y-1.42),y,v+(z-v)*t);
+          for(const [lo,hi,c] of [[.41,1.36,chalk],[1.36,1.48,0x27576a],[1.48,2.26,0x203d49],[2.26,2.41,chalk]])
+            face(c===0x203d49?glazing:paint,[wall(0,lo),wall(1,lo),wall(1,hi),wall(0,hi)],c);
+          for(const t of [0,.49])beam(wall(t,1.45),wall(t,2.31),.087,chalk);
+        }
+        plank(paint,point(-.77,2.46,0),point(1.92,2.46,0),2.24,.16,0x366177);
+        plank(paint,point(-.76,2.56,0),point(1.91,2.56,0),2.21,.05,chalk);
+        beam(point(.16,2.57,0),point(.16,4.86,0),.114,0xc59c6f);
+        beam(point(.16,4.13,-.76),point(.16,4.13,.76),.078,chalk);
+        for(const s of [-1,1])rope(point(.16,4.55,0),point(-2.56,1.04,s*1.16),.04);
+        for(const t of [-.74,-.56,-.38,-.2]){
+          const w=half(t)*.84;
+          for(const s of [-1,1])plank(paint,point(t*length/2,.68,s*w*.39),point(t*length/2,.68,s*w*.95),.65,.46,s>0?0xdf752a:0x316683);
+        }
+        for(const s of [-1,1]){
+          let last;
+          for(const t of [.31,.46,.61,.77,.9,.97,1]){
+            const post=shell(t,s,.97,1),cap=[post[0],post[1]+.54,post[2]];
+            beam(post,cap,.046,chalk);
+            if(last)beam(last,cap,.057,chalk);
+            last=cap;
+          }
+        }
+      }
+      // Leave both sides of the landing clear for the mooring lines.
+      // Match the actual slope of this section, including the rail ends.
+      const rail=(u,h,v)=>berth.pt(u,ya+(yb-ya)*u/berth.L+h,v);
+      for(const s of [-1,1]){
+        const v=.66*s;
+        plank(woodBoards,rail(0,-.12,v),rail(berth.L,-.12,v),.14,.24,0x927854);
+        const start=4.3;
+        for(const h of [.53,.99])
+          beam(rail(start,h,v),rail(berth.L,h,v),.09,h>.6?chalk:0xb19770);
+        for(let j=0;j<=8;j++){
+          const u=start+(berth.L-start)*j/8;
+          beam(rail(u,-.16,v),rail(u,1.05,v),.118,0x93724e);
+          beam(rail(u,1.04,v),rail(u,1.15,v),.135,chalk);
+        }
+        for(let u=.35;u+3.8<berth.L;u+=3.8){
+          const foot=berth.pt(u,sea-.21,.45*s);
+          beam(foot,rail(u,-.09,v),.17,brown);
+          beam(foot,rail(u+3.8,-.19,v),.13,0x725d46);
+        }
+      }
+      // Red and white life ring hung on the seaward rail.
+      const loop=a=>rail(4.98+.37*Math.cos(a),.65+.37*Math.sin(a),.78);
+      for(let j=0;j<20;j++)beam(loop(Math.PI*j/10),loop(Math.PI*(j+1)/10),.117,j%5?0xe34e22:chalk);
+      boat(-2.86,2.77,9.8,1.69,1.05,true);
+      boat(.74,-2.08,5.45,.96,.52,false);
+      groupCounters.mooredBoats=2;
+    }
     for(const [id,type,line] of island.facilities) {
       if(type==='footway'){
         // OSM way 172033667 ends on the mapped pier polygon. Its last approach crosses
@@ -836,6 +935,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           if(!closed){const w=.71;jettySection([f.pt(0,ya,-w),f.pt(f.L,yb,-w),f.pt(f.L,yb,w),f.pt(0,ya,w)],0xc5af8d,[[0,0],[f.L*.52,0],[f.L*.52,1],[0,1]]);}
           plank(woodBoards,f.pt(0,ya-.13),f.pt(f.L,yb-.13),.2,.24,0xa18767);
           for(let u=.35;u<f.L;u+=3.8)plank(woodBoards,f.pt(u,-.45),f.pt(u,ya+(yb-ya)*u/f.L-.05),.2,.2,0x786555);
+          if(id===172033656&&j===1)moorBoats(line,ya,yb);
         }groupCounters.piers++;
       }else if(type==='fish_flake'){
         // Each trestle carries longitudinal hanging poles on the slopes as well

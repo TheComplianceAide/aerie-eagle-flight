@@ -234,6 +234,122 @@ float roadStripe(float x,float a,float b,float px){
     }
   }
   carriageCourt();
+  // Interpretive bandstand and parterre on the island inside the mapped
+  // carriage drive. Fit the paths to grade, but keep the stone dais level.
+  const drive=material(0xe7d8bd,pavement.map);
+  drive.color.multiplyScalar(1.72);
+  const lantern=material(0xffdc9c);
+  lantern.emissive.setHex(0xffb34f);
+  lantern.emissiveIntensity=1.45;
+  const planting=material(0xffffff);
+  planting.vertexColors=true;
+  const sprigs=[];
+  function carriageGarden(){
+    const x=-220.8,z=-421.2,a=Math.atan2(.668,.744),origin=frame(x,0,z,a);
+    const base=ground(x,z)+1.04,stage=frame(x,base,z,a);
+    const onGrade=(u,v,h)=>{
+      const [px,,pz]=origin(u,0,v);
+      return [px,ground(px,pz)+h,pz];
+    };
+    const circle=(theta,r,h)=>stage(Math.cos(theta)*r,h,Math.sin(theta)*r);
+    const spoke=Math.PI/4;
+    function drum(r,lo,hi,m,cap){
+      for(let i=0;i<8;i++){
+        const t=(i-.5)*spoke,p=circle(t,r,hi),q=circle(t+spoke,r,hi);
+        face(m,circle(t,r,lo),circle(t+spoke,r,lo),q,p,r*.36,(hi-lo)*.6);
+        if(cap)tri(cap,p,q,stage(0,hi,0));
+      }
+    }
+    drum(5.2,-1.9,-.49,granite,granite);
+    drum(4.84,-.49,-.24,granite,trim);
+    drum(4.5,-.24,0,trim,wood);
+    drum(5.2,3.42,3.73,trim);
+    for(let i=0;i<8;i++){
+      const t=(i-.5)*spoke,[px,,pz]=circle(t,4.18,0),post=frame(px,base,pz,a+t);
+      block(post,.32,.32,0,3.45,trim);
+      block(post,.52,.52,0,.83,trim);
+      block(post,.61,.61,3,3.43,trim);
+      const panel=(r,h)=>[circle(t,r,h),circle(t+spoke,r,h)];
+      const [p,q]=panel(5.2,3.73),[r,s]=panel(1.38,5.36);
+      face(roof,p,q,s,r,1.6,1.6);
+      face(roof,r,s,circle(t+spoke,.72,6.14),circle(t,.72,6.14));
+      tri(slate,circle(t,.85,6.67),circle(t+spoke,.85,6.67),stage(0,7.67,0));
+      if(i%2){
+        const [u,,v]=circle(i*spoke,3.86,0),bay=frame(u,base,v,a+i*spoke);
+        block(bay,.16,3.16,.87,1.04,trim);
+        for(let j=-4;j<=4;j++)block((l,h,d)=>bay(l,h,d+j*.32),.095,.095,0,.88,trim);
+      }
+    }
+    drum(.72,6.14,6.67,lantern);
+    drum(.73,6.12,6.23,shadow);
+    block(stage,.07,.07,3.4,6.16,shadow,shadow);
+    drum(.48,2.76,3.33,lantern,lantern);
+    drum(.52,2.69,2.78,shadow,shadow);
+    drum(.56,3.32,3.43,shadow,shadow);
+    for(let i=0;i<8;i++){
+      const [px,,pz]=circle((i-.5)*spoke,.715,0);
+      block(frame(px,base,pz,a),.1,.1,6.18,6.7,shadow,shadow);
+    }
+    block(stage,.14,.14,7.43,8.24,steel);
+    // Overlapping clumps with darker low leaves break up the edges of
+    // the four beds. Batch the colours so they need one draw together.
+    let seed=17423;
+    const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+    const leaves=[0x748041,0x4a622e,0x67682a,0x475929,0x954a24,0xe18c3b,0xb5512d,0xf0ba5a].map(c=>new T.Color(c));
+    function shrub(u,v,r,k){
+      const [px,y,pz]=onGrade(u,v,0),c=leaves[k],top=[px,y+r*1.49,pz];
+      const tint=(...values)=>{for(const f of values)sprigs.push(f*c.r,f*c.g,f*c.b);};
+      const angle=random()*6.28;
+      const ring=Array.from({length:6},(_,j)=>{
+        const t=angle+j*Math.PI/3,dx=r*Math.cos(t),dz=r*Math.sin(t);
+        return [[px+dx,y+r*(.71+random()*.4),pz+dz],[px+dx*.84,y-.24,pz+dz*.84]];
+      });
+      for(let j=0;j<6;j++){
+        const [p,b]=ring[j],[q,d]=ring[(j+1)%6];
+        tri(planting,p,q,top);tint(.62,.62,1.45);
+        face(planting,b,d,q,p);tint(.14,.14,.62,.14,.62,.62);
+      }
+    }
+    for(const end of [-1,1]){
+      const at=(u,v,h)=>onGrade(end*u,v,h);
+      for(let j=4;j<24;j++){
+        face(drive,at(j,-1.58,.26),at(j+1,-1.58,.26),at(j+1,1.58,.26),at(j,1.58,.26),.41,1.29);
+        for(const side of [-1,1])face(granite,at(j,side*1.58,.26),at(j+1,side*1.58,.26),
+          at(j+1,side*1.84,.24),at(j,side*1.84,.24),.63,.18);
+      }
+      for(const edge of [-1,1]){
+        // Four curved beds flank the promenade. Use a low clipped hedge
+        // on the drive side and a band of autumn colour on the inside.
+        for(let i=0;i<22;i++){
+          const u=6.4+i*.72,span=Math.sin(i*Math.PI/21);
+          shrub(end*u,edge*(2.72+5.38*span),.73+.23*random(),Math.floor(random()*4));
+          if(i>1&&i<20){
+            for(let j=0;j<2;j++)shrub(end*(u+.35*j),edge*(2.6+span*(4.31-j*.57)+random()*.27),
+              .42+.23*random(),4+Math.floor(random()*4));
+          }
+        }
+        const [px,y,pz]=at(19,2.36*edge,0),lamp=frame(px,y,pz,a);
+        block(lamp,.65,.65,-.33,.72,granite);
+        block(lamp,.17,.17,.72,3.5,shadow,shadow);
+        block(lamp,.51,.51,3.5,4.15,lantern,shadow);
+        block(lamp,.68,.68,3.41,3.51,shadow,shadow);
+        for(const u of [-.25,.25])for(const v of [-.25,.25])
+          block((i,h,j)=>lamp(i+u,h,j+v),.055,.055,3.47,4.16,shadow,shadow);
+        hip(lamp,.04,.04,4.15,.44,slate);
+        bounds(px,pz,.94,.94,a,y+4.59);
+      }
+    }
+    return (px,pz)=>{
+      const u=px-x,v=pz-z;
+      if(Math.abs(u)>5.2||Math.abs(v)>5.2)return -Infinity;
+      // Measure the octagonal hip in its own sector, down from the lantern.
+      const t=Math.atan2(v,u)-a;
+      const r=Math.hypot(u,v)*Math.cos(t-spoke*Math.round(t/spoke))/Math.cos(spoke/2);
+      if(r>5.2)return -Infinity;
+      return base+(r<.12?8.24:r<.85?7.67-r/.85:r<1.38?6.14-(r-.72)*.78/.66:3.73+(5.2-r)*1.63/3.82);
+    };
+  }
+  const gardenRoof=carriageGarden();
   const hampshireRoof=window.makeDixvilleHampshireHouse(T,{material,image,tri,face,block,scene});
   const haleRoof=window.makeDixvilleHale(T,{material,image,tri,face,block,frame,detail,elevation});
   const entry=frame(-243,elevation(-243,-333),-333,-.10);
@@ -526,6 +642,11 @@ float roadStripe(float x,float a,float b,float px){
       const photoDrive=!main&&x>-68&&x<112&&z>-304&&z<-179&&ownsParkland(x,z);
       if(prior&&!photoDrive)layers.forEach(([, ,m],j)=>{
         const [a,b]=prior[j],[d,c]=row[j];
+        if(!main&&x>-334&&x< -135&&z>-527&&z< -331){
+          const uv=q=>[q.v[0]*.41,q.v[2]*.41];
+          for(const t of [[a,b,c],[a,c,d]])tri(drive,...t.map(q=>q.v),t.flatMap(uv));
+          return;
+        }
         if(m!==pavement){face(m,a.v,b.v,c.v,d.v);return;}
         // Stable world-metre UVs, rather than repeating a whole texture every
         // sampled metre around the bend. Carry lane coordinates with each vertex.
@@ -603,6 +724,7 @@ float roadStripe(float x,float a,float b,float px){
   const group=new T.Group();group.name='Dixville Notch landmarks';
   for(const [m,{p,uv}] of batches)if(p.length){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+    if(m===planting)g.setAttribute('color',new T.Float32BufferAttribute(sprigs,3));
     if(m===pavement)g.setAttribute('roadBand',new T.Float32BufferAttribute(roadBand,2));
     if(m===rock){
       const normal=g.attributes.normal,c=new Float32Array(normal.count*3);
@@ -622,7 +744,7 @@ float roadStripe(float x,float a,float b,float px){
   scene.add(group);
   function clearance(x,z,altitude){
     if(x<-650||x>1460||z<-700||z>1350)return -Infinity;
-    let h=Math.max(hampshireRoof(x,z),haleRoof(x,z,altitude),tillotsonRoof(x,z));for(const r of roofs){const dx=x-r.x,dz=z-r.z;if(Math.abs(dx)>r.L+r.D||Math.abs(dz)>r.L+r.D)continue;
+    let h=Math.max(gardenRoof(x,z),hampshireRoof(x,z),haleRoof(x,z,altitude),tillotsonRoof(x,z));for(const r of roofs){const dx=x-r.x,dz=z-r.z;if(Math.abs(dx)>r.L+r.D||Math.abs(dz)>r.L+r.D)continue;
       const co=Math.cos(r.a),si=Math.sin(r.a);if(Math.abs(dx*co+dz*si)<=r.L&&Math.abs(dz*co-dx*si)<=r.D)h=Math.max(h,r.y);}
     if(x>=357&&x<=805&&z>=315&&z<=416)for(const [x0,z0,x1,z1,a,b] of railSections){
       if(x<Math.min(x0,x1)-.21||x>Math.max(x0,x1)+.21||z<Math.min(z0,z1)-.21||z>Math.max(z0,z1)+.21)continue;
