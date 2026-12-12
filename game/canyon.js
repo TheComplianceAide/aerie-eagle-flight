@@ -660,6 +660,53 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         color=mix(color,river,wet);
       }
       /* landscape canyon */
+      // Resolve the colour of dry rock before adding the atmosphere. The
+      // overlook, aerial and bank lighting are all display-referred here.
+      float dryReach=(1.-wet)*smoothstep(38.,145.,dist)*(1.-smoothstep(4800.,11200.,dist));
+      if(dryReach>.001){
+        // Measure the grade of the broad shelves independently of the fine
+        // triangles. At sunset even a shallow wash can turn away from the sun.
+        // Heights come from the same four-metre survey as the river reflections.
+        float bench=region*smoothstep(.69,.96,normal.y)*smoothstep(18.,74.,wp.y);
+        if(bench>.001){
+          vec2 stepX=vec2(36.,0.),stepZ=stepX.yx;
+          float west=groundHeight(wp.xz-stepX),east=groundHeight(wp.xz+stepX);
+          float north=groundHeight(wp.xz-stepZ),south=groundHeight(wp.xz+stepZ);
+          float centre=dot(valleyLight.rg,vec2(1020.,3.984375))-250.;
+          vec3 grade=normalize(vec3(west-east,72.,north-south));
+          float bend=centre-.25*(west+east+north+south);
+          // A single sample over a cliff edge is not a mesa slope.
+          float support=1.-smoothstep(12.,42.,max(abs(west-east),abs(north-south)));
+          float tilt=dot(mix(grade,normal,.37),sun)-sun.y;
+          float hollow=smoothstep(.12,2.55,-bend);
+          float spur=smoothstep(.21,3.2,bend);
+          float sideLight=clamp(tilt*2.45,-.46,.31)*sunVisibility;
+          vec3 raking=vec3(1.)+vec3(1.11,.93,.67)*sideLight
+                     +vec3(.11,.083,.06)*spur-vec3(.28,.22,.14)*hollow;
+          color*=mix(vec3(1.),raking,bench*support*dryReach);
+        }
+        // A shaded cliff still receives light from the sky and the sunlit
+        // opposite bank. Use the registered wall photograph where the fitted
+        // depth agrees, falling back to the scanned beds behind the bend.
+        float wall=smoothstep(.045,.61,1.-normal.y);
+        float shelter=1.-sunVisibility*smoothstep(.0,.36,incidence);
+        vec3 mineralFace=mix(cliffColor,sandstone,clamp(overlook.a,0.,1.));
+        vec3 skylight=vec3(.46,.54,.69)*(.52+.48*openSky);
+        vec3 bounce=vec3(.31,.155,.073)*(1.-.68*openSky)*(.59+.41*max(normal.y,0.));
+        float fill=wall*shelter*(1.-smoothstep(.12,.45,lum(color)));
+        vec3 lit=color+max(mineralFace*(skylight+bounce)-color,vec3(0.))*.69*fill;
+        // Tone the brightest faces together so the red channel retains the
+        // cross beds instead of saturating first on the sun-facing rim.
+        float peak=max(lit.r,max(lit.g,lit.b));
+        float shoulder=max(0.,peak-.53);
+        float compressed=peak-shoulder*shoulder/(shoulder+.47);
+        // As the sunlit red channel nears saturation the lighter sandstone
+        // loses chroma. Preserve differences between adjacent bright beds.
+        float bleach=smoothstep(.82,2.28,peak);
+        lit=mix(lit*(compressed/max(.001,peak)),vec3(compressed)*vec3(1.,.89,.72),.63*bleach);
+        lit*=1.+wall*clamp(.40*(beds-.5)+.047*layer,-.15,.09);
+        color=mix(color,lit,dryReach);
+      }
       vec3 haze=mix(vec3(.67,.625,.64),vec3(.85,.70,.60),pow(max(dot(-eye,sun),0.),3.));
       float dusty=.000030+.000041*exp(-max(0.,wp.y+cameraPosition.y-50.)/380.);
       color=mix(color,haze,1.-exp(-dist*dusty));gl_FragColor=vec4(color,1.);

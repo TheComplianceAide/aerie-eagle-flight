@@ -150,7 +150,7 @@
     // Only compile spring deposits into tiles touching a surveyed vent.
     // The orthophoto locates the branching outflow, including across seams.
     const aprons=poolBounds.flatMap(([x,z,radius])=>{
-      const r=radius*2.55;
+      const r=radius*3.45;
       if(x+r<rect[0]||z+r<rect[1]||x-r>rect[0]+rect[2]||z-r>rect[1]+rect[2])return [];
       return [`apron=min(apron,length(xz-vec2(${x.toFixed(2)},${z.toFixed(2)}))/${r.toFixed(2)});`];
     }).join('\n');
@@ -181,6 +181,16 @@
           float mid=1.-smoothstep(80.,670.,dist);
           float grey=dot(rgb,vec3(.25,.6,.15));
           float plant=smoothstep(.001,.065,rgb.g-.92*rgb.r)*smoothstep(.009,.067,rgb.g-rgb.b);
+          ${aprons?`
+          // Pale silica looks greener than stone in the aerial survey. Separate
+          // warm outflow from living foliage before the woodland lighting pass.
+          float apron=1.;
+          ${aprons}
+          float basin=(1.-smoothstep(.58,1.,apron))*(1.-smoothstep(710.,1840.,dist));
+          vec3 source=rgb;
+          float bleach=smoothstep(.19,.44,grey)*(1.-smoothstep(.01,.065,rgb.g-rgb.r));
+          plant*=1.-basin*bleach;
+          `:''}
           float chalk=smoothstep(.24,.55,grey)*(1.-plant)*smoothstep(-.01,.13,rgb.r-.83*rgb.b);
           float steep=1.-smoothstep(.37,.81,normal.y);
           vec2 diag=vec2(xz.x*.62+xz.y*.79,-xz.x*.79+xz.y*.62);
@@ -246,31 +256,42 @@
           vec3 runnel=mix(rgb,mineralMap,.58)*vec3(1.51,.76,.32)*drain;
           rgb=mix(rgb,runnel,iron*chalk*(1.-smoothstep(800.,2250.,dist)));
           ${aprons?`
-          float apron=1.;
-          ${aprons}
-          float basin=(1.-smoothstep(.67,1.,apron))*(1.-smoothstep(540.,1340.,dist));
+          // Estimate a small relief normal across the photographed drainages.
+          // Recover the horizontal gradient in metres from both pixel axes so
+          // the lit side stays attached to the bank during a roll.
+          float hue=(source.r-source.b)/(.035+grey);
+          float spill=smoothstep(.15,.56,hue);
+          float groove=grey-.13*spill;
+          vec2 dd=vec2(dFdx(groove),dFdy(groove));
           if(basin>.001){
-            float mat=smoothstep(.017,.123,min(mineralMap.r-mineralMap.g,.82*(mineralMap.g-mineralMap.b)));
-            float clean=smoothstep(.14,.45,grey)*(1.-plant);
-            // Low, porous sinter rims catch the sun at grazing incidence.
-            vec2 warped=diag*.014+vec2(.25*ledges,.12*terrace);
-            float basinCrust=texture2D(deposit,warped).r;
-            float sheet=texture2D(deposit,diag*vec2(.029,.009)+.22*basinCrust).r;
-            float ridge=smoothstep(.15,.55,basinCrust*.56+sheet*.44);
-            float rust=clamp(.54+1.14*(ledges-.33)+.58*(basinCrust-.36),0.,1.);
-            vec3 oxide=mix(vec3(.206,.039,.009),vec3(.89,.322,.018),rust);
-            vec3 chalkBed=mix(vec3(.21,.182,.146),vec3(.82,.765,.628),ridge);
-            vec3 damp=mix(vec3(.037,.096,.109),mineralMap,.35);
-            vec3 bed=mix(damp,chalkBed,smoothstep(.01,.56,clean+.23*ridge));
-            // The channels between the warm mats are wet. Sunward sinter
-            // catches a bright edge while the pores stay in deep shade.
-            float gradient=texture2D(deposit,warped+vec2(.016,.008)).r-basinCrust;
-            float trough=smoothstep(.09,.28,grey)*(.95-.8*plant)*(1.-ridge);
-            bed=mix(bed,damp,trough*.83);
-            bed*=exp2(clamp(gradient*2.8,-.91,.62));
-            bed=mix(bed,oxide,mat);
-            bed*=.72+.36*gradeLight*visible+.25*ridge;
-            rgb=mix(rgb,bed,basin*(.69+.26*mat)*max(max(clean,mat),.68*(1.-plant)));
+            float det=rockDx.x*rockDy.z-rockDx.z*rockDy.x;
+            vec2 slope=vec2(dd.x*rockDy.z-dd.y*rockDx.z,dd.y*rockDx.x-dd.x*rockDy.x);
+            slope*=sign(det)/max(.000001,abs(det));
+            float face=clamp(-dot(slope,sun.xz)*2.3,-.44,.35);
+            float lip=smoothstep(.34,.67,grey);
+            float mat=spill*(1.-smoothstep(.017,.081,source.g-source.r));
+            float wet=1.-smoothstep(.29,.64,groove);
+            float edge=texture2D(deposit,diag*.053+ledges*.035).r;
+            float tooth=clamp(.76*(edge-.36)+.47*(ledges-.33)+.68*near*(micro-.37),-.33,.39);
+            // Clear terraces, damp channels and branching microbial fans
+            // retain the positions of the original Midway and Biscuit surveys.
+            vec3 salt=mix(vec3(.17,.145,.123),vec3(.85,.79,.68),lip);
+            float flame=smoothstep(.15,.59,grey+.067*tooth);
+            vec3 amber=mix(vec3(.125,.021,.007),vec3(.99,.328,.015),flame);
+            amber=mix(amber,vec3(.98,.615,.084),.80*lip*smoothstep(.4,.96,hue));
+            vec3 bed=mix(salt,amber,mat);
+            bed*=max(.17,1.+tooth+face)*mix(vec3(.48,.56,.71),vec3(1.04,.97,.87),gradeLight*visible);
+            // Shallow water reflects the low sky along the dark outflows.
+            vec3 eye=normalize(cameraPosition-wp);
+            float horizon=pow(clamp(1.-dot(eye,normal),0.,1.),3.);
+            float shine=pow(clamp(dot(reflect(-eye,normal),sun),0.,1.),36.);
+            bed=mix(bed,vec3(.31,.41,.55),wet*horizon*.49);
+            bed+=wet*shine*visible*vec3(.32,.21,.12);
+            float bare=smoothstep(.09,.26,grey)*(1.-plant)*(1.-smoothstep(.0,.105,source.b-source.r));
+            // Keep the fine crust of the mineral survey on the broad apron.
+            float crust=clamp(1.+.68*(terrace-.37)+.38*(sinter-.37),.67,1.38);
+            bed*=mix(1.,crust,.67*(1.-wet*.61));
+            rgb=mix(rgb,bed,basin*bare*.82);
           }`:''}
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);

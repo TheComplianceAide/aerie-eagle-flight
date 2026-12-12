@@ -414,6 +414,52 @@
       ground=aerieTalus(ground,p,n,sun,closure,shore,coverage*protection,d);
       ground=brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
       ground=hillsideLight(p,n,sun,ground,max(woody,closure),protection,d);
+      #ifdef EXPOSED_HEADWALL
+      // The orthophoto stretches over steep bedding. Reconstruct its light
+      // at the scale of flutes and ledges rather than amplifying those streaks.
+      vec3 ridgeNormal=aerieTerrainNormal(aerieTerrainField(p.xz).rg);
+      vec3 face=normalize(.58*n+.42*ridgeNormal);
+      float steep=smoothstep(.055,.46,1.-face.y);
+      float faceMix=steep*coverage*(1.-.69*closure)*smoothstep(32.,180.,d)*
+        (1.-smoothstep(4300.,9500.,d))*smoothstep(4.,25.,p.y-landscapeLevel);
+      if(faceMix>.005&&groundScanRect.z>0.){
+        // Fixed east and north projections retain metre scale as the valley
+        // turns. Follow the same bedding plane on opposite walls.
+        vec2 side=face.xz*face.xz;
+        float east=side.x/max(.001,side.x+side.y);
+        vec2 slip=vec2(17.*sin(.012*p.y+.003*p.x-.008*p.z),
+                        .085*p.x-.108*p.z+6.*sin(.018*p.x+.013*p.z));
+        vec2 se=vec2(p.z,-p.y)+slip,sw=vec2(-p.x,-p.y)+slip;
+        #ifdef ALPINE_BEDS
+          vec2 plane=vec2(378.,136.);
+          vec3 mineral=vec3(.33,.326,.304);
+        #else
+          vec2 plane=vec2(196.,413.);
+          vec3 mineral=vec3(.224,.242,.252);
+        #endif
+        vec3 toneE,nE,toneW,nW;
+        aerieReadScan(se/plane,0.,toneE,nE);
+        aerieReadScan(sw/plane,0.,toneW,nW);
+        vec3 detail=vec3(-nW.x*(1.-east),-mix(nW.y,nE.y,east),nE.x*east);
+        float sunlit=max(.0,dot(sun,normalize(face+detail*1.74)));
+        float grooves=clamp(landscapeLuma(mix(toneW,toneE,east)),.27,1.84);
+        vec4 gash=mix(aerieMineralSample((sw+.48*slip)/vec2(113.,207.)),
+                      aerieMineralSample((se+.48*slip)/vec2(113.,207.)),east);
+        float crack=smoothstep(.39,.72,gash.a);
+        float chute=clamp((.52+.59*grooves)*(.52+.94*gash.r)*(.54+.56*crack),.25,1.69);
+        float aperture=clamp((observation.a-.52)/.48,.13,1.);
+        vec3 diffuse=landscapeSky*(.30+.43*aperture)*vec3(.81,.90,1.09);
+        vec3 beam=landscapeBeam*sunlit*(.26+1.87*exposed);
+        vec3 wall=mineral*(diffuse+beam)*chute;
+        float grass=smoothstep(.0,.11,raw.g-.52*raw.r-.48*raw.b)*(1.-steep*.69);
+        float lightness=landscapeLuma(ground);
+        float fit=clamp((.018+lightness)/(.032+landscapeLuma(wall)),.44,2.05);
+        wall*=pow(fit,.45);
+        vec3 faceLight=mix(ground,wall,(1.-.83*grass)*.74);
+        faceLight*=mix(.48,1.46,smoothstep(.42,1.43,chute));
+        ground=mix(ground,faceLight,faceMix*mix(.65,1.,protection));
+      }
+      #endif
       return woodedSlope(ground,p,n,sun,coverage*closure*protection,d);
     }
   `;
@@ -440,7 +486,7 @@
     const end=mat.fragmentShader.indexOf(';',output)+1;
     const reach=mat.userData.pairedCrownReach;
     const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
-    const vary=(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec2 crownPhase;\n';
+    const vary=(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
       ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},1.);
@@ -454,10 +500,10 @@
       crownObservation=vec4(pow(max(survey.rgb,vec3(.001)),vec3(2.2))*daylight,
         smoothstep(.0,.012,min(min(geo.x,geo.y),min(1.-geo.x,1.-geo.y))));
       vec2 right=normalize(vec2(view.z+.001,-view.x));
-      crownPhase=fract(treeBase.xz*vec2(.0171,.0239));
+      crownPhase=vec3(fract(treeBase.xz*vec2(.0171,.0239)),standGrowth(treeBase));
       crownFrame=vec4(${card?'uv*2.-1.':'vec2(0.)'},length(view),dot(right,landscapeSun.xz));}
     `;
-    mat.vertexShader=uniforms+'uniform vec3 landscapeSun;\n'+(reach?window.aerieWoodland.rangeGLSL+'attribute float pairedCrown;\n':'')+vary+
+    mat.vertexShader=window.aerieWoodland.standGLSL+uniforms+'uniform vec3 landscapeSun;\n'+(reach?window.aerieWoodland.rangeGLSL+'attribute float pairedCrown;\n':'')+vary+
       mat.vertexShader.slice(0,projection)+vertex+mat.vertexShader.slice(projection);
     const fragment=`
       {${reach?`if(woodlandReplacement>0.){
@@ -484,12 +530,13 @@
       foliage=mix(foliage,leaf,clamp(barkUV.w,0.,1.));`:''}
       ${card?`float rim=sqrt(max(.0,1.-dot(crownFrame.xy*vec2(.96,.80),crownFrame.xy*vec2(.96,.80))));
       float shape=.76+.22*rim+.17*crownFrame.x*crownFrame.w+.13*crownFrame.y;
-      vec2 sourceUV=.01+.98*(1.-abs(2.*fract(.5*(crownPhase*1.17+crownFrame.xy*.19))-1.));
+      vec2 sourceUV=.01+.98*(1.-abs(2.*fract(.5*(crownPhase.xy*1.17+crownFrame.xy*.19))-1.));
       vec3 clusters=texture2D(landscapeSheet,landscapeScale*vec2((1.+sourceUV.x)*.25,1.+sourceUV.y*.25)).rgb*2.-1.;
       foliage*=mix(1.,shape,.80-.28*dist)*(1.+clamp(.79*clusters.r+.41*clusters.b,-.51,.72)*(1.-.48*dist));`:''}
+      foliage*=mix(vec3(1.),canopyPigment(crownPhase.z),.74);
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
-    mat.fragmentShader=vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
+    mat.fragmentShader=window.aerieWoodland.standGLSL+vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
     Object.assign(mat.uniforms,params);mat.userData.landscapeLit=true;mat.needsUpdate=true;
     return true;
   }
@@ -560,8 +607,9 @@
       if(packed)fragment=fragment.replaceAll('texture2D('+slot+',','previousSurveyLight(');
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
-      const geology=(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
-      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
+      const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
+      const geology=cliffLight+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});

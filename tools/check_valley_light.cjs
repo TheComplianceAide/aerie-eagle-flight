@@ -98,3 +98,26 @@ test('slant light shares a sun path on foliage, terrain and water without a mist
   }
   assert.doesNotMatch((await flight(true,'acadia')).water.fragmentShader,/valleyFoot-shear/);
 });
+
+require('../game/valley-mist.js');
+test('ridge clouds stay at the condensation height as the viewer moves',()=>{
+  for(const region of ['swiss','lofoten','crater','surry']){
+    const scene=new T.Scene(),waterLevel=region==='crater'?1880.62:0;
+    const world={region,waterLevel,sunDirection:new T.Vector3(.8,.6,0),
+      windField:{direction:{x:.8,z:.6},advection:4},height:()=>waterLevel+900,elevation:()=>waterLevel};
+    const advance=addValleyMist(T,scene,world);
+    const banks=scene.children.filter(m=>m.material.uniforms.condensation.value);
+    assert.equal(banks.length,region==='surry'?0:3);
+    for(const bank of banks){
+      const center=bank.position.clone(),u=bank.material.uniforms;
+      assert.ok(center.y-u.radii.value.y>waterLevel && center.y<waterLevel+900);
+      assert.ok(bank.material.depthTest && !bank.material.depthWrite);
+      advance(new T.Vector3(25000,0,25000),120);
+      assert.equal(bank.visible,false);
+      advance(center.clone().addScalar(250),131);
+      assert.ok(bank.visible && center.equals(bank.position));
+      assert.equal(u.clock.value,131);
+      assert.ok(u.mistWind.value.length()>0);
+    }
+  }
+});

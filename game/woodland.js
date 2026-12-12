@@ -30,8 +30,32 @@ window.aerieWoodland=(()=>{
       float radius=mix(1.,lower,skirt)+shoulder*(upper-1.);
       radius*=mix(1.,mix(.70,1.15,habit.z),tip*conifer);
       vec2 ecc=vec2(habit.z,habit.x)-.5;
-      vec2 bend=(ecc*(.42*t+.26*tip)+(.5-habit.yz)*.19*shoulder)*conifer;
+      vec2 bend=(ecc*(.42*t+.26*tip)+(.5-habit.yz)*.19*shoulder)*mix(.74,1.,conifer);
       return branch*radius*(1.+.36*ecc)+bend;
+    }
+  `;
+  // Adjacent trees share soil, exposure and leaf age. Two non-aligned grids
+  // in metres follow a slope through the native, scanned and far stand passes.
+  // Use the root here, so the whole crown keeps its colour while it sways.
+  const standGLSL=`
+    float colony(vec2 uv){
+      vec2 i=floor(uv),f=fract(uv);
+      f=f*f*(3.-2.*f);
+      vec4 x=i.x+vec4(0.,1.,0.,1.),y=i.y+vec4(0.,0.,1.,1.);
+      vec4 h=fract(x*.1031+y*.11369);
+      h*=h+33.33;
+      vec4 v=fract(h*(h+13.7));
+      return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+    }
+    float standGrowth(vec3 p){
+      vec2 slope=mat2(.80,.60,-.60,.80)*p.xz+vec2(.83,-.41)*p.y;
+      float stand=colony(slope/137.);
+      float group=colony((p.xz+54.*stand)/46.);
+      return smoothstep(.16,.83,.63*stand+.37*group);
+    }
+    vec3 canopyPigment(float growth){
+      // From blue-green shaded stands to the sunlit yellow-green margin.
+      return mix(vec3(.34,.51,.73),vec3(1.22,1.06,.76),growth);
     }
   `;
   function geometry(T){
@@ -68,7 +92,7 @@ window.aerieWoodland=(()=>{
     return new T.ShaderMaterial({side:T.DoubleSide,
       uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
-      vertexShader:surveyGLSL+rangeGLSL+growthGLSL+`
+      vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;
         attribute vec4 treeRoot,crownSize;attribute vec3 standExposure;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
@@ -90,9 +114,15 @@ window.aerieWoodland=(()=>{
           vec3 habit=crownHabit(treeRoot.xz);
           vec2 shape=grownBranch(position.xz,.5+.5*position.y,habit,needle);
           vec2 foot=spin*(shape+lean*.15*(position.y+1.))*r;
+          // Shorten one side of the upper crown around its own stem.
+          // Apply the same transform to all eighteen sections. Keep the tip
+          // and base at their surveyed elevations.
+          float spread=dot(position.xz,habit.xy-.5);
+          float shoulder=1.-position.y*position.y;
+          float asymmetry=.23*spread*shoulder*(1.-needle);
           float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
           foot*=1.-.95*root;
-          vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*position.y)*h-.26*root,foot.y);
+          vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*(position.y+asymmetry))*h-.26*root,foot.y);
           visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
           if(visibility<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
@@ -115,10 +145,18 @@ window.aerieWoodland=(()=>{
           vec3 family=mix(vec3(1.03,1.04,.86),vec3(.89,1.,.98),needle);
           // Age and moisture vary by stand. Preserve photographed colour,
           // including autumn broadleaf stands, in the more distant view.
+          float grove=standGrowth(treeRoot.xyz);
           float standAge=.5+.23*sin(dot(treeRoot.xz,vec2(.013,.021)))+
                               .17*sin(dot(treeRoot.xz,vec2(.047,-.018)))+.10*(habit.y-.5);
           vec3 needles=mix(vec3(.78,.95,1.08),vec3(1.16,1.13,.78),standAge);
           pigment=mix(family,regional,.47)*mix(vec3(1.),needles,needle);
+          float leafAge=clamp(grove+.24*(habit.x-.5)+.16*(l-.32),0.,1.);
+          ${world.region==='dixville'?`
+          // Mix autumn reds and golds across stands, with pockets of late green.
+          vec3 leafTint=mix(vec3(1.03,.49,.42),vec3(1.16,1.05,.84),leafAge);
+          leafTint=mix(leafTint,vec3(.75,1.01,.83),smoothstep(.77,1.,leafAge));
+          pigment*=mix(leafTint,vec3(1.),needle);`:''}
+          pigment*=sqrt(mix(canopyPigment(leafAge),vec3(.91,1.02,1.12),.26*needle));
           reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
@@ -225,6 +263,15 @@ window.aerieWoodland=(()=>{
           float shoot=flank*opening*(.35+.65*cap)*(.36+.64*transmission);
           vec3 sideLight=mix(vec3(.62,.73,.83),vec3(1.54,1.34,.94),shoot);
           color*=mix(vec3(1.),sideLight,availableLight*(.62+.38*needle));
+          // The lower layers of a closed stand receive mostly skylight.
+          // Resolve clumps of needles on the shaded side without whitening
+          // the treetops in direct light.
+          float interior=stand.y*(1.-smoothstep(.25,.88,height+.18*opening));
+          float overcast=1.-smoothstep(.025,.24,dot(color,vec3(.24,.61,.15)));
+          color*=mix(vec3(1.),vec3(.34,.44,.57),interior);
+          color+=landscapeSky*vec3(.020,.036,.041)*overcast*needle*
+                 (.14+.86*cap)*(.21+.79*flank)*(.3+.7*opening);
+          color/=1.+.82*max(0.,dot(color,vec3(.24,.61,.15))-.12);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>
@@ -232,5 +279,5 @@ window.aerieWoodland=(()=>{
         }`
     });
   }
-  return {geometry,material,rangeGLSL,growthGLSL};
+  return {geometry,material,standGLSL,rangeGLSL,growthGLSL};
 })();

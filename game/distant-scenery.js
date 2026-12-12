@@ -43,6 +43,8 @@
       vec3 ambient=vec3(.018,.031,.034)*open;
       vec3 tips=vec3(.049,.054,.023)*beam*open*sunSide;
       relief=relief*(.53+.72*open)+(ambient+tips)*exposure;
+      vec3 standTint=canopyPigment(standGrowth(p));
+      relief*=mix(vec3(1.),standTint,.8*(1.-smoothstep(2400.,5800.,d)));
       return mix(land,relief,w);
     }
   `;
@@ -229,6 +231,7 @@
         uniform sampler2D landscapeSheet;uniform vec4 distantCoreRect,landscapeBounds;
         uniform vec3 landscapeSun,landscapeSky,landscapeBeam,landscapeAir;
         uniform vec4 distantApproachRect,distantApproachBounds;uniform float distantStandExposure;
+        ${window.aerieWoodland.standGLSL}
         ${crownSource}
         varying vec3 place;varying float amount;
         void main(){

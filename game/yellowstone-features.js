@@ -20,8 +20,8 @@
     ['blacksand','black-sand',3.9,10,0,0,0],
     ['sapphire','sapphire',7.3,12,0,0,0],
     ['morning','morning',4.4,9,0,0,0],
-    ['prismatic','prismatic',21,22,0,0,0],
-    ['excelsior','excelsior',12,17,0,0,0],
+    ['prismatic','prismatic',26,26,0,0,0],
+    ['excelsior','excelsior',16,26,0,0,0],
     ['fountain','fountain',6,9,0,0,0],
     ['lone','Lone Star Geyser',3.9,12,3600,1400,12]
   ];
@@ -331,7 +331,7 @@
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
           }`,
         fragmentShader:`
-          uniform float clock,density,glory;uniform vec3 sun,fog;
+          uniform float clock,density,glory;uniform vec3 sun,fog,vent;uniform vec4 form;
           varying vec2 card;varying vec3 center,steamPoint;varying vec4 db;
           ${noise}
           float ring(float angle,float radius,float width){
@@ -355,6 +355,20 @@
             vec3 color=mix(vec3(.30,.42,.51),vec3(1.12,.985,.78),.18+.55*beam+.24*rim);
             color+=vec3(.16,.19,.21)*core;
             opacity*=mix(.80,1.17,core);
+            // Light scattered upward by the large blue pools tints the
+            // underside of drifting condensate. As the cloud rises, the
+            // solid angle of the hot water shrinks and sunlight takes over.
+            if(form.x>9.){
+              vec3 above=steamPoint-vent;
+              float height=max(0.,above.y);
+              float reach=1.-smoothstep(.44,1.94,length(above.xz)/form.x);
+              float bounce=reach*exp(-height*.065);
+              vec3 vapour=mix(vec3(.42,.65,.80),vec3(.22,.85,.86),core);
+              color*=mix(vec3(1.),vapour,bounce);
+              float lift=smoothstep(2.,24.,height);
+              opacity*=smoothstep(.0,1.5,above.y)*mix(1.04,1.62,lift);
+              color*=mix(vec3(.82,.88,.96),vec3(1.13,1.00,.91),lift*beam);
+            }
             // Backscatter is visible only in droplets along the antisolar
             // sightline. It moves with the observer rather than the plume card.
             float back=dot(normalize(cameraPosition-steamPoint),sun);
@@ -367,7 +381,7 @@
               color+=ringLight*glory*(1.-smoothstep(150.,460.,db.w))*(.35+.65*core);
             }
             color=mix(color,fog,1.-exp(-db.w*.000068));
-            if(opacity<.014)discard;
+            if(opacity<.003)discard;
             gl_FragColor=vec4(color,opacity);
             #include <colorspace_fragment>
           }`});

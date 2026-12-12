@@ -849,7 +849,26 @@ class Water extends Mesh {
         float crest=smoothstep(.40,.85,cap.g+.36*(cut.b-.42));
         vec3 surface=base*mix(vec3(.48,.83,.99),vec3(1.24,1.24,1.18),crest);
         surface=mix(surface,vec3(.065,.25,.36)*(.7+.5*irr.g),channel*.79);
-        base=mix(base,surface,sheet*(1.-smoothstep(4200.,7300.,d)));
+        // The two ice photographs cover different ranges of reflectance.
+        // Remove the diffuse exposure of each before recovering the dark
+        // fracture lines. Distinguish them from surveyed cuts on the tongue.
+        float narrow=1.-smoothstep(.63,.94,cut.g);
+        float fracture=1.-smoothstep(.42,.65,cap.g);
+        float blueWall=smoothstep(.13,.76,.59*fracture+.74*narrow);
+        float cleft=smoothstep(.16,.58,irr.r)*(.55+.45*(1.-irr.g));
+        float rise=clamp((irr.g-.471)*4.6,-.27,.31);
+        float aperture=clamp(1.+rise-.28*cleft,.61,1.25);
+        vec3 frost=mix(vec3(.50,.73,.82),vec3(.94,.98,1.),aperture*.78);
+        vec3 wallBlue=vec3(.091,.328,.47)*(.69+.40*viewSky);
+        vec3 block=mix(frost,wallBlue,max(blueWall,cleft)*.77);
+        vec3 iceLight=(.67*diffuseSky+warmDirect*.87+vec3(.13))*aperture;
+        // Keep dark debris on the medial moraine. The lower tongue is
+        // rougher where pressure shears it against the stationary banks.
+        float clean=smoothstep(.15,.54,base.g+.26*(base.b-base.r));
+        float reach=sheet*(1.-smoothstep(4100.,6500.,d));
+        surface=mix(surface,block*iceLight,clean*(.37+.29*lowerIce));
+        surface*=1.+.26*rise-.11*cleft;
+        base=mix(base,surface,reach);
       }
       #endif
       float nearAir=exp(-max(0.,cameraPosition.y+p.y)/1250.);

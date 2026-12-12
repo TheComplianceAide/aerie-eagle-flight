@@ -159,10 +159,15 @@
             vec2 bed=p+curl*.68;
             float lobes=.18*(noise(bed*.091)-.5)+.082*(noise(bed*.34)-.5);
             float lip=edge+lobes*smoothstep(.2,.74,edge);
-            base=mix(vec3(.005,.046,.175),vec3(.007,.296,.465),smoothstep(.23,.75,lip));
-            base=mix(base,vec3(.015,.604,.496),smoothstep(.63,.89,lip));
-            base=mix(base,vec3(.43,.632,.204),smoothstep(.824,.96,lip));
-            base=mix(base,vec3(.642,.264,.03),smoothstep(.93,1.016,lip));
+            // Angle-dependent optical path above a shallower shelf. The
+            // irregular rim is traced by the survey mesh, including its lobes.
+            float column=(1.-clamp(lip,0.,1.))/sqrt(.44+.56*view.y*view.y);
+            vec3 transmittance=exp(-column*vec3(14.,6.1,3.4));
+            vec3 vent=mix(vec3(.002,.061,.264),vec3(.004,.265,.568),smoothstep(.16,.73,lip));
+            vec3 shelf=mix(vec3(.043,.76,.66),vec3(.96,.57,.034),smoothstep(.82,.97,lip));
+            base=mix(vent,shelf,transmittance);
+            base+=vec3(.003,.252,.067)*smoothstep(.48,.83,lip)*(1.-smoothstep(.82,.95,lip));
+            base=mix(base,vec3(.69,.214,.012),smoothstep(.942,1.02,lip));
           }else if(kind>1.5&&kind<4.5){
             base=mix(vec3(.024,.33,.43),vec3(.095,.57,.42),smoothstep(.38,.98,edge));
             if(kind>3.5)base=mix(base,vec3(.031,.43,.70),.46*(1.-shallow));

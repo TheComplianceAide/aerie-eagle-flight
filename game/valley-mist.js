@@ -38,6 +38,17 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
     ]
   }[world.region];
   if (!banks) return () => {};
+  // Moist air crossing the saddle condenses along the crest. These volumes
+  // are held at a height above the water. Wind moves the vapour through them.
+  const caps={
+    lofoten:[[1280,1490,478,790,142,237,-.69,.0036],[-1150,805,412,850,117,300,.6,.0029],
+      [532,-1228,318,1090,147,422,.41,.0038]],
+    swiss:[[-380,-905,704,1120,190,520,-.29,.0033],[-1230,1342,427,1140,149,414,.32,.0035],
+      [-2680,133,344,540,174,1100,.27,.0029]],
+    crater:[[-1350,3580,465,1300,248,630,.53,.0024],[1190,2360,310,1030,220,550,-.93,.0033],
+      [-1920,-863,306,860,153,491,-.47,.0028]]
+  }[world.region];
+  if(caps)for(const bank of caps)banks.push([...bank,'cap']);
 
   // Two channels hold neighboring Z slices of a periodic 3-D noise lattice.
   // Hardware interpolates X and Y, leaving one read per octave in the shader.
@@ -93,6 +104,7 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
     uniform sampler2D lattice;
     uniform vec3 sun,mistAmbient,mistSun;
     uniform vec2 mistWind;
+    uniform float condensation;
     uniform float clock,section,frequency,extinction,direct;
     varying vec3 fieldPosition;
     varying vec3 worldPoint;
@@ -119,6 +131,13 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
       float wisp=densityNoise(p*5.8+vec3(4.9,1.7,0.)+curl*.45);
       float folds=smoothstep(.27,.75,.57*billow+.30*curl+.13*wisp);
       float volume=smoothstep(0.,.67,edge)*folds;
+      if(condensation>.5){
+        float lifting=smoothstep(-.85,-.23,q.y+.21*curl);
+        float ribbon=densityNoise(p*.48+vec3(curl*.66,billow,.30*wisp));
+        float moisture=.31*billow+.25*curl+.15*wisp+.29*ribbon+.205*edge;
+        volume=smoothstep(.57,.82,moisture)*smoothstep(0.,.34,edge)*lifting;
+        volume*=smoothstep(105.,440.,range);
+      }
       vec3 ahead=-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
       float pathLength=interval/max(.48,dot(ray,ahead));
       float opacity=1.-exp(-extinction*pathLength*volume*smoothstep(3.,35.,range));
@@ -126,6 +145,15 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
       float forward=pow(max(0.,dot(ray,sun)),4.);
       float rim=clamp(.48+.28*q.y+.28*(1.-folds),0.,1.);
       vec3 light=mix(mistAmbient,mistSun,direct*(.23+.57*forward+.17*rim));
+      if(condensation>.5){
+        // Shadow the underside using density samples along the solar ray.
+        vec3 stepSun=vec3(sun.x,sun.y*1.7,sun.z);
+        float depth=.95*densityNoise(p+stepSun*.36)+.57*densityNoise(p+stepSun*.95);
+        float beam=exp(-2.7*depth*max(0.,.73-q.y));
+        vec3 fill=mix(vec3(.099,.13,.194),mistAmbient,smoothstep(-.56,.81,q.y));
+        vec3 scatter=mistSun*(beam*(.41+.43*forward)+.051)*(.45+.55*direct);
+        light=fill*vec3(.85,.84,.88)+scatter*vec3(1.07,.92,.84);
+      }
       gl_FragColor=vec4(light*(.76+.27*rim),opacity);
       #include <colorspace_fragment>
     }`;
@@ -150,7 +178,7 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
         if(score<lowest){x=cx+dx;z=cz+dz;lowest=score;}
       }
     }
-    const y=(base==='water'?(world.waterLevel??0):world.height(x,z))+rise;
+    const y=(base==='water'||base==='cap'?(world.waterLevel??0):world.height(x,z))+rise;
     let direct=1;
     for(const distance of [70,160,330,650,1200,2200,4200,7600]){
       const clearance=y+sun.y*distance-world.elevation(x+sun.x*distance,z+sun.z*distance);
@@ -161,9 +189,9 @@ window.addValleyMist = function addValleyMist(THREE, scene, world) {
     geometry.setAttribute('position',position);
     geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(),radius*1.18);
     const mat=new THREE.ShaderMaterial({
-      uniforms:{radii:{value:new THREE.Vector3(rx,ry,rz)},
+      uniforms:{condensation:{value:base==='cap'?1:0},radii:{value:new THREE.Vector3(rx,ry,rz)},
         orientation:{value:new THREE.Vector2(Math.cos(yaw),Math.sin(yaw))},
-        section:{value:2.7+5.31*index}, frequency:{value:2.6/radius},
+        section:{value:2.7+5.31*index}, frequency:{value:(base==='cap'?6.25:2.6)/radius},
         direct:{value:direct}, extinction:{value:extinction}, clock, mistWind, mistAmbient,mistSun,
         lattice:{value:noise},sun:{value:sun}},
       vertexShader,fragmentShader,depthTest:true,depthWrite:false,transparent:true,side:THREE.FrontSide
