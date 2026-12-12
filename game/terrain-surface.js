@@ -393,6 +393,44 @@
         vec3 coolSky=vec3(.62,.71,.84)*sky*(.63+.37*localLight);
         surface=mix(surface,matColor*(coolSky+bedBeam*localLight),floorWeight*.85);
         alpha+=alpha*(1.-alpha)*floorWeight;
+        // Resolve raking light in the surface photographs. Work in local
+        // metres so that cracks stay put through a bank and across tiles.
+        // A sloping projection keeps the bands legible on steep faces.
+        vec2 strataUV=(field+vec2(.29,-.81)*wp.y+vec2(.71,-.38)*pasture.a)/vec2(8.1,3.9);
+        vec2 leafUV=mat2(.89,.456,-.456,.89)*fineField/vec2(3.8,1.8);
+        vec4 joint=texture2D(rockMap,strataUV);
+        vec4 blade=texture2D(openMap,leafUV);
+        vec2 strut=normalize(beam+vec2(.29,-.81)*sun.y+vec2(.001))/vec2(8.1,3.9);
+        vec2 windrow=mat2(.89,.456,-.456,.89)*ray/vec2(3.8,1.8);
+        float rim=texture2D(rockMap,strataUV+.092*strut).a;
+        float back=texture2D(rockMap,strataUV-.092*strut).a;
+        float crestShade=texture2D(rockMap,strataUV+.29*strut).a;
+        float furrow=texture2D(openMap,leafUV+.058*windrow).a;
+        float highSun=max(.0,sun.y);
+        float shadowRock=smoothstep(.03,.21,max(rim-joint.a-.13*highSun,
+                              crestShade-joint.a-.34*highSun));
+        float shadowLeaf=smoothstep(.02,.20,furrow-blade.a-.17*highSun);
+        float sunlit=smoothstep(.02,.48,direct)*lightInfo.x*localLight;
+        float ridgeLight=clamp(1.+(back-rim)*2.4,.51,1.76)*(1.-.59*shadowRock);
+        float grassLight=clamp(1.+(blade.a-furrow)*2.9,.60,1.65)*(1.-.48*shadowLeaf);
+        float fissures=smoothstep(.20,.61,.71*joint.a+.29*bedPhoto.a);
+        float leafHeight=smoothstep(.21,.65,.65*blade.a+.35*swath.a);
+        float rockDetail=clamp(.34+.64*lum(joint.rgb)/${means[stone]}+.73*(fissures-.5),.42,1.69);
+        float leafDetail=clamp(.32+.68*lum(blade.rgb)/${means[grass]}+.68*(leafHeight-.5),.47,1.55);
+        vec3 mineral=mix(vec3(.64,.67,.72),vec3(1.33,1.25,1.12),fissures);
+        vec3 blades=mix(vec3(.53,.72,.64),vec3(1.36,1.14,.94),leafHeight);
+        vec3 reliefColor=mix(blades*leafDetail*mix(1.,grassLight,sunlit),
+                              mineral*rockDetail*mix(1.,ridgeLight,sunlit),embedded);
+        float resolved=1.-smoothstep(.08,.58,length(fwidth(fineField)));
+        float influence=resolved*(1.-mask.y)*(.68-.24*mask.z);
+        surface*=mix(vec3(1.),reliefColor,influence);
+        // Compress highlights before weather and sky reflections tint the slope.
+        float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
+        surface/=1.+influence*glare*1.65;
+        ${region==='lofoten'?`
+        // Pale summer grass under the low sun retains its green midtones.
+        vec3 heath=mix(vec3(.65,.80,1.04),vec3(.86,.91,.99),embedded);
+        surface=mix(surface,surface*heath,resolved*(1.-mask.y));`:''}
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
@@ -461,7 +499,7 @@
       g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,2));
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
       world.receiveWeather?.(mesh);
-      group.add(mesh);return {mesh,pos,mask};
+      const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);group.add(mesh);return tile;
     }
     // Short ground cover follows the same triangles used by bedAt. Unloaded
     // tiles and protected land cannot sprout plants under the camera.
@@ -700,6 +738,121 @@
         geo.drawRange.count=geo.boundingSphere.distanceToPoint(camera.position)>75?0:Infinity;
       };
       group.add(mesh);return mesh;
+    }
+    // The relief lattice and the measured rock are different triangulations.
+    // At a crossing the opaque survey can poke through the coloured veneer.
+    // Carry the veneer onto just the exposed portion of each survey triangle.
+    // Positions, clearance, plant roots and the opaque depth pass stay intact.
+    const surveys=[];
+    scene.traverse?.(o=>{
+      if(!o.userData?.aerieLandform&&o!==world.landformMesh)return;
+      for(const mesh of o.children){
+        if(!mesh.isMesh||mesh.userData.distantIsland||!mesh.geometry.index)continue;
+        const g=mesh.geometry;
+        if(!g.boundingBox)g.computeBoundingBox();
+        surveys.push({g,box:g.boundingBox});
+      }
+    });
+    // Only index sections reached in flight. Reuse the face lists while
+    // streaming rows of tiles, including on a return to the same ledge.
+    function indexSection(g){
+      const buckets=new Map(),p=g.attributes.position.array,ix=g.index.array;
+      for(let i=0;i<ix.length;i+=3){
+        const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+        const x0=Math.floor(Math.min(p[a],p[b],p[c])/span),x1=Math.ceil(Math.max(p[a],p[b],p[c])/span);
+        const z0=Math.floor(Math.min(p[a+2],p[b+2],p[c+2])/span),z1=Math.ceil(Math.max(p[a+2],p[b+2],p[c+2])/span);
+        for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++){
+          const id=key(x,z);
+          if(!buckets.has(id))buckets.set(id,[]);
+          buckets.get(id).push(i);
+        }
+      }
+      return buckets;
+    }
+    function coverCrossings(tile,ox,oz){
+      if(!surveys.length)return;
+      const {pos,mask,mesh}=tile;
+      const attr=mesh.geometry.attributes;
+      const output=[],smooth=[],weights=[],exposure=[],faces=[];
+      // Coordinates are relative to one two-metre relief triangle.
+      // u and v run from the right-angle corner along its two short edges.
+      function clip(poly,dx,dz,offset){
+        const result=[];
+        let p=poly[poly.length-1],a=p.u*dx+p.v*dz+offset;
+        for(const q of poly){
+          const b=q.u*dx+q.v*dz+offset;
+          if((a<0&&b>0)||(a>0&&b<0)){
+            const t=a/(a-b);
+            result.push({u:p.u+t*(q.u-p.u),v:p.v+t*(q.v-p.v)});
+          }
+          if(b>=0)result.push(q);
+          p=q;a=b;
+        }
+        return result;
+      }
+      function overlay(k,sign,ax,ay,az,bx,bz,cx,cz,gx,gz){
+        const a=k+sign,b=k+sign*count;
+        if(Math.max(mask[4*k+3],mask[4*a+3],mask[4*b+3])<.012)return;
+        const x=pos[3*k],z=pos[3*k+2],step=spacing*sign;
+        const y=ay+gx*(x-ax)+gz*(z-az);
+        const gap=y-pos[3*k+1],du=step*gx,dv=step*gz;
+        const gapU=y+du-pos[3*a+1],gapV=y+dv-pos[3*b+1];
+        if(Math.max(gap,gapU,gapV)<=0)return;
+        let poly=[{u:(ax-x)/step,v:(az-z)/step},{u:(bx-x)/step,v:(bz-z)/step},{u:(cx-x)/step,v:(cz-z)/step}];
+        poly=clip(poly,1,0,0);if(poly.length<3)return;
+        poly=clip(poly,0,1,0);if(poly.length<3)return;
+        poly=clip(poly,-1,-1,1);if(poly.length<3)return;
+        poly=clip(poly,gapU-gap,gapV-gap,gap);if(poly.length<3)return;
+        const start=output.length/3;
+        for(const {u,v} of poly){
+          const w=1-u-v;
+          output.push(x+step*u,y+du*u+dv*v,z+step*v);
+          function copy(array,size,to){
+            for(let n=0;n<size;n++)to.push(w*array[size*k+n]+u*array[size*a+n]+v*array[size*b+n]);
+          }
+          copy(attr.normal.array,3,smooth);copy(mask,4,weights);copy(attr.exposure.array,2,exposure);
+        }
+        for(let i=2;i<poly.length;i++)faces.push(start,start+i-1,start+i);
+      }
+      for(const section of surveys){
+        const {g,box}=section;
+        if(box.max.x<=ox||box.min.x>=ox+span||box.max.z<=oz||box.min.z>=oz+span)continue;
+        const p=g.attributes.position.array,ix=g.index.array;
+        if(!section.tiles)section.tiles=indexSection(g);
+        for(const i of section.tiles.get(key(ox/span,oz/span))||[]){
+          const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+          const ax=p[a],bx=p[b],cx=p[c],az=p[a+2],bz=p[b+2],cz=p[c+2];
+          const left=Math.max(0,Math.floor((Math.min(ax,bx,cx)-ox)/spacing));
+          const right=Math.min(intervals,Math.ceil((Math.max(ax,bx,cx)-ox)/spacing));
+          if(left>=right)continue;
+          const top=Math.max(0,Math.floor((Math.min(az,bz,cz)-oz)/spacing));
+          const bottom=Math.min(intervals,Math.ceil((Math.max(az,bz,cz)-oz)/spacing));
+          if(top>=bottom)continue;
+          const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
+          if(det>=-1e-6)continue;
+          const ay=p[a+1],dy=p[b+1]-ay,dh=p[c+1]-ay;
+          const gx=(dy*(cz-az)-dh*(bz-az))/det,gz=((bx-ax)*dh-(cx-ax)*dy)/det;
+          for(let j=top;j<bottom;j++)for(let t=left;t<right;t++){
+            const k=j*count+t;
+            overlay(k,1,ax,ay,az,bx,bz,cx,cz,gx,gz);
+            overlay(k+count+1,-1,ax,ay,az,bx,bz,cx,cz,gx,gz);
+          }
+        }
+      }
+      if(!faces.length)return;
+      // One draw per tile. The original bed arrays remain the only source
+      // for bedAt, vegetation placement and collision queries.
+      const g=mesh.geometry,first=pos.length/3;
+      for(const [name,extra] of Object.entries({position:output,normal:smooth,landMask:weights,exposure})){
+        const {array,itemSize}=attr[name],combined=new Float32Array(array.length+extra.length);
+        combined.set(array);combined.set(extra,array.length);
+        g.setAttribute(name,new T.BufferAttribute(combined,itemSize));
+      }
+      const Index=first+output.length/3>65535?Uint32Array:Uint16Array;
+      const joined=new Index(indices.length+faces.length);
+      joined.set(indices);
+      for(let i=0;i<faces.length;i++)joined[indices.length+i]=first+faces[i];
+      g.setIndex(new T.BufferAttribute(joined,1));g.computeBoundingSphere();
     }
     function clearTile(v){
       for(const mesh of [v.mesh,v.herbs,v.fragments])if(mesh){group.remove(mesh);mesh.geometry.dispose();}

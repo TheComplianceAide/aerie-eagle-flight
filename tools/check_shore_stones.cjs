@@ -86,7 +86,7 @@ test('the water response travels with rocks, preserves bank survey channels and 
   m.dispose();mesh.geometry.dispose();field.dispose();
 });
 
-test('the shingle material shares its scan and leaves flight clearance on the surveyed triangles',async()=>{
+function loadTerrain(){
   const window={
     aerieCanopyProfile:()=>({landAt:()=>3}),
     makeFlightGroundShade:()=>({update(){},dispose(){}}),
@@ -94,6 +94,11 @@ test('the shingle material shares its scan and leaves flight clearance on the su
   };
   const source=fs.readFileSync(path.join(__dirname,'../game/terrain-surface.js'),'utf8');
   require('node:vm').runInNewContext(source,{window,fetch:global.fetch,matchMedia:()=>({matches:false})});
+  return window.installFlightTerrain;
+}
+
+test('the shingle material shares its scan and leaves flight clearance on the surveyed triangles',async()=>{
+  const installFlightTerrain=loadTerrain();
   // Mount Major already uses the pebble scan for the shore. Oeschinen
   // has a separate deposit. Both must load and dispose each map once.
   for(const region of ['winnipesaukee','swiss']){
@@ -108,7 +113,7 @@ test('the shingle material shares its scan and leaves flight clearance on the su
       }
     }
     const world={region,height:()=>1.5,waterLevel:0,openRoadAt:x=>x>24};
-    const bank=await window.installFlightTerrain({...T,TextureLoader:Loader},scene,world);
+    const bank=await installFlightTerrain({...T,TextureLoader:Loader},scene,world);
     const {shoreMap,shingleMap}=bank.groundMaterial.uniforms;
     assert.equal(shingleMap.value===shoreMap.value,region==='winnipesaukee');
     assert.equal(new Set(requests).size,requests.length);
@@ -141,6 +146,53 @@ test('the shingle material shares its scan and leaves flight clearance on the su
     assert.deepEqual(released.sort(),requests.sort());
     assert.equal(scene.children.length,0);
   }
+});
+
+test('a crossing survey carries relief only on exposed faces without moving roots or clearance',async()=>{
+  const installFlightTerrain=loadTerrain(),scene=new T.Scene(),leafSheet=new T.Texture();
+  const world={region:'swiss',height:()=>30,waterLevel:0,approachCanopy:{leafSheet}};
+  const ground=await installFlightTerrain(T,scene,world);
+  ground.update({x:0,z:0});
+  // Split a tilted square across the two-metre grid, with its west side buried.
+  const survey=new T.Group(),plane=new T.BufferGeometry(),height=x=>30+(x-9)*.5;
+  survey.userData.aerieLandform=true;
+  plane.setAttribute('position',new T.Float32BufferAttribute(
+    [[3,3],[3,15],[15,3],[15,15]].flatMap(([x,z])=>[x,height(x),z]),3));
+  plane.setIndex([0,1,2,2,1,3]);
+  survey.add(new T.Mesh(plane));scene.add(survey);
+  const terrain=await installFlightTerrain(T,scene,world);
+  terrain.update({x:0,z:0});
+  const tile=t=>t.group.getObjectByName('Ground relief 0 0');
+  const original=tile(ground).geometry,mesh=tile(terrain),{index,attributes}=mesh.geometry;
+  const p=attributes.position;
+  assert.ok(index.count>3456&&p.count>625);
+  assert.deepEqual(index.array.slice(0,3456),original.index.array);
+  assert.deepEqual(p.array.slice(0,625*3),original.attributes.position.array);
+  for(let i=625;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    assert.ok(x>=3&&x<=15&&z>=3&&z<=15);
+    assert.ok(Math.abs(y-height(x))<1e-5&&y>=ground.clearance(x,z)-1e-5);
+  }
+  // Sample off the grid and both diagonals. Each exposed point needs exactly one new face.
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  for(let x=2.17;x<16;x++)for(let z=2.38;z<16;z++){
+    const bed=ground.clearance(x,z);
+    assert.equal(terrain.clearance(x,z),bed);
+    ray.ray.origin.set(x,40,z);
+    const hits=ray.intersectObject(mesh,false).filter(h=>h.faceIndex>=3456/3);
+    assert.equal(hits.length,Number(x>3&&x<15&&z>3&&z<15&&height(x)>bed));
+  }
+  const roots=t=>t.group.children.filter(m=>m.material===t.tuftMaterial)
+    .map(m=>m.geometry.attributes.foot.array).find(a=>a[0]>=0&&a[0]<48&&a[2]>=0&&a[2]<48);
+  assert.ok(roots(ground)?.length);
+  assert.deepEqual(roots(terrain),roots(ground));
+  terrain.update({x:850,z:0});
+  assert.equal(tile(terrain),undefined);
+  terrain.update({x:0,z:0});
+  assert.deepEqual(tile(terrain).geometry.index.array,index.array);
+  assert.deepEqual(tile(terrain).geometry.attributes.position.array,p.array);
+  assert.deepEqual(roots(terrain),roots(ground));
+  terrain.dispose();ground.dispose();leafSheet.dispose();plane.dispose();survey.children[0].material.dispose();
 });
 
 test('ferns stay rooted when forest tiles stream and leave protected ground clear',async()=>{
