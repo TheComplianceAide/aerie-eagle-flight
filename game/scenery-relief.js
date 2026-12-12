@@ -324,7 +324,8 @@ window.aerieSceneryRelief=(()=>{
     vec3 waveBand(vec2 p,float t,vec4 east,vec4 north,vec4 phase0){
       vec4 k=sqrt(east*east+north*north);
       vec4 phase=east*p.x+north*p.y+phase0-t*sqrt(9.81*k);
-      vec4 width=abs(dFdx(phase))+abs(dFdy(phase));
+      vec4 dx=dFdx(phase),dy=dFdy(phase);
+      vec4 width=sqrt(dx*dx+dy*dy);
       vec4 visible=1.-smoothstep(vec4(.46),vec4(2.55),width);
       vec4 slope=cos(phase)*visible/k;
       return vec3(dot(slope,east),dot(slope,north),dot(sin(phase)*visible,vec4(.5)));
@@ -407,14 +408,24 @@ window.aerieSceneryRelief=(()=>{
       vec2 flow=advect+vec2(58.*reach,24.*yaw);
       float gustLine=surfaceNoise(flow*vec2(.009,.046));
       float pressure=smoothstep(.18,.83,.48*reach+.29*gust+.23*gustLine);
-      vec2 bend=metres+vec2(6.*yaw+2.*gustLine,5.*reach);
+      // Adjacent wave groups advance through different local winds. Vary
+      // their phase and direction so a single crest cannot span the basin.
+      float breakup=surfaceNoise(advect*vec2(.026,.043)+vec2(reach,yaw)*1.68);
+      vec2 bend=metres+vec2(23.*yaw+9.*gustLine+12.*breakup,14.*reach-13.*breakup);
       vec3 rolling=waveBand(bend,t,vec4(.135,.207,.258,.372),
                        vec4(-.042,.015,.163,-.159),vec4(3.8,1.3,2.7,5.3));
       vec3 crossing=waveBand(bend.yx,t,vec4(.24,-.35,.51,-.92),
                        vec4(.41,.56,.36,1.08),vec4(1.7,3.7,.6,5.6));
+      // Long, sheltered streaks interrupt shorter wind seas. Gradients across
+      // the wind choose the resolution of the slicks as the camera banks.
+      vec2 stretch=flow+vec2(yaw*34.,21.*reach+7.*gustLine);
+      float width=length(vec2(dFdx(metres.y),dFdy(metres.y)));
+      float comb=surfaceNoise(stretch*vec2(.017,.067)+breakup*.9);
+      float streak=mix(yaw,comb,1.-smoothstep(3.,19.,width));
+      float rough=smoothstep(.32,.67,.38*pressure+.36*streak+.26*gustLine);
       vec2 slopes=rolling.xy+.87*crossing.yx;
-      float load=.35+.65*pressure;
-      vec2 tilt=(along*slopes.x+across*slopes.y)*load*${id==='lofoten'||id==='acadia'?'.041':'.028'}+.35*wave.xy;
+      float load=.21+.72*rough;
+      vec2 tilt=(along*slopes.x+across*slopes.y)*load*${id==='lofoten'||id==='acadia'?'.048':'.033'}+.35*wave.xy;
       float steep=clamp(-dot(tilt,eye.xz),-.24,.24);
       float up=clamp(eye.y-steep,.0,1.);
       float fresnel=.021+.979*pow(1.-up,4.7);
@@ -435,7 +446,17 @@ window.aerieSceneryRelief=(()=>{
       reachLight+=hue*light*(1.-land)*solar*(.56+1.2*max(0.,highlight));
       float amount=smoothstep(.083,.68,pixel)*smoothstep(3.,25.,shore)*(1.-smoothstep(68.,241.,pixel));
       surface=mix(surface,reachLight,amount*${id==='acadia'?'.42':'.92'});
-      return surface;
+      // Average sky and water-column returns over the unresolved wave
+      // slopes. Preserve the projected mountain silhouette in the mirror.
+      float windward=clamp(steep*4.6+.37*highlight,-1.,1.);
+      float exposed=clamp(rough-.20*windward,0.,1.);
+      float ridge=1.-.67*land;
+      vec3 trough=column*vec3(.39,.75,.95)+vec3(.004,.016,.027)*light;
+      vec3 broken=mix(surface,trough,exposed*ridge*.72);
+      broken*=clamp(1.+.32*windward,.50,1.55);
+      broken+=vec3(.052,.075,.086)*smoothstep(.42,1.,highlight)*rough*(.20+.80*light);
+      float breeze=amount*smoothstep(.035,.19,eye.y)*(1.-smoothstep(14.,69.,pixel));
+      return mix(surface,broken,breeze);
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];

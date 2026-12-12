@@ -27,7 +27,8 @@ test('without a lake the sky remains untouched',()=>{
   assert.equal(sky.onBeforeRender,before);
   assert.equal(sky.material.uniforms.skyCoverage,undefined);
 });
-for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville'],['atlas-worlds','acadia'],['atlas-worlds','crater'],['atlas-worlds','moosehead'],['world','swiss'],['alaska-world','alaska']]){
+for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville'],['atlas-worlds','acadia'],['atlas-worlds','crater'],['atlas-worlds','moosehead'],
+    ['atlas-worlds','labrador'],['atlas-worlds','winnipesaukee'],['atlas-worlds','surry'],['world','swiss'],['alaska-world','alaska']]){
   test(region+' uses the existing mirror and restores the main sky after reflection',()=>{
     const {scene,sky,calls}=makeScene();
     const source=fs.readFileSync(path.join(__dirname,'../game/'+name+'.js'),'utf8');
@@ -48,6 +49,12 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     // Each frequency band must filter itself before adding its tilt.
     assert.match(glsl,/sqrt\(9\.81\*k\)/);
     assert.equal(glsl.match(/=waveBand\(/g)?.length,7);
+    // Bank angle alone must not change the width of a projected wave.
+    assert.ok(glsl.includes('vec4 width=sqrt(dx*dx+dy*dy)'));
+    assert.ok(glsl.includes('float width=length(vec2(dFdx(metres.y),dFdy(metres.y)))'));
+    assert.ok(glsl.includes('float ridge=1.-.67*land;'));
+    assert.ok(glsl.includes('float breeze=amount*smoothstep('));
+    assert.ok(glsl.includes('return mix(surface,broken,breeze)'));
     // The long fetch and crossing sea use filtered wave bands too.
     // Use the alpha coverage of the same mirror tap as the colour.
     const tap=name==='atlas-worlds'?'tilting,tiltedReturn.a':'mountain,sceneReturn.a';
