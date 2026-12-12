@@ -67,6 +67,20 @@ window.addBerteWeather=function addBerteWeather(T,scene,{sun,clock,sky,terrain,s
   }
   extend(sky.material,fields+scattering,'gl_FragColor=vec4(texture2D(map,uv).rgb,1.);',`
     gl_FragColor=vec4(texture2D(map,uv).rgb,1.);
+    // The panorama clips the sun into a large white patch. Restore a
+    // half-degree disc beneath the storm deck and scatter light through mist.
+    float angle=length(d-berteSun);
+    float edge=max(.0004,.5*fwidth(angle));
+    float disc=1.-smoothstep(.00465-edge,.00465+edge,angle);
+    // Borrow the adjoining sky at the same elevation to recover cloud
+    // texture inside the clipped area. Use the same ray in the lake.
+    if(angle<.33){
+      vec3 detail=texture2D(map,uv+vec2(.078,0.)).rgb;
+      vec3 mist=mix(detail,vec3(.415,.355,.308),.24);
+      float scatter=.20*exp(-angle*11.)+.54*exp(-angle*65.);
+      vec3 haze=mist+vec3(1.,.85,.62)*(scatter+2.*disc);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,1.-smoothstep(.102,.33,angle));
+    }
     /* before local precipitation */
     gl_FragColor.rgb=berteScatter(gl_FragColor.rgb,d,95000.);`);
   extend(terrain,fields+scattering,'gl_FragColor=vec4(mix(c,aerialHaze,dep*(.72+.28*skyView)),1.);',`
