@@ -45,6 +45,10 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     // open water only after classifying the reflected shoreline. The
     // nighttime coast keeps its separate aurora reflection.
     const glsl=mat.fragmentShader;
+    // Each frequency band must filter itself before adding its tilt.
+    assert.match(glsl,/sqrt\(9\.81\*k\)/);
+    assert.equal(glsl.match(/=waveBand\(/g)?.length,5);
+    assert.equal(glsl.match(/=facetLight\(/g)?.length,1);
     assert.match(glsl,/textureGrad\(normals,windrow,/);
     assert.match(glsl,/textureGrad\(normals,crossRow,/);
     // Suppress unresolved crests in the direction of propagation

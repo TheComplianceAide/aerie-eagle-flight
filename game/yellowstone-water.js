@@ -84,6 +84,7 @@
         }`,
       fragmentShader:`
         ${bankMasks?.shader||''}
+        ${window.aerieRiverShoals}
         ${mirror?'uniform sampler2D sceneReflection;uniform mat4 reflectProjection;uniform float reflectionWeight;uniform vec3 reflectCentre;':''}
         uniform float time;uniform sampler2D panorama;uniform vec3 sun,haze;varying vec4 vWater;varying vec3 wp;
         float hash(vec2 x){return fract(sin(dot(x,vec2(127.1,311.7)))*43758.5453);}
@@ -132,6 +133,13 @@
             curl+=vec2(.018,-.025)*bankFilm;
           }
           `:''}
+          vec4 riffle=vec4(0.);
+          if(stream>.5){
+            // Work in metres along the channel. Static bed, moving crests.
+            riffle=shoalRun(coord,vec2(1.,0.),time,max(foot.x,foot.y),1.24,bend,
+              (.46+.46*shallow)*(1.-smoothstep(.86,1.,edge)));
+            curl+=riffle.xy;
+          }
           vec3 surface=normalize(vec3(curl.x*(.45+.55*stream),1.,curl.y*(.45+.55*stream)));
           vec3 bounce=reflect(-view,surface);
           float fresnel=.024+.976*pow(1.-max(0.,dot(view,surface)),5.);
@@ -190,6 +198,13 @@
           base=base*(.88+.27*bend)+shallow*peak*(.24*(gravel-.51)+caustic*.019)*vec3(.76,.62,.43);
           float lace=smoothstep(.63,.86,noise(vec2(q.x*1.6,q.y*2.9)))*smoothstep(.71,.96,edge)*(1.-smoothstep(.985,1.,edge));
           vec3 surfaceRGB=mix(base,sky,fresnel*(.83-.20*stream-.18*shallow))+glare;
+          if(stream>.5){
+            float bar=edge+.28*(noise(p*.157)-.5)+.12*(noise(p*.55)-.5);
+            vec3 gravelBed=mix(vec3(.065,.055,.031),vec3(.46,.33,.17),gravel);
+            surfaceRGB=mix(surfaceRGB,gravelBed,.62*smoothstep(.50,.94,bar)*(1.-fresnel));
+            surfaceRGB=mix(surfaceRGB,gravelBed*.58+.016,.74*riffle.w*(1.-fresnel));
+            surfaceRGB=mix(surfaceRGB,vec3(.81,.90,.86),min(.62,.68*riffle.z));
+          }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}
           float air=1.-exp(-d*.000069);
@@ -212,17 +227,39 @@
       scene.add(mesh);
       return mesh;
     }
+    // Round the two rendered banks through the midpoint of each surveyed
+    // span. Keep the original stations for flight height and collision.
+    // Never interpolate across missing survey coverage.
+    const ribbon=[];
+    for(let i=0;i<reach.length;i++){
+      const a=reach[i-1],p=reach[i],b=reach[i+1];
+      if(!a||!b||p.distance-a.distance>=55||b.distance-p.distance>=55){
+        ribbon.push(p);
+        continue;
+      }
+      const turn=1-((p.x-a.x)*(b.x-p.x)+(p.z-a.z)*(b.z-p.z))/
+        Math.max(.001,(p.distance-a.distance)*(b.distance-p.distance));
+      for(const t of turn>.035 ? [0,.25,.5,.75,1] : [.5]){
+        // Adjacent rounded bends share an endpoint.
+        const u=.5*(1-t)**2,v=.5*t*t;
+        const sample=k=>a[k]*u+p[k]*(1-u-v)+b[k]*v;
+        const distance=sample('distance');
+        if(distance<=ribbon[ribbon.length-1].distance+.001)continue;
+        ribbon.push({x:sample('x'),z:sample('z'),dx:sample('dx'),dz:sample('dz'),
+          visualY:sample('visualY'),left:sample('left'),right:sample('right'),distance});
+      }
+    }
     const riverMeshes=[];
-    for(let tile=0;tile<reach.length-1;tile+=30){
-      const vertices=[],attrib=[],indices=[],ends=Math.min(tile+31,reach.length),sides=10;
+    for(let tile=0;tile<ribbon.length-1;tile+=30){
+      const vertices=[],attrib=[],indices=[],ends=Math.min(tile+31,ribbon.length),sides=10;
       for(let i=tile;i<ends;i++){
-        const p=reach[i],r=i-tile;
+        const p=ribbon[i],r=i-tile;
         for(let j=0;j<=sides;j++){
           const across=2*j/sides-1, distance=across*(across<0?p.left:p.right);
           const x=p.x+p.dz*distance,z=p.z-p.dx*distance;
           const y=p.visualY-.052*Math.pow(Math.abs(across),3);
           vertices.push(x,y,z);attrib.push(p.distance,distance,Math.abs(across),0);
-          if(i+1<ends&&j<sides&&Math.hypot(p.x-reach[i+1].x,p.z-reach[i+1].z)<55){
+          if(i+1<ends&&j<sides&&Math.hypot(p.x-ribbon[i+1].x,p.z-ribbon[i+1].z)<55){
             const a=r*(sides+1)+j,b=a+sides+1;
             indices.push(a,b,a+1,b,b+1,a+1);
           }

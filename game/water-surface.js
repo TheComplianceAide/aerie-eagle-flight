@@ -379,6 +379,55 @@
     };
   };
 
+  // Submerged cobbles on the shallow runs split the current. Anchor the
+  // breaks to the bed, then orient each wake with the local channel tangent.
+  // Their placement is illustrative. The river meshes and depth surveys own
+  // the wet footprint, water level and direction of flow.
+  const shoals=window.aerieRiverShoals=`
+    vec4 cobbleWake(vec2 p,vec2 dir,float t,float pixel,float roughness){
+      vec2 cell=floor(p/12.);
+      vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
+      seed+=dot(seed,seed.yzx+31.32);
+      vec3 h=fract((seed.xxy+seed.yzz)*seed.zyx);
+      vec2 offset=p-(12.*cell+6.+3.8*(h.xy-.5));
+      float radius=.44+.53*h.z;
+      float envelope=1.-smoothstep(2.7,4.05,length(offset));
+      float strength=envelope*smoothstep(.06,.49,h.z)*(1.-smoothstep(.24,1.45,pixel));
+      if(strength<.001)return vec4(0.);
+      vec2 side=vec2(-dir.y,dir.x);
+      float x=dot(offset,dir),y=dot(offset,side);
+      float travel=max(0.,x);
+      // A standing bow upstream, twin arms shedding off the shoulders and
+      // a sheltered pocket between them. Only the broken crests advect.
+      float radiusAt=length(vec2(1.24*x,y))+.09*(roughness-.5);
+      float rim=radiusAt-radius;
+      float bow=(1.-smoothstep(.0,.31+pixel,abs(rim)))*(1.-smoothstep(-.14,.46,x));
+      float phase=travel*3.73-3.5*t+6.28*h.x;
+      float sway=.105*travel*sin(phase*.48);
+      float lateral=y-sway;
+      float spread=radius*.76+travel*(.18+.22*h.y);
+      float seam=abs(lateral)-spread+.19*(roughness-.5);
+      float width=.21+.078*travel+.6*pixel;
+      float arms=(1.-smoothstep(.0,width,abs(seam)))*smoothstep(-.24,.21,x);
+      float crest=.53+.47*sin(phase+2.65*roughness+1.25*y);
+      float wake=arms*(.36+.64*crest);
+      float flank=lateral/max(.18,abs(lateral));
+      vec2 slope=dir*(.29*bow-.18*wake)+side*(.22*flank*wake-.16*bow*y/radius);
+      float froth=bow*(.48+.35*roughness)+wake*smoothstep(.15,.75,roughness+.20*crest);
+      float bed=1.-smoothstep(-.45*radius,.16+pixel,rim);
+      return vec4(slope,froth,bed)*strength;
+    }
+    vec4 shoalRun(vec2 p,vec2 dir,float t,float pixel,float size,float roughness,float activeFlow){
+      if(activeFlow<.001||pixel>=size*1.45)return vec4(0.);
+      vec4 a=cobbleWake(p/size,dir,t,pixel/size,roughness);
+      // A second, smaller bed oblique to the first breaks up rows and
+      // divides the current again downstream of the larger stones.
+      mat2 turn=mat2(.8,.6,-.6,.8);
+      vec4 b=cobbleWake(turn*p*(1.79/size)+19.4,turn*dir,t*1.24+7.,pixel*1.79/size,roughness);
+      b.xy=b.xy*turn;
+      return vec4(a.xy+b.xy,max(a.zw,b.zw))*activeFlow;
+    }`;
+
   function streams(T,scene,w){
     const lines=window.aerieChannels;
     if(!lines?.length)return;
@@ -505,6 +554,7 @@
           vec4 s=texture2D(bankViews,vec2(uv.x,1.-uv.y));
           return vec4(pow(s.rgb,vec3(2.2)),s.a);
         }` : ''}
+        ${shoals}
         float streamNoise(vec2 p){
           vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
           // Hash each integer corner independently. Adding a decimal phase
@@ -551,6 +601,10 @@
           float clarity=1.-smoothstep(.25,1.65,px);
           float rills=mix(streamNoise(parcel*vec2(.73,1.36)),streamNoise(parcel2*vec2(.73,1.36)),blend);
           slope+=clarity*(dir*((rills-.5)*.19)+lateral*((streak-.5)*.12))*(.37+.63*mainFlow);
+          float runStrength=smoothstep(.17,1.16,fromBank-wetLine)*smoothstep(.15,1.55,halfWidth);
+          float shoal=clamp(.3+.46*riffle+.45*(1.-pool)+.26*edge,0.,1.);
+          vec4 split=shoalRun(wp.xz,dir,t,px,1.16,streak,runStrength*shoal);
+          slope-=split.xy;
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),v=normalize(cameraPosition-wp),ref=reflect(-v,n);
           vec3 skyLight=texture2D(sky,vec2(.5+atan(ref.z,ref.x)*.159155,.5+asin(clamp(ref.y,-1.,1.))*.31831)).rgb;
           ${valley?`if(station>=0.){
@@ -630,6 +684,15 @@
             float valleyWater=smoothstep(.15,2.3,margin)*smoothstep(42.,148.,length(wp-cameraPosition));
             c=mix(c,current,.98*valleyWater);
           }
+          // A pale gravel shoulder beside a darker swift tongue. The
+          // refraction and moving white lines share the same bed breaks.
+          float shoulder=smoothstep(.29,.79,vein+.28*edge+.29*channel.w*flow.x);
+          float downRun=runStrength*(1.-smoothstep(.71,3.6,px))*(1.-fr);
+          vec3 riverbed=mix(vec3(.006,.060,.056),vec3(.047,.197,.151),shoulder);
+          riverbed=mix(riverbed,bedLight*.79,exp(-depth*1.7));
+          c=mix(c,riverbed*(.74+.55*streak),downRun*.53);
+          c=mix(c,deposits*vec3(.61,.76,.69)+.018,split.w*.84*(1.-fr));
+          foam=max(foam,split.z*(.38+.61*shoal));
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>

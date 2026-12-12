@@ -318,19 +318,84 @@ window.aerieSceneryRelief=(()=>{
       waves+=vec2(.078,.024)*faces.x+vec2(.052,-.027)*faces.y;
       return vec3(d*waves.x+s*waves.y,clamp(waves.x*5.2,-1.,1.));
     }
-    vec2 windBreaks(vec2 p,float t,float pixel,out float patchWeight){
+    // Four wave vectors per band in radians/metre. The longer swells
+    // overtake the short ones. Use the projected width along each wave
+    // vector, including camera roll, to remove only unresolved crests.
+    vec3 waveBand(vec2 p,float t,vec4 east,vec4 north,vec4 phase0){
+      vec4 k=sqrt(east*east+north*north);
+      vec4 phase=east*p.x+north*p.y+phase0-t*sqrt(9.81*k);
+      vec4 width=abs(dFdx(phase))+abs(dFdy(phase));
+      vec4 visible=1.-smoothstep(vec4(.46),vec4(2.55),width);
+      vec4 slope=cos(phase)*visible/k;
+      return vec3(dot(slope,east),dot(slope,north),dot(sin(phase)*visible,vec4(.5)));
+    }
+    vec3 windBreaks(sampler2D sheet,vec2 p,float t,float pixel,out float patchWeight){
       vec2 wind=normalize(reachWind+vec2(.0001)),crosswind=vec2(-wind.y,wind.x);
       vec2 along=vec2(dot(p,wind),dot(p,crosswind));
       float broad=surfaceNoise(along*vec2(.007,.014)-vec2(.007*t,0.));
-      patchWeight=smoothstep(.25,.78,.70*broad+.30*surfaceNoise(along*vec2(.021,.039)-vec2(.013*t,0.)));
-      float wave=sin(along.x*.55+along.y*.12-2.22*t+5.*broad);
-      float crossWave=sin(along.x*1.32-along.y*.64-3.48*t+3.*surfaceNoise(along*.038));
-      // A distant pixel may cover a whole train of waves. Integrate
-      // its slope to zero before it aliases into bands on the far shore.
-      float wide=sin(along.y*.12+along.x*.095-.84*t+4.*broad)*(1.-smoothstep(2.5,12.,pixel));
+      float shelter=surfaceNoise(along*vec2(.021,.039)-vec2(.013*t,0.));
+      patchWeight=smoothstep(.22,.78,.63*broad+.37*shelter);
       patchWeight=mix(patchWeight,.46,smoothstep(16.,83.,pixel));
-      return wind*(.10*wave*(1.-smoothstep(.8,3.3,pixel))+.040*wide)+
-         (.069*wind-.040*crosswind)*crossWave*(1.-smoothstep(.35,1.8,pixel));
+      vec2 bend=along+vec2(broad,shelter)*vec2(4.6,2.4);
+      // The reflected wind sea crosses the travelling swells. Displace
+      // short crests with the two independent, mip-filtered wave fields
+      // so the face breaks up before it repeats across a whole inlet.
+      vec2 wake=texture2D(sheet,along*vec2(.0053,.0098)-t*vec2(.006,.002)).rg-.498;
+      vec2 back=texture2D(sheet,along.yx*vec2(.026,.011)+t*vec2(-.014,.008)).gr-.498;
+      vec2 worn=bend+wake*1.74;
+      vec2 waterline=along+.68*wake+.38*back;
+      vec3 swell=waveBand(bend,t,vec4(.27,.48,.65,.87),
+                         vec4(.08,-.075,.46,-.33),vec4(.3,2.4,5.7,1.4));
+      vec3 roll=waveBand(worn,t,vec4(1.11,1.63,2.31,2.97),
+                         vec4(-.54,1.09,-.39,1.74),vec4(2.1,3.1,.74,5.9));
+      vec3 chop=waveBand(waterline,t,vec4(3.34,4.76,6.83,8.62),
+                         vec4(-4.84,1.29,5.93,-2.37),vec4(4.7,5.5,1.32,2.35));
+      vec3 small=waveBand(waterline,t,vec4(10.42,13.25,15.93,22.75),
+                         vec4(6.91,-10.31,9.32,-3.54),vec4(1.5,2.7,4.81,.39));
+      // Steeper waves are concentrated in short runs on the exposed
+      // side of a longer wave. Retain a low swell in the sheltered gaps.
+      float peak=smoothstep(-1.,1.4,swell.z+.53*roll.z);
+      float fetch=.28+.72*patchWeight;
+      vec3 sea=swell*${['acadia','lofoten'].includes(id)?'.049':'.024'}+roll*.047;
+      sea+=chop*(.039+.028*peak)+small*(.022+.023*peak);
+      vec2 reflected=vec2(along.y,-along.x)+wake.yx*1.3;
+      vec3 returnSea=waveBand(reflected,t,vec4(.82,1.44,2.87,4.32),
+                              vec4(.18,-.64,.93,-1.05),vec4(.31,3.13,.26,1.06));
+      sea=.76*sea+.054*vec3(-returnSea.y,returnSea.x,returnSea.z);
+      sea.xy+=vec2(back.x,back.y*1.38)*.64+wake*.41;
+      sea.z+=.32*(back.x-.76*wake.y);
+      sea*=fetch*${id==='surry'||id==='dixville'?'.72':'1.'};
+      return vec3(wind*sea.x+crosswind*sea.y,sea.z);
+    }
+    // Light returned from the two sides of a wave differs most when
+    // looking along the surface. A steep near face shows cooler water
+    // beneath the sky reflection. Only the sunward facets catch the sun.
+    vec3 facetLight(vec3 water,vec3 mirror,vec3 eye,vec3 body,vec3 sun,float light,
+                    vec3 wave,float gust,float shore,float pixel){
+      float open=smoothstep(1.,12.,shore)*(1.-smoothstep(13.,61.,pixel));
+      float slope=dot(wave.xy,eye.xz);
+      float crest=clamp(wave.z*4.,-1.,1.);
+      float cosine=clamp(eye.y+slope,0.,1.);
+      float shine=.02+.98*pow(1.-cosine,5.);
+      float glancing=1.-smoothstep(.10,.81,eye.y);
+      float face=clamp(-slope*5.6+.22*crest,-1.,1.);
+      vec3 reflected=mirror*vec3(.76,.89,.97);
+      // Broad sheltered lanes hold a sharp reflected patch of cloud.
+      // In rough water the upward-facing facets see more of the cool
+      // water column between the moving patches of reflected sky.
+      float lee=1.-smoothstep(.14,.76,gust);
+      float sky=clamp(.31*lee+.49*shine+.22*face,.0,.83);
+      vec3 transmitted=mix(water,body*vec3(.37,.66,.94),.24+.36*gust);
+      vec3 facets=mix(transmitted,reflected,sky);
+      facets*=1.+face*(.36+.24*glancing)+.15*crest;
+      vec3 halfRay=normalize(eye+sun);
+      vec2 residual=halfRay.xz/max(.14,halfRay.y)-wave.xy;
+      float cone=.045+.072*gust+.043*smoothstep(.12,1.,pixel);
+      float flash=exp(-.5*dot(residual,residual)/(cone*cone));
+      vec3 hue=mix(vec3(1.,.53,.23),vec3(1.,.89,.70),smoothstep(.05,.48,sun.y));
+      float path=exp(-.5*dot(halfRay.xz,halfRay.xz)/(cone*cone*max(.036,halfRay.y*halfRay.y)));
+      facets+=hue*light*(flash*(.41+1.53*max(0.,crest))+.26*path);
+      return mix(water,facets,open*${id==='acadia'?'.40':id==='crater'?'.66':'.93'});
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];
@@ -404,8 +469,9 @@ window.aerieSceneryRelief=(()=>{
       let s=m.fragmentShader;
       const rainCell=atlas&&m.uniforms.stormTime&&s.includes('float showers=dropsNow(rainPass(p))');
       if(atlas)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
-        float depthWindPatch;vec2 lakeBreaks=windBreaks(p,time,footprint,depthWindPatch);
-        slope=slope*mix(.48,1.24,depthWindPatch)+lakeBreaks*depthWindPatch*${ocean?'1.15':'.87'};
+        float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,p,time,footprint,depthWindPatch);
+        vec2 lakeBreaks=waveFace.xy;
+        slope=slope*mix(.48,1.24,depthWindPatch)+lakeBreaks*${ocean?'1.15':'.87'};
         vec3 packet=waveGroup(normalSampler,p,time,footprint,depthWindPatch,away,bank);
         vec3 surfacelets=nearRippleTrain(normalSampler,p,time,footprint,depthWindPatch);
         slope+=surfacelets.xy*${id==='surry'?'.54':ocean?'1.18':'.91'};
@@ -584,6 +650,8 @@ window.aerieSceneryRelief=(()=>{
         radiance=mix(radiance,tea,.77*inletSight);
         radiance*=1.-.41*(1.-smoothstep(0.,1.8,bank))*inletSight;
         `:''}
+        radiance=facetLight(radiance,tilting,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
+                            waveFace,depthWindPatch,bank,footprint);
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain
@@ -606,8 +674,9 @@ window.aerieSceneryRelief=(()=>{
         `:''}
         gl_FragColor=vec4(radiance,alpha);`);
       if(classic)s=s.replace('vec3 surfaceNormal=normalize',`
-        float depthWindPatch;vec2 lakeBreaks=windBreaks(surface,time,pixel,depthWindPatch);
-        slope=slope*mix(.46,1.23,depthWindPatch)+depthWindPatch*lakeBreaks;
+        float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,worldPosition.xz,time,pixel,depthWindPatch);
+        vec2 lakeBreaks=waveFace.xy;
+        slope=slope*mix(.46,1.23,depthWindPatch)+lakeBreaks;
         vec3 packet=waveGroup(normalSampler,surface,time,pixel,depthWindPatch,edgeNormal,edgeDistance);
         vec3 surfacelets=nearRippleTrain(normalSampler,surface,time,pixel,depthWindPatch);
         slope+=packet.xy*.67+surfacelets.xy*.89;
@@ -677,11 +746,10 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=mix(outgoingLight,basinHue,nearIce*.31*(1.-iceF)*(1.-bankClear));
         outgoingLight*=1.+nearIce*(.50*surfacelets.z+.58*(iceF-flatIce));
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
+        outgoingLight=facetLight(outgoingLight,mountain,eyeDirection,basinHue,sunDirection,lakeSun,
+                                 waveFace,depthWindPatch,edgeDistance,pixel);
         gl_FragColor = vec4( outgoingLight, alpha );`);
-      const wind=ocean?windSource.replace('float wave=sin(',`
-        float chop=surfaceNoise(along*vec2(.063,.031)-vec2(t*.021,0.));
-        float wave=sin(6.2*chop+`).replace('float crossWave=sin(', 'float crossWave=sin(4.7*chop+').replace('.040*wide','.024*wide'):windSource;
-      m.fragmentShader=wind+'\n'+s;m.needsUpdate=true;
+      m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;
     });
     if(receivers)markSky(scene);
     return receivers;

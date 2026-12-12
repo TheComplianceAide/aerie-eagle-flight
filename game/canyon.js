@@ -113,6 +113,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
   const fragment=`
     ${atlas?.shader||''}
     ${waterContact?window.aerieWaterContacts.profile:''}
+    ${window.aerieRiverShoals}
     ${scannedRock?closeRock.arrayShader:'uniform sampler2D wallRelief;'}
     uniform sampler2D scrubFloor;
     ${window.aerieFieldShader('canyon')}
@@ -535,6 +536,13 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float unresolvedSlope=smoothstep(1.5,7.5,waterFootprint);
         vec3 resolvedNormal=normalize(vec3(a.r*.24,1.,a.g*.24));
         wn=normalize(mix(wn,resolvedNormal,unresolvedSlope));
+        // Keep the regulated channel smooth over deep water. At the
+        // sandbars the measured shallows expose long submerged shoals.
+        float shallowRun=1.-smoothstep(.61,2.65,mix(.19*bankMeters,surveyDepth,surveyWeight));
+        float bedRun=shallowRun*smoothstep(.52,2.1,bankMeters)*(.53+.47*reach);
+        vec4 split=shoalRun(here,dir,clock,waterFootprint,2.14,
+                            clamp(.5+1.27*a.r+.58*b.g,.0,1.),bedRun);
+        wn=normalize(wn+vec3(split.x,0.,split.y)*.78);
         vec3 refl=reflect(-eye,wn);refl.y=max(.015,refl.y);
         float fres=.026+.974*pow(1.-max(0.,dot(wn,eye)),4.3);
         vec3 reflected=canyonReflection(wp+vec3(0.,1.85,0.),refl,waterFootprint);
@@ -693,7 +701,35 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec3 lowWater=mix(greenDepth,warmWall,clamp(.12+.72*fres+.33*(smallFacet-.5),.02,.97));
         lowWater*=.63+.52*smallFacet+.23*furrow;
         river=mix(river,lowWater,deepView*.72);
+        // Cross-river wind wrinkles the reflected sandstone. Backtrace
+        // both wave trains with the same current as the near-bank foam.
+        float leePool=smoothstep(.25,5.5,bankMeters)*(1.-smoothstep(86.,285.,dist));
+        vec4 kx=vec4(.84,2.25,-3.58,5.67),kz=vec4(1.57,-.95,5.29,2.97);
+        vec4 omega=sqrt(9.81*sqrt(kx*kx+kz*kz));
+        vec4 chopPhase=-omega*clock+vec4(1.37,4.72,3.12,.67)+drift*3.1;
+        // Rapid and slow bands bend by different amounts through an eddy.
+        chopPhase+=vec4(6.5*a.x+2.2*furrow,5.4*a.y-3.4*surge,
+                        3.2*b.z+6.2*a.y,4.9*b.y-5.3*a.x);
+        vec4 faces=mix(sin(kx*p0.x+kz*p0.y+chopPhase),
+                       sin(kx*p1.x+kz*p1.y+chopPhase),weight);
+        faces*=1.-smoothstep(vec4(.68),vec4(2.4),waterFootprint*sqrt(kx*kx+kz*kz));
+        float lightTurn=clamp(.5+dot(faces,vec4(.19,.15,.14,.13))+.79*dot(wn.xz,eye.xz),0.,1.);
+        float glints=smoothstep(.69,.99,lightTurn)*(.24+.76*furrow);
+        vec3 wallTint=mix(vec3(.038,.126,.128),max(warmWall,plateau*.43),fres);
+        vec3 skyBand=mix(vec3(.073,.192,.215),vec3(.39,.48,.56),glints);
+        vec3 waveLight=mix(wallTint,skyBand,lightTurn*.75)*(.31+lightTurn+.37*openSky);
+        vec3 barLight=mix(sandLight*vec3(.51,.68,.74),reflected,fres);
+        river=mix(river,barLight,split.w*.83);
+        // These small standing waves mostly catch reflected light from
+        // the cliffs. The Colorado has little persistent surface foam.
+        vec3 bowLight=mix(vec3(.24,.37,.35),vec3(.71,.69,.54),sunVisibility);
+        river=mix(river,bowLight,split.z*(.37+.17*sunVisibility));
         color=mix(color,river,wet);
+        // Let short sky reflections sit above the suspended silt, after
+        // the channel lighting has resolved. Preserve the mouths of eddies.
+        float returnWeight=wet*leePool*(.48+.32*deepView)*(1.-.71*split.z);
+        waveLight+=vec3(.067,.094,.096)*lightTurn+vec3(.27,.22,.17)*glints;
+        color=mix(color,waveLight,returnWeight);
       }
       /* landscape canyon */
       // Resolve the colour of dry rock before adding the atmosphere. The

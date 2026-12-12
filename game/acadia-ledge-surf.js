@@ -136,17 +136,28 @@
           float film=.64*froth+.36*web;
           float white=(lip*(.19+.68*film)+ridge*.34)*(.14+.86*breaking)+
                       wake*(.022+.69*film)*breaking;
-          float face=smoothstep(.25,1.,cos(fold+.49))*setSize;
-          coveSurf=cove*vec3(white,face,smoothstep(-.2,.9,-cos(fold)));
+          // The wind shears spray back off the crest. Below it, the
+          // steep forward wall transmits blue-green light while the
+          // trough falls into shadow. Resolve the thin rim only up close.
+          float nearFace=1.-smoothstep(.28,1.24,footprint);
+          float face=smoothstep(.36,1.,cos(fold+.62))*setSize;
+          float curlShadow=smoothstep(.71,.995,cos(broken+.43));
+          float undercut=clamp(.83*curlShadow+.50*smoothstep(-.2,.9,-cos(fold)),0.,1.);
+          float spilling=smoothstep(.36,.82,.53*film+.36*breaking+.26*setSize);
+          float cascade=smoothstep(.47,.995,cos(broken+.18+.16*eddy.x))*spilling;
+          float spindrift=smoothstep(.33,.91,cos(broken-.56-.61*chop.x))*
+                           smoothstep(.29,.69,web)*(.12+.55*breaking);
+          white+=nearFace*(cascade*(.29+.62*web)+spindrift);
+          coveSurf=cove*vec3(white,face*(.58+.65*film),undercut);
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
       .replace('float surfLine=outerBar*','float surfLine=outerBar*(1.-.92*cove)*')
       // Foam sits above the reflected sky. Composite in linear light after
       // the landscape and shore passes have adjusted the water's radiance.
       .replace('#include <colorspace_fragment>',`
-        gl_FragColor.rgb*=1.-.26*coveSurf.z;
-        gl_FragColor.rgb+=vec3(.002,.042,.049)*coveSurf.y;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.53,.69,.74),min(.87,coveSurf.x));
+        gl_FragColor.rgb*=1.-.69*coveSurf.z;
+        gl_FragColor.rgb+=vec3(.002,.168,.151)*coveSurf.y;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.56,.73,.79),min(.90,coveSurf.x));
         #include <colorspace_fragment>`)
       .replace(/float white=oceanSurf[^;]+;/,`$&
         if(ledgeSea.x>.001){

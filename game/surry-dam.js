@@ -561,6 +561,7 @@
         void main(){wp=position;flow=uv;section=channel;bankH=banks;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec3 wp,section;varying vec2 flow,bankH;uniform float clock,atlasHalf;uniform sampler2D normalMap,bed,cobble,sky,landPhoto;uniform vec3 sun;
         ${gravelColor}
+        ${window.aerieRiverShoals}
         void main(){
           vec3 V=normalize(cameraPosition-wp);
           vec2 downstream=normalize(section.xy),across=vec2(-downstream.y,downstream.x);
@@ -584,6 +585,11 @@
           vec2 r=mix(slow*.44,fast,channelSpeed);
           vec2 slope=(downstream*r.x+across*r.y)*(.21+.22*outlet)*detail+
                      ((downstream+across*.36)*riffle+(downstream-across*.49)*angled*.54)*riffleStrength;
+          float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz)));
+          float shallows=1.-smoothstep(3.1,14.,bank);
+          float run=smoothstep(.14,1.36,bank)*(.18+.49*shallows+.33*outlet);
+          vec4 split=shoalRun(wp.xz,downstream,clock,px,1.25,packet,run);
+          slope+=split.xy;
           vec3 N=normalize(vec3(slope.x,1.,slope.y));
           float fres=.0204+.9796*pow(1.-max(0.,dot(V,N)),5.);
           float bar=texture2D(normalMap,wp.xz*.03).r;
@@ -622,7 +628,17 @@
           float glint=pow(max(0.,dot(N,normalize(V+sun))),118.);
           vec3 c=mix(through,reflected,fres*(1.-.29*margin))+glint*vec3(.64,.48,.29)*(.32+.68*detail);
           float foam=smoothstep(.14,.36,fast.x+.51*fast.y)*smoothstep(.64,.95,riffle)*outlet*channelSpeed*detail;
-          c=mix(c,vec3(.46,.52,.47),foam*.53);
+          // Long folds of sky between the wooded margins, with a narrow
+          // brown-green strip of underwater gravel fringing the shoals.
+          float thread=texture2D(normalMap,st*vec2(.007,.039)+vec2(-.006*clock,.0)+.07*eddy).r;
+          float core=smoothstep(.24,.78,thread+.13*swirl);
+          vec3 runLight=mix(vec3(.009,.036,.033),vec3(.036,.145,.113),core);
+          runLight=mix(runLight,substrate*vec3(.9,.93,.75),exp(-depth*1.43));
+          runLight=mix(runLight,reflected,.12+.24*core);
+          c=mix(c,runLight,(1.-margin)*(.48+.22*channelSpeed)*(1.-fres));
+          c=mix(c,stones*vec3(.56,.65,.52)+.018,split.w*.87*(1.-fres));
+          foam=max(foam,split.z*(.64+.31*outlet));
+          c=mix(c,vec3(.51,.61,.55),foam*.81);
           float haze=1.-exp(-distance(wp,cameraPosition)*.000032);
           gl_FragColor=vec4(mix(c,vec3(.39,.45,.50),haze),1.);
           #include <colorspace_fragment>
