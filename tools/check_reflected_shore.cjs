@@ -46,16 +46,16 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     // open water only after classifying the reflected shoreline. The
     // nighttime coast keeps its separate aurora reflection.
     const glsl=mat.fragmentShader;
+    const openWater=region!=='acadia';
     // Each frequency band must filter itself before adding its tilt.
     assert.match(glsl,/sqrt\(9\.81\*k\)/);
-    assert.equal(glsl.match(/=waveBand\(/g)?.length,7);
+    assert.equal(glsl.match(/=waveBand\(/g)?.length,openWater?8:7);
     // Bank angle alone must not change the width of a projected wave.
     assert.ok(glsl.includes('vec4 width=sqrt(dx*dx+dy*dy)'));
     assert.ok(glsl.includes('float width=length(vec2(dFdx(metres.y),dFdy(metres.y)))'));
     assert.ok(glsl.includes('float ridge=1.-.67*land;'));
     assert.ok(glsl.includes('float breeze=amount*smoothstep('));
     const glacial=['alaska','swiss'].includes(region);
-    const openWater=region!=='acadia';
     assert.equal(glsl.includes('tint=mix(tint,sediment*'),glacial);
     assert.equal(glsl.includes('float ruffle='),glacial);
     if(glacial){
@@ -65,6 +65,7 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     }
     assert.equal(glsl.includes('float reachMask='),openWater);
     assert.equal(glsl.includes('vec2 shortWaves='),openWater);
+    assert.equal(glsl.includes('vec3 riffle=waveBand('),openWater);
     if(openWater){
       // Both short-wave fields use the resident normal map. Filter in
       // their own warped coordinates, including through a bank.
@@ -73,6 +74,14 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       assert.ok(glsl.includes('crossUV,dFdx(crossUV),dFdy(crossUV)'));
       assert.ok(glsl.includes('1.-smoothstep(5.,27.,pixel)'));
       assert.ok(glsl.includes('mix(basinLight,facet,distinct)'));
+      // Filter the projected width of the short crests. Preserve the
+      // shallow bed and the existing distant reflection at either limit.
+      const near=glsl.slice(glsl.indexOf('float nearField='),glsl.indexOf('return mix(margin,basinLight,'));
+      assert.ok(near.includes('smoothstep(.14,.59,pixel)'));
+      assert.ok(near.includes('smoothstep(1.6,12.,shore)'));
+      assert.ok(near.includes('length(fwidth(lanesUV))'));
+      assert.ok(near.includes('margin=mix(margin,wrinkled,nearField)'));
+      assert.doesNotMatch(near,/gl_FragCoord|texture(?:2D|Lod|Grad)?\s*\(/);
       // Leave the waterline intact. Resolve each pattern in screen space
       // before combining it with the reflected sky and the far bank.
       assert.ok(glsl.includes('vec3 margin=mix(surface,broken,breeze)'));

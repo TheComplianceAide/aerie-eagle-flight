@@ -555,6 +555,45 @@ window.aerieSceneryRelief=(()=>{
       float distinct=(.68+.27*gustFront)*(1.-smoothstep(5.,27.,pixel));
       basinLight=mix(basinLight,facet,distinct);
       vec3 margin=mix(surface,broken,breeze);
+      // At low altitude we see the two faces of a ripple separately.
+      // Use the same filtered wave slopes that move the reflection. The
+      // immersed face returns lake colour and the back catches the sky.
+      float nearField=(1.-smoothstep(.14,.59,pixel))*smoothstep(1.6,12.,shore);
+      // Crossing wavelets are carried by the underlying swell. Their
+      // phase comes from metres along the wind, never screen coordinates.
+      vec2 runUV=metres-vec2(.79*t,0.);
+      vec2 curl=vec2(surfaceNoise(runUV*vec2(.47,.36)),
+                     surfaceNoise(runUV.yx*vec2(.85,.74)+2.2*breakup));
+      vec2 drift=metres+vec2(.53*breakup+.28*gustLine,.31*yaw)
+                +.42*broadWave+vec2(.81*curl.x+.39*curl.y,.76*curl.y-.34*curl.x);
+      vec3 riffle=waveBand(drift,t,vec4(5.67,9.31,14.2,21.7),
+                           vec4(-1.43,2.48,-7.21,3.25),vec4(.52,2.39,4.43,3.18));
+      // In a sheltered notch the reflected wall can cover the entire
+      // water surface. Short waves still cross the longer wind shadow.
+      float run=${id==='dixville'||id==='lofoten'?'.53+.45':'.22+.78'}*smoothstep(.20,.79,.37*gustFront+.24*breakup+.24*curl.x+.15*ramp);
+      // Break up long regular crests with shorter, wind-stretched
+      // patches. Fade by their own projected width during the turn.
+      vec2 lanesUV=(drift-vec2(.96*t,0.))*vec2(2.95,1.18);
+      float projected=length(fwidth(lanesUV));
+      float patchSlope=(surfaceNoise(lanesUV)-.5)*(1.-smoothstep(.22,.86,projected));
+      vec2 crinkle=(along*(.046*riffle.x+.44*patchSlope)+across*.056*riffle.y)*run;
+      vec2 localSlope=crinkle+wave.xy*.82+irregular*.33;
+      vec3 localN=normalize(vec3(localSlope.x,1.,localSlope.y));
+      float incidence=clamp(dot(eye,localN),.015,1.);
+      float localF=.0204+.9796*pow(1.-incidence,5.);
+      float horizon=smoothstep(-.08,.18,2.*incidence*localN.y-eye.y);
+      vec3 localSky=mix(reflection*.28,reflection,horizon);
+      float back=clamp(7.*(eye.y-incidence)+.18*crest+.16*riffle.z,-1.,1.);
+      vec3 under=mix(column,tint,.61)*clamp(1.+.31*back+.33*crest,.48,1.58);
+      vec3 closeLight=mix(under,localSky,clamp(localF+.21*(1.-gustFront),0.,1.));
+      closeLight*=clamp(1.+.76*back+.21*line,.29,1.92);
+      vec2 flashSlope=halfRay.xz/max(.09,halfRay.y)-localSlope;
+      float blur=.0018+.003*gustFront+.005*smoothstep(.04,.3,pixel);
+      float flashSun=exp(-.5*dot(flashSlope,flashSlope)/blur);
+      closeLight+=hue*light*(1.-land)*flashSun*.014/blur;
+      vec3 wrinkled=mix(margin,closeLight,.51);
+      wrinkled*=clamp(1.+run*(.16*riffle.z+.81*patchSlope-2.9*dot(eye.xz,crinkle)),.46,1.63);
+      margin=mix(margin,wrinkled,nearField);
       return mix(margin,basinLight,reachMask*leeWater*${hasGlacialSilt(id)?'.86':'.94'});`:`return mix(surface,broken,breeze);`}
     }`;
   function streetLight(scene,params){
