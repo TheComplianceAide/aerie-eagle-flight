@@ -80,6 +80,51 @@
       r.setSize(512,320,false);draw();
       check('Returns to a smaller canvas',r.info.render.calls===calls+1);
     }
+    if(enabled){
+      // A constant deck lets the test vary direct light independently of
+      // the camera. Use a non-uniform height so the pan checks projection.
+      const voxels=new Uint8Array(8);
+      const volume=new T.Data3DTexture(voxels,2,2,2);
+      volume.format=T.RedFormat;volume.needsUpdate=true;
+      world.flightAir={mobile:false,night:false,lowLayer:{
+        valleySun:{value:world.sunDirection},valleyBase:{value:1460},
+        valleyVapour:{value:volume},valleyWind:{value:new T.Vector2(1,0)},valleyDrift:{value:0}
+      },densitySource:`
+        uniform highp sampler3D valleyVapour;
+        uniform float valleyBase,valleyDrift;
+        uniform vec2 valleyWind;
+        uniform vec3 valleySun;
+        const float bankScale=1.6,humidityBias=0.;
+        vec3 bankUV(vec2 point,float h){return vec3(fract(point*.0005),h);}
+      `};
+      const air=makeFlightView(T,r,world);
+      function sample(){
+        air.render(scene,eye);
+        const pixels=new Uint8Array(512*320*4);
+        gl.readPixels(0,0,512,320,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      }
+      const close=sample();
+      const near=draw();
+      check('No cloud column at the bird',close.every((v,i)=>v===near[i]));
+      floor.visible=false;
+      block.scale.setScalar(200);block.position.set(0,1,-870);
+      eye.lookAt(0,1,-870);
+      const sunlit=sample();
+      voxels.fill(255);volume.needsUpdate=true;
+      const overcast=sample();
+      check('A passing bank shades the far slope',sunlit[4*(160*512+256)]>overcast[4*(160*512+256)]+15);
+      check('The sky is not shaded again',sunlit.slice(-4).every((v,i)=>v===overcast[overcast.length-4+i]));
+      eye.setViewOffset(512,320,1,0,512,320);
+      const pan=sample();
+      let peak=0;
+      for(let y=120;y<200;y++)for(let x=216;x<296;x++){
+        const i=(y*512+x)*4;
+        peak=Math.max(peak,Math.abs(overcast[i+4]-pan[i]));
+      }
+      check('Distant light stays on the slope during a pan',peak<2);
+      air.dispose();volume.dispose();eye.clearViewOffset();
+    }
     view.dispose();
     check(api+' released the display target',r.info.memory.textures===0);
     check(api+' GPU clean',gl.getError()===gl.NO_ERROR);

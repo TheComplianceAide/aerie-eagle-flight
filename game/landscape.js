@@ -730,7 +730,9 @@
     const end=mat.fragmentShader.indexOf(';',output)+1;
     const reach=mat.userData.pairedCrownReach;
     const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
-    const vary=(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
+    const matchStand=!!reach;
+    if(matchStand)mat.userData.groveLight=true;
+    const vary=(matchStand?window.aerieWoodland.groveGLSL+'varying vec3 groveField;\n':'')+(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
       ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},1.);
@@ -740,6 +742,7 @@
       ${params.landscapeStation.value.z>0?'vec2 station=approachUV(treeBase.xz);survey.rgb=mix(survey.rgb,approachPhoto(station).rgb,approachWeight(station));':''}
       survey.rgb=photographedCrown(treeBase.xz,survey.rgb);
       float beam=clamp((survey.a-.40)/.59,0.,1.);
+      ${matchStand?'groveField=groveRadiance(survey.rgb,landscapeSky,landscapeBeam,beam,standGrowth(treeBase));':''}
       vec3 daylight=landscapeSky*(.58+.63*beam)+landscapeBeam*max(0.,(.98*beam-.21)*1.58);
       crownObservation=vec4(pow(max(survey.rgb,vec3(.001)),vec3(2.2))*daylight,
         smoothstep(.0,.012,min(min(geo.x,geo.y),min(1.-geo.x,1.-geo.y))));
@@ -778,6 +781,8 @@
       vec3 clusters=texture2D(landscapeSheet,landscapeScale*vec2((1.+sourceUV.x)*.25,1.+sourceUV.y*.25)).rgb*2.-1.;
       foliage*=mix(1.,shape,.80-.28*dist)*(1.+clamp(.79*clusters.r+.41*clusters.b,-.51,.72)*(1.-.48*dist));`:''}
       foliage*=mix(vec3(1.),canopyPigment(crownPhase.z),.74);
+      ${matchStand?`float shoulder=clamp(.54+.32*crownFrame.y+.21*crownFrame.x*crownFrame.w,0.,1.);
+      foliage=groveLight(foliage,groveField,crownFrame.z,shoulder,${autumn?'1.':'0.'});`:''}
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
     mat.fragmentShader=window.aerieWoodland.standGLSL+vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);

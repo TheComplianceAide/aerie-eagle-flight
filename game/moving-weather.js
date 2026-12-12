@@ -915,7 +915,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
               'float cloudShade;'+(volume?'vec4 airLight;':'')+projectedCover+pathLight+'cloudShade*=.46;'+shadeRGB);
           }else{
             const varying='varying float cloudShade;\n'+(volume?'varying vec4 airLight;\n':'');
-            shader.vertexShader=varying+pathSource+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover+pathLight);
+            const treeSky=ridge&&material.userData?.groveLight;
+            // Both tree representations sample the same ridge shadow
+            // at their deformed position before the stand light is applied.
+            const cast=treeSky?`
+              float canopySun=sunInAir(cloudWorld);
+              groveField*=mix(vec3(.35,.48,.64),vec3(1.),canopySun);
+            `:'';
+            shader.vertexShader=varying+pathSource+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover+pathLight+cast);
             // Crowns and architecture resolve direct sun and sky
             // separately, before tone mapping and window emission.
             // Only the intervening air is composited here.
@@ -923,7 +930,11 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
               float pathWeight=${linear?landPath:slantLight?'.72':'.47'};
               gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;`:'';
             const source=varying+'#define AERIE_CLOUD_SHADE cloudShade\n';
-            shader.fragmentShader=source+lightSurface(shader.fragmentShader,crownLight||shader.architecturalSun?air:shadeRGB);
+            // The original tree material is paired with a scanned crown
+            // after this hook is installed. Both now include cloud light
+            // in their common stand model. Do not tint the far tree twice.
+            const paired=material.userData?.groveLight;
+            shader.fragmentShader=source+lightSurface(shader.fragmentShader,crownLight||paired||shader.architecturalSun?air:shadeRGB);
           }
         }
       };
@@ -933,6 +944,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   }
   scene.traverse(receiveWeather);
   world.receiveWeather=receiveWeather;
+  // The display pass reuses the sky volume and its live uniform objects.
+  if(volume)world.flightAir={densitySource,lowLayer,mobile,night};
   // Trees created after the initial traversal share the surrounding bank.
   if((brokenLight||slantLight)&&volume)world.receiveValleyWeather=receiveWeather;
   const spray=world.spraySources && window.makeNuggetSpray?.(THREE,scene,world,texture);

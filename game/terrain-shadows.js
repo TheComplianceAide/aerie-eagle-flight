@@ -152,6 +152,8 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     mat.customProgramCacheKey=()=>baseKey+(alpineLake?'|lake-penumbra':'')+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'');
     mat.onBeforeCompile=function(shader,...args){
       previous.call(this,shader,...args);
+      // The sky volume has already shaded the stand before tone mapping.
+      if(mat.userData.groveLight&&shader.vertexShader.includes('float canopySun=sunInAir(cloudWorld);'))return;
       Object.assign(shader.uniforms,uniforms);
       // Recover the final, animated vertex from its projected XY and eye depth.
       // This also follows instance transforms and the water's reflected camera.

@@ -140,6 +140,7 @@ window.addForest = function addForest(THREE, scene, world) {
     uniform vec2 captureSizes[8];
     uniform vec3 captureCenters[8];
     varying vec2 uvFirst,uvMiddle,uvLast;
+    varying vec3 farTaper;
     varying vec3 blend;
     varying vec3 tint;
     #include <fog_pars_vertex>
@@ -176,6 +177,7 @@ window.addForest = function addForest(THREE, scene, world) {
   const farFragment = `
     uniform sampler2D captures;
     varying vec2 uvFirst,uvMiddle,uvLast;
+    varying vec3 farTaper;
     varying vec3 blend;
     varying vec3 tint;
     #include <common>
@@ -187,7 +189,11 @@ window.addForest = function addForest(THREE, scene, world) {
       vec3 weights=pow(blend,vec3(1.75));weights/=max(dot(weights,vec3(1.)),.0001);
       vec3 opacity=weights*vec3(sampleA.a,sampleB.a,sampleC.a);
       float coverage=opacity.x+opacity.y+opacity.z;
-      if (coverage < .16) discard;
+      // Retire the last photographed branches from the outside in.
+      // Screen-space stippling here used to move across a distant
+      // hillside whenever the camera turned.
+      float rim=max(abs(farTaper.x),abs(farTaper.y));
+      if (coverage < .16 || farTaper.z > .57*(1.-rim)+.43*coverage) discard;
       vec3 color=(sampleA.rgb*opacity.x+sampleB.rgb*opacity.y+sampleC.rgb*opacity.z)/coverage;
       gl_FragColor=vec4(color*tint,1.);
       #include <tonemapping_fragment>
@@ -221,8 +227,8 @@ window.addForest = function addForest(THREE, scene, world) {
         vec3 delta=observer-rootPosition;
         modelWeight=promoted.x>0.?crownDetail(distance(cameraPosition,rootPosition+vec3(0.,promoted.y*.5,0.)),promoted.x*.78,promoted.x):0.;
         float farLimit=sqrt(reachSquared);
-        modelWeight=max(modelWeight,smoothstep(.76*farLimit,farLimit,length(delta)));
-        if(modelWeight>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        farTaper=vec3(uv*2.-1.,smoothstep(.76*farLimit,farLimit,length(delta)));
+        if(max(modelWeight,farTaper.z)>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
         float spin = dimensions.z;`)
     });
     world.berteCanopyAir?.(standMaterial,'wp');

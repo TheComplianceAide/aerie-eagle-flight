@@ -61,6 +61,42 @@ window.aerieWoodland=(()=>{
       return mix(vec3(.34,.51,.73),vec3(1.22,1.06,.76),growth);
     }
   `;
+  // Match the radiance of the same tree before either representation
+  // starts to shrink. Sample the orthophoto at the root, not the moving
+  // branch. Retain local shade and the changing face of the crown.
+  const groveGLSL=`
+    vec3 groveRadiance(vec3 observed,vec3 sky,vec3 sun,float exposure,float age){
+      float value=dot(observed,vec3(.24,.61,.15));
+      vec3 hue=clamp((observed+.047)/(.047+value),vec3(.57),vec3(1.38));
+      vec3 pigment=mix(vec3(.49,.76,.75),vec3(1.,1.06,.57),age);
+      vec3 leaf=mix(hue*hue,pigment,.51);
+      vec3 light=sky*vec3(.51,.63,.73)+sun*(.18+.96*exposure);
+      float shade=mix(.021,.112,smoothstep(.07,.54,value));
+      return leaf*light*shade;
+    }
+    vec3 groveLight(vec3 leaf,vec3 field,float metres,float surface,float autumn){
+      float rangeWeight=smoothstep(74.,650.,metres);
+      float value=dot(leaf,vec3(.24,.61,.15));
+      #ifdef AERIE_CLOUD_SHADE
+      // The same break in the clouds lights both sides of the handoff.
+      // Keep the blue skylight beneath the shadow of a bank.
+      float gap=max(0.,-AERIE_CLOUD_SHADE);
+      float shade=max(0.,AERIE_CLOUD_SHADE);
+      field*=1.+gap*vec3(2.37,1.67,.79)-shade*vec3(1.13,.84,.42);
+      #endif
+      float reference=dot(field,vec3(.24,.61,.15));
+      float detail=clamp((.007+value)/(.007+reference),.23,2.8);
+      vec3 hue=clamp((leaf+.004)/(value+.004),vec3(.22),vec3(2.2));
+      vec3 base=mix(field,hue*reference,.15+.64*autumn);
+      vec3 branch=base*(.56+.43*detail)*(.59+.72*surface);
+      // Light leaking through adjacent sprays softens deep gaps, but
+      // an isolated sunlit tip cannot light the whole stand.
+      float sunTip=smoothstep(.058,.24,value);
+      vec3 filtered=leaf/(1.+3.7*max(0.,value-.045));
+      float merge=.45+.34*rangeWeight+.08*sunTip;
+      return mix(leaf,mix(filtered,branch,merge),smoothstep(49.,268.,metres));
+    }
+  `;
   function geometry(T){
     const positions=[],uvs=[],sections=[],faces=[];
     for(let axis=0;axis<3;axis++)for(let slice=0;slice<6;slice++){
@@ -99,13 +135,13 @@ window.aerieWoodland=(()=>{
     // Touch ships one fewer mip level in its half-resolution atlas.
     const atlasSize=textures[0]?.image?.width??2304;
     const maxShadowMip=4.5+Math.log2(atlasSize/2304);
-    return new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},
+    return new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true,groveLight:true},
       uniforms:{...params,branchRadius:{value:0},woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
-      vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
+      vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+groveGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
         attribute vec4 treeRoot,crownSize;attribute vec4 standExposure,skyline;attribute vec3 solarLine;attribute vec2 section;
-        varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
+        varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         void main(){
@@ -228,13 +264,14 @@ window.aerieWoodland=(()=>{
           pigment*=mix(young,old,needle);
           reflectance*=mix(.79,1.19,colonyAge);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
+          groveField=groveRadiance(field.rgb,landscapeSky,landscapeBeam,clamp((field.a-.40)/.59,0.,1.),grove);
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-      fragmentShader:`
+      fragmentShader:groveGLSL+`
         uniform sampler2D woodlandColour,woodlandNormals;
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
-        varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
+        varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
         varying float visibility,axisWeight,range,needle,shadowLine,shelter;
         float crownSunlight(vec3 p,vec3 direction,float mip){
@@ -590,6 +627,7 @@ window.aerieWoodland=(()=>{
             branchLight+=beam*albedo*.069*daylight*loose*shoulder*bough;
           }
           color=mix(color,branchLight,aerial*.90);
+          color=groveLight(color,groveField,range,.64*height+.36*lineLight,${world.region==='dixville'?'1.':'0.'});
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);
@@ -598,5 +636,5 @@ window.aerieWoodland=(()=>{
         }`
     });
   }
-  return {geometry,material,standGLSL,rangeGLSL,growthGLSL};
+  return {geometry,material,standGLSL,groveGLSL,rangeGLSL,growthGLSL};
 })();

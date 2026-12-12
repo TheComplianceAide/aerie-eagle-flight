@@ -342,7 +342,11 @@ test('only matched spruce retire at the surveyed crown, including a stationary l
   const world={region:'yosemite',trees,spawn:eye,height:()=>0,
     treeGrid:{size:320,cell:()=>0,cells:new Map([[0,[trees[0],trees[2]]]])}};
   const update=window.addForest(three,scene,world);
-  const {rootPosition,promoted}=scene.children.find(m=>m.name==='Surveyed spruce stand').geometry.attributes;
+  const stand=scene.children.find(m=>m.name==='Surveyed spruce stand');
+  const {rootPosition,promoted}=stand.geometry.attributes;
+  assert.match(stand.material.vertexShader,/farTaper=vec3\(uv/);
+  assert.doesNotMatch(stand.material.vertexShader,/modelWeight=max\(modelWeight,smoothstep\(\.76/);
+  assert.match(stand.material.fragmentShader,/farTaper.z > .*coverage/);
   const range=x=>promoted.getX(Array.from({length:rootPosition.count},(_,i)=>rootPosition.getX(i)).indexOf(x));
   assert.deepEqual([200,204,50].map(range),[390,390,390]);
   const params={landscapeSun:{value:new T.Vector3(1,.5,0)},landscapeStation:{value:new T.Vector3()}};

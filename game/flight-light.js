@@ -219,10 +219,12 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const lens={value:new T.Vector4()},depth={value:null},image={value:null};
   const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
   const strength={value:world.region==='acadia' ? .24 : .83};
+  const air=world.flightAir;
+  const viewToWorld={value:new T.Matrix3()},origin={value:new T.Vector3()},centre={value:new T.Vector2()};
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,strength},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,strength,viewToWorld,origin,centre,...air?.lowLayer},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       uniform sampler2D image;
@@ -230,6 +232,70 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       uniform vec4 lens;
       uniform vec3 sunward,zenith;
       uniform float strength;
+      ${air?air.densitySource+`
+      uniform mat3 viewToWorld;
+      uniform vec3 origin;
+      uniform vec2 centre;
+      // Estimate the sunlit fraction of the air column inside the scene.
+      // All samples use the same deck, shear and drift as the visible clouds.
+      // Resolve broad penumbrae when far depth has only a few useful bits.
+      vec3 valleyWindow(vec3 rgb,vec3 view,float eye){
+        vec3 line=viewToWorld*view;
+        float path=length(line)*eye;
+        if(path<34.||path>30000.)return rgb;
+        vec3 ray=normalize(line);
+        vec2 axis=valleySun.xz/max(.11,valleySun.y);
+        vec2 foot=origin.xz+axis*(valleyBase+150.-origin.y);
+        vec2 along=ray.xz-axis*ray.y;
+        float span=min(path,5400.);
+        float slope=span*ray.y;
+        float angle=clamp(dot(ray,valleySun),0.,1.);
+        float lowSun=1.-smoothstep(.08,.43,valleySun.y);
+        float evening=lowSun*lowSun;
+        float forward=angle*angle*angle*angle;
+        float low=0.,clear=0.;
+        const int steps=${air.mobile?'3':'6'};
+        float width=length(along)*span/float(steps);
+        float mip=clamp(log2(max(1.,width/(136.*bankScale)))-.72,.15,2.15);
+        for(int i=0;i<steps;++i){
+          float t=(float(i)+.5)/float(steps);
+          vec2 here=foot+along*(span*t);
+          float cover=textureLod(valleyVapour,bankUV(here,.36),mip).r+humidityBias;
+          float depth=max(0.,valleyBase-origin.y-t*slope);
+          float density=smoothstep(0.,440.,depth)*(.36+.64*smoothstep(250.,1510.,depth));
+          low+=density;
+          clear+=density*(1.-smoothstep(.38,.61,cover));
+        }
+        float aperture=clear/max(.01,low);
+        float medium=low/float(steps);
+        // Terrain beneath the same cloud opening receives directional
+        // light. Filter the penumbra before depth precision limits show.
+        float zone=smoothstep(34.,210.,path)*(1.-smoothstep(3600.,8800.,path));
+        float below=smoothstep(0.,330.,valleyBase-origin.y-path*ray.y);
+        vec2 ground=foot+along*path;
+        float spread=clamp(path*path*length(along)/(lens.x*16777216.*90.),.0,1.);
+        float shadow=textureLod(valleyVapour,bankUV(ground,.36),.4+1.7*spread).r+humidityBias;
+        vec2 eddy=(ground-valleyWind*valleyDrift)/1750.;
+        float turret=textureLod(valleyVapour,vec3(mat2(.78,.626,-.626,.78)*eddy,.386),.82+2.4*spread).r;
+        float sunlit=1.-smoothstep(.34,.68,.62*shadow+.38*turret);
+        float luma=dot(rgb,vec3(.24,.62,.14));
+        float support=smoothstep(.01,.22,luma)*(1.-smoothstep(.63,.98,luma));
+        vec3 sunbeam=mix(vec3(1.13,1.095,1.02),vec3(1.24,1.105,.925),lowSun);
+        vec3 cloud=mix(vec3(.76,.84,.97),sunbeam,sunlit);
+        vec3 surface=rgb*mix(vec3(1.),cloud,zone*below*support*${air.night?'.18':'1.'});
+        // Shade and light across successive forested slopes separate by
+        // path length. Keep the distant photograph's own atmosphere.
+        float weight=smoothstep(75.,530.,path)*(1.-smoothstep(5100.,20300.,path));
+        float column=weight*medium*(1.-exp(-span*.000185));
+        vec3 diffuse=vec3(.133,.226,.374);
+        vec3 beam=mix(vec3(.76,.82,.89),vec3(1.,.59,.27),evening);
+        vec3 source=mix(diffuse,beam*(.47+.88*forward),aperture);
+        vec3 color=surface*surface;
+        float strengthAir=column*${air.night?'.036':'.27'};
+        color=color*(1.-strengthAir)+source*source*strengthAir;
+        return sqrt(max(vec3(0.),color));
+      }
+`:''}
       // Reconstruct metres along the camera axis. Use the closer depth
       // difference on each axis so a twig does not become a long slope.
       float rangeAt(ivec2 p){
@@ -253,6 +319,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec4 pixel=texelFetch(image,p,0);
         gl_FragColor=pixel;
         float eye=rangeAt(p);
+        ${air?`
+        if(eye>12.&&eye<30000.){
+          vec3 columnRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+          gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
+        }`:''}
         if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
         vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
         vec3 ray=vec3(screen*lens.z,-1.);
@@ -340,6 +411,12 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
       gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
     }finally{renderer.setRenderTarget(null);}
+    if(air){
+      viewToWorld.value.setFromMatrix4(camera.matrixWorld);
+      origin.value.setFromMatrixPosition(camera.matrixWorld);
+      const projection=camera.projectionMatrix.elements;
+      centre.value.set(projection[8]/projection[0],projection[9]/projection[5]);
+    }
     sunward.value.copy(world.sunDirection).transformDirection(camera.matrixWorldInverse);
     zenith.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
     const reset=renderer.info.autoReset,clear=renderer.autoClear;

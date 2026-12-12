@@ -674,10 +674,10 @@
       world.buildings=await window.installWorldBuildings(THREE,scene,world,renderer);
       window.addReadableWindWater(THREE,scene,world);
       windSoarer=window.makeWindSoarer(THREE,scene,world,world.windField);
-      flightView=window.makeFlightView(THREE,renderer,world);
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
       if(region==="surry")window.lightKeeneStreet(THREE,renderer,scene,world,eagle.object);
       updateWeather=await window.makeMovingWeather(THREE,scene,world,advancedMaterials);
+      flightView=window.makeFlightView(THREE,renderer,world);
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);
