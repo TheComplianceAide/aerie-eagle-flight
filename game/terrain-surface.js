@@ -165,6 +165,30 @@
         // The bank and cliff remain visible through the broad feather
         // into the fixed survey. This never alters the flight contact mesh.
         alpha+=alpha*(1.-alpha)*(.43+.53*mask.x)*extent;
+        ${region==='winnipesaukee'?`
+        // The summit has its own one-metre relief and registered granite.
+        // Let the measured shelf receive the raking light between outcrops.
+        float summit=1.-smoothstep(108.,158.,length(wp.xz-vec2(991.,7483.)));
+        // Follow light across the scanned grain. A wide vein continues
+        // across neighbouring tiles while the smaller grains fade by footprint.
+        vec2 plane=mat2(.887,.461,-.461,.887)*wp.xz;
+        vec2 jointUV=plane/vec2(34.,13.)+.035*rock.a;
+        vec4 sheet=texture2D(rockMap,jointUV);
+        float fissure=1.-smoothstep(.20,.47,.42*sheet.a+.58*rock.a);
+        float vein=smoothstep(.38,.73,lum(sheet.rgb));
+        float warmth=smoothstep(.015,.24,direct)*lightInfo.x;
+        vec3 tint=mix(vec3(.79,.87,1.),vec3(1.19,1.02,.79),warmth);
+        float strataLight=clamp(.77+.74*vein-.42*fissure+.72*sheet.a,.49,1.64);
+        base*=mix(vec3(1.),tint*strataLight,summit*mask.x);
+        alpha*=1.-.48*summit*mask.x;`:''}
+        ${region==='labrador'?`
+        // Low hummocks and dry lichen share the underlying heath, including
+        // the shadow of each surrounding spruce. Retain the gravel at water.
+        float boreal=mask.z*(1.-mask.y)*(1.-mask.x);
+        float matCover=smoothstep(.18,.53,.67*lum(pasture.rgb)+.33*lum(forest.rgb));
+        vec3 moss=mix(vec3(.21,.26,.095),vec3(.59,.57,.35),matCover);
+        base=mix(base,moss*clamp(.36+1.16*meadow.a+.36*(forest.a-.5),.51,1.48),boreal);
+        alpha*=1.-.63*boreal;`:''}
         gl_FragColor=vec4(clamp(base*shade,0.,1.),alpha);
       }`
     });

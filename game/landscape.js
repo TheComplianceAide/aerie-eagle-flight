@@ -414,6 +414,31 @@
       ground=aerieTalus(ground,p,n,sun,closure,shore,coverage*protection,d);
       ground=brokenLight(ground,p,n,sun,d,max(closure,woody),protection);
       ground=hillsideLight(p,n,sun,ground,max(woody,closure),protection,d);
+      #ifdef BERTE_HEATH
+      // The low forest includes long open seams of lichen and bog tea.
+      // Follow the survey on both sides of the canopy transition. Exclude
+      // the photographed camp apron and the gravel shore of the narrows.
+      float understory=coverage*protection*smoothstep(2.5,15.,p.y-landscapeLevel)*
+        smoothstep(.55,.92,n.y)*(1.-smoothstep(1450.,3300.,d));
+      float crownReturn=smoothstep(1.,5.,heightMetres)*smoothstep(.01,.43,treeField.g);
+      float inCamp=1.-smoothstep(100.,221.,length(p.xz-vec2(-28.,1752.)));
+      understory*=max(max(crownReturn,woody),smoothstep(22.,52.,p.y-landscapeLevel))*(1.-inCamp);
+      if(understory>.005&&groundScanRect.z>0.){
+        vec2 meadow=mat2(.83,.56,-.56,.83)*p.xz;
+        vec3 shrub,plantN,stone,stoneN;
+        aerieReadScan(meadow/57.,2.,shrub,plantN);
+        aerieReadScan((meadow+13.*plantN.xy)/19.,1.,stone,stoneN);
+        float tuft=clamp(landscapeLuma(shrub)*.66+landscapeLuma(stone)*.34,.3,1.68);
+        float heath=colony(meadow/32.+plantN.xy)+.40*(tuft-.95);
+        float moisture=standGrowth(p);
+        vec3 moss=mix(vec3(.042,.058,.027),vec3(.17,.139,.051),moisture);
+        moss=mix(moss,vec3(.225,.232,.135),smoothstep(.37,.86,heath)*(1.-.75*closure));
+        vec3 grade=normalize(n+vec3(plantN.x,.0,plantN.y));
+        vec3 lit=landscapeSky*(.44+.34*grade.y)+landscapeBeam*exposed*max(.0,dot(sun,grade));
+        vec3 bedding=standGroundLight(moss*lit*tuft,p);
+        ground=mix(ground,bedding,understory*.86);
+      }
+      #endif
       #ifdef EXPOSED_HEADWALL
       // The orthophoto stretches over steep bedding. Reconstruct its light
       // at the scale of flutes and ledges rather than amplifying those streaks.
@@ -590,7 +615,7 @@
       groundNearWindow:{value:ground?new T.Vector4(ground.near[0],ground.near[1],1/(ground.near[2]-ground.near[0]),1/(ground.near[3]-ground.near[1])):new T.Vector4()},
       landscapeSheet:{value:pack.tex},landscapeScale:{value:pack.scale},landscapeForest:{value:pack.forestRect},landscapeMineral:{value:pack.mineralRect},
       landscapeBounds:{value:new T.Vector4(box[0],box[1],1/(box[2]-box[0]),1/(box[3]-box[1]))},
-      landscapeSky:{value:v([.64,.75,.88],[.57,.56,.69],[.11,.15,.22])},
+      landscapeSky:{value:v([.64,.75,.88],[.57,.56,.69],[.17,.25,.34])},
       landscapeBeam:{value:v([.85,.64,.42],[1.06,.62,.39],[.18,.24,.36])},
       landscapeAir:{value:scene.fog?.color?.clone()||new T.Color(.28,.37,.46)},
       landscapeLevel:{value:Number.isFinite(world.waterLevel)?world.waterLevel:-10000}
@@ -608,7 +633,8 @@
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
-      const geology=cliffLight+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      const floorLight=region==='labrador'?'#define BERTE_HEATH\n':'';
+      const geology=cliffLight+floorLight+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
       mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }

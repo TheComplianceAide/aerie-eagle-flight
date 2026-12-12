@@ -41,6 +41,20 @@ window.lightAcadiaNight = function lightAcadiaNight(T, scene, world) {
             float nightSwash=nightShoal*(.18+.70*patches)*(.23+.77*bubbles);
             vec3 nightFoam=vec3(.21,.32,.39)*(.66+.34*foamSet);
             radiance=mix(radiance,nightFoam,nightSwash*(.18+.81*wash));
+            // Incoming Atlantic sets refract along the banks of Sand Beach.
+            // Break only segments of the wave, leaving dark troughs in between.
+            vec2 bay=(p-vec2(606.,-931.))/vec2(433.,382.);
+            float outerBar=(1.-smoothstep(.62,1.,length(bay)))*
+              (1.-smoothstep(18.,86.,bank))*(1.-smoothstep(1.1,4.,footprint));
+            float breakerPhase=.18*bank+dot(p,vec2(.042,.112))+.827*time+
+              .61*sin(.083*p.x+.046*p.y)+.68*breakUp.y;
+            float comb=smoothstep(.50,.97,cos(breakerPhase));
+            float spill=smoothstep(-.37,.91,cos(breakerPhase-1.04));
+            float activeSet=smoothstep(.22,.62,.42*group+.58*foamSet);
+            float surfLine=outerBar*(.21+.79*activeSet)*
+              (.67*comb+spill*(.09+.35*patches)*(.28+.72*bubbles));
+            radiance+=outerBar*vec3(.002,.028,.027)*(.5+.5*comb);
+            radiance=mix(radiance,vec3(.31,.42,.49),min(.80,surfLine));
             // Silver facets still pick up diffuse green airglow even where
             // the moon itself is screened behind the headland.
             float facets=smoothstep(-.16,.19,dot(slope,vec2(.78,-.63)));

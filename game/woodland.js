@@ -272,6 +272,20 @@ window.aerieWoodland=(()=>{
           color+=landscapeSky*vec3(.020,.036,.041)*overcast*needle*
                  (.14+.86*cap)*(.21+.79*flank)*(.3+.7*opening);
           color/=1.+.82*max(0.,dot(color,vec3(.24,.61,.15))-.12);
+          ${world.region==='labrador'?`
+          // Top shoots of a rain-wet spruce reflect the overcast sky even
+          // when the trunk is in shade. Use the branch mass at coarse mips.
+          float tip=cap*(.37+.63*opening)*(.30+.70*flank);
+          float drip=mix(max(0.,n.y),flank,clustered);
+          float wet=tip*(.31+.69*drip*drip);
+          vec3 bounce=vec3(.040,.057,.041)*(.27+.73*tier)*(.36+.64*opening);
+          vec3 rim=vec3(.26,.23,.098)*wet*(.38+.62*incident.x);
+          color+=needle*landscapeSky*(bounce+rim)*(.45+.55*relative);
+          color*=mix(vec3(.78,.84,.85),vec3(1.19,1.13,.92),smoothstep(.19,.77,incident.y));`:''}
+          ${world.region==='acadia'?`
+          // Moon-facing tips catch cold skylight through the maritime canopy.
+          float fringe=(.16+.84*cap)*(.25+.75*flank)*(.37+.63*opening);
+          color+=landscapeSky*vec3(.056,.123,.145)*fringe*(.56+.44*relative);`:''}
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

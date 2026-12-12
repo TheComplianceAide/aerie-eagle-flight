@@ -85,10 +85,19 @@ window.addAcadiaCoast=function addAcadiaCoast(T,scene,world){
         float collapse=lip*max(shoal*.91,ledge*.90)*(.48+.52*raftCoverage);
         float strength=incident*wet*(1.38*collapse*filmValue+
           .46*wake*filmValue*max(shoal,ledge*.66)+retained);
+        // A continuous overturning edge follows the measured arrival time.
+        // The broken foam behind it persists longer on shallow shelves.
+        float crestPhase=phase+.78*chop.y+.27*sin(dot(p,vec2(.11,.17)));
+        float roller=smoothstep(.35,.96,cos(crestPhase));
+        float spent=smoothstep(-.63,.88,cos(crestPhase-1.24))*(1.-.80*roller);
+        float shelf=(1.-smoothstep(1.6,5.5,waterDepth))*(1.-smoothstep(15.,48.,bank));
+        float aeration=max(ledge,shelf)*wet*sqrt(incident);
+        strength=max(strength,aeration*(roller*(.63+.55*filmValue)+
+          spent*(.16+.42*raftCoverage)*(.54+filmValue)+reach*.19));
         strength*=mix(1.,.89,sand)*smoothstep(-16.,-8.,bank)*(1.-smoothstep(43.,70.,bank));
         float alpha=min(.84,strength)*(1.-inletShelter(p))*(1.-smoothstep(1250.,4500.,cameraRange));
         if(alpha<.006)discard;
-        vec3 nocturne=mix(vec3(.047,.084,.13),vec3(.31,.40,.50),clamp(collapse*.72+bubbles*.29,0.,1.));
+        vec3 nocturne=mix(vec3(.095,.17,.22),vec3(.42,.53,.62),clamp(max(collapse,roller)*.81+bubbles*.24,0.,1.));
         gl_FragColor=vec4(nocturne,alpha);
         #include <colorspace_fragment>
       }`

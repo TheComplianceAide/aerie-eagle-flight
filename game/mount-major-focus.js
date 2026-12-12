@@ -158,10 +158,37 @@
         measurement:{bounds:[l,t,r,b],footprintTriangles:indices.length/3,method:'measured-error fitted',
           vertices:positions.length/3,removedTriangles:(c1-c0)*(r1-r0)*2}};
     }
+    // Cast the low sun across the measured ridge. The interpolated exposure
+    // follows the fitted triangles, including the edge of each granite shelf.
+    // Two normalized bytes per vertex keep the existing texture budget.
+    function summitLight(geometry,sun){
+      const pos=geometry.attributes.position,field=new Uint8Array(pos.count*2);
+      const stride=[2,4,7,11,17,25,36,51,72,99,135];
+      const run=Math.max(.001,Math.hypot(sun.x,sun.z));
+      for(let k=0;k<pos.count;k++){
+        const u=pos.getX(k)-x+half,v=pos.getZ(k)-z+half;
+        const open=sample(mask,352,u/(2*half),v/(2*half));
+        let beam=1;
+        if(open>.015||Math.hypot(pos.getX(k)-991,pos.getZ(k)-7483)<104)for(const step of stride){
+          const i=u+step*sun.x/run,j=v+step*sun.z/run;
+          if(i<0||j<0||i>=side-1||j>=side-1)break;
+          const a=Math.floor(i),b=Math.floor(j),n=b*side+a;
+          const h=triangle(heights[n],heights[n+1],heights[n+side],heights[n+side+1],i-a,j-b);
+          const gap=pos.getY(k)+step*sun.y/run-h;
+          beam=Math.min(beam,smooth(gap,-.16-.015*step,.18+.009*step));
+          if(!beam)break;
+        }
+        field[2*k]=Math.round(255*open);field[2*k+1]=Math.round(255*beam);
+      }
+      geometry.setAttribute('summitField',new THREE.BufferAttribute(field,2,true));
+    }
     function finish(terrain,tile){
       const material=terrain.clone();owned.material=material;
       material.uniforms={...terrain.uniforms,aerial:{value:ortho},sod:{value:specimens}};
-      material.fragmentShader=mountShader(terrain.fragmentShader);
+      summitLight(tile.geometry,terrain.uniforms.sun.value);
+      material.vertexShader='attribute vec2 summitField;varying vec2 summit;\n'+
+        terrain.vertexShader.replace('void main(){','void main(){summit=summitField;');
+      material.fragmentShader='varying vec2 summit;\n'+mountShader(terrain.fragmentShader);
       const mesh=new THREE.Mesh(tile.geometry,material);
       mesh.name='Mount Major · measured ground tile';
       Object.assign(mesh.userData,{terrainCaster:true,prepareFlightMaterial:true,measurement:tile.measurement});
@@ -224,6 +251,38 @@
           localColor*=clamp(1.+1.18*(dot(tilted,sun)-dot(normal,sun)),.60,1.37);
           c=mix(c,localColor,locality*.93);
         }
-        float green=smoothstep`);
+        float green=smoothstep`).replace('/* landscape atlas */', `/* landscape atlas */
+        // Retain the summit orthophoto after the coarser forest blend. Fit
+        // the Rock063 displacement to the same axis as the geometry above.
+        float shelf=1.-smoothstep(59.,104.,length(xz-vec2(991.,7483.)));
+        float pale=smoothstep(.23,.48,lum(photo))*(1.-smoothstep(.035,.11,photo.g-photo.r));
+        float ledgeWeight=localWeight*(1.-smoothstep(110.,325.,d))*
+          (1.-smoothstep(.36,1.36,pixelSize))*smoothstep(.016,.29,max(summit.x,shelf*.34*pale));
+        if(ledgeWeight>.003){
+          mat2 strike=mat2(.887,.461,-.461,.887);
+          vec2 bed=strike*xz;
+          vec2 slabUV=bed*.148-.31;
+          vec4 slab=soilCapture(sod,slabUV,5.);
+          // Break repeated seams with a second, oblique set of broad joints.
+          vec2 seamUV=vec2(.88*bed.x+.47*bed.y,-.47*bed.x+.88*bed.y)*vec2(.045,.093);
+          vec4 joints=soilCapture(sod,seamUV,5.);
+          vec4 grit=soilCapture(sod,bed*.84+.225,5.);
+          float fine=1.-smoothstep(.05,.26,pixelSize);
+          float lip=.60*slab.a+.40*joints.a;
+          float facing=soilCapture(sod,slabUV+.046*strike*sun.xz,5.).a;
+          float exposed=smoothstep(-.12,.13,slab.a-facing+.08*dot(normal,sun));
+          float crack=1.-smoothstep(.47,.74,lip);
+          float fleck=.58*lum(slab.rgb)+.42*lum(joints.rgb);
+          float dry=smoothstep(.24,.66,lum(photo));
+          float high=clamp(.59+1.04*(fleck-.40)+.42*(lip-.72)+
+            .55*fine*(lum(grit.rgb)-.41),.24,.86);
+          vec3 mineral=mix(vec3(.79,.85,.88),vec3(1.06,1.02,.94),dry);
+          vec3 stone=pow(mineral*high,vec3(2.2));
+          float raking=clamp(.14+.89*dot(normal,sun)+.89*(slab.a-facing),0.,1.);
+          vec3 glow=vec3(1.55,.84,.36)*summit.y*(.24+.76*exposed)*raking;
+          vec3 fill=vec3(.40,.50,.65)*(.48+.52*skyView);
+          vec3 granite=stone*(fill+glow)*mix(.85,1.26,dry)*(1.-.58*crack);
+          c=mix(c,granite,.88*ledgeWeight);
+        }`);
   }
 })();
