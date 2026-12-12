@@ -80,3 +80,23 @@ for(const touch of [false,true])test('a spruce shadow follows the sun across atl
   assert.equal(shadow(100,1),root);
   light.dispose();
 });
+
+for(const touch of [false,true])test('short spruce follow the survey outside reserved plots on '+(touch?'touch':'desktop'),()=>{
+  const edge=(x,z)=>x>70&&x<117&&z>42&&z<158;
+  const patch={region:'labrador',height:()=>76,waterLevel:61};
+  const short={heightAt:()=>7,closureAt:()=>.83};
+  function sample(blocksInfillTree){
+    const points=[];
+    addStandInterior({...patch,blocksInfillTree},short,0,0,192,touch,[],
+      (x,y,z,h,w,needle)=>points.push({x,y,z,h,w,needle}));
+    return points;
+  }
+  assert.ok(sample().some(p=>edge(p.x,p.z)));
+  const stand=sample(edge);
+  assert.deepEqual(stand,sample(edge));
+  assert.ok(stand.every(p=>!edge(p.x,p.z)&&p.y===76&&p.h>=.62*7&&p.h<=1.12*7));
+  assert.ok(stand.some(p=>p.h<.72*7)&&stand.some(p=>p.h>7));
+  // A dense 7 m return can still represent mature black spruce.
+  const perHectare=stand.length*10000/(162*192-47*116);
+  assert.ok(perHectare>(touch?75:170),perHectare);
+});

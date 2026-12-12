@@ -619,6 +619,62 @@
         }
         ground=mix(ground,hill,rangeWeight*(.63+.32*wall));
       }
+      // Resolve the gaps below the three-dimensional trees from two
+      // scales of the crown scan. The ground mask is the local survey.
+      // Warp with broad, fixed patches to break the repetition on slopes.
+      float shrubs=smoothstep(.14,.68,treeField.g)*smoothstep(1.6,6.,heightMetres);
+      // The canopy survey misses low shrubs. Local vegetation can
+      // identify those without promoting them to tall trees.
+      float scrub=max(shrubs,smoothstep(.16,.73,woody));
+      #if defined(EXPOSED_HEADWALL) && !defined(ALPINE_BEDS)
+        // Lofoten's green walls are chiefly turf on sunlit granite.
+        // Reserve woody relief for low slopes with measured crowns.
+        scrub=shrubs*smoothstep(.71,.96,n.y)*.32;
+      #endif
+      float localWeight;
+      vec4 localTrees=localStandField(p.xz,localWeight);
+      scrub*=1.-localWeight*localTrees.a;
+      #ifdef BERTE_HEATH
+        scrub*=smoothstep(78.,150.,length(p.xz-vec2(-28.,1752.)));
+      #endif
+      float bedWeight=coverage*protection*scrub*smoothstep(.46,.79,n.y)*
+                      (1.-shore)*(1.-smoothstep(420.,1310.,d));
+      if(distantCrownRect.z>0.&&bedWeight>.003){
+        float plot=colony(p.xz/22.);
+        float dampPatch=colony(p.xz/61.+.74);
+        vec2 patchUV=(p.xz+vec2(plot,dampPatch)*9.)/92.;
+        mat2 tilt=mat2(.8,-.6,.6,.8);
+        vec3 tall=canopyTexture(patchUV);
+        vec3 bush=canopyTexture(tilt*patchUV*1.79+.38);
+        vec2 incline=(tall.xy-.5)*2.35+(bush.xy-.5)*tilt*1.54;
+        vec3 normalLeaf=normalize(n+vec3(incline.x,.14,incline.y));
+        float elevation=.65*tall.z+.35*bush.z;
+        float skyGap=smoothstep(.32,.70,elevation);
+        float shadowHeight=canopyTexture(patchUV+.023*sun.xz).z;
+        float litEdge=smoothstep(-.04,.27,elevation-shadowHeight+.19*sun.y);
+        float sunlight=max(dot(normalLeaf,sun),0.)*exposed*litEdge;
+        float colonyAge=smoothstep(.25,.82,plot*.71+.29*dampPatch);
+        vec3 mulch=mix(vec3(.038,.084,.043),vec3(.208,.186,.084),colonyAge);
+        #ifdef BERTE_HEATH
+          // Cream lichen and tea shrubs beneath the black spruce.
+          float heath=smoothstep(.28,.64,dampPatch+.36*(bush.z-.52));
+          mulch=mix(mulch,vec3(.22,.209,.113),heath*.80);
+        #endif
+        vec3 lightLeaf=landscapeSky*(.44+1.27*skyGap)+landscapeBeam*sunlight;
+        // The fine grain follows the same material scan as clearings.
+        // Fade the small relief before it can flash across a pixel.
+        float groundGrain=1.;
+        if(groundScanRect.z>0.){
+          vec3 tone,facet;
+          aerieReadScan(tilt*p.xz/39.+.43,2.,tone,facet);
+          float relief=dot(facet.xy,sun.xz);
+          groundGrain+=clamp(1.65*(landscapeLuma(tone)-1.)+relief,-.65,.85)*
+                       (1.-smoothstep(148.,429.,d));
+        }
+        vec3 lower=mix(mulch*lightLeaf,standGroundLight(mulch*lightLeaf,p),.72);
+        float contour=clamp(.32+1.23*skyGap+.52*litEdge+.61*dot(normalLeaf-n,sun),.16,2.39);
+        ground=mix(ground,(ground*.37+lower*.77*groundGrain)*contour,bedWeight*.96);
+      }
       return ground;
     }
   `;

@@ -384,6 +384,26 @@ window.aerieWoodland=(()=>{
           color*=mix(vec3(.82,.94,.88),vec3(1.07,.96,.89),cap);
           color+=landscapeSky*vec3(.007,.010,.009)*(.18+.82*height)*viewSky;
           color*=textureLight;
+          // Wax on exposed tips catches overhead sky even on the shaded
+          // side. Let whorls carry colour well below the bright leader.
+          float waxLight=smoothstep(14.,88.,range);
+          float cohort=smoothstep(.14,.91,reflectance*2.8);
+          float pineneedle=needle*waxLight;
+          float sideLight=.35+.65*clamp(n.y*.7+sunward*.66,0.,1.);
+          vec3 wax=mix(vec3(.025,.040,.035),vec3(.117,.129,.038),.68*cohort+.32*incident.y);
+          float shoot=smoothstep(.24,.91,albedo*.64+.52*height);
+          shoot*=mix(.37,1.16,transmission)*(.55+.61*albedo);
+          color+=wax*landscapeSky*sideLight*pineneedle*shoot*(.22+.78*viewSky)*
+                 (.29+.71*outside)*textureLight*(.24+.52*transmission+.47*sunGap);
+          // Leaf clusters share the direction of the branch normal. Keep
+          // the space between the forks cool as direct light passes through.
+          float deciduous=(1.-needle)*waxLight;
+          float clusterLight=clamp(.44*sunward+.47*tilt+.36*transmission,0.,1.);
+          float forkShadow=1.-smoothstep(.12,.92,clusterLight);
+          vec3 tissue=mix(vec3(.70,.91,.95),vec3(1.14,1.05,.78),cohort);
+          color*=mix(vec3(1.),tissue*(1.13-.52*forkShadow),deciduous*.83);
+          color+=beam*vec3(.094,.086,.030)*deciduous*shoot*openSun*
+                 clusterLight*outside*textureLight*transmission;
           // The cool underside of a cloud lights the tree line through
           // gaps in the stand, but not through the neighbouring crowns.
           vec3 skyFill=landscapeSky*vec3(.023,.032,.026)*viewSky*outside;

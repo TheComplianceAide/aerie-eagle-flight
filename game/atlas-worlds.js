@@ -511,6 +511,7 @@ class Water extends Mesh {
     return (grid[k+n+1]*(a+b-1)+grid[k+n]*(1-a)+grid[k+1]*(1-b))*.25;
   }
   const [focusX,focusZ]=survey.innerCenter || [0,0];
+  const inLake=makeAtlasWorld.indexLakeOutline(survey.shore,survey.shoreHoles);
   const notchSurveys=dixville?[
     window.dixvilleTurnoutHeights(),
     ...(window.dixvilleNotchRock?[{x:0,z:300,half:360,grid:unpack(window.dixvilleNotchRock),step:2}]:[]),
@@ -645,6 +646,11 @@ class Water extends Mesh {
     const cityDistance=Math.max(Math.abs(x-cityX),Math.abs(z-cityZ));
     if(cityGrid&&cityDistance<1450)val=lerp(sample(cityGrid,1450,x-cityX,z-cityZ),val,smoothstep(cityDistance,1395,1450));
     if(r>h-200)val=lerp(val,farHeight(x,z),smoothstep(r,h-200,h));
+    // At Gloriette the 2 m notch survey includes returns from the
+    // surface of the lake, up to a metre higher than the drawn water.
+    // Keep the existing submerged bathymetry beneath the mapped lake.
+    // The shoreline test excludes its island and the roads on both banks.
+    if(dixville&&inLake(x,z))return Math.min(val,settings.water-.45);
     for(const area of notchSurveys){
       const dx=x-area.x,dz=z-area.z,r=Math.max(Math.abs(dx),Math.abs(dz));
       if(r<area.half)val=lerp(sample(area.grid,area.half,dx,dz),val,smoothstep(r,area.half-7,area.half));
@@ -1921,7 +1927,6 @@ class Water extends Mesh {
   const campPlane=cabin?window.addBerteFloatplane(THREE,scene,{level:settings.water,texture,sky:skyMap,elevation}):null;
   if(dixville)window.finishBalsamsGround(terrain,texture);
   const resort=dixville?window.addDixvilleLandmarks(THREE,scene,survey.sites,elevation,shoreFloor?.ground||elevation):null;
-  const inLake=makeAtlasWorld.indexLakeOutline(survey.shore,survey.shoreHoles);
   const birchCover=region==='lofoten'?window.aerieLandClassSampler(region):null;
   function wetGround(x,z,y,margin){
     if(cabert&&y<cabert.at(x,z)+margin)return true;

@@ -8,7 +8,7 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
   // Confine the extra stems to mapped forest. Keep clearings, roads, peat,
   // water and buildings open, using the same exclusions as the wider grid.
   const boreal=world.region==='labrador';
-  const pitch=boreal?(touch?11:7):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
+  const pitch=boreal?(touch?10:6):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
   const key=(i,j)=>i+','+j;
   function add(x,z){
     const cell=key(Math.floor(x/spacing),Math.floor(z/spacing));
@@ -42,14 +42,16 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
         if(community<.44||noise(i,j,103)>.84*community||cover.zone(x,z).cover<.68)continue;
       }else if(noise(i,j,103)>.35+.49*closure+.24*community)continue;
       const needle=noise(i,j,163)<needleShare;
-      const sapling=boreal&&needle&&noise(i,j,277)<.65;
-      const h=low?2.1+2.8*noise(i,j,41):Math.min(49,observed)*(sapling?.49+.39*noise(i,j,41):.67+.45*noise(i,j,41));
+      // Keep tall stands near their survey height. Shorter seedlings
+      // cluster where the canopy is less continuous.
+      const sapling=boreal&&needle&&noise(i,j,277)<.19+.47*(1.-community);
+      const h=low?2.1+2.8*noise(i,j,41):Math.min(49,observed)*(sapling?.62+.34*noise(i,j,41):.67+.45*noise(i,j,41));
       const width=h*(sapling?.52+.21*noise(i,j,137):needle?.40+.16*noise(i,j,119):.63+.25*noise(i,j,119));
       if(crowded(x,z,Math.max(sapling?2.6:3.4,Math.min(11,width*.53))))continue;
       const y=base(x,z);
       if(!Number.isFinite(y)||world.habitat?.wet(x,z,y)||world.openRoadAt?.(x,z,2.2)||
         y<(world.waterLevel??-Infinity)+.65||Number.isFinite(world.channelWater?.(x,z))||
-        world.blockVegetationAt?.(x,z,y)||world.glacierDistance?.(x,z)>0||
+        world.blocksInfillTree?.(x,z)||world.blockVegetationAt?.(x,z,y)||world.glacierDistance?.(x,z)>0||
         (world.buildings?.clearance(x,z)??-Infinity)>y+.5)continue;
       if(Math.hypot(base(x+5,z)-y,base(x,z+5)-y)>5.8)continue;
       append(x,y,z,h,width,needle,true,false,null,false);add(x,z);
