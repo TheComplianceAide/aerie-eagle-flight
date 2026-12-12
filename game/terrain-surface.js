@@ -477,6 +477,47 @@
         float flecks=clamp(.17+1.09*lum(chip.rgb)/${means[stone]}+.79*(chip.a-.57),.39,1.66);
         surface=mix(surface,blueRock,.42*embedded*broad)*mix(1.,flecks,.58*broad);
         surface=mix(surface,surface*.63+glimmer,film*localLight*smoothstep(-.02,.20,skyRay.y));` : ''}
+        // Bare hillsides lose their shape when the short-wavelength
+        // photographs are multiplied together. Separate exposed bedding,
+        // debris in the seams and the strips of dry turf that grow between.
+        vec2 bench=mat2(.946,.324,-.324,.946)*field;
+        float benchHeight=.91*wp.y+.23*bench.x-.13*bench.y+.83*pasture.a;
+        float seamWidth=max(.02,fwidth(benchHeight));
+        float seam=abs(fract(benchHeight*.52)-.5)*1.92;
+        float shelf=(1.-smoothstep(.04,.22+seamWidth,seam))*
+                    (1.-smoothstep(.16,.57,seamWidth));
+        float talus=smoothstep(.17,.75,.49*gravel.a+.42*(1.-bedPhoto.a)+.31*shelf);
+        vec3 faceTone=rockTone*mix(vec3(.61,.65,.75),vec3(1.18,1.09,.98),fissures);
+        vec3 finesTone=sandTone*mix(.56,1.31,fines)*grains;
+        vec3 cliff=mix(faceTone*rockDetail,finesTone,.79*talus);
+        cliff*=1.-.53*shelf*(1.-.62*talus);
+        float strawPatch=smoothstep(.25,.72,.62*pasture.a+.29*swath.a+
+                                   .42*(meadow.a-.42)+.29*(leafHeight-.44));
+        vec3 turf=grassTone*mix(vec3(.46,.68,.48),vec3(1.48,1.23,.79),strawPatch);
+        turf*=leafDetail*mix(.79,1.14,hummock);
+        float outcrop=smoothstep(.17,.77,embedded+.54*(primary.a-.48)+.30*(joint.a-.54));
+        ${region==='canyon'?`
+        // Ochre cross beds and sand collect on different parts of the bench.
+        outcrop=max(outcrop,smoothstep(.25,.61,.64*rock.a+.52*bedPhoto.a));
+        turf=mix(vec3(.27,.134,.079),vec3(.69,.42,.25),strawPatch)*grains;
+        cliff*=mix(vec3(.75,.53,.43),vec3(1.16,1.07,.86),fines);`:''}
+        vec3 facets=mix(turf,cliff,outcrop);
+        vec3 fieldSky=vec3(.68,.80,.99)*sky*(.65+.35*localLight);
+        vec3 fieldSun=bedBeam*localLight*mix(grassLight,ridgeLight,outcrop);
+        vec3 broken=facets*(fieldSky+fieldSun);
+        // A nearby sunlit sandstone wall sends red light back into the
+        // shaded bench. Keep the fraction of visible sky in the ledges.
+        ${region==='canyon'?`
+        vec3 reflectedBed=vec3(.35,.214,.133)*sky*(.68+.32*localLight);
+        broken+=facets*reflectedBed*mix(.63,1.,n.y);
+        broken*=vec3(1.18,.97,.83);`:''}
+        ${region==='lofoten'?`
+        // North-facing turf is cool. Hold colour on the edge turned
+        // toward the low sun without brightening the whole hillside.
+        broken*=mix(vec3(.76,.78,.88),vec3(.74,.71,.64),sunlit);
+        broken/=1.+.89*max(.0,lum(broken)-.34);`:''}
+        float openWeight=broad*(1.-mask.y)*(1.-mask.z)*(1.-moon);
+        surface=mix(surface,broken,openWeight*.81);
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
