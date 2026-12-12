@@ -44,7 +44,7 @@ window.installWorldArchitecture=function(T,scene,world,renderer){
  }
  function tag(s,count=1){facilities[s]=(facilities[s]||0)+count;}
  function tex(name){if(textures.has(name))return textures.get(name);const siteMap=['berghotel-wood.webp','egg-west-keeper.webp','keene-surveyed-roofs.webp','landmark-elevations.webp'].includes(name),loc=siteMap?'world-buildings/architecture/'+name:name;const m=new T.TextureLoader().load(window.aerieAssetURL?.(loc)||loc);m.colorSpace=T.SRGBColorSpace;m.wrapS=m.wrapT=T.RepeatWrapping;m.anisotropy=Math.min(8,renderer?.capabilities.getMaxAnisotropy()||1);textures.set(name,m);return m;}
- const materials={shake:{map:'building-shingles.webp',roughness:.93},campZinc:{map:'world-buildings/architecture/camp-sud-roof.webp',roughness:.67,metalness:.24},photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
+ const materials={shake:{map:'building-shingles.webp',roughness:.93},roofMetal:{roughness:.56,metalness:.33},campZinc:{map:'world-buildings/architecture/camp-sud-roof.webp',roughness:.67,metalness:.24},photo:{map:'landmark-elevations.webp',roughness:.90},lunar:{roughness:.85},paint:{roughness:.84},wood:{map:'building-boards.webp',roughness:.91},metal:{roughness:.42,metalness:.38},stone:{map:'building-fieldstone.webp',roughness:.96},membrane:{map:'keene-surveyed-roofs.webp',roughness:.91},swisswood:{map:'berghotel-wood.webp',roughness:.88},flower:{roughness:.83},slate:{roughness:.91},station:{map:'egg-west-keeper.webp',roughness:.88},cabin:{map:'building-boards.webp',roughness:.85},log:{roughness:.95}};
  if(models[region])models[region]({T,scene,world,renderer,elevation,face,photo,beam,box,tag,facilities,originals,group,tex});
  let triangles=0;
  for(const [k,b] of buckets){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(b.pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(b.col,3));geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -1143,7 +1143,7 @@ models.moosehead=({scene,world,elevation,face,beam,box,tag,originals})=>{
   record(ends);face('paint',0x524e40,ends.map(v=>[v[0],v[1]-.105,v[2]]));
   for(let i=0;i<n;i++){
    const a=u0+(u1-u0)*i/n,b=u0+(u1-u0)*(i+1)/n;
-   face('metal',roofTints[(i+style)%roofTints.length],[p(a,y0,v0),p(b,y0,v0),p(b,y1,v1),p(a,y1,v1)]);
+   face('roofMetal',roofTints[(i+style)%roofTints.length],[p(a,y0,v0),p(b,y0,v0),p(b,y1,v1),p(a,y1,v1)]);
    beam(p(a,y0+.027,v0),p(a,y1+.027,v1),.046,.047,0x527765,'metal');
   }
   for(const u of [u0,u1])beam(p(u,y0-.045,v0),p(u,y1-.045,v1),.145,.135,0x587063,'paint');

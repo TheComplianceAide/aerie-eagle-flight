@@ -131,3 +131,58 @@ test('native building batches share sky and sun coverage with additions, excludi
   lighting.dispose();
   [...facades,...excluded].forEach((o,i)=>assert.equal(o.material.onBeforeCompile,saved[i]));
 });
+
+test('standing ribs retain one profile and glazing stays separate from the roof',()=>{
+  const {scene,start}=town();
+  const add=(name,roughness)=>{
+    const m=new T.MeshStandardMaterial({roughness});
+    const o=new T.Mesh(new T.PlaneGeometry(3,5),m);
+    o.name=name;o.userData.builtScenery=true;scene.add(o);
+    return m;
+  };
+  const roof=add('Regional architectural detail · moosehead · roofMetal',.56);
+  const glass=add('Regional architectural detail · moosehead · metal',.42);
+  const panel=add('Lake survey · metal',.56);
+  const cedar=add('Old Faithful · cedar shingle roof',.87);
+  const deck=add('Keene roofPhoto',.94);
+  const lighting=start();
+  function compile(m){
+    const s={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    m.onBeforeCompile(s);
+    assert.ok(s.uniforms.builtDepth);
+    return s.fragmentShader;
+  }
+  const fitted=compile(roof),sheets=compile(panel),pane=compile(glass);
+  assert.match(fitted,/vec3 bent=/);
+  assert.doesNotMatch(fitted,/n=pitchNormal\(|response\*=cladding\(/);
+  assert.match(sheets,/n=pitchNormal\(/);
+  assert.match(pane,/float reflection=mix/);
+  assert.doesNotMatch(pane,/vec3 bent=|float overlap=/);
+  assert.match(compile(cedar),/float overlap=/);
+  assert.match(compile(deck),/float warmRoll=/);
+  assert.equal(new Set([roof,glass,panel,cedar,deck].map(m=>m.customProgramCacheKey())).size,5);
+  lighting.dispose();
+});
+
+test('Sakrisøy roofs sharing the wall atlas use only their own covering',()=>{
+  const {scene,world,start}=town();
+  world.region='lofoten';
+  const tile=new T.Texture();
+  const keys=['slateLocal:cloud','metalLocal:cloud','slatePhoto','metalPhoto','sakris-vertical-boards'];
+  const materials=keys.map(key=>{
+    const m=new T.MeshStandardMaterial({map:tile,roughness:.78});
+    m.customProgramCacheKey=()=>key;
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,2),m);
+    mesh.name='Western building detail';mesh.userData.builtScenery=true;scene.add(mesh);
+    return m;
+  });
+  const lighting=start();
+  materials.forEach((m,i)=>{
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    m.onBeforeCompile(shader);
+    assert.equal(shader.fragmentShader.includes('islandSky'),i<4);
+    assert.equal(shader.fragmentShader.includes('vec3 bent='),keys[i].startsWith('metal'));
+    assert.equal(shader.fragmentShader.includes('float overlap='),keys[i].startsWith('slate'));
+  });
+  lighting.dispose();
+});

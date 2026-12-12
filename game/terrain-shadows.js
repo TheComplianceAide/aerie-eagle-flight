@@ -509,16 +509,23 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const skin=mesh.name+' '+(m.map?.image?.currentSrc||m.map?.image?.src||'');
     const boards=/clapboard|siding|timber|boards|weatherboard|quayPlanks/i.test(skin);
     const brick=/brick|masonry|facestone/i.test(skin);
-    const raised=/lakeside[- ]metal|Lake survey · metal|darkMetal|ribbed metal|roofMetal|campZinc|Hamnøy district · (quayRibs|quayZinc|metal)/i.test(skin);
+    // Sakrisøy uses a shared material atlas for walls and roofs.
+    // Its four roof variants retain their key through the weather pass.
+    const island=world.region==='lofoten'&&mesh.name==='Western building detail'&&
+      /^(?:metal|slate)(?:Photo|Local)\b/.test(key);
+    const raised=(island&&key.startsWith('metal'))||/lakeside[- ]metal|Lake survey · metal|darkMetal|ribbed metal|roofMetal|campZinc|Hamnøy district · (quayRibs|quayZinc|metal)/i.test(skin);
+    // Fitted standing ribs already cast their own shadows. Preserve
+    // the photographed profile on these roofs without a second seam.
+    const ribbed=raised&&/roofMetal|campZinc|Weirs historic pier|Horseshoe Bend trail buildings · darkMetal/.test(mesh.name);
     const deck=/membrane|Keene (streetPhoto|roofPhoto)|flat roof/i.test(skin);
-    const roof=deck||raised||/roof|streetPhoto|shingle|shakes|asphalt|slate| · shake\b/i.test(skin);
+    const roof=island||deck||raised||/roof|streetPhoto|shingle|shakes|asphalt|slate| · shake\b/i.test(skin);
     const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
     const dormer=world.region==='yellowstone'&&opening==='mapped'&&/inn-sash/.test(skin);
     const evening=world.region==='acadia';
     const spill=evening&&(m.userData.occupiedHotel||!!m.emissiveMap&&m.userData.aerieOpening==='mapped');
     const weathered=shine&&!stone&&!glazing&&!!detail;
     const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
-    const finish=(deck?'membrane|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const finish=(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -711,7 +718,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         ${runoff}
         uniform sampler2D builtHorizon;
         uniform vec3 builtLight;
-        ${roof&&!stone&&!glazing&&detail?`
+        ${roof&&!stone&&!glazing&&detail&&!ribbed?`
         // Resolve the sloping lip at the foot of each shingle and the two
         // flanks of a standing seam before reflecting the sky and sun.
         vec3 pitchNormal(vec3 p,vec3 n,vec3 plane){
@@ -757,7 +764,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         }
         vec3 architecturalLight(vec3 p,vec3 n,vec3 base,vec3 diffuse,float sunlight){
           vec3 v=normalize(cameraPosition-p);
-          ${roof&&!stone&&!glazing&&detail?'n=pitchNormal(p,n,builtPlane);':''}
+          ${roof&&!stone&&!glazing&&detail&&!ribbed?'n=pitchNormal(p,n,builtPlane);':''}
           vec3 r=reflect(-v,n);
           float facing=clamp(dot(n,v),0.,1.);
           float fresnel=pow(1.-facing,5.);
@@ -766,7 +773,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float attenuation=1.-smoothstep(145.,460.,distance(cameraPosition,p));
           vec3 response=base;
           ${detail?`
-          response*=cladding(p,builtPlane);
+          ${!ribbed?'response*=cladding(p,builtPlane);':''}
           response=finishAge(p,builtPlane,response);`:''}
           ${glazing?`
           vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494,.5+asin(clamp(r.y,-1.,1.))*.31830989);
@@ -819,7 +826,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
                             smoothstep(.05,.54,builtLight.y));
           vec3 facet=mix(skyFill,beamTint,sideSun);
           response*=mix(vec3(1.),facet,builtStrength*${stone?'.37':'.91'});
-          ${roof&&!stone?`
+          ${roof&&!stone&&detail?`
           float rolled=clamp(dot(n,v),.0,1.);
           float band=smoothstep(.03,.41,r.y)*(1.-smoothstep(.66,.97,r.y));
           float litEdge=smoothstep(.14,.74,r.y)*pow(1.-rolled,2.);
@@ -854,29 +861,106 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           coated=mix(coated,pool,puddle);`:''}
           response=mix(response,coated,nearPitch*roof*builtStrength);
           response+=reflectedSky*panelGlow*builtStrength*${raised?'1.1':'.43'};
-          ${!deck&&!raised&&detail?`
-          // Overlapping shakes catch moisture on their lower bevels. Let
-          // pale weathering follow the grain and group it into courses,
-          // with deeper staining in the lee of a pitch. Apply it after
-          // the sky return so wet wood retains the seams at grazing angles.
-          vec3 upPlane=builtPlane.y<0.?-builtPlane:builtPlane;
-          float incline=length(upPlane.xz);
-          vec2 courseAxis=vec2(upPlane.z,-upPlane.x)/max(.02,incline);
-          vec2 board=vec2(dot(p.xz,courseAxis)/.32,p.y/(.26*max(.29,incline)));
-          float pixel=max(fwidth(board.x),fwidth(board.y));
-          float resolve=1.-smoothstep(.14,.73,pixel);
-          vec2 timber=board+vec2(.5*mod(floor(board.y),2.),.0);
-          float lot=ageing(floor(timber));
-          float bevel=1.-smoothstep(.025,.17+.35*pixel,fract(timber.y));
-          float exposure=deposit(board*vec2(.047,.029));
-          float patina=deposit(board*vec2(.29,.096)+vec2(.34,.73)*exposure);
-          float damp=smoothstep(.36,.81,.59*exposure+.41*patina+.16*resolve*(lot-.5));
-          float bleaching=1.-smoothstep(.21,.49,.68*patina+.32*exposure);
-          float joint=mix(1.,.78+.53*lot-.39*bevel,resolve);
-          vec3 timberLight=response*joint*mix(vec3(1.04,.96,.86),vec3(.25,.31,.29),damp);
-          timberLight+=bleaching*response.b*vec3(.33,.33,.32);
-          float pitched=smoothstep(.11,.26,incline)*smoothstep(.21,.48,upPlane.y);
-          response=mix(response,timberLight,pitched*nearPitch*builtStrength);`:''}`:''}
+          // Use the installed roof plane, never a bump or the camera, to
+          // align the covering. Projected widths are in metres per pixel.
+          vec3 top=builtPlane.y<0.?-builtPlane:builtPlane;
+          float slopeXZ=length(top.xz);
+          vec2 eave=slopeXZ>.016?vec2(top.z,-top.x)/slopeXZ:vec2(.999,.044);
+          vec3 sideAxis=vec3(eave.x,0.,eave.y);
+          vec3 upAxis=cross(top,sideAxis);
+          vec2 metres=vec2(dot(p,sideAxis),dot(p,upAxis));
+          vec2 fieldWidth=max(fwidth(metres),vec2(.001));
+          float skyward=smoothstep(.12,.38,top.y)*smoothstep(.08,.41,n.y);
+          float roofReach=skyward*(1.-smoothstep(75.,191.,distance(cameraPosition,p)));
+          vec3 covering=response;
+          ${deck?`
+          // Weathering gathers on the sheltered side of membrane laps. Use
+          // the same roll spacing as the finish, with staggered end laps.
+          vec2 membrane=plan;
+          vec2 matUV=membrane/vec2(3.7,9.3);
+          matUV.y+=.37*mod(floor(matUV.x),3.);
+          float jointX=jointProfile(matUV.x);
+          float jointY=jointProfile(matUV.y);
+          float warmRoll=ageing(floor(matUV));
+          float scuff=deposit(membrane*vec2(.28,.55));
+          float waterline=deposit(membrane*.12+.35*scuff);
+          float mineral=smoothstep(.33,.69,.42*scuff+.58*waterline);
+          float asphalt=smoothstep(.30,.62,.32*warmRoll+.68*waterline);
+          vec3 grit=mix(vec3(.43,.47,.49),vec3(1.28,1.17,1.04),mineral);
+          vec3 bitumen=response*grit*(.78+.36*warmRoll);
+          bitumen+=vec3(.039,.033,.024)*mineral*polish;
+          float seam=max(.68*jointX,.53*jointY);
+          float lap=max(jointProfile(matUV.x+.038),jointProfile(matUV.y+.019));
+          covering=bitumen*(1.-.47*seam+.18*lap);
+          covering+=highSky*asphalt*(.018+.105*grazing)*visibleSky;
+          `:raised?`
+          // Panel bowing stretches the reflected sky along the fall.
+          float fine=1.-smoothstep(.18,.64,fieldWidth.x/.54);
+          float flake=deposit(metres*vec2(.48,.24));
+          float chalk=deposit(metres*vec2(2.47,.46)+.12*flake);
+          ${ribbed?'float ripple=fine*(chalk-.5)*.48;':`
+          float steel=metres.x/.54;
+          float temper=ageing(vec2(floor(steel),13.));
+          float ripple=fine*(.48-temper+.22*sin(6.2831853*steel));`}
+          vec3 bent=normalize(top+sideAxis*(ripple*.39+.16*(chalk-.5)));
+          vec3 angle=reflect(-v,bent);
+          float strip=smoothstep(-.08,.42,angle.y);
+          float bank=pow(max(.0,dot(angle,builtLight)),18.);
+          vec3 zinc=mix(vec3(.31,.35,.38),vec3(1.12,1.14,1.09),smoothstep(.22,.78,.55*flake+.45*chalk));
+          covering=response*zinc*(.54+.41*ripple);
+          covering+=visibleSky*strip*(.032+.17*grazing)*mix(skyTint,highSky,.72);
+          covering+=vec3(1.,.78,.58)*bank*faceSun*.51;
+          // Retain the paint pigment below the sky reflection.
+          covering+=diffuse*vec3(.61,.54,.37)*(.39+.72*flake);
+          `:`
+          // A split shake tapers uphill. Project its lower edge toward
+          // the eye and cast the lip onto the next row in sunlight.
+          float incline=smoothstep(.085,.23,slopeXZ);
+          vec2 boardSize=vec2(.32,.26);
+          float overlap=.034;
+          vec2 gaze=vec2(dot(v,sideAxis),dot(v,upAxis))/max(.27,dot(v,top));
+          vec2 plank=(vec2(metres.x,p.y/max(.29,slopeXZ))+gaze*overlap)/boardSize;
+          float stagger=.5*mod(floor(plank.y),2.);
+          plank.x+=stagger;
+          float resolved=1.-smoothstep(.16,.89,max(fieldWidth.x,fieldWidth.y)/.26);
+          float lengthVariation=ageing(floor(plank))-.5;
+          float rise=fract(plank.y);
+          float edgeWidth=fieldWidth.y/.26;
+          float stepWidth=clamp((overlap/.26)*dot(upAxis,builtLight)/max(.26,dot(top,builtLight)),.03,.58);
+          float lip=1.-smoothstep(.025,.12+.37*edgeWidth,rise);
+          float shadowLip=faceSun*smoothstep(.995-stepWidth-.38*edgeWidth,1.-stepWidth+.38*edgeWidth,rise);
+          float shakeEnd=1.-smoothstep(.012,.068+.38*fieldWidth.x/.32,abs(fract(plank.x+.5)-.5));
+          float split=deposit(metres*vec2(1.78,.35));
+          float grainBand=deposit(metres*vec2(.27,.24)+.31*split);
+          float exposureRoof=clamp(.29+.82*faceSun+.19*visibleSky,.08,1.);
+          float dry=smoothstep(.22,.78,.45*split+.55*grainBand+.09*(exposureRoof-.5));
+          float fleck=deposit(metres*vec2(.83,1.22));
+          vec3 wood=mix(vec3(.36,.40,.45),vec3(1.04,.93,.84),dry);
+          wood=mix(wood,vec3(.54,.63,.69),smoothstep(.47,.88,.73*fleck+.27*dry)*.71);
+          float tile=1.+resolved*(.46*lengthVariation+.32*lip-.44*shadowLip-.34*shakeEnd);
+          vec3 shingles=response*wood*tile;
+          shingles+=vec3(.028,.022,.013)*dry*exposureRoof;
+          covering=mix(response,shingles,incline);
+          `}
+          ${island?`
+          // The dark slate catches a band of sunset along its cleavage.
+          // Filter away individual tile reflections on the opposite bank.
+          float cleft=deposit(metres*vec2(.73,.36));
+          float raking=pow(1.-clamp(dot(v,top),.0,1.),2.);
+          float horizonBand=1.-smoothstep(.18,.93,abs(r.y));
+          vec3 sunset=vec3(.81,.42,.24)*(.19+.81*smoothstep(-.2,.88,dot(r,builtLight)));
+          vec3 islandSky=mix(vec3(.11,.17,.24),sunset,.31+.69*horizonBand);
+          vec3 slate=diffuse*vec3(.81,.83,.87)*(.59+.41*cleft);
+          float polishRock=visibleSky*(.24+.76*cleft)*(.35+.87*raking);
+          covering=covering*vec3(.84,.67,.43)+slate+islandSky*polishRock;
+          `:evening?`
+          // The moonlit side of a wet roof sees a broad reflection of
+          // the open sky. Keep its tint separate from the window lamps.
+          float dewSky=visibleSky*(.35+.65*smoothstep(.1,.8,r.y));
+          covering+=dewSky*vec3(.017,.041,.058)*(.27+.73*deposit(metres*vec2(.23,.39)));
+          `:''}
+          response=mix(response,covering,roofReach*${evening?'.67':'builtStrength'});
+          `:''}
           // The sky comparison directly above a wall includes its own
           // roof. Look out beyond the eave to find the actual daylight
           // aperture. The narrow sample still locates balconies and bays.
