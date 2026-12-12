@@ -378,7 +378,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
                              texture(builtDepth,q+b)+texture(builtDepth,q-b));
       return (1.-visibility)*fade;
     }
-    vec3 builtIrradiance(vec3 p){
+    vec3 builtIrradiance(vec3 p,float direct){
       vec3 sky=(builtSky*vec4(p,1.)).xyz*.5+.5;
       vec3 beam=(builtSun*vec4(p,1.)).xyz*.5+.5;
       // Restrict local shade to the part shared by successive snapped
@@ -393,8 +393,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         vec3 cap=(districtSky*vec4(p,1.)).xyz*.5+.5;
         float beamShade=coverAt(block,vec2(0.,.5),.85,.49);
         float shelter=.59*coverAt(cap,vec2(.5),1.22,.74)+.41*coverAt(cap,vec2(.5),4.8,2.6);
-        vec3 sun=mix(vec3(1.),vec3(.22,.30,.44),beamShade*builtStrength);
-        vec3 ambient=mix(vec3(1.),vec3(.38,.42,.49),shelter);
+        vec3 sun=mix(vec3(1.),vec3(.22,.30,.44),beamShade*builtStrength*direct);
+        vec3 ambient=mix(vec3(1.),vec3(.27,.33,.41),shelter);
         wide=mix(.18+.82*sun*ambient,vec3(1.),smoothstep(164.,245.,d));
         if(d>=64.)return wide;
       }
@@ -406,32 +406,54 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       float sill=coverAt(sky,vec2(.5,0.),1.35,.27);
       float porch=coverAt(sky,vec2(.5,0.),6.1,1.22);
       float street=coverAt(sky,vec2(.5,0.),19.,3.6);
-      float contact=.39*sill+.35*porch+.26*street;
-      vec3 penumbra=mix(vec3(1.),vec3(.26,.355,.51),shade*builtStrength);
-      vec3 indirect=mix(vec3(1.),vec3(.41,.47,.54),contact);
+      // A corner sees less sky than either adjoining wall. The broad
+      // overhead taps reach the ground outside the eave as well.
+      float contact=clamp(.35*sill+.35*porch+.43*street,0.,1.);
+      vec3 penumbra=mix(vec3(1.),vec3(.26,.355,.51),shade*builtStrength*direct);
+      vec3 indirect=mix(vec3(1.),vec3(.30,.35,.44),contact);
       return mix(wide,.105+.895*penumbra*indirect,reach);
     }`;
   // The terrain and its transparent relief use the same world-space lookup
   // as the walls. With no free sampler on the fragment stage, interpolate
   // visibility from the survey vertices instead of dropping an existing map.
-  function groundReceiver(m){
+  function groundReceiver(m,water=false){
     if(!m||receivers.has(m))return;
     const prev=m.onBeforeCompile,cache=m.customProgramCacheKey,key=cache.call(m);
     receivers.set(m,{prev,cache});
-    m.customProgramCacheKey=()=>key+'|ground-structure-shade';
+    m.customProgramCacheKey=()=>key+(water?'|pier-shade':'|ground-structure-shade');
     m.onBeforeCompile=function(s,...args){
       prev.call(this,s,...args);
       const names=s.fragmentShader.matchAll(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?[iu]?sampler\w*\s+([^;]+);/g);
       let slots=0;
       for(const match of names)slots+=match[1].split(',').length;
       const vertex=slots>=renderer.capabilities.maxTextures-1;
+      if(water){
+        // Lake vertices can be kilometres apart. Sample the architectural
+        // atlas at the water surface, never at the corners of the quad.
+        // Reserve the final unit for Three's directional shadow.
+        if(vertex)return;
+        const atlas=s.fragmentShader.includes('gl_FragColor=vec4(radiance,alpha);');
+        const output=atlas?'radiance':'outgoingLight';
+        const slot=atlas?'gl_FragColor=vec4(radiance,alpha);':'gl_FragColor = vec4( outgoingLight, alpha );';
+        if(!s.fragmentShader.includes(slot))return;
+        Object.assign(s.uniforms,uniforms);
+        s.fragmentShader=glsl+s.fragmentShader.replace(slot,`
+          // Piles and docks interrupt the sun path to the bed. Reflection
+          // covers the shade at a low grazing angle.
+          vec3 pierRay=normalize(cameraPosition-worldPosition.xyz);
+          float bedShare=smoothstep(.045,.39,pierRay.y);
+          vec3 pierLight=builtIrradiance(worldPosition.xyz,1.);
+          ${output}*=mix(vec3(1.),pierLight,bedShare);
+          ${slot}`);
+        return;
+      }
       const bridge='varying highp vec3 siteLightPoint;\n';
       Object.assign(s.uniforms,uniforms);
       const point=m===world.flightTerrain?.tuftMaterial?'foot.xyz':'(modelMatrix*vec4(position,1.)).xyz';
       s.vertexShader=bridge+(vertex?glsl:'')+finishMain(s.vertexShader,
-        'siteLightPoint='+(vertex?'builtIrradiance('+point+')':point)+';');
+        'siteLightPoint='+(vertex?'builtIrradiance('+point+',1.)':point)+';');
       s.fragmentShader=bridge+(vertex?'':glsl)+finishMain(s.fragmentShader,
-        'gl_FragColor.rgb*=sqrt('+(vertex?'siteLightPoint':'builtIrradiance(siteLightPoint)')+');');
+        'gl_FragColor.rgb*=sqrt('+(vertex?'siteLightPoint':'builtIrradiance(siteLightPoint,1.)')+');');
     };
     m.needsUpdate=true;
   }
@@ -457,7 +479,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   }
   function install(m,mesh){
     const opening=m.userData.aerieOpening;
-    if(opening)windowBays(mesh.geometry);
+    const panes=opening==='instanced';
+    if(opening&&!panes)windowBays(mesh.geometry);
     if(receivers.has(m))return;
     const prev=m.onBeforeCompile,cache=m.customProgramCacheKey,key=cache.call(m);
     const customGlass=key.includes('-buildingGlass-')||key.includes('horseshoe-booth-sky');
@@ -484,6 +507,9 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
+      // Let the weather hook supply air and cloud cover. Light apertures
+      // and reflected sky independently of the sunlight on the facade.
+      s.architecturalSun=lit&&!evening&&s.fragmentShader.includes('#include <lights_fragment_end>');
       prev.call(this,s,...args);
       Object.assign(s.uniforms,uniforms);
       if(texture)s.uniforms.finishScan={value:mineral};
@@ -497,8 +523,14 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       }
       const varying=(valley?'varying float openSlope;\n':'')+'varying vec3 builtPoint;\n'+(detail?'flat varying vec3 builtPlane;\n':'');
       const bayVarying=opening||lamp?'varying vec4 aperture;\n':'';
-      s.vertexShader=(valley?'uniform vec3 builtLight;\n':'')+(opening?'attribute vec4 bayOpening;\n':'')+bayVarying+varying+finishMain(s.vertexShader,`
-        ${opening?'aperture=bayOpening;':lamp?`
+      s.vertexShader=(valley?'uniform vec3 builtLight;\n':'')+(opening&&!panes?'attribute vec4 bayOpening;\n':'')+bayVarying+varying+finishMain(s.vertexShader,`
+        ${panes?`
+        // Shared plane geometry has four indexed corners. Identify a room by
+        // the actual window centre and measure its aperture in metres.
+        vec3 windowCentre=instanceMatrix[3].xyz;
+        float roomId=fract(sin(dot(windowCentre,vec3(1.71,3.74,2.21)))*791.);
+        aperture=vec4(uv,roomId,length(instanceMatrix[0].xyz)/max(.01,length(instanceMatrix[1].xyz)));`:
+          opening?'aperture=bayOpening;':lamp?`
         vec3 centre=instanceMatrix[3].xyz;
         float roll=fract(sin(dot(centre,vec3(7.11,3.74,5.21)))*791.);
         aperture=vec4(uv,centre.y<7.&&abs(centre.x)<12.?roll*.26:roll,1.);`:''}
@@ -530,7 +562,19 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           return 1.+seam*${stone?'1.0':roof?'.58':'.39'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
         }
       `:'';
-      const light='builtIrradiance(builtPoint)'+(texture?'*siteFinish(builtPoint)':'');
+      const cloud=s.architecturalSun&&s.fragmentShader.includes('#define AERIE_CLOUD_SHADE');
+      if(cloud){
+        s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          float directShare=1.-.80*smoothstep(.0,.64,AERIE_CLOUD_SHADE);
+          float openingLight=smoothstep(.0,.46,-AERIE_CLOUD_SHADE);
+          vec3 sunBalance=mix(vec3(.50,.62,.75),vec3(1.),directShare)
+                           +vec3(2.63,1.68,.79)*openingLight;
+          reflectedLight.directDiffuse*=sunBalance;
+          reflectedLight.directSpecular*=sunBalance;
+        `);
+      }
+      const light='builtIrradiance(builtPoint,'+(cloud?'directShare':'1.')+')'+(texture?'*siteFinish(builtPoint)':'');
       // Reflect the world's own horizon in the glazing. A low sun catches
       // metal edges and roof pitches while diffuse masonry remains matte.
       // Three supplies a view-space normal after its material bump mapping.
@@ -619,12 +663,35 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         ${runoff}
         uniform sampler2D builtHorizon;
         uniform vec3 builtLight;
-        vec3 architecturalLight(vec3 p,vec3 n,vec3 base,vec3 diffuse){
+        ${roof&&!stone&&!glazing&&detail?`
+        // Resolve the sloping lip at the foot of each shingle and the two
+        // flanks of a standing seam before reflecting the sky and sun.
+        vec3 pitchNormal(vec3 p,vec3 n,vec3 plane){
+          vec3 axis=plane.y<0.?-plane:plane;
+          float slope=length(axis.xz);
+          vec3 along=slope>.001?vec3(axis.z,0.,-axis.x)/slope:vec3(1.,0.,0.);
+          vec3 rise=cross(along,axis);
+          float run=dot(p,along);
+          float across=run/.54;
+          float row=p.y/(.26*max(.29,slope));
+          float roll=dot(p.xz,vec2(.8,.6))/1.25;
+          float pitch=smoothstep(.06,.24,slope);
+          float course=mix(roll,${raised?'across':'row'},pitch);
+          float span=fwidth(course);
+          float strength=1.-smoothstep(.11,.62,span);
+          float seam=jointProfile(course+.08)-jointProfile(course-.08);
+          vec3 edge=mix(vec3(.8,0.,.6),${raised?'along':'rise'},pitch);
+          float ripple=deposit(vec2(run*.83,p.y*.29))-.5;
+          vec3 relief=edge*(.42*seam+.10*ripple)*strength;
+          return normalize(n+relief*smoothstep(.05,.38,axis.y)*step(.0,n.y));
+        }`:''}
+        vec3 architecturalLight(vec3 p,vec3 n,vec3 base,vec3 diffuse,float sunlight){
           vec3 v=normalize(cameraPosition-p);
+          ${roof&&!stone&&!glazing&&detail?'n=pitchNormal(p,n,builtPlane);':''}
           vec3 r=reflect(-v,n);
           float facing=clamp(dot(n,v),0.,1.);
           float fresnel=pow(1.-facing,5.);
-          float lit=max(0.,dot(n,builtLight));
+          float lit=max(0.,dot(n,builtLight))*sunlight;
           float shine=pow(max(0.,dot(r,builtLight)),${glazing?'127.':'22.'});
           float attenuation=1.-smoothstep(145.,460.,distance(cameraPosition,p));
           vec3 response=base;
@@ -646,7 +713,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec3 reflected=texture2D(builtHorizon,globe,2.8).rgb;
           vec3 skyTint=mix(vec3(.27,.38,.55),reflected,.62);
           float skylobe=(.049+.36*fresnel+.076*roof)*viewSky;
-          float sheen=${stone?'.21':raised?'.91':roof?'.49':'.40'};
+          float sheen=${stone?'.21':raised?'1.16':roof?'.66':'.40'};
           float sunSide=dot(n,builtLight);
           float wrap=smoothstep(-.31,.74,sunSide);
           vec3 soft=mix(vec3(.51,.61,.76),vec3(1.13,1.04,.89),wrap);
@@ -665,7 +732,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           response+=vec3(1.,.75,.46)*shine*lit*${glazing?'1.47':'.23'}*builtStrength;
           ${valley?`
           // Cool skylight still reaches a street under a ridge.
-          response*=mix(vec3(.45,.56,.73),vec3(1.),openSlope);`:''}
+          response*=mix(vec3(.57,.67,.81),vec3(1.),openSlope);`:''}
           return mix(base,response,attenuation);
         }
       `:'';
@@ -732,7 +799,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec2 uv=aperture.xy;
           float edge=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
           float open=smoothstep(.012,.109,edge)*step(.05,aperture.w);
-          float lit=1.-smoothstep(${dormer?'.52,.65':'.21,.34'},seed);
+          float lit=1.-smoothstep(${panes?'.10,.18':dormer?'.52,.65':'.21,.34'},seed);
           float pool=exp(-3.2*distance(uv,vec2(.26+.5*fract(seed*21.),.4)));
           float curtain=.52+.48*smoothstep(.1,.32,min(uv.x,1.-uv.x));
           ${opening==='mapped'?'open*=1.-smoothstep(.09,.42,dot(pigment,vec3(.21,.72,.07)));':''}
@@ -749,8 +816,13 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         }`:'';
       if(lamp)s.uniforms.occupiedDusk={value:1-T.MathUtils.smoothstep(world.sunDirection.y,.14,.42)};
       const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.13,.14,.16)';
-      const fill=lit?'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
-        (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb);\n':''):'';
+      const fill=lit?(cloud?`
+        // Diffuse sky exposure persists on the dark side of the building.
+        float vault=.5+.5*normalize(normal*mat3(viewMatrix)).y;
+        outgoingLight+=diffuseColor.rgb*(vec3(.28,.35,.47)*(.43+.69*vault)*(.54+.56*(1.-directShare))
+                                       +vec3(.58,.36,.18)*openingLight);
+        `:'')+'outgoingLight+=diffuseColor.rgb*'+bounce+';\n'+
+        (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb,'+(cloud?'directShare+openingLight':'1.')+');\n':''):'';
       if(s.fragmentShader.includes(slot)){
         s.fragmentShader=bayVarying+varying+glsl+surface+horizon+interior+rooms+"\n"+s.fragmentShader.replace(slot,
           fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+(spill?'outgoingLight+=totalEmissiveRadiance*1.16;\n':'')+(lamp?'outgoingLight+=guestRoom(diffuseColor.rgb);\n':'')+slot);
@@ -761,6 +833,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     m.needsUpdate=true;
   }
   const eastern=world.buildings?.parts?.eastern?.group;
+  const fittings=scene.userData.buildingFittings;
+  if(fittings)fittings.managed=true;
   const streamed=new Map();
   function register(o,local=false){
     if(!o.isMesh||o.isSkinnedMesh)return;
@@ -783,6 +857,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   }
   scene.traverse(o=>{
     if(!o.isMesh||eastern&&o.parent?.parent===eastern)return;
+    if(o.isWater&&o.material?.userData?.standWater)groundReceiver(o.material,true);
     if(!o.userData.builtScenery&&o.userData.terrainCaster&&!o.isInstancedMesh&&o.material?.isShaderMaterial){
       groundReceiver(o.material);
     }
@@ -790,16 +865,24 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   });
   groundReceiver(world.flightTerrain?.groundMaterial);
   groundReceiver(world.flightTerrain?.tuftMaterial);
-  // The eastern builder creates batches at cell boundaries. Only retain
+  // The town and fittings builders load at cell boundaries. Only retain
   // proxies for the currently loaded batches and never own their geometry.
-  function syncCells(){
-    if(!eastern)return;
+  function syncCells(pos){
+    if(!eastern&&!fittings)return;
     const current=new Set();
-    eastern.traverse(o=>{
+    function track(o){
       if(!o.isMesh)return;
       current.add(o);
-      if(!streamed.has(o))register(o,true);
-    });
+      if(!streamed.has(o)){
+        world.receiveWeather?.(o);
+        register(o,true);
+      }
+    }
+    eastern?.traverse(track);
+    if(fittings){
+      for(const load of fittings.loaders)load(pos);
+      for(const group of fittings.active)group.traverse(track);
+    }
     for(const [o,proxy] of streamed)if(!current.has(o)){
       casters.remove(proxy);streamed.delete(o);
     }
@@ -897,8 +980,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     last.copy(pos);dir.copy(world.sunDirection).normalize();
     const old=renderer.getRenderTarget();
     try{
-      syncCells();
-      for(const [o,proxy] of (eastern?pairs.concat([...streamed]):pairs)){
+      syncCells(pos);
+      for(const [o,proxy] of (streamed.size?pairs.concat([...streamed]):pairs)){
         let visible=true;
         for(let node=o;node;node=node.parent)visible=visible&&node.visible;
         proxy.visible=visible;
@@ -918,6 +1001,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   return {update,dispose(){
     renderer.domElement.removeEventListener('webglcontextrestored',reset);
     for(const [m,{prev,cache}] of receivers){m.onBeforeCompile=prev;m.customProgramCacheKey=cache;m.needsUpdate=true;}
+    if(fittings)fittings.managed=false;
     boughs?.dispose();atlas.dispose();material.dispose();casters.clear();streamed.clear();
   },get stats(){return {casters:casters.children.length-(boughs?1:0),crowns:boughs?.mesh.geometry.instanceCount||0,receivers:receivers.size};}};
 }

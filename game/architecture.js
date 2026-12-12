@@ -109,6 +109,10 @@ window.makeBuildingFittings=function(T,scene){
   const frame=new T.BufferGeometry();
   frame.setAttribute('position',new T.Float32BufferAttribute(outline.p,3));frame.setAttribute('normal',new T.Float32BufferAttribute(outline.n,3));
   const opaque=new T.MeshStandardMaterial({roughness:.78}),glass=scene.userData.buildingLight.glaze(new T.MeshStandardMaterial({roughness:.21,side:T.DoubleSide}),1);
+  glass.userData.aerieOpening='instanced';
+  // Different towns can have more than one joinery builder. Share the
+  // currently visible groups with the local sun and skylight passes.
+  const fittings=scene.userData.buildingFittings??={active:new Set(),loaders:[]};
   const pieces={timber:[unit,opaque],frame:[frame,opaque],pane:[panel,glass]};
   const transform=new T.Matrix4(),tint=new T.Color();
   function register(x,z,draw){
@@ -135,28 +139,35 @@ window.makeBuildingFittings=function(T,scene){
       for(let i=0;i<m.count;i++){
         transform.fromArray(values,i*17);m.setMatrixAt(i,transform);m.setColorAt(i,tint.setHex(values[i*17+16]));
       }
+      m.name='Exterior '+type;
       m.computeBoundingSphere();group.add(m);
     }
     return group;
   }
   let lastX=Infinity,lastZ=Infinity;
-  const render=scene.onBeforeRender;
-  scene.onBeforeRender=function(r,s,c,...rest){
-    render.call(this,r,s,c,...rest);
-    if(!c.isPerspectiveCamera||c.userData.lakeReflection||Math.hypot(lastX-c.position.x,lastZ-c.position.z)<45)return;
-    lastX=c.position.x;lastZ=c.position.z;
+  function load(pos){
+    if(Math.hypot(lastX-pos.x,lastZ-pos.z)<45)return;
+    lastX=pos.x;lastZ=pos.z;
     for(const cell of cells.values()){
       const distance=Math.max(Math.abs(lastX-cell.x)-size*.5,Math.abs(lastZ-cell.z)-size*.5,0);
       if(distance<reach){
         if(!cell.group)cell.group=build(cell);
-        cell.group.visible=true;
+        cell.group.visible=true;fittings.active.add(cell.group);
       }else if(cell.group){
-        cell.group.visible=false;
+        cell.group.visible=false;fittings.active.delete(cell.group);
         if(distance>960){
           cell.group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});scene.remove(cell.group);cell.group=null;
         }
       }
     }
+  }
+  fittings.loaders.push(load);
+  // The shadow pass loads these groups before it draws. Retain the normal
+  // camera path on devices without the architectural depth atlas.
+  const render=scene.onBeforeRender;
+  scene.onBeforeRender=function(r,s,c,...rest){
+    render.call(this,r,s,c,...rest);
+    if(!fittings.managed&&c.isPerspectiveCamera&&!c.userData.lakeReflection)load(c.position);
   };
   return register;
 };

@@ -182,7 +182,15 @@ window.aerieSceneryRelief=(()=>{
       vec3 submerged=water*vec3(.17,.33,.38);
       vec3 terrain=image.rgb*vec3(.62,.72,.81)*light+vec3(.002,.008,.010);
       vec3 cover=mix(terrain,submerged,.38*view);
-      return mix(water,mix(sky,cover,land),surface*reflected);
+      // In the shallows a piling, a low cabin or a bright window can
+      // occlude sky well before the more distant ridge becomes visible.
+      // Use the filtered coverage of the actual mirror, including at the
+      // waterline. Looking straight down still reveals the lake bed.
+      float nearby=(1.-smoothstep(55.,185.,rangeMetres))*(1.-smoothstep(.28,.82,view));
+      float shore=nearby*smoothstep(.0,.7,land)*(.85-.24*gust);
+      vec3 closeImage=image.rgb*vec3(.77,.86,.91)*(.88+.35*roll);
+      vec3 nearWater=mix(water,closeImage+water*vec3(.04,.11,.15),shore);
+      return mix(nearWater,mix(sky,cover,land),surface*reflected);
     }
     // Waves share the wind frame. Long rollers and short crossing waves
     // sample separate stretches of the normal sheet. Their mip chains
