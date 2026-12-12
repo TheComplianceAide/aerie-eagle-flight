@@ -77,7 +77,12 @@ window.makeEagle = function makeEagle(THREE) {
     const airfoil = Math.pow(Math.sin(Math.PI * Math.pow(chord, .72)), .70);
     const wing = smooth(.03, .15, ax) * (1 - smooth(.69, .755, v));
     const rootRise = .019 * Math.sin(clamp(ax / 1.1, 0, 1) * Math.PI);
-    const tipFlex = .015 * smooth(.74, 1.08, ax);
+    // Arch the outer flight feathers around the wrist. The forward
+    // primaries bend more sharply than the shorter, sheltered inner ones.
+    // Both skins and the contour rows must meet on the same curved edge.
+    const reach=clamp((ax-.747)/.35,0,1);
+    const sweepBack=smooth(.16,.49,v);
+    const tipFlex=reach*reach*(.091-.062*sweepBack)-.014*smooth(.49,.81,ax);
     const tailCamber = -.021 * smooth(.61, .99, v) + .022 * Math.abs(x) * smooth(.67, .83, v);
     const sweep = wing * (rootRise + tipFlex - .017 * chord * chord) + tailCamber;
     const cranialRise = .026 * (1 - smooth(.20, .34, v)) * (.38 + .62 * round) * (1 - smooth(.080,.103,ax));
@@ -398,7 +403,10 @@ window.makeEagle = function makeEagle(THREE) {
     for (let i = 0; i < mask.length; i++) {
       // The rigid keratin bill has a separate upper hook and lower mandible.
       const v = Math.floor(i / stride)/rows, ax=Math.abs((i%stride/columns-.5)*span);
-      mask[i] = v < .252 && ax < sample(radiusProfile,v)+.017 ? 0 : rgba[i * 4 + 3] / 255;
+      // End the photographic skin under the rump. The long tail feathers
+      // overlap from inside this volume and keep their own trailing edges.
+      const afterRump=v>.684+.081*(1-smooth(.037,.084,ax));
+      mask[i] = afterRump || (v < .252 && ax < sample(radiusProfile,v)+.017) ? 0 : rgba[i * 4 + 3] / 255;
     }
     const pos = [], uv = [], skinIndex = [], skinWeight = [];
     const upper = [], lower = [], seam = [];
@@ -452,15 +460,87 @@ window.makeEagle = function makeEagle(THREE) {
         triangle(n + 1, n + stride, n + stride + 1);
       }
     }
+    // Secondary flight feathers overlap inboard from the wrist. Sample
+    // the same cambered surface and bone weights as the photographic
+    // wing so their roots disappear under the greater coverts in a fold.
+    const secondaries=[],wingWeb=[];
+    for(const sign of [-1,1])for(let i=0;i<14;i++){
+      const start=pos.length/3,r=i/13,station=.133+.556*r;
+      const tip=.717-.079*smooth(.46,.754,station)+.012*Math.sin(2.12*i+sign);
+      const sweep=.031+.037*r;
+      for(let j=0;j<=11;j++)for(let k=0;k<=6;k++){
+        const t=j/11,u=k/3-1;
+        const width=.033*(1-.20*smooth(.75,1.,t));
+        const v=.416+(tip-.416)*t-.023*u*u*smooth(.81,1,t);
+        const x=sign*(station-sweep*(1-t)+u*width+.006*t*(1-t));
+        const body=anatomy(.5+x/span,v,1),bind=influences(x,Math.min(v,.615));
+        const arch=.0042*(1-u*u)-.002*u;
+        const lift=smooth(.21,.52,t)*(.004+arch+.0016*Math.sin(i*2.1))-.006*(1-smooth(.19,.44,t));
+        pos.push(x,body.top+lift,body.z);
+        uv.push(clamp(.5+x/span,.01,.99),1.-Math.min(tip-.047,v));
+        wingWeb.push(u,t,Math.sin(2.73*i+sign),r);
+        skinIndex.push(...bind.index);skinWeight.push(...bind.weight);
+        if(k<6&&j<11){
+          const a=start+7*j+k,b=a+7;
+          if(sign>0)secondaries.push(a,b,a+1,b,b+1,a+1);
+          else secondaries.push(a,a+1,b,b,a+1,b+1);
+        }
+      }
+    }
+    // Twelve overlapping rectrices. Give each shaft its own arched section
+    // and curved tip. Coupling adjacent feathers lets the fan carry a gust
+    // without gaps opening all the way to the rump. The outer pair sets
+    // the spread, the local ray still drives the free end of each vane.
+    const tailStart=pos.length/3,tailFaces=[],closedFan=[];
+    const sections=18,facets=8;
+    const wear=[.006,.002,.004,.009,.002,.005,.001,.003,.002,.007,.004,.011];
+    for(const [i,{side,ray}] of tailRays.entries()){
+      const start=pos.length/3,outer=Math.abs(side),sign=Math.sign(side);
+      const angle=.714*side,reach=.272-.012*outer*outer-wear[i];
+      const root=reference.get(ray);
+      const adjacent=tailRays[i-sign].ray,steer=tailRays[side<0?0:11].ray;
+      for(let j=0;j<=sections;j++){
+        const t=j/sections;
+        for(let k=0;k<=facets;k++){
+          const u=k*2/facets-1,edge=Math.abs(u);
+          const web=(.016+.019*smooth(.00,.43,t))*(1-.29*smooth(.81,1,t));
+          const across=web*u*(1-.11*u*sign)-sign*.004*t*t;
+          const round=.024*edge*edge+.006*edge**6;
+          const along=(reach-round*smooth(.74,1,t))*t;
+          const arch=.0033*(1-edge*edge)-.0021*u*sign;
+          const lift=arch-.018*outer-.006*t+.007*Math.sin(t*Math.PI);
+          function place(dst,a,b){
+            dst.push(root.x+Math.sin(a)*along+Math.cos(a)*b,root.y+lift,
+                     root.z+Math.cos(a)*along-Math.sin(a)*b);
+          }
+          place(pos,angle,across);
+          place(closedFan,.181*side,.86*across);
+          uv.push(.5+.5*u*sign,t);
+          const load=.61*outer,tip=.052+.05*t*t;
+          skinIndex.push(steer.userData.index,ray.userData.index,adjacent.userData.index,rudder.userData.index);
+          skinWeight.push(load,tip,.062,1-load-tip-.062);
+          if(k<facets&&j<sections){
+            const n=start+j*(facets+1)+k,b=n+facets+1;
+            tailFaces.push(n,b,n+1,n+1,b,b+1);
+          }
+        }
+      }
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
-    geometry.setIndex([...upper, ...lower, ...seam]);
+    geometry.setIndex([...upper, ...lower, ...seam, ...tailFaces, ...secondaries]);
+    const bladeData=new Float32Array(pos.length/3*4);
+    bladeData.set(wingWeb,tailStart*4-wingWeb.length);
+    geometry.setAttribute('bladeData',new THREE.BufferAttribute(bladeData,4));
     geometry.addGroup(0, upper.length, 0);
     geometry.addGroup(upper.length, lower.length, 1);
     geometry.addGroup(upper.length + lower.length, seam.length, 1);
+    const fanOffset=upper.length+lower.length+seam.length;
+    geometry.addGroup(fanOffset,tailFaces.length,2);
+    geometry.addGroup(fanOffset+tailFaces.length,secondaries.length,3);
     geometry.computeVertexNormals();
     photo.colorSpace = THREE.SRGBColorSpace;
     photo.anisotropy = 8;
@@ -509,19 +589,6 @@ window.makeEagle = function makeEagle(THREE) {
           diffuseColor.rgb=mix(diffuseColor.rgb,napeBase,white*.72);
           vec3 mapped=layers*mix(.86,1.12,smoothstep(.045,.52,ratio));
           diffuseColor.rgb=mix(diffuseColor.rgb,mapped,coverage*.76);
-          // Feather tracts stay attached to the bind pose. The white fan
-          // turns about the same pivot as the tail bones. Its overlapping
-          // inner vanes catch less light than the free ends.
-          float shaftAngle=atan(restPlumage.x,max(.025,restPlumage.z-${zAt(.625).toFixed(6)}));
-          float tailPitch=shaftAngle/.202;
-          float tailPixel=max(fwidth(tailPitch),.002);
-          float fanStep=abs(fract(tailPitch+.5)-.5);
-          float fanEdge=smoothstep(.27-tailPixel*.25,.51+tailPixel*.25,fanStep);
-          float rib=1.-smoothstep(.014,.049+tailPixel*.35,fanStep);
-          float resolve=1.-smoothstep(.32,.80,tailPixel);
-          float rectrix=smoothstep(.681,.805,v)*smoothstep(.15,.54,ratio);
-          float shade=.72+.28*smoothstep(.71,.944,v)+resolve*(.10*rib-.42*fanEdge);
-          diffuseColor.rgb*=mix(vec3(1.),vec3(.965,.986,1.)*shade,rectrix);
           // Darker secondaries emerge from below the shorter coverts.
           // Their shafts sweep out toward the wrist as the wing fans.
           float chord=smoothstep(.33,.60,v+.31*max(.0,ax-.53));
@@ -619,7 +686,45 @@ window.makeEagle = function makeEagle(THREE) {
     ventral.color.setHex(0xd6c9b4);
     ventral.roughness = .88;
     addFoldShape(geometry);
-    const skin = new THREE.SkinnedMesh(geometry, [plumage, ventral]);featherMeshes.push(skin);
+    // Fold by rotating the shaft toward the centreline, preserving the
+    // length of the feather when it comes to rest above the branch.
+    geometry.morphAttributes.position[0].array.set(closedFan,tailStart*3);
+    const ivory=new THREE.MeshStandardMaterial({color:0xdad7ce,roughness:.73,side:THREE.DoubleSide});
+    ivory.userData.flightPlumage=true;
+    ivory.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec2 fanUV;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nfanUV=uv;');
+      shader.fragmentShader='varying vec2 fanUV;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>',`#include <map_fragment>
+          float web=fanUV.x*2.-1.,root=fanUV.y;
+          float footprint=fwidth(web);
+          float shaft=1.-smoothstep(.013,.056+.5*footprint,abs(web));
+          float occlusion=smoothstep(-.28,.95,web);
+          float rectrixEdge=smoothstep(.83,1.,web);
+          float hatch=root*45.-abs(web)*3.;
+          float barbs=cos(hatch*6.2831853)*(1.-smoothstep(.21,.53,fwidth(hatch)));
+          float light=.26+.65*smoothstep(.35,1.,root);
+          light*=.98-.62*occlusion+.09*shaft+.067*rectrixEdge+.043*barbs;
+          diffuseColor.rgb*=light*mix(vec3(.64,.74,.87),vec3(1.),smoothstep(.2,.91,root));`);
+    };
+    const remex=new THREE.MeshStandardMaterial({map:photo,roughness:.68,side:THREE.DoubleSide});
+    remex.userData.flightPlumage=true;
+    remex.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute vec4 bladeData; varying vec4 vaneCoord;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nvaneCoord=bladeData;');
+      shader.fragmentShader='varying vec4 vaneCoord;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>',`#include <map_fragment>
+          float xWeb=vaneCoord.x,extent=vaneCoord.y;
+          float base=smoothstep(.31,.77,extent);
+          float slot=smoothstep(.02,.98,xWeb);
+          float shaft=1.-smoothstep(.014,.074+.51*fwidth(xWeb),abs(xWeb));
+          float fray=smoothstep(.80,1.,extent)*(.75+.25*vaneCoord.z);
+          float shade=(.64+.86*base)*(.99-.52*slot+.64*shaft+.34*fray);
+          vec3 keratin=mix(vec3(.042,.025,.018),vec3(.018,.016,.016),vaneCoord.w);
+          vec3 pigment=mix(keratin,min(diffuseColor.rgb,vec3(.117,.082,.065)),.47);
+          diffuseColor=vec4(pigment*shade*(1.+.21*vaneCoord.z),1.);`);
+    };
+    const skin = new THREE.SkinnedMesh(geometry, [plumage, ventral, ivory, remex]);featherMeshes.push(skin);
     skin.name = 'Dorsal and ventral plumage';
     skin.castShadow = true;
     skin.frustumCulled = false;
@@ -1145,7 +1250,7 @@ window.makeEagle = function makeEagle(THREE) {
         fan[i].rotation.x=blend(fingerTwist*(1-.58*s),fanPose.x,f);
       }
     }
-    // The tail photograph is already a partial fan. Overlap its vanes in
+    // The rectrices are built as a partial fan. Overlap their vanes in
     // ordinary transit, then open the outer rectrices under yaw and braking.
     const slowStroke=effort*(1-.82*smooth(10,24,speed))*(1-.9*footPlant);
     // Wing-induced downwash arrives at the tail after the power stroke.

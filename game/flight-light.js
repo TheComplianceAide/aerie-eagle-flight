@@ -117,6 +117,23 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     vec3 gleam=solar*gloss*(.014+.095*relief)*wingArea;
     vec3 enamel=dome*celestial*ink*(.002+.018*graze)*wingArea;
     reflectedLight.indirectSpecular+=(enamel+sunEdge*(through+gleam))*vanePigment;
+    // Grazing rays cross the thin trailing webs. Reflect the local
+    // bright horizon across the shoulders as the raised wing rolls.
+    float mantleArea=smoothstep(.058,.18,spanM)*(1.-smoothstep(.69,.92,spanM));
+    float shoulder=mantleArea*(1.-smoothstep(.28,.49,row));
+    float sail=mantleArea*smoothstep(.43,.64,row);
+    vec3 wingSheen=mix(dome,solar,.32*daylight*sunEdge);
+    float specAngle=clamp(dot(reflectedRay,plumageSun),0.,1.);
+    float grazing=.11+.61*pow(graze,2.)+.28*pow(specAngle,8.);
+    vec3 ridge=wingSheen*shoulder*(.017+.104*grazing);
+    float wingRim=smoothstep(.55,.94,againstSun+.22*graze);
+    vec3 transmitted=solar*vec3(1.,.56,.24)*sunEdge*wingRim*(.013+.037*relief);
+    reflectedLight.indirectSpecular+=(ridge+transmitted*sail*ink)*vanePigment;
+    // Primaries reflect a narrow strip of sky as their curved ends
+    // point upward. Preserve the dark silhouette on the ventral side.
+    float handGloss=smoothstep(.68,.98,spanM)*facingSky*celestial;
+    vec3 handSky=mix(dome,wingSheen,.52*sunEdge);
+    reflectedLight.indirectSpecular+=handSky*handGloss*(.006+.061*graze+.014*wrap)*vanePigment;
     // The shadow of the rump falls across the root of the white fan.
     float shelter=fan*(1.-smoothstep(.28,.44,chordM));
     reflectedLight.indirectDiffuse*=1.-.33*shelter;
