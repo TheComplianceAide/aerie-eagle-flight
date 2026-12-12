@@ -291,7 +291,31 @@
             // Keep the fine crust of the mineral survey on the broad apron.
             float crust=clamp(1.+.68*(terrace-.37)+.38*(sinter-.37),.67,1.38);
             bed*=mix(1.,crust,.67*(1.-wet*.61));
-            rgb=mix(rgb,bed,basin*bare*.82);
+            // Sunlight grazes broken sinter, with the warm iron-stained
+            // edges following the photo's branching dark channels.
+            vec2 mineralUv=diag*vec2(.016,.024);
+            float ridge=texture2D(deposit,mineralUv+.017*terrace).r;
+            float seam=texture2D(deposit,diag.yx*.097+.11*ridge).r;
+            float crest=smoothstep(.23,.55,.41*ridge+.31*seam+.28*ledges);
+            float stream=smoothstep(.18,.56,hue+.27*(crest-.5));
+            float flow=stream*(1.-smoothstep(.01,.087,source.g-source.r));
+            float lipWet=smoothstep(.14,.43,grey)*(1.-smoothstep(.36,.63,grey));
+            vec3 silica=mix(vec3(.26,.25,.23),vec3(.94,.902,.809),smoothstep(.26,.75,grey));
+            vec3 rust=mix(vec3(.108,.018,.006),vec3(.98,.287,.021),smoothstep(.08,.44,grey));
+            rust=mix(rust,vec3(.97,.53,.053),lipWet*crest*.59);
+            vec3 mineralBed=mix(silica,rust,flow);
+            mineralBed*=mix(vec3(.39,.49,.61),vec3(1.17,1.04,.98),gradeLight*visible);
+            mineralBed*=clamp(.61+.61*crest+face+.53*tooth,.28,1.65);
+            mineralBed=mix(mineralBed,vec3(.17,.285,.365),lipWet*wet*horizon*.56);
+            // Rusty runnels darken where several narrow branches join.
+            float ribbon=smoothstep(.15,.45,hue+.15*(crest-.5));
+            float seamLight=clamp(.56+.59*crest+.31*face+.51*tooth,.31,1.23);
+            vec3 runoff=mix(vec3(.105,.026,.006),vec3(.97,.267,.035),
+                            smoothstep(.095,.52,grey+.11*face));
+            mineralBed=mix(mineralBed,runoff*seamLight,.72*ribbon);
+            mineralBed*=mix(vec3(.78,.91,1.07),vec3(1.05,1.01,.91),crest);
+            bed=mix(bed,mineralBed,.77);
+            rgb=mix(rgb,bed,basin*bare*.93);
           }`:''}
           float hazeMix=1.-exp(-dist*.000069);
           rgb=mix(rgb,haze*(.84+.16*smoothstep(0.,300.,wp.y-110.)),hazeMix);
@@ -592,6 +616,26 @@
     const poolKeys=['prismatic','excelsior','morning','sapphire','black-sand','fountain','runoff'];
     const poolMarks=poolKeys.map(key=>[key,...meta.landmarks[key]]);
     const dry=(x,z) => Math.hypot(x-faithful[0],z-faithful[1])<155 || Math.hypot(x-hill[0],z-hill[1])<97 || poolMarks.some(([key,a,b])=>Math.hypot(x-a,z-b)<(key==='prismatic'?125:key==='excelsior'?55:20));
+    // Metres from the NW corner of the 1 km Midway orthophoto. A
+    // site-specific outline avoids classifying wet mineral crust as reeds.
+    const sinterEdge=[
+      [283,0],[452,0],[494,150],[524,0],[557,0],[574,113],[613,6],
+      [646,0],[702,96],[672,154],[730,119],[780,183],[757,263],[813,204],
+      [906,324],[991,465],[1000,530],[1000,844],[926,859],[830,750],[739,657],
+      [639,583],[439,493],[370,422],[283,293],[252,243],[261,120]
+    ];
+    function midwayCover(x,z){
+      const u=x+1720,v=z+7600;
+      if(u<215||v< -32||u>1032||v>896)return 1;
+      let inside=false,d2=32*32;
+      for(let i=0,j=sinterEdge.length-1;i<sinterEdge.length;j=i++){
+        const [a,b]=sinterEdge[j],[c,d]=sinterEdge[i],dx=c-a,dz=d-b;
+        if((b>v)!==(d>v)&&u<a+dx*(v-b)/dz)inside=!inside;
+        const t=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dz)/(dx*dx+dz*dz)));
+        d2=Math.min(d2,(u-a-t*dx)**2+(v-b-t*dz)**2);
+      }
+      return smooth(-18,16,(inside?-1:1)*Math.sqrt(d2));
+    }
     const forest=growForest(T,scene,crowns,elevation,sun,river,dry,habitat);
     const features=await window.makeYellowstoneFeatures(T,scene,meta,elevation,river,sun,fog,loader);
     const fallsClock={value:0};
@@ -644,15 +688,15 @@
       trees:forest.trees,treeGrid:forest.treeGrid,skyTexture,sunDirection:sun,forestLightSpan:16000,
       atmosphericOptics:{phenomenon:'Steam glory at Grand Prismatic Spring',setEnabled:features.setGlory},
       groundCover(x,z){
-        if(dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z))return -.8;
+        if(dry(x,z)||midwayCover(x,z)<.5||Number.isFinite(river.at(x,z))||features.managed(x,z))return -.8;
         const land=habitat.sample(x,z),cover=habitat.cover(x,z);
         return land===3||land===9?.53+.39*cover:land===6?.04:land===5||land===8?-.8:land===1?.59-.42*cover:.45;
       },
       blocksInfillTree(x,z){return dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z);},
       blocksWildlifeAt(x,z){return dry(x,z)||features.managed(x,z);},
       blockVegetationAt(x,z){return dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z);},
-      openRoadAt:features.managed,blocksLooseStone:dry,visibleRelief:'USGS Yellowstone National Park 2020 lidar',
-      yellowstone:{survey:meta,river,thermal:features},
+      openRoadAt:features.managed,blocksLooseStone:(x,z)=>dry(x,z)||midwayCover(x,z)<.20,visibleRelief:'USGS Yellowstone National Park 2020 lidar',
+      yellowstone:{survey:meta,river,thermal:features,midwayCover},
       update(dt,t,player){
         fallsClock.value=t;waterfalls.update(world.windField,t,player);
         focusPhotos(dt,player);forest.update(player,world.windField,t);river.update(t,player);features.update(dt,t,player,world.windField);

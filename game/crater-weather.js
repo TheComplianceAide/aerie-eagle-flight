@@ -121,7 +121,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
         farAir=min(farAir,(1770.-cameraPosition.y)/ray.y);
       }else if(cameraPosition.y<1770.||cameraPosition.y>3460.)return color;
       if(farAir<=nearAir)return color;
-      float amount=0.,last=nearAir;
+      float amount=0.,silver=0.,last=nearAir;
       for(int layer=1;layer<=10;layer++){
         float f=float(layer)*.1;
         float next=nearAir+(farAir-nearAir)*f*(.56+.44*f);
@@ -140,12 +140,21 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
         float evaporation=mix(1780.,2420.,1.-load)+126.*sin(.00171*side+.00045*depth);
         float column=smoothstep(evaporation-170.,evaporation+290.,p.y)*
                      (1.-smoothstep(localBase-275.,localBase+335.,p.y));
-        amount+=head*load*column*(next-last)*exp(-.000084*(last+next)*.5);
+        // Rain falls in slanting sheets, with thin, brighter curtains
+        // around the edges where light enters from underneath the cloud.
+        float edge=smoothstep(-210.,90.,depth)*(1.-smoothstep(460.,1280.,depth));
+        float threads=.52+.27*sin(.0123*side+1.6*fall+.70*curls*10.)
+                        +.21*sin(.0197*side-3.1*fall+.52*broad*10.);
+        float curtain=max(head*load,.82*edge*(.18+.82*threads));
+        float ds=column*(next-last)*exp(-.000084*(last+next)*.5);
+        amount+=curtain*ds;
+        silver+=edge*(.32+.68*threads)*ds;
         last=next;
       }
       float sunward=pow(max(dot(ray,calderaSun),0.),5.);
-      vec3 air=mix(vec3(.150,.173,.200),vec3(.41,.281,.202),sunward);
-      return mix(color,air,1.-exp(-.000175*amount));
+      vec3 air=mix(vec3(.042,.067,.113),vec3(.50,.272,.149),sunward);
+      air+=vec3(.42,.265,.153)*smoothstep(.02,.73,silver/max(amount,1.))*(.17+.83*sunward);
+      return mix(color,air,1.-exp(-.000376*amount));
     }`;
   function extend(material,fields,where,replacement){
     Object.assign(material.uniforms,uniforms);
@@ -225,7 +234,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       // Away from this bank the rest of the photographic sky remains live.
       float az=atan(heading.z,heading.x)-atan(calderaSun.z,calderaSun.x);
       az=atan(sin(az),cos(az));
-      vec2 plate=vec2(.065+az/1.94,.062+asin(clamp(heading.y,-1.,1.))/.81);
+      vec2 plate=vec2(.097+az/2.36,.074+asin(clamp(heading.y,-1.,1.))/.91);
       float coverage=smoothstep(.0,.143,plate.x)*(1.-smoothstep(.88,1.,plate.x))*
         (1.-smoothstep(.88,1.08,plate.y))*smoothstep(-.075,.032,ray.y);
       vec3 shelf=texture2D(calderaArcus,clamp(plate,0.,1.)).rgb;
@@ -249,6 +258,13 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float slot=exp(-abs(ray.y-.049)*14.)*pow(cosSun,4.);
       base*=mix(vec3(.59,.78,1.04),vec3(1.21,.91,.69),smoothstep(.10,.85,cosSun));
       base+=vec3(.42,.138,.038)*slot;
+      // A cool underside below the arcus, with warm light catching the
+      // sunward edge of each photographed billow. Also seen in the mirror.
+      float recess=clamp(.33+.80*cloudDepth+.37*coverage,0.,1.);
+      float amber=smoothstep(.38,.97,cosSun)*smoothstep(.048,.40,shelf.r);
+      vec3 cloudLight=mix(vec3(.32,.53,.90),vec3(1.21,.98,.84),amber);
+      base*=mix(vec3(1.),cloudLight,recess*.85);
+      base+=vec3(1.31,.556,.164)*faceLight*rim*.83;
       return craterRays(craterCurtain(base,ray,95000.),ray,95000.);
     }`;
   const skyLine='gl_FragColor=vec4(texture2D(map,uv).rgb,1.);';
@@ -336,6 +352,40 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     vec3 diffuseWall=pow(max(calderaWallPhoto,vec3(.02)),vec3(2.2))*scree;
     diffuseWall*=mix(vec3(.38,.49,.65),vec3(1.16,.87,.63),lee*(1.-.67*squallShade));
     gl_FragColor.rgb=mix(gl_FragColor.rgb,diffuseWall,.53*rimWeight);
+    // The andesite joints run down the face of the rim. Fine rock relief
+    // fades into the hillshade from the orthophoto at the distant shore.
+    vec2 slopeAxis=vec2(dot(wp.xz,vec2(.81,.586)),strataY);
+    vec3 seam=texture2D(rockScan,(slopeAxis+warp*6.)/vec2(211.,418.)).rgb;
+    vec3 fractures=texture2D(rockScan,wp.xz/vec2(97.,122.)+.38*seam.rg).rgb;
+    float cavity=smoothstep(.205,.376,.52*lum(seam)+.48*lum(fractures));
+    // Preserve small facets in raking light. The texture is a scanned
+    // normal field, sampled across the slope and down its fall line.
+    vec2 brokenRock=texture2D(fracture,(slopeAxis+warp*2.7)/vec2(147.,197.)).rg*2.-1.;
+    float crackShade=clamp(.90*brokenRock.x+.61*brokenRock.y,-.44,.42);
+    float ashCone=1.-smoothstep(440.,920.,length(wp.xz-vec2(-1959.,764.)));
+    float slopeWeight=smoothstep(.013,.31,1.-normal.y);
+    float stoneReach=surveyed*rimDistance*(1.-.57*veg);
+    float lavaValue=clamp(.46+.94*field.b+.8*pockets+.31*flank,.22,1.62);
+    vec3 pumiceLight=mix(vec3(.049,.057,.073),vec3(.54,.38,.217),
+                         lee*(.44+.56*sunlit)*(1.-.65*squallShade));
+    vec3 basalt=mix(vec3(.72,.62,.57),vec3(1.22,1.18,1.14),cavity)*pumiceLight*lavaValue;
+    basalt*=mix(vec3(1.),vec3(.76,.42,.29),ashCone);
+    float solidStone=stoneReach*max(slopeWeight,.77*ashCone)*(1.-.55*woody);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,basalt,solidStone*.61);
+    gl_FragColor.rgb*=1.+stoneReach*(.51*(cavity-.5)+.44*pockets+.68*crackShade);
+    // The dense trees on the rim admit much less sky between their
+    // trunks than exposed talus. Keep the edge tied to measured needles.
+    float needles=smoothstep(.39,.81,field.a);
+    vec3 understory=mix(vec3(.014,.026,.022),vec3(.094,.112,.055),cavity);
+    understory*=clamp(.79+.68*flank+.87*pockets+crackShade,.19,1.65);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,understory,needles*rimDistance*surveyed*.71);
+    // Reduce isolated clipped highlights where the high slope faces the
+    // setting sun. Warm exposed rock stays brighter than the wet forest.
+    vec3 peakLight=max(gl_FragColor.rgb-vec3(.21),vec3(0.));
+    gl_FragColor.rgb-=surveyed*rimDistance*peakLight*peakLight/(.20+peakLight);
+    // Separate the low sun at the west rim from the wet, blue lee.
+    vec3 leeTint=mix(vec3(.61,.75,1.08),vec3(1.33,1.02,.68),lee*(1.-squallShade));
+    gl_FragColor.rgb*=mix(vec3(1.),leeTint,stoneReach);
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){
@@ -402,6 +452,56 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       calderaReturn+=vec3(1.36,.655,.215)*sunset*(.025+.72*comb)*(.14+.86*facets);
       float lakeReach=smoothstep(5.,85.,bank)*smoothstep(85.,380.,viewDistance);
       radiance=mix(radiance,calderaReturn,lakeReach*.79);
+      // The storm drives a broad wave train across the open lake. Resolve
+      // short crests only while they span several pixels along their normal.
+      // Use the same moving front and rain mask as the sky and shoreline.
+      vec2 wavePos=vec2(dot(p,frontAxis),dot(p,frontSide));
+      float waveTravel=wavePos.x+calderaTime*4.9;
+      float crossTravel=wavePos.y+calderaTime*2.2;
+      float windPatch=clamp(.39*wet+.66*exposed+.34*comb,0.,1.);
+      float frontChop=smoothstep(4.,152.,bank)*(.30+.70*windPatch);
+      // Offset each set by the local wind field. Cross seas break up
+      // long regular rows of light as gusts sweep past Wizard Island.
+      vec2 capillary=texture2D(normalSampler,vec2(waveTravel,crossTravel)*vec2(.00137,.0019)+.29*bend).rg-.50;
+      float k1=waveTravel*.34+wavePos.y*.074+35.*bend.x+24.*streak.y+12.*capillary.x;
+      float k2=crossTravel*.43+waveTravel*.37+13.*streak.x+5.*ripples.y;
+      float longRoll=sin(k1)*(1.-smoothstep(.85,2.9,fwidth(k1)));
+      float shortRoll=cos(k2)*(1.-smoothstep(.72,2.5,fwidth(k2)));
+      vec2 roll=frontAxis*longRoll+frontSide*(.76*shortRoll+.14*longRoll);
+      vec2 skySlope=(mat3(viewMatrix)*vec3(roll.x,0.,roll.y)).xy;
+      skySlope.y+=dot(roll,v.xz)*.57;
+      vec2 facetCoord=mirrorUV+frontChop*(.021*skySlope+.054*streak+.057*ripples+.037*capillary);
+      vec3 passingCloud=texture2D(mirrorSampler,clamp(facetCoord,.002,.998),.72).rgb;
+      float toward=clamp(dot(normalize(calderaSun.xz),-v.xz),0.,1.);
+      float sparkle=smoothstep(.37,.88,.48*longRoll+.69*shortRoll+1.6*capillary.x+streak.y);
+      float grazingSky=.12+.78*pow(1.-clamp(v.y,.0,1.),3.);
+      vec3 deepWater=mix(vec3(.0006,.008,.064),vec3(.008,.102,.232),windPatch);
+      vec3 stormWater=mix(deepWater,passingCloud,grazingSky*(1.-.34*frontChop));
+      stormWater*=1.+(.13*longRoll+.18*shortRoll+.80*ripples.x+.77*capillary.y)*frontChop;
+      float pathLight=pow(toward,13.)*(.22+.78*visibleSun)*(1.-.76*weatherCover);
+      stormWater+=vec3(1.48,.69,.28)*pathLight*(.13+frontChop*(.28+.96*sparkle));
+      stormWater+=vec3(.049,.094,.125)*wet*(.28+.72*comb);
+      // Shallow sunlight on the lava apron dies off rapidly at the rim.
+      float shoalLight=exp(-waterDepth*.138)*smoothstep(1.,12.,bank);
+      vec3 lavaShelf=mix(vec3(.013,.116,.154),vec3(.015,.316,.279),calderaBreaks);
+      stormWater=mix(stormWater,lavaShelf*(.55+.68*daylight),shoalLight);
+      float resolve=smoothstep(85.,395.,viewDistance)*smoothstep(.5,20.,bank);
+      // Short crossing waves return light from the sky at the gust front.
+      // Fade the breaking crests before one pixel spans a whole wave.
+      float crestField=.43*shortRoll+.39*longRoll+capillary.x+streak.y;
+      float breaking=smoothstep(.59,1.32,crestField)*(1.-smoothstep(2.,8.,footprint));
+      stormWater+=vec3(.165,.208,.228)*breaking*frontChop*(.3+.7*wet);
+      // Open water below a gap in the shelf cloud sees a strip of
+      // warm sky. The surface wind fragments its outline at the sides.
+      vec2 slit=clearSlot(worldPosition.xyz+vec3(streak.x,0.,streak.y)*332.);
+      // The narrow secondary shaft lights airborne spray, but scatters
+      // too widely on a rough surface to form a second line across the lake.
+      float opening=1.-smoothstep(.08*slit.y,2.06*slit.y,abs(slit.x));
+      opening*=mix(.19,.88,smoothstep(.02,.87,toward))*(.38+.62*comb);
+      stormWater+=vec3(.45,.232,.081)*opening*(.27+.82*frontChop+.37*sparkle);
+      float sprayShade=.58+.72*windPatch;
+      stormWater*=mix(vec3(1.12,.92,.79),vec3(.46,.66,.95),weatherCover)*sprayShade;
+      radiance=mix(radiance,stormWater,.91*resolve);
       radiance=craterRays(craterCurtain(radiance,-v,viewDistance),-v,viewDistance);
       `+waterLine);
   }

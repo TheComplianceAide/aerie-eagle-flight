@@ -120,7 +120,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(y===null)continue;
       const seed=hash(px,pz,109),slope=Math.hypot(floor(px+1,pz)-floor(px-1,pz),floor(px,pz+1)-floor(px,pz-1))*.5;
       if(slope>1.15)continue;
-      const q=profile.zone(px,pz);if(q.submerged||q.ice||q.developed||world.blocksLooseStone?.(px,pz))continue;
+      const q=profile.zone(px,pz);if(q.submerged||q.ice||q.developed||world.blocksLooseStone?.(px,pz)||world.yellowstone?.midwayCover?.(px,pz)<.5)continue;
       const light=survey?.lightAt(px,pz)??.8;
       if(rock&&seed<.46){
         const radius=(.17+.68*hash(px,pz,202))*patch;
@@ -140,6 +140,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     const count=touch?3:4,spacing=cell/count;
     for(let j=0;j<count;j++)for(let i=0;i<count;i++){
       const px=x+(i+.18+.64*hash(x+i,z+j,286))*spacing,pz=z+(j+.18+.64*hash(x+i,z+j,799))*spacing;
+      if(world.yellowstone?.midwayCover?.(px,pz)<.5)continue;
       const land=profile.landAt(px,pz);
       if(![2,3,9,11].includes(land))continue;
       const q=profile.zone(px,pz);

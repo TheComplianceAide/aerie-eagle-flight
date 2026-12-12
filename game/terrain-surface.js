@@ -220,7 +220,10 @@
       let visible=(armor?.84:(.50+.35*rock+.31*shoreW))*(1-ramp(1.7,2.9,slope));
       if(region==='yellowstone'&&world.yellowstone?.survey){
         const v=world.yellowstone.survey.landmarks;
-        if(['prismatic','excelsior','sapphire','morning','faithful','castle','hill'].some(k=>v[k]&&Math.hypot(x-v[k][0],z-v[k][1])<(k==='prismatic'?150:k==='excelsior'?66:50)))visible=0;
+        // The low thermal plain is silica, even where the regional land
+        // cover map classifies it as bare rock. Share the mask with bedAt.
+        visible*=world.yellowstone.midwayCover?.(x,z)??1;
+        if(['sapphire','morning','faithful','castle','hill'].some(k=>v[k]&&Math.hypot(x-v[k][0],z-v[k][1])<50))visible=0;
       }
       if(land===9&&!armor)visible*=.62;
       // The fixed surveyed surface supplies the regional color below this local relief.
