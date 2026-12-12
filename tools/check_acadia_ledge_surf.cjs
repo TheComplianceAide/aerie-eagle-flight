@@ -25,7 +25,7 @@ async function check(){
   assert.ok(mat.vertexShader.includes('wavePoint.z+=')&&!mat.vertexShader.includes('vec4( position, 1.0 )'));
   assert.ok(mat.fragmentShader.includes('float localFoam=')&&mat.fragmentShader.includes('geometric.xz/geometric.y'));
   const tris=[];
-  for(const [x,z] of [[4012,-3850],[-474,9213]]){
+  for(const [x,z] of [[4012,-3850],[-474,9213],[600,-834]]){
     surf.update(1,{x,y:2,z});const current=water.geometry;assert.notEqual(current,original);
     const pos=current.attributes.position,ind=current.index.array,edges=new Map();let projectedArea=0;
     for(let i=0;i<ind.length;i+=3){
@@ -39,6 +39,32 @@ async function check(){
     assert.ok(Math.abs(projectedArea-38400**2)<1.);
     assert.equal([...edges.values()].filter(n=>n===1).length,256);
     assert.ok([...edges.values()].every(n=>n===1||n===2));
+    if(x===600){
+      assert.equal(scene.children.filter(o=>o.isPoints&&o.visible).length,0);
+      assert.equal(mat.uniforms.coveGain.value,1);
+      assert.equal(pos.count,65**2+229*221);
+      const samples=[];
+      for(let i=0;i<64;i++){
+        const t=i/6,h=surf.seaSurface(x,-770,t);
+        samples.push(h);
+        assert.ok(Math.abs(h)<=1.47);
+        for(const dx of [-.0001,.0001])assert.ok(Math.abs(surf.seaSurface(x+dx,-770,t)-h)<.0001);
+        assert.equal(surf.seaSurface(372,-770,t),0);
+        const a=surf.seaSurface(x,-768,t),b=surf.seaSurface(x+2,-770,t);
+        assert.ok(Math.abs(surf.seaSurface(x+1,-769,t)-(a+b)/2)<1e-6);
+      }
+      assert.ok(Math.max(...samples)-Math.min(...samples)>1);
+      for(const y of [535,720,900,720,535,0]){
+        surf.update(0,{x,y,z});
+        const gain=y>=720?0:y===535?.5:1;
+        assert.equal(mat.uniforms.coveGain.value,gain);
+        assert.ok(Math.abs(surf.seaSurface(x,-770,0)-samples[0]*gain)<1e-6);
+        assert.equal(water.geometry===original,y===900);
+      }
+      surf.update(0,{x,y:1200,z});
+      tris.push(ind.length/3);
+      continue;
+    }
     assert.equal(scene.children.filter(o=>o.isPoints&&o.visible).length,1);
     assert.ok(scene.children.find(o=>o.isPoints&&o.visible).geometry.attributes.position.count>80);
     assert.equal(window.makeAcadiaLedgeSurf.bedWeight(x,z),1);

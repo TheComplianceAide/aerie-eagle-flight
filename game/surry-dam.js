@@ -85,8 +85,40 @@
       geometry.setIndex(indices);geometry.computeVertexNormals();
       scene.add(new THREE.Mesh(geometry,mat));
     }
+    // Both strips share a station coordinate so a moving shadow crosses
+    // the gravel and asphalt without a seam. Heights follow the W-beam below.
+    function finishCrest(mat,paved){
+      mat.customProgramCacheKey=()=>paved?'surry-deck':'surry-verge';
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.roadSun=terrain.uniforms.sun;
+        shader.uniforms.roadAxis=terrain.uniforms.damAxis;
+        shader.uniforms.roadOrigin=terrain.uniforms.damOrigin;
+        shader.vertexShader='varying vec2 deckPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+          deckPoint=position.xz;`);
+        shader.fragmentShader='varying vec2 deckPoint;uniform vec3 roadSun;uniform vec2 roadAxis,roadOrigin;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          vec2 p=deckPoint-roadOrigin;
+          vec2 crossAxis=vec2(-roadAxis.y,roadAxis.x);
+          float s=dot(p,roadAxis),r=dot(p,crossAxis);
+          float penumbra=.025+.65*fwidth(r);
+          float lightAcross=dot(roadSun.xz,crossAxis)/max(.06,roadSun.y);
+          float rail=abs(abs(r+.66*lightAcross)-3.55);
+          float width=.039+.16*abs(lightAcross);
+          float beam=(1.-smoothstep(width-penumbra,width+penumbra,rail))*width/(width+penumbra);
+          float contact=1.-smoothstep(.05,.35,abs(abs(r)-3.55));
+          float edgeWear=smoothstep(1.8,2.48,abs(r)+.047*sin(.87*s));
+          float traffic=1.-smoothstep(.08,.52,abs(abs(r+.06*cos(.18*s))-.86));
+          ${paved?`diffuseColor.rgb*=vec3(.54,.63,.71)*(1.+.71*edgeWear-.24*traffic);
+          float joint=abs(fract((s+.06*sin(r*6.))/13.4)*13.4-6.7);
+          diffuseColor.rgb*=.74+.26*smoothstep(.012,.052+fwidth(s),joint);`:
+          `diffuseColor.rgb*=vec3(.52,.49,.43)*(.62+.38*smoothstep(2.44,2.62,abs(r)));`}
+          diffuseColor.rgb*=1.-.31*contact;`).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+          reflectedLight.directDiffuse*=1.-.86*beam*smoothstep(.02,.13,roadSun.y);`);
+      };
+    }
+    const pavedDeck=roadMat.clone();
+    finishCrest(pavedDeck,true);finishCrest(shoulder,false);
     strip(0,length,-5.4,5.4,shoulder,crestDeck,3.8);
-    strip(0,length,-2.45,2.45,roadMat,(x,z)=>crestDeck(x,z)+.015,4.4);
+    strip(0,length,-2.45,2.45,pavedDeck,(x,z)=>crestDeck(x,z)+.015,4.4);
 
     const dummy=new THREE.Object3D();
     const gap=3.9,total=Math.ceil(length/gap);

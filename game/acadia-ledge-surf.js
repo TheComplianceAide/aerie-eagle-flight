@@ -1,5 +1,5 @@
-// Refine the existing reflective sea in two survey cells so crests can cross
-// the measured ledge. Each fan ends on the four unchanged offshore grid edges.
+// Refine the existing reflective sea along the surveyed coast so crests can cross
+// the ledges and Sand Beach. Each fan ends on unchanged offshore grid edges.
 (() => {
   const patches=[];
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
@@ -28,11 +28,25 @@
     if(at!==data.byteLength)throw Error('Incomplete wave sampling grid');
     patches.splice(0,patches.length,...loaded);
   };
+  // Sand Beach spans two adjacent offshore cells. The interior join
+  // is a single column of shared vertices. Keep the original boundary
+  // vertices on both sides of the seam when stitching back to open sea.
+  function beachGrid(){
+    const nx=228,nz=220,field=new Float32Array(4*(nx+1)*(nz+1));
+    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+      const k=4*(j*(nx+1)+i),x=2*i-268,z=2*j-264;
+      const edge=2*Math.min(i,nx-i,j,nz-j);
+      const radius=Math.hypot((x+42)/265,(z+32)/275);
+      field[k]=smooth(0,28,edge)*(1-smooth(.64,1,radius));
+      field[k+3]=1;
+    }
+    return {x:600,z:-834,width:456,depth:440,nx,nz,field,cove:true};
+  }
   function makeGrid(T,base,p){
     const {width,widthSegments:n}=base.parameters,step=width/n;
-    const col=Math.floor((p.x+width/2)/step),row=Math.floor((p.z+width/2)/step);
+    const col=Math.floor((p.x-(p.cove?p.width/2:0)+width/2)/step),row=Math.floor((p.z+width/2)/step);
     const cell=(col+row*n)*6,source=base.index.array;
-    const idx=Array.from(source.subarray(0,cell)).concat(Array.from(source.subarray(cell+6)));
+    const idx=Array.from(source.subarray(0,cell)).concat(Array.from(source.subarray(cell+(p.cove?12:6))));
     const pos=Array.from(base.attributes.position.array),norm=Array.from(base.attributes.normal.array);
     const uv=Array.from(base.attributes.uv.array),field=Array(base.attributes.position.count*4).fill(0);
     const anchor=pos.length/3,nx=p.nx,nz=p.nz;
@@ -42,12 +56,19 @@
       const x=west+p.width*i/nx,z=north+p.depth*j/nz;
       const at=(j*(nx+1)+i)*4;
       pos.push(x,-z,0);norm.push(0,0,1);uv.push(.5+x/width,.5-z/width);
-      field.push(p.field[at],p.field[at+1],p.field[at+2],0);
+      field.push(p.field[at],p.field[at+1],p.field[at+2],p.field[at+3]);
       if(i<nx&&j<nz){const a=coord(i,j),b=a+nx+1;idx.push(a,b,a+1,b,b+1,a+1);}
     }
     const a=col+row*(n+1),b=a+n+1,c=b+1,d=a+1;
     // Clockwise perimeter in map coordinates. Winding viewed from the air is opposite.
-    const edges=[
+    const half=nx/2;
+    const rim=(x,z,dx,dz,count)=>Array.from({length:count+1},(_,i)=>coord(x+i*dx,z+i*dz));
+    const edges=p.cove?[
+      [a,d,rim(0,0,1,0,half)],[d,d+1,rim(half,0,1,0,half)],
+      [d+1,c+1,rim(nx,0,0,1,nz)],
+      [c+1,c,rim(nx,nz,-1,0,half)],[c,b,rim(half,nz,-1,0,half)],
+      [b,a,rim(0,nz,0,-1,nz)]
+    ]:[
       [a,d,Array.from({length:nx+1},(_,i)=>coord(i,0))],
       [d,c,Array.from({length:nz+1},(_,j)=>coord(nx,j))],
       [c,b,Array.from({length:nx+1},(_,i)=>coord(nx-i,nz))],
@@ -70,15 +91,36 @@
     }
     float ledgeSet(vec2 p,float t){return .71+.18*sin(.178*t+dot(p,vec2(.011,-.016)))+.10*cos(.296*t+dot(p,vec2(.024,.008)));}
   `;
+  // Travel time in seconds from the mouth of the cove. As the
+  // water shallows, the fronts shorten and bend around Great Head.
+  const shoaling=`
+    vec3 sandSwell(vec2 pos,float seconds){
+      float x=pos.x-640.,z=pos.y+790.,shelf=min(0.,z);
+      float delay=-.124*z+.00037*shelf*shelf+.00013*x*x-.026*x;
+      float train=6.2831853*((seconds-delay)/7.6+.72);
+      float crossing=.146*z-.071*x+1.06*seconds+.59*sin(.064*x+.019*z);
+      float fold=train+.43*sin(crossing)+.26*sin(.104*x+.087*z+.63*seconds);
+      float setSize=.65+.23*cos(crossing-.3)+.12*sin(.035*x+.068*z+.38*seconds);
+      return vec3(fold,crossing,setSize);
+    }
+    float sandHeight(vec3 wave){
+      float f=wave.x;
+      return wave.z*(.91*cos(f)+.31*cos(2.*f+.28)+.13*cos(3.*f+.52))+.12*cos(wave.y);
+    }
+  `;
   function modifyWater(water){
     const m=water.material;
     m.defaultAttributeValues.surfGrid=[0,0,0,0];
+    m.uniforms.coveGain={value:0};
     m.uniforms.ledgeActive={value:0};
-    m.vertexShader='attribute vec4 surfGrid; varying vec3 ledgeSea;\n'+waves+m.vertexShader
+    m.vertexShader='uniform float coveGain; attribute vec4 surfGrid; varying vec3 ledgeSea;\n'+waves+shoaling+m.vertexShader
       .replace('mirrorCoord = modelMatrix * vec4( position, 1.0 );',`
         vec3 wavePoint=position;
         ledgeSea=vec3(0.);
-        if(surfGrid.x>.0001){
+        if(surfGrid.w>.5){
+          vec3 wave=sandSwell(vec2(position.x,-position.y),time/.65);
+          if(surfGrid.x>=.0001)wavePoint.z+=sandHeight(wave)*surfGrid.x*coveGain;
+        }else if(surfGrid.x>.0001){
           vec2 p=vec2(position.x,-position.y);
           float bank=surfGrid.y,depth=surfGrid.z,t=time/.65;
           float phase=ledgePhase(p,bank,t),setSize=ledgeSet(p,t);
@@ -91,7 +133,7 @@
         }
         mirrorCoord = modelMatrix * vec4( wavePoint, 1.0 );`)
       .replace('modelViewMatrix * vec4( position, 1.0 )','modelViewMatrix * vec4( wavePoint, 1.0 )');
-    m.fragmentShader='uniform float ledgeActive; varying vec3 ledgeSea;\n'+m.fragmentShader
+    m.fragmentShader='uniform float ledgeActive; varying vec3 ledgeSea;\n'+shoaling+m.fragmentShader
       .replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         if(ledgeActive>.5){
           vec3 geometric=cross(dFdx(worldPosition.xyz),dFdy(worldPosition.xyz));
@@ -111,11 +153,8 @@
         if(cove>.001){
           float seconds=time/.65,x=covePos.x,z=covePos.y;
           float shelf=min(0.,z);
-          float delay=-.124*z+.00037*shelf*shelf+.00013*x*x-.026*x;
-          float train=6.2831853*((seconds-delay)/7.6+.72);
-          float crossing=.146*z-.071*x+1.06*seconds+.59*sin(.064*x+.019*z);
-          float fold=train+.43*sin(crossing)+.26*sin(.104*x+.087*z+.63*seconds);
-          float setSize=.65+.23*cos(crossing-.3)+.12*sin(.035*x+.068*z+.38*seconds);
+          vec3 swellAt=sandSwell(p,seconds);
+          float fold=swellAt.x,crossing=swellAt.y,setSize=swellAt.z;
           vec2 waveVector=vec2(.0215-.000215*x,.1025-.00061*shelf);
           slope+=cove*(waveVector*sin(fold)*(.81+.47*cos(fold))*setSize+
                        vec2(-.022,.046)*sin(crossing));
@@ -148,7 +187,21 @@
           float spindrift=smoothstep(.33,.91,cos(broken-.56-.61*chop.x))*
                            smoothstep(.29,.69,web)*(.12+.55*breaking);
           white+=nearFace*(cascade*(.29+.62*web)+spindrift);
-          coveSurf=cove*vec3(white,face*(.58+.65*film),undercut);
+          // The curl top fragments before the foam slides down its
+          // forward face. Older rafts turn in the eddies behind it.
+          vec2 along=vec2(x+.17*z,z-.17*x);
+          float pulse=sin(.074*along.x+.017*z+.37*seconds+1.2*sin(.032*x-.21*seconds));
+          float reach=smoothstep(.23,.9,setSize+.26*pulse+.31*chop.x);
+          float peel=fold+.46*pulse+.54*sin(.121*x+.42*seconds)+1.68*chop.y;
+          float sheet=smoothstep(.51,.98,cos(peel+.32+.87*eddy.x));
+          float flood=smoothstep(-.31,.93,cos(peel-1.03))*(1.-.67*sheet);
+          float fizz=smoothstep(.18,.71,.69*froth+.31*web+.67*eddy.y);
+          float tendrils=flood*reach*(.21+.93*fizz);
+          float tip=sheet*(.42+.75*fizz)*(.18+.82*reach);
+          float waterfall=tip+tendrils+.36*white*reach;
+          float crestLight=smoothstep(.31,1.,cos(fold+.86))*setSize;
+          float groove=smoothstep(.23,.99,cos(fold+1.85))*(.56+.37*reach);
+          coveSurf=cove*vec3(waterfall,crestLight*(.91+.63*film),max(groove,undercut*.83));
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
       .replace('float surfLine=outerBar*','float surfLine=outerBar*(1.-.92*cove)*')
@@ -156,8 +209,8 @@
       // the landscape and shore passes have adjusted the water's radiance.
       .replace('#include <colorspace_fragment>',`
         gl_FragColor.rgb*=1.-.69*coveSurf.z;
-        gl_FragColor.rgb+=vec3(.002,.168,.151)*coveSurf.y;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.56,.73,.79),min(.90,coveSurf.x));
+        gl_FragColor.rgb+=vec3(.001,.225,.184)*coveSurf.y;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.57,.77,.86),min(.94,coveSurf.x));
         #include <colorspace_fragment>`)
       .replace(/float white=oceanSurf[^;]+;/,`$&
         if(ledgeSea.x>.001){
@@ -178,6 +231,14 @@
     function h(ii,jj){
       const k=4*(jj*(p.nx+1)+ii),strength=p.field[k];if(strength<.0001)return 0;
       const px=west+ii*p.width/p.nx,pz=north+jj*p.depth/p.nz,bank=p.field[k+1];
+      if(p.cove){
+        const x=px-640,z=pz+790,shelf=Math.min(0,z);
+        const delay=-.124*z+.00037*shelf*shelf+.00013*x*x-.026*x;
+        const crossing=.146*z-.071*x+1.06*t+.59*Math.sin(.064*x+.019*z);
+        const f=2*Math.PI*((t-delay)/7.6+.72)+.43*Math.sin(crossing)+.26*Math.sin(.104*x+.087*z+.63*t);
+        const size=.65+.23*Math.cos(crossing-.3)+.12*Math.sin(.035*x+.068*z+.38*t);
+        return strength*(size*(.91*Math.cos(f)+.31*Math.cos(2*f+.28)+.13*Math.cos(3*f+.52))+.12*Math.cos(crossing));
+      }
       const phase=.036*(.69*px+.72*pz)+.22*clamp(bank,-5,80)+.47*Math.sin(.066*px-.052*pz)+.91*t;
       const set=.71+.18*Math.sin(.178*t+.011*px-.016*pz)+.10*Math.cos(.296*t+.024*px+.008*pz);
       const c=Math.sin(phase),crest=(.34+.27*(1-smooth(4,30,bank)))*set*(c+.26*(c*c-.5));
@@ -236,24 +297,34 @@
   }
   window.makeAcadiaLedgeSurf=function(T,scene,water,ground){
     const base=water.geometry,grids=[],spray=[];
-    let active=-1;
+    // The coarse mesh is unchanged outside the visible cove.
+    const regions=patches.slice();
+    if(base.parameters?.width===38400&&base.parameters.widthSegments===64)regions.push(beachGrid());
+    let active=-1,coveGain=0;
     return {
-      lightWater(){modifyWater(water);water.material.uniforms.ledgeActive.value=active<0?0:1;},
+      lightWater(){
+        modifyWater(water);
+        water.material.uniforms.ledgeActive.value=active<0?0:1;
+        water.material.uniforms.coveGain.value=coveGain;
+      },
       seaSurface(x,z,t){
-        const p=patches[active];
+        const p=regions[active];
         if(!p||Math.abs(x-p.x)>p.width/2||Math.abs(z-p.z)>p.depth/2)return water.position.y;
-        return water.position.y+seaSurface(p,x,z,t);
+        return water.position.y+seaSurface(p,x,z,t)*(p.cove?coveGain:1);
       },
       update(t,player){
-        const distances=patches.map(p=>Math.hypot(player.x-p.x,player.z-p.z,player.y||0));
+        const distances=regions.map(p=>Math.hypot(player.x-p.x,player.z-p.z,player.y||0));
         const next=distances.findIndex((d,i)=>d<(i===active?850:740));
         if(next!==active){
           if(active>=0&&spray[active])spray[active].visible=false;
-          if(next>=0&&!grids[next])grids[next]=makeGrid(T,base,patches[next]);
+          if(next>=0&&!grids[next])grids[next]=makeGrid(T,base,regions[next]);
           water.geometry=next<0?base:grids[next];active=next;
           if(water.material.uniforms.ledgeActive)water.material.uniforms.ledgeActive.value=active<0?0:1;
         }
-        if(active>=0&&distances[active]<245&&!spray[active])spray[active]=throwSpray(T,scene,patches[active],ground);
+        // Reach still water before either mesh switch, including on the way in.
+        coveGain=regions[active]?.cove?1-smooth(355,715,distances[active]):0;
+        if(water.material.uniforms.coveGain)water.material.uniforms.coveGain.value=coveGain;
+        if(active>=0&&!regions[active].cove&&distances[active]<245&&!spray[active])spray[active]=throwSpray(T,scene,patches[active],ground);
         if(active>=0&&spray[active]){
           spray[active].visible=distances[active]<245;
           spray[active].material.uniforms.seconds.value=t;

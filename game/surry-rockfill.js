@@ -16,13 +16,16 @@ async function installSurryRockfill(T,scene,world) {
     }
     float fillWeight(vec2 s,float d){
       vec2 border=min(s-vec2(260.,-64.),vec2(548.,65.)-s);
-      return fillGain*smoothstep(0.,8.,min(border.x,border.y))*(1.-smoothstep(100.,230.,d));
+      return fillGain*smoothstep(0.,8.,min(border.x,border.y))*(1.-smoothstep(170.,320.,d));
     }
     vec3 fillHorizon(vec2 s){
       return texture2D(fillMap,((s-vec2(260.,-64.))*4.+.5)/vec2(1153.,1031.)).rgb;
     }
     vec3 fillScan(vec2 uv,float x){
-      return texture2D(fillMap,(vec2(x,518.)+.5+fract(uv)*511.)/vec2(1153.,1031.)).rgb;
+      // Derivatives before wrapping prevent a blurry joint at each repeat.
+      vec2 atlasSize=vec2(1153.,1031.),scale=511./atlasSize;
+      return textureGrad(fillMap,(vec2(x,518.)+.5)/atlasSize+fract(uv)*scale,
+        dFdx(uv)*scale,dFdy(uv)*scale).rgb;
     }`;
   function edgeAttributes(g){
     const pos=g.attributes.position,norm=g.attributes.normal,corner=new Map(),edges=new Map();
@@ -81,20 +84,27 @@ async function installSurryRockfill(T,scene,world) {
         vec3 alongW=vec3(damAxis.x,0.,damAxis.y);
         vec3 crossW=normalize(cross(alongW,normal));
         vec3 grainN=normalize(normal-alongW*slope.x-crossW*slope.y);
-        float strength=clamp((.38+max(0.,dot(grainN,sun)))/(.38+max(0.,dot(normal,sun))),.56,1.55);
-        float interstice=smoothstep(.17,.68,recessed.r);
-        vec3 skyFill=ambient*(.49+.51*cover.r);
-        vec3 sunFill=direct*(.17+.83*cover.g)*strength;
+        float strength=clamp((.21+max(0.,dot(grainN,sun)))/(.21+max(0.,dot(normal,sun))),.36,1.92);
+        float interstice=smoothstep(.24,.69,recessed.r);
+        vec3 skyFill=ambient*(.26+.74*cover.r);
+        vec3 sunFill=direct*(.08+.92*cover.g)*strength;
         vec3 colored=aggregateNew*vec3(.99,.992,1.)*(1.-.21*damp);
-        vec3 exposed=pow(colored,vec3(2.2))*(skyFill+sunFill)*(.78+.25*interstice)*(1.+.22*relief);
+        vec3 exposed=pow(colored,vec3(2.2))*(skyFill+sunFill)*(.39+.81*interstice)*(1.+.22*relief);
         field=mix(field,exposed,useFill);
       }
+      // Follow the diagonal runs of different stone sizes down the embankment.
+      // Keep the broad seams as individual stones disappear into the mip chain.
+      float course=along+.38*across+2.5*sin(.089*along+.05*across);
+      float blend=.5+.27*cos(.47*course)+.23*sin(.19*course+.42*across);
+      vec3 drift=mix(vec3(.54,.65,.78),vec3(1.05,.89,.69),blend);
+      float wetStone=1.-smoothstep(.19,2.65,wp.y-shoreLevel+.32*sin(course*.74));
+      field*=mix(vec3(1.),drift*(1.-.47*wetStone),fillGain);
       c=mix(c,field,armor*.98);`);
     material.needsUpdate=true;
   }
   for(const material of blocks){
     const original=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>oldKey+'-surry-rockfill-v1';
+    material.customProgramCacheKey=()=>oldKey+'-surry-rockfill-v2';
     material.onBeforeCompile=function(shader,r){
       original.call(this,shader,r);Object.assign(shader.uniforms,uniforms);
       const vary='varying vec3 fillPoint,fillSmooth,fillDist;varying float fillCrown,fillChip;';
@@ -115,6 +125,13 @@ async function installSurryRockfill(T,scene,world) {
           vec2 atlas=(vec2(514.,518.)+chip*128.+2.+124.*uv)/vec2(1153.,1031.);
           vec3 mineral=texture2D(fillMap,atlas).rgb;
           diffuseColor.rgb=mix(diffuseColor.rgb,pow(mineral,vec3(2.2))*vec3(1.15,1.12,1.09),localAmount*.82);
+          // Weathering follows the quarry face, independent of camera direction.
+          float iron=smoothstep(.28,.83,fract(fillChip*.618034));
+          vec3 granite=mix(vec3(.59,.69,.84),vec3(1.13,.87,.60),iron);
+          float band=dot(fillPoint,vec3(.87,2.53,.61))+fillChip;
+          float vein=1.-smoothstep(.04,.29+fwidth(band),abs(sin(band+.49*mineral.g)));
+          float lightBand=vein*(1.-smoothstep(.21,1.3,fwidth(band)));
+          diffuseColor.rgb*=mix(vec3(1.),granite*(.77+.52*lightBand),localAmount);
           visibility=fillHorizon(location);
         }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         if(localAmount>.002){
@@ -126,8 +143,8 @@ async function installSurryRockfill(T,scene,world) {
         }`).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
         if(localAmount>.002){
           float nearGround=mix(visibility.r,visibility.b,fillCrown);
-          reflectedLight.indirectDiffuse*=mix(1.,.56+.44*nearGround,localAmount);
-          reflectedLight.directDiffuse*=mix(1.,.31+.69*mix(visibility.g,visibility.b,fillCrown),localAmount);
+          reflectedLight.indirectDiffuse*=mix(1.,(.21+.79*nearGround)*(.38+.76*fillCrown),localAmount);
+          reflectedLight.directDiffuse*=mix(1.,(.09+.91*mix(visibility.g,visibility.b,fillCrown))*(.37+.83*fillCrown),localAmount);
         }`);
     };
     material.needsUpdate=true;
