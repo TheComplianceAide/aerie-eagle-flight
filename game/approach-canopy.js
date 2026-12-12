@@ -11,11 +11,14 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const mat=new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},uniforms:baseUniforms,
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
-      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
+      attribute vec3 organ,sprayRoll;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;
       void main(){
         float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
         vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
+        // Scale transverse tilt and camber by radius, preserving the
+        // centreline, even on a tall, narrow spruce above a steep bank.
+        p.y+=sprayRoll.y*(treeBody.x-treeBody.y);
         p.y+=dot(p.xz-treeAnchor.xz,groundGrade);
         float dist=distance(cameraPosition,treeAnchor.xyz);
         float fade=1.-smoothstep(plantReach*.72,plantReach,dist);
@@ -29,7 +32,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         float t=plantClock-dot(treeAnchor.xz,canopyDownwind)*.029+treeAnchor.w;
         float sway=(.17+.46*flow.x)*sin(1.75*t+position.y*2.)+.48*flow.x;
         p.xz+=canopyDownwind*organ.z*min(treeBody.y,14.)*sway*max(.07,position.y);
-        vec2 n=rot*normal.xz;leafNormal=normalize(vec3(n.x,normal.y*min(1.7,treeBody.x/max(.15,treeBody.y)),n.y)+vec3(0.,.0001,0.));
+        float aspect=treeBody.x/max(.15,treeBody.y);
+        vec2 n=rot*(normal.xz+(aspect-1.)*sprayRoll.xz);
+        leafNormal=normalize(vec3(n.x,normal.y*min(1.7,aspect),n.y)+vec3(0.,.0001,0.));
         plantInfo=vec4(organ.x,organ.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
         shoot=vec2(position.y,length(position.xz));
         plantWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -115,7 +120,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light+=beam*vec3(.45,.43,.21)*openTip*tip*(.24+.76*sunSide+.48*back);
           float vein=clamp(.61+1.17*y-.57*fork*edge+.25*tip,.39,1.35);
           light*=mix(1.,vein,frond);
-          albedo*=vec3(.89,1.02,.94);
+          // The crown sees skylight through the upper whorls and only
+          // diffuse ground reflection on the lower, hanging shoots.
+          float tierLight=.24+.43*tip+.33*openTip;
+          vec3 needleBase=mix(vec3(.58,.82,.76),vec3(1.,1.13,.83),tierLight);
+          albedo=mix(albedo,vec3(dot(albedo,vec3(.23,.62,.15)))*needleBase,.71);
+          light+=landscapeSky*(.27+.62*tierLight);
         }else if(id==12.){
           // The underside of a wooden limb sees the ground. Preserve
           // the photographed ridges while shading bark inside the crown.

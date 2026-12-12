@@ -409,3 +409,41 @@ test('fir and pine fan centres follow the bent limb through to the bud',()=>{
     g.dispose();
   }
 });
+
+test('spray tilt follows the crown radius while twig ends follow the measured height',()=>{
+  require('../game/approach-botany.js');
+  for(const form of ['pine','fir','broad','shrub','fern','sedge','stone']){
+    for(let variant=0;variant<3;variant++){
+      const g=makeApproachSpecimen(T,form,variant,true);
+      const {position,normal,organ,sprayRoll}=g.attributes;
+      assert.equal(sprayRoll.count,position.count);
+      const woody=['pine','fir','broad','shrub'].includes(form);
+      const radius=form==='fir'||form==='pine'?1.5:4,height=15;
+      const y=i=>height*position.getY(i)+(radius-height)*sprayRoll.getY(i);
+      let fans=0;
+      for(let i=0;i<position.count;){
+        if(!woody||organ.getX(i)===12){
+          assert.deepEqual(new T.Vector3().fromBufferAttribute(sprayRoll,i).toArray(),[0,0,0]);
+          i++;
+          continue;
+        }
+        for(const k of [i+1,i+7])assert.ok(Math.abs(y(k)-position.getY(k)*height)<.00001);
+        for(let k=i;k<i+9;k+=3){
+          const width=radius*Math.hypot(position.getX(k+2)-position.getX(k),position.getZ(k+2)-position.getZ(k));
+          const rise=radius*(position.getY(k+2)-position.getY(k));
+          assert.ok(Math.abs(y(k+2)-y(k)-rise)<.00001);
+          assert.ok(Math.abs(rise)<width*1.32);
+        }
+        for(let j=i;j<i+9;j++){
+          const ratio=radius/height;
+          const n=new T.Vector3(normal.getX(j)+(ratio-1)*sprayRoll.getX(j),
+            normal.getY(j)*ratio,normal.getZ(j)+(ratio-1)*sprayRoll.getZ(j));
+          assert.ok(Number.isFinite(n.length())&&n.length()>.00001&&n.y>=0);
+        }
+        i+=9;fans++;
+      }
+      assert.equal(fans>0,woody);
+      g.dispose();
+    }
+  }
+});

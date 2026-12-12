@@ -576,6 +576,19 @@ window.aerieWoodland=(()=>{
           vec3 scattered=branchLight*canopyShade/(1.+1.38*sumLeaf);
           scattered+=landscapeSky*vec3(.005,.013,.016)*upperLobe*(1.-leafBeamFraction);
           branchLight=mix(branchLight,scattered,${world.region==='dixville'?'.43':'.83'});
+          // The three primary forks face different patches of sky. Carry
+          // their orientation into the distant canopy instead of shading
+          // the entire crown like one sphere. Reuse the filtered fork mask.
+          if(bough>0.){
+            vec3 forkN=normalize(side+.11*resolved*tuftNormal+vec3(.001,.09,.001));
+            float openFork=smoothstep(-.38,.86,dot(forkN,sunInCrown));
+            float shoulder=smoothstep(-.35,.94,forkN.y);
+            float daylight=clamp(openFork*openSun*(.40+.60*aperture),0.,1.);
+            vec3 tier=mix(vec3(.36,.52,.65),vec3(1.43,1.26,.94),daylight);
+            tier*=.52+.48*shoulder+.36*loose;
+            branchLight*=mix(vec3(1.),tier,.73*bough);
+            branchLight+=beam*albedo*.069*daylight*loose*shoulder*bough;
+          }
           color=mix(color,branchLight,aerial*.90);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}

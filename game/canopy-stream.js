@@ -349,6 +349,24 @@
     varying vec4 lighting;
     ${shadowGLSL}
     void main(){
+      #if defined(REGIONAL_NEEDLES) || defined(REGIONAL_BROADLEAF)
+      // Resolve clusters of shoots in metres, before bending the branch.
+      // Keep the relief stable through yaw, gusts and changes of model detail.
+      vec3 limb=localMetres;
+      float spread=length(limb.xz);
+      #ifdef REGIONAL_NEEDLES
+      // Whorls droop towards the tips, then turn up into the light.
+      vec3 axes=vec3(1.73,3.58,1.61);
+      limb.y+=.31*spread-.12*sin(4.1*spread);
+      #else
+      vec3 axes=vec3(1.87,1.62,1.77);
+      limb.y-=.43*spread;
+      #endif
+      vec3 spray=limb*axes+lighting.z*vec3(7.4,5.3,8.1);
+      spray.xz+=vec2(.27,-.35)*spray.y;
+      vec3 footprint=fwidth(spray);
+      float resolved=1.-smoothstep(.21,.85,max(max(footprint.x,footprint.z),footprint.y));
+      #endif
       if((foliage.a<.998||fadeLow>.0)&&(COVERAGE_VALUE>=foliage.a||COVERAGE_VALUE<fadeLow))discard;
       vec4 albedo=sampleCanopyColor();
       #ifdef LOCAL_LEAF_SPRAY
@@ -397,13 +415,29 @@
       #ifdef MENDENHALL_SITKA
       if(abs(barkUV.z-4.)<.1)c=albedo.rgb*vec3(1.50,1.08,.70);
       #endif
-      #ifdef REGIONAL_NEEDLES
-      // A spray carries needles on both faces. Use the outward, upward lobe
-      // of the bough instead of flipping the whole card as the eye passes it.
+      #if defined(REGIONAL_NEEDLES) || defined(REGIONAL_BROADLEAF)
+      float opening=.5,tip=.5,blades=.5;
       if(barkUV.w>.5){
-        vec3 lobe=normalize(vec3(canopyLocal.x,.085+.09*lighting.x,canopyLocal.z));
-        vec3 axis=n*dot(n,lobe);
-        n=normalize(lobe+.66*axis);
+        // Two offset layers overlap. The closest shoot controls the
+        // normal, while diffuse light reaches both outer shoulders.
+        vec3 a=fract(spray)-.5,b=fract(spray+vec3(.47,.51,.42))-.5;
+        float da=dot(a,a),db=dot(b,b);
+        vec3 local=mix(a,b,smoothstep(-.083,.083,da-db));
+        float field=smoothstep(.045,.29,min(da,db));
+        // Follow the rachis of each scanned fan. The atlas occupies
+        // eight cells across and has a padding band at either end.
+        vec2 fan=clamp((fract(8.*barkUV.xy)-.0664)/.8672,0.,1.);
+        float vane=abs(fan.y*2.-1.);
+        float tooth=sin(37.*fan.x-8.*vane+1.2*sin(13.*spray.y));
+        float fine=1.-smoothstep(.055,.26,length(footprint));
+        blades=.5+fine*.5*tooth;
+        opening=mix(.5,field,resolved);
+        tip=mix(.5,clamp(.20+1.04*local.y+.23*field+.36*fan.x+.18*vane,0.,1.),resolved);
+        vec3 outward=normalize(vec3(canopyLocal.x,.045+.15*lighting.x,canopyLocal.z));
+        vec3 lobe=normalize(outward+local*vec3(1.53,2.65,1.53)*resolved+vec3(.001));
+        // A two-sided shoot has one outward lobe even as the viewer
+        // passes beneath it. Avoid flipping an entire spray in a bank.
+        n=normalize(lobe+1.18*n*dot(n,lobe));
       }
       #endif
       float lit=regionalCanopySun(wp+n*.05,.00034)*mix(.12,1.,lighting.w);
@@ -488,6 +522,35 @@
         transmitted*=.54*exposure;
         #endif
         crown=pigment*(ambient+direct+transmitted);
+        #if defined(REGIONAL_NEEDLES) || defined(REGIONAL_BROADLEAF)
+        // Light the upper shoots over the cooler core. A soft grazing
+        // glint reveals the waxed tips on the shaded side of the crown.
+        float gaps=clamp(.68*tip+.32*opening,0.,1.);
+        float outside=smoothstep(.22,1.,.51*lighting.x+.66*lighting.y);
+        float exposureToSky=.17+.83*outside;
+        float face=smoothstep(-.47,.85,cosine);
+        float reliefWeight=(1.-smoothstep(72.,238.,dist));
+        float air=directSun*(.24+.65*edgeSun);
+        vec3 cool=vec3(.36,.44,.52),warm=vec3(.89,.95,.74);
+        #ifdef REGIONAL_NEEDLES
+        float green=clamp(.42+.75*(c.g-c.r),.33,.84);
+        vec3 live=mix(vec3(.56,.85,.84),vec3(.92,1.13,.63),green*tip);
+        vec3 wax=vec3(.022,.039,.055)*pow(max(0.,dot(reflect(-toEye,n),vec3(0.,1.,0.))),3.);
+        vec3 branch=mix(pigment,value*live,.46);
+        vec3 scatter=vec3(.29,.34,.12)*air*tip*exposureToSky;
+        #else
+        vec3 branch=pigment;
+        vec3 wax=vec3(.064,.085,.073)*rim;
+        vec3 scatter=vec3(.54,.36,.13)*air*tip*exposureToSky;
+        #endif
+        vec3 diffuseSky=mix(cool,warm,gaps)*(.42+.63*exposureToSky)*(.68+.47*sky);
+        vec3 shaft=air*sunlight*(.26+1.19*face)*(.38+.76*gaps);
+        vec3 colour=branch*(diffuseSky+shaft+scatter)+wax*outside*tip;
+        colour*=clamp(.46+.78*gaps+.33*blades,.49,1.56);
+        // Keep highlights on the buds below the glint on open water.
+        colour/=1.+1.6*max(0.,dot(colour,vec3(.24,.61,.15))-.28);
+        crown=mix(crown,colour,.78*reliefWeight);
+        #endif
         #ifdef LOCAL_LEAF_SPRAY
         vec3 blush=mix(vec3(.83,.90,.98),vec3(1.12,1.07,.98),edgeSun*shell);
         crown*=blush*(.90+.22*shell);

@@ -1,12 +1,13 @@
 // Branches are solid wood. Leaf and needle sprays bend across two planes, so a
 // banking camera sees into a crown and the individual clusters occlude each other.
 window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false){
-  const positions=[],uvs=[],normals=[],surface=[],indices=[];
+  const rolls=[],positions=[],uvs=[],normals=[],surface=[],indices=[];
   let seed=(variant+11)*5171+form.charCodeAt(0)*67;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const vec=(x,y,z)=>new T.Vector3(x,y,z);
   const tau=Math.PI*2;
-  function vertex(p,n,u,v,tile,shade,flex){
+  function vertex(p,n,u,v,tile,shade,flex,dy=0,dx=0,dz=0){
+    rolls.push(dx,dy,dz);
     const i=positions.length/3;positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);
     uvs.push(u,v);surface.push(tile,shade,flex);return i;
   }
@@ -20,6 +21,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     }
     for(let k=0;k<sides;k++){const q=start+k;indices.push(q,q+sides+1,q+1,q+1,q+sides+1,q+sides+2);}
   }
+  const woody=form==='fir'||form==='pine'||form==='broad'||form==='shrub';
   function spray(base,tip,side,width,camber,tile,shade,bend){
     const along=tip.clone().sub(base),across=side.clone().normalize();
     const normal=along.clone().cross(across).normalize();
@@ -32,7 +34,21 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
         const x=col-1,p=mid.clone().addScaledVector(across,x*width);
         p.y-=Math.abs(x)*camber*(.32+.32*t);
         const n=normal.clone().addScaledVector(across,.29*x).normalize();
-        vertex(p,n,col*.5,t,tile,shade*(.86+.14*t),bend*(.45+.55*t));
+        const light=shade*(.86+.14*t),flex=bend*(.45+.55*t);
+        if(!woody){vertex(p,n,col*.5,t,tile,light,flex);continue;}
+        // Only the stem and its connecting twig span a fraction of full
+        // tree height. The fan rolls about that twig in crown-radius units.
+        // Store the normal as a sum of unrolled and rolled contributions,
+        // so each instance can correct its own slope without a new mesh.
+        const axis=base.y+t*along.y;
+        const tangent=along.clone(),lateral=across.clone();
+        tangent.y+=camber*(Math.PI*Math.cos(Math.PI*t)-.32*Math.abs(x));
+        lateral.y-=x*camber*(.32+.32*t)/width;
+        const flat=along.clone().cross(vec(across.x,0,across.z));
+        const bent=tangent.cross(lateral);
+        const scale=(bent.y<0?-1:1)/Math.max(.00001,bent.length());
+        flat.multiplyScalar(scale);bent.multiplyScalar(scale);
+        vertex(p,bent,col*.5,t,tile,light,flex,p.y-axis,bent.x-flat.x,bent.z-flat.z);
       }
     }
     for(let y=0;y<2;y++)for(let x=0;x<2;x++){const j=start+3*y+x;indices.push(j,j+3,j+1,j+1,j+3,j+4);}
@@ -147,6 +163,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
   else if(form==='stone'||form==='sandstone')stone();
   else if(['meadow','drymeadow','reeds','heathbed'].includes(form))sward();else groundPlant();
   const g=new T.InstancedBufferGeometry();
+  g.setAttribute('sprayRoll',new T.Float32BufferAttribute(rolls,3));
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('organ',new T.Float32BufferAttribute(surface,3));g.setIndex(indices);
   return g;
