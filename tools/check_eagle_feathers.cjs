@@ -25,10 +25,16 @@ const geo=mesh.geometry,idx=geo.index.array,attrs=geo.attributes;
 const tail=geo.groups.find(g=>g.materialIndex===2);
 const wings=geo.groups.find(g=>g.materialIndex===3);
 assert.equal(tail.count,12*18*8*6);
-assert.equal(wings.count,2*14*11*6*6);
+const armCount=2*14*12*7,handCount=2*10*21*9;
+assert.equal(wings.count,2*(14*11*6+10*20*8)*6);
 assert.equal(geo.groups.reduce((n,g)=>n+g.count,0),idx.length);
 const fan=idx[tail.start],first=idx[wings.start];
-assert.equal(fan-first,2*14*12*7);
+assert.equal(fan-first,armCount+handCount);
+const primary=first+armCount;
+const shaft=(side,i,j)=>primary+((side*10+i)*21+j)*9+4;
+for(let i=first;i<fan;i++){
+  assert.equal(attrs.bladeData.getW(i)>=2,i>=primary);
+}
 assert.equal(attrs.position.count-fan,12*19*9);
 const bones=mesh.skeleton.bones;
 for(let i=first;i<attrs.position.count;i++){
@@ -63,9 +69,30 @@ function pose(air,bank=0){
     assert.ok(p(right+4).sub(p(left+4)).dot(across)>0,'crossed shafts');
     assert.ok(p(left+8).sub(p(right)).dot(across)>0,'gap at two thirds span');
   }
+  if(air.perchFold===1){
+    // The aft tips of the secondaries extend into the tail in plan.
+    // They should close with the arm, with no spikes beside the rump.
+    for(let i=first;i<fan;i++)assert.ok(Math.abs(p(i).x)<.184,'unfolded vane '+i);
+  }else{
+    for(let side=0;side<2;side++)for(let i=0;i<10;i++){
+      const at=j=>p(shaft(side,i,j));
+      const span=at(0).distanceTo(at(20));
+      assert.ok(span>.16&&span<.54,'primary length '+span);
+      for(let j=0;j<=20;j++){
+        const mid=shaft(side,i,j),width=p(mid-4).distanceTo(p(mid+4));
+        assert.ok(width>.001&&width<.083,'stretched vane '+width);
+        if(j)assert.ok(at(j).distanceTo(at(j-1))<.056,'unattached tip');
+      }
+      if(i<5)assert.ok(at(20).distanceTo(p(shaft(side,i+1,20)))>.019,'closed slot');
+    }
+  }
   return tip(0).distanceTo(tip(11));
 }
 const fast=pose({airspeed:28,tuck:.8}),cruise=pose({airspeed:17}),turn=pose({airspeed:17},.98);
 const braking=pose({airspeed:9,perchFlare:1}),folded=pose({perchFold:1,perchGrip:1});
 console.log({fast,cruise,turn,braking,folded});
 assert.ok(folded<cruise&&fast<cruise&&cruise<turn&&turn<braking);
+
+// Exercise recovery and drive on both hands with the opposite wing loaded.
+for(const phase of [0,Math.PI/2,Math.PI,3*Math.PI/2])
+  pose({phase,effort:1,airspeed:12,wingLoadLeft:.6,wingLoadRight:-.3},-.5);

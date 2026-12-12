@@ -157,21 +157,26 @@ window.makeEagle = function makeEagle(THREE) {
   const foldedTrailing=[[.08,.170],[.22,.187],[.39,.211],[.58,.246],[.76,.296],[.90,.343],[1.10,.383]];
   const mantleWidth=[[-.14,.122],[-.080,.153],[.0,.170],[.09,.158],[.17,.135],[.25,.113],[.337,.078],[.39,.045]];
   const mantleDepth=[[-.14,.090],[-.075,.115],[.0,.123],[.09,.112],[.17,.082],[.25,.048],[.33,.028],[.39,.015]];
-  function addFoldShape(g){
+  function addFoldShape(g,firstRemex=Infinity,endRemex=Infinity){
     const {position,skinIndex,skinWeight,normal}=g.attributes;
     const foldedPosition=new Float32Array(position.array.length);
     const point=new THREE.Vector3(),target=new THREE.Vector3(),mat=new THREE.Matrix4();
     for(let i=0;i<position.count;i++){
       point.fromBufferAttribute(position,i);
       const ax=Math.abs(point.x),v=point.z/length+center;
-      const w=smooth(.083,.185,ax)*(1-smooth(.69,.75,v));
+      // Long secondaries reach the tail in plan view, but are bound
+      // to the arm and must close against the flank with their shafts.
+      const remex=i>=firstRemex&&i<endRemex;
+      const w=smooth(.083,.185,ax)*(remex?1:1-smooth(.69,.75,v));
       if(w>.00001){
         const chord=clamp((v-sample(frontProfile,ax))/(sample(rearProfile,ax)-sample(frontProfile,ax)),0,1);
         const z=sample(foldedLeading,ax)+(sample(foldedTrailing,ax)-sample(foldedLeading,ax))*chord;
         const arch=.47+.99*(1-chord)+.19*smooth(.31,.92,ax);
         const h=point.y-anatomy(.5+point.x/span,v,1).top;
         // Offset each covert row from the underlying primary and secondary vanes.
-        const overlay=.009*(1-smooth(.28,.87,ax)),coat=h+overlay;
+        const overlay=.009*(1-smooth(.28,.87,ax));
+        // The raised tips lie flat in the closed wing.
+        const coat=overlay+(remex?clamp(h,-.008,.011):h);
         const a=Math.sin(arch),b=Math.cos(arch);
         target.set(Math.sign(point.x)*(sample(mantleWidth,z)+coat)*a,
           (sample(mantleDepth,z)+coat)*b+.008-.031*smooth(.15,.37,z),z);
@@ -183,7 +188,7 @@ window.makeEagle = function makeEagle(THREE) {
         }
         target.applyMatrix4(mat.invert());point.lerp(target,w);
       }
-      const rectrix=smooth(.655,.810,v)*(1-smooth(.27,.34,ax));
+      const rectrix=remex?0:smooth(.655,.810,v)*(1-smooth(.27,.34,ax));
       point.x*=1-.61*rectrix;
       point.z+=.012*rectrix;
       point.toArray(foldedPosition,i*3);
@@ -234,9 +239,18 @@ window.makeEagle = function makeEagle(THREE) {
         for(let j=0;j<=cols;j++){
           const a=j/cols*2-1, {x,v}=path(t,a);
           const {point,normal}=surface(x,v,white);
+          // Lift the centre of each overlapping wing covert. Its normal
+          // rolls across the shaft, including where the tract changes
+          // from running aft on the arm to running outward on the hand.
+          if(wing&&!anchor){
+            const epsilon=.01,plus=path(t,a+epsilon),minus=path(t,a-epsilon);
+            const across=new THREE.Vector3(plus.x-minus.x,0,(plus.v-minus.v)*length).normalize();
+            const roll=(.12+.21*t)*a;
+            normal.addScaledVector(across,roll).normalize();
+          }
           const arch=(1-a*a)*(.0006+.0011*t);
           const liftAtTip = amplitude*(white?1.4:1.65);
-          let lift=white?-.0039+.0041*t+t*t*liftAtTip+arch*.25:-.0024+.0027*t+t*t*liftAtTip+arch*.60;
+          let lift=white?-.0039+.0041*t+t*t*liftAtTip+arch*.25:-.0024+.0027*t+t*t*liftAtTip+arch*(wing?1.3:.60);
           if(white){
             const orbit=Math.hypot((point.z-zAt(.140))/.026,(point.y-.047)/.020);
             lift-=.008*(1-smooth(.70,1.18,orbit))*smooth(.48,.75,Math.abs(x)/sample(radiusProfile,v));
@@ -321,6 +335,17 @@ window.makeEagle = function makeEagle(THREE) {
           v:.216+i*.012+t*(.013+i*.007)+a*.009/length}),false,true,alula);
       }
     }
+    // A shorter staggered row sweeps over the roots of the primaries.
+    // The same contour atlas supplies light and dark edges on both wings.
+    for(const side of [-1,1])for(let i=0;i<10;i++){
+      const r=i/9,start=.230+.247*r;
+      const root=.681-.091*r*r,reach=.162-.05*r+.014*random();
+      const width=.019+.005*random();
+      feather((t,a)=>({
+        x:side*(root+reach*t-.013*t*t*a*a),
+        v:start+.074*r*t+a*width/length
+      }),false,true);
+    }
     const geo=new THREE.BufferGeometry();
     for(const [name,values,size] of [['position',positions,3],['normal',normals,3],['uv',uv,2],
       ['color',colors,3],['aero',aero,4],['skinWeight',skinWeights,4]]){
@@ -391,8 +416,8 @@ window.makeEagle = function makeEagle(THREE) {
   const sidePortrait=new THREE.TextureLoader().load('eagle-profile.webp');
   sidePortrait.colorSpace=THREE.SRGBColorSpace;sidePortrait.anisotropy=10;
   function buildShell(photo) {
-    // Triangulate the photograph's alpha contour, including the gaps between
-    // primary feathers. The ventral and dorsal skins meet along that contour.
+    // Close the photographic skins under the hand. Individual primaries
+    // continue past the joint and define the slotted outer silhouette.
     const columns = 195, rows = 75, stride = columns + 1;
     const canvas = document.createElement('canvas');
     canvas.width = stride; canvas.height = rows + 1;
@@ -406,7 +431,8 @@ window.makeEagle = function makeEagle(THREE) {
       // End the photographic skin under the rump. The long tail feathers
       // overlap from inside this volume and keep their own trailing edges.
       const afterRump=v>.684+.081*(1-smooth(.037,.084,ax));
-      mask[i] = afterRump || (v < .252 && ax < sample(radiusProfile,v)+.017) ? 0 : rgba[i * 4 + 3] / 255;
+      const cuff=.825-.106*smooth(.36,.64,v)+.015*Math.sin(98*v);
+      mask[i] = ax>cuff || afterRump || (v < .252 && ax < sample(radiusProfile,v)+.017) ? 0 : rgba[i * 4 + 3] / 255;
     }
     const pos = [], uv = [], skinIndex = [], skinWeight = [];
     const upper = [], lower = [], seam = [];
@@ -463,7 +489,7 @@ window.makeEagle = function makeEagle(THREE) {
     // Secondary flight feathers overlap inboard from the wrist. Sample
     // the same cambered surface and bone weights as the photographic
     // wing so their roots disappear under the greater coverts in a fold.
-    const secondaries=[],wingWeb=[];
+    const remexStart=pos.length/3,remiges=[],wingWeb=[];
     for(const sign of [-1,1])for(let i=0;i<14;i++){
       const start=pos.length/3,r=i/13,station=.133+.556*r;
       const tip=.717-.079*smooth(.46,.754,station)+.012*Math.sin(2.12*i+sign);
@@ -482,8 +508,62 @@ window.makeEagle = function makeEagle(THREE) {
         skinIndex.push(...bind.index);skinWeight.push(...bind.weight);
         if(k<6&&j<11){
           const a=start+7*j+k,b=a+7;
-          if(sign>0)secondaries.push(a,b,a+1,b,b+1,a+1);
-          else secondaries.push(a,a+1,b,b,a+1,b+1);
+          if(sign>0)remiges.push(a,b,a+1,b,b+1,a+1);
+          else remiges.push(a,a+1,b,b,a+1,b+1);
+        }
+      }
+    }
+    // The ten primaries on each hand run out from under the coverts.
+    // Stations are (reach in metres, chord in photo coordinates) at the
+    // shoulder of each slot and at the end of its shaft, outermost first.
+    const hand=[
+      [.811,.226,.982,.148],[.830,.266,1.067,.201],
+      [.844,.306,1.099,.287],[.843,.352,1.088,.379],
+      [.826,.400,1.060,.473],[.815,.444,1.011,.554],
+      [.786,.487,.943,.589],[.759,.510,.885,.593],
+      [.721,.531,.823,.611],[.679,.538,.759,.626]
+    ];
+    for(const sign of [-1,1])for(const [i,[mx,mv,tx,tv]] of hand.entries()){
+      const dv=[.027,.015,.008,.003,-.009,-.013,-.018,-.028,-.018,-.015][i];
+      const first=pos.length/3,r=i/9;
+      const baseX=.645-.061*r,baseV=.253+.194*r;
+      const bendX=mx-.5*(baseX+tx),bendV=mv-.5*(baseV+tv);
+      const free=1-smooth(2,8,i),splay=1-.88*r;
+      for(let j=0;j<=20;j++){
+        // Shorter intervals at the free end give each tip a round margin.
+        const t=j<=15?j/20:1-.25*((20-j)/5)**2,arc=4*t*(1-t);
+        const cx=baseX+(tx-baseX)*t+bendX*arc;
+        const cv=baseV+(tv-baseV)*t+bendV*arc;
+        const dx=tx-baseX+bendX*(4-8*t),dz=(tv-baseV+bendV*(4-8*t))*length;
+        const inv=1/Math.hypot(dx,dz);
+        // Each exposed shaft follows a single line of action rather than
+        // stretching its two edges apart as the wing opens in a flare.
+        const bind=influences(sign*cx,cv);
+        const notch=smooth(.50,.79,t)*free;
+        const taper=Math.sqrt(1-.994*Math.pow(t,19));
+        const width=(.019+.016*smooth(.04,.39,t)-.0138*notch)*taper;
+        const body=anatomy(.5+sign*cx/span,cv,1);
+        const curve=smooth(.16,.66,t);
+        const lift=.043*free*t*t-.016*r*t*t;
+        const shaft=body.top-.014+curve*(.022-.015*r)+lift;
+        for(let k=0;k<=8;k++){
+          const u=k/4-1;
+          // Leading web is narrower than the trailing web. Torsion
+          // opens a vertical slot even when neighbouring vanes overlap.
+          const nick=1-.067*smooth(.64,.92,t)*Math.max(0,Math.cos(j*2.35+i*5.1+sign))*u*u;
+          const across=u*width*(u<0?.79:1.19)*nick;
+          const x=cx-across*dz*inv,v=cv+across*dx*inv/length;
+          const arch=.004*(1-u*u)*taper;
+          const roll=(.23+.41*splay*t)*across;
+          pos.push(sign*x,shaft+arch-roll,zAt(v));
+          uv.push(.5+sign*(x-.014*t*t)/span,1-v-dv*t);
+          wingWeb.push(u,t,Math.sin(1.64*i+.31*sign),2+r);
+          skinIndex.push(...bind.index);skinWeight.push(...bind.weight);
+          if(k<8&&j<20){
+            const a=first+j*9+k,b=a+9;
+            if(sign>0)remiges.push(a,a+1,b,b,a+1,b+1);
+            else remiges.push(a,b,a+1,b,b+1,a+1);
+          }
         }
       }
     }
@@ -531,7 +611,7 @@ window.makeEagle = function makeEagle(THREE) {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
-    geometry.setIndex([...upper, ...lower, ...seam, ...tailFaces, ...secondaries]);
+    geometry.setIndex([...upper, ...lower, ...seam, ...tailFaces, ...remiges]);
     const bladeData=new Float32Array(pos.length/3*4);
     bladeData.set(wingWeb,tailStart*4-wingWeb.length);
     geometry.setAttribute('bladeData',new THREE.BufferAttribute(bladeData,4));
@@ -540,7 +620,7 @@ window.makeEagle = function makeEagle(THREE) {
     geometry.addGroup(upper.length + lower.length, seam.length, 1);
     const fanOffset=upper.length+lower.length+seam.length;
     geometry.addGroup(fanOffset,tailFaces.length,2);
-    geometry.addGroup(fanOffset+tailFaces.length,secondaries.length,3);
+    geometry.addGroup(fanOffset+tailFaces.length,remiges.length,3);
     geometry.computeVertexNormals();
     photo.colorSpace = THREE.SRGBColorSpace;
     photo.anisotropy = 8;
@@ -685,7 +765,7 @@ window.makeEagle = function makeEagle(THREE) {
     const ventral = plumage.clone();
     ventral.color.setHex(0xd6c9b4);
     ventral.roughness = .88;
-    addFoldShape(geometry);
+    addFoldShape(geometry,remexStart,tailStart);
     // Fold by rotating the shaft toward the centreline, preserving the
     // length of the feather when it comes to rest above the branch.
     geometry.morphAttributes.position[0].array.set(closedFan,tailStart*3);
@@ -698,12 +778,12 @@ window.makeEagle = function makeEagle(THREE) {
         '#include <map_fragment>',`#include <map_fragment>
           float web=fanUV.x*2.-1.,root=fanUV.y;
           float footprint=fwidth(web);
-          float shaft=1.-smoothstep(.013,.056+.5*footprint,abs(web));
+          float shaft=(1.-smoothstep(.013,.056+.5*footprint,abs(web)))*min(1.,.12/max(.01,footprint));
           float occlusion=smoothstep(-.28,.95,web);
           float rectrixEdge=smoothstep(.83,1.,web);
           float hatch=root*45.-abs(web)*3.;
           float barbs=cos(hatch*6.2831853)*(1.-smoothstep(.21,.53,fwidth(hatch)));
-          float light=.26+.65*smoothstep(.35,1.,root);
+          float light=.44+.43*smoothstep(.24,.91,root);
           light*=.98-.62*occlusion+.09*shaft+.067*rectrixEdge+.043*barbs;
           diffuseColor.rgb*=light*mix(vec3(.64,.74,.87),vec3(1.),smoothstep(.2,.91,root));`);
     };
@@ -712,17 +792,42 @@ window.makeEagle = function makeEagle(THREE) {
     remex.onBeforeCompile=shader=>{
       shader.vertexShader='attribute vec4 bladeData; varying vec4 vaneCoord;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>','#include <begin_vertex>\nvaneCoord=bladeData;');
-      shader.fragmentShader='varying vec4 vaneCoord;\n'+shader.fragmentShader.replace(
+      shader.fragmentShader='#define AERIE_FLIGHT_WEB\nvarying vec4 vaneCoord;\n'+shader.fragmentShader.replace(
         '#include <map_fragment>',`#include <map_fragment>
+          vec4 webPhoto=diffuseColor;
           float xWeb=vaneCoord.x,extent=vaneCoord.y;
           float base=smoothstep(.31,.77,extent);
           float slot=smoothstep(.02,.98,xWeb);
-          float shaft=1.-smoothstep(.014,.074+.51*fwidth(xWeb),abs(xWeb));
+          float pixelWeb=max(.01,fwidth(xWeb));
+          float shaft=(1.-smoothstep(.014,.074+.51*pixelWeb,abs(xWeb)))*min(1.,.15/pixelWeb);
           float fray=smoothstep(.80,1.,extent)*(.75+.25*vaneCoord.z);
-          float shade=(.64+.86*base)*(.99-.52*slot+.64*shaft+.34*fray);
+          float shade=(.64+.86*base)*(.99-.36*slot+.63*shaft+.185*fray);
           vec3 keratin=mix(vec3(.042,.025,.018),vec3(.018,.016,.016),vaneCoord.w);
           vec3 pigment=mix(keratin,min(diffuseColor.rgb,vec3(.117,.082,.065)),.47);
-          diffuseColor=vec4(pigment*shade*(1.+.21*vaneCoord.z),1.);`);
+          diffuseColor=vec4(pigment*shade*(1.+.21*vaneCoord.z),1.);
+          if(vaneCoord.w>1.5){
+            // A dark leading vane and a translucent trailing margin.
+            // Integrate the pale rachis over its projected pixel width.
+            float webWidth=max(.012,fwidth(xWeb));
+            float rachis=(1.-smoothstep(.012,.038+.55*webWidth,abs(xWeb)))*min(1.,.12/webWidth);
+            float edge=smoothstep(.59,.98,xWeb);
+            float light=smoothstep(.42,.91,extent);
+            float wear=.5+.5*vaneCoord.z;
+            vec3 baseInk=mix(vec3(.057,.032,.022),vec3(.017,.014,.014),light);
+            vec3 sheenInk=mix(vec3(.57,.65,.77),vec3(1.27,1.19,1.04),smoothstep(-.79,.31,xWeb));
+            vec3 vane=baseInk*sheenInk*(.82+.46*wear);
+            vane+=vec3(.009,.008,.006)*edge*light+vec3(.042,.029,.019)*rachis;
+            // Retain the photograph at the roots, then resolve slanting
+            // barbs only while they span several fragments.
+            float h=extent*52.-abs(xWeb)*3.71;
+            float ribs=cos(6.2831853*h)*(1.-smoothstep(.20,.47,fwidth(h)));
+            vane*=1.+.096*ribs;
+            float root=1.-smoothstep(.52,.94,extent);
+            vec3 down=mix(vane,min(webPhoto.rgb,vec3(.16,.091,.065)),.79*webPhoto.a);
+            down*=mix(.79,1.04,wear);
+            diffuseColor=vec4(mix(vane,down,root),1.);
+          }
+        `);
     };
     const skin = new THREE.SkinnedMesh(geometry, [plumage, ventral, ivory, remex]);featherMeshes.push(skin);
     skin.name = 'Dorsal and ventral plumage';

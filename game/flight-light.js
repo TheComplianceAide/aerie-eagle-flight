@@ -78,6 +78,16 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float wingArea=smoothstep(.095,.265,spanM);
     float freeEdge=smoothstep(-.076,.116,chordM+.31*max(0.,spanM-.53));
     float clearVane=wingArea*freeEdge*(1.-smoothstep(.31,.74,interval));
+    // The slotted hand changes direction beyond the carpus. Use the
+    // actual shaft and its overlapping lip, even as the fingers spread.
+    #ifdef AERIE_FLIGHT_WEB
+      float handVane=step(1.5,vaneCoord.w);
+      float widthPixels=fwidth(vaneCoord.x);
+      float lip=smoothstep(-.76,.42,vaneCoord.x)*(1.-smoothstep(.6,.99,vaneCoord.x));
+      overlap=mix(.49,lip,1.-smoothstep(.48,1.32,widthPixels));
+      clearVane=smoothstep(.29,.63,vaneCoord.y);
+      flightBlade=vaneCoord.x;
+    #endif
     float outerWeb=smoothstep(.64,.96,spanM);
     float fan=smoothstep(.176,.324,chordM)*(1.-smoothstep(.09,.235,spanM));
     vec3 toEye=inverseTransformDirection(geometryViewDir,viewMatrix);
@@ -161,11 +171,33 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     vec3 webLight=solar*vec3(1.,.61,.31)*sunEdge*(.21+.79*againstSun);
     reflectedLight.indirectDiffuse+=webLight*bladeWeight*thin*(.024+.16*relief)*vaneFace;
     reflectedLight.indirectDiffuse+=plumage*skyReturn*celestial*(.75+.79*wrap)*vanePigment*wingArea;
+    #ifdef AERIE_FLIGHT_WEB
+      // Dark, densely pigmented hand feathers absorb most of the
+      // transmission. The oblique lobe still follows their twisted tips.
+      float pigmentDepth=handVane*smoothstep(.47,.95,vaneCoord.y);
+      // Underlying secondary webs are shaded where they emerge beneath
+      // the shorter, overlapping feathers of the mantle.
+      float tucked=(1.-handVane)*(1.-smoothstep(.58,.87,vaneCoord.y));
+      reflectedLight.indirectDiffuse*=1.-.24*tucked;
+      reflectedLight.indirectSpecular*=1.-.27*tucked;
+      reflectedLight.directDiffuse*=1.-.18*tucked;
+      reflectedLight.indirectSpecular*=1.-.15*pigmentDepth;
+      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.78,.81,.84),pigmentDepth);
+    #endif
+    // Cool sky return is broad across the darker leading edge. The
+    // swept-back inner webs stay sheltered even as a wing rises.
+    float mantleShade=smoothstep(.085,.279,spanM)*(1.-smoothstep(.68,.91,spanM));
+    float underRow=smoothstep(.36,.54,row+.12*spanM);
+    float raised=smoothstep(-.13,.73,oblique)*daylight;
+    vec3 mantleIrradiance=mix(vec3(.69,.75,.85),vec3(.88,.83,.78),raised);
+    reflectedLight.indirectSpecular*=1.-mantleShade*(.30+.14*underRow);
+    reflectedLight.indirectDiffuse*=mix(vec3(1.),mantleIrradiance,mantleShade);
+    reflectedLight.directDiffuse*=1.-mantleShade*(.095+.14*underRow);
     // Light penetrates the thin white fan beyond the rump shadow.
     float fringe=fan*smoothstep(.30,.46,chordM);
     reflectedLight.indirectDiffuse+=fringe*(1.-vanePigment)*plumage*(.67*skyReturn+.53*solar*sunEdge);
     // The shadow of the rump falls across the root of the white fan.
-    float shelter=fan*(1.-smoothstep(.28,.44,chordM));
+    float shelter=fan*(1.-smoothstep(.23,.37,chordM));
     reflectedLight.indirectDiffuse*=1.-.33*shelter;
     reflectedLight.directDiffuse*=1.-.47*shelter;
     reflectedLight.indirectDiffuse+=fan*solar*trans*plumage*sunEdge*.26;
