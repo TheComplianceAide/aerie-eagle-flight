@@ -129,12 +129,27 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
       if(e<=.01)return wide;
       return mix(wide,closeShade,smoothstep(.01,.085,e));
     }\n`;
+  // A mountain across the lake covers the solar disc over several metres.
+  // Offset in the sun's image plane before choosing the local or regional
+  // shadow tile. Only the direct beam is occluded on the glacial lakes.
+  const lakePenumbra=`
+    float lakeOcclusion(vec3 coord){
+      float shade=terrainOcclusion(coord)*2.;
+      for(int i=0;i<8;i++){
+        float a=float(i)*2.39996323;
+        vec2 q=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/8.);
+        shade+=terrainOcclusion(coord+vec3(q*vec2(6./3800.,6./3000.),0.));
+      }
+      return shade*.1;
+    }
+  `;
   function receive(mat,staticGround){
     if(receivers.has(mat))return;
     const previous=mat.onBeforeCompile,cacheKey=mat.customProgramCacheKey,baseKey=cacheKey.call(mat);
     receivers.set(mat,{previous,cacheKey});
     const directWater=mat.userData.shadowDirectWater===true;
-    mat.customProgramCacheKey=()=>baseKey+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'');
+    const alpineLake=!!mat.uniforms?.mirrorSampler&&(world.region==='swiss'||world.region==='alaska');
+    mat.customProgramCacheKey=()=>baseKey+(alpineLake?'|lake-penumbra':'')+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'');
     mat.onBeforeCompile=function(shader,...args){
       previous.call(this,shader,...args);
       Object.assign(shader.uniforms,uniforms);
@@ -155,7 +170,8 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
         finishMain(shader.vertexShader,worldPosition+
           'vec3 ridgePoint=(terrainLocalPV*vec4(surveyPosition,1.)).xyz*.5+.5;'+
           (atVertex?'vertexRidgeShade=terrainOcclusion(ridgePoint);':'localSunCoord=ridgePoint;'));
-      const shade='terrainShadeStrength*'+(atVertex?'vertexRidgeShade':'terrainOcclusion(localSunCoord)');
+      const shade='terrainShadeStrength*'+(atVertex?'vertexRidgeShade':
+        alpineLake?'lakeOcclusion(localSunCoord)':'terrainOcclusion(localSunCoord)');
       // The ridge blocks the sun on the wave and lake bed. The same wave
       // still sees the open sky, as well as shore already shaded in the mirror.
       const visibility='1. /* direct terrain visibility */';
@@ -164,7 +180,8 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
         directWater?shader.fragmentShader.replace('float visibleSun=getShadowMask();',
         'float visibleSun=getShadowMask()*(1.-'+shade+');'):
         finishMain(shader.fragmentShader,'float ridgeShade='+shade+';gl_FragColor.rgb*=mix(vec3(1.),vec3(.63,.66,.70),ridgeShade);');
-      shader.fragmentShader=interpolator+(atVertex?'uniform float terrainShadeStrength;\n':lighting)+receiveSun;
+      shader.fragmentShader=interpolator+(atVertex?'uniform float terrainShadeStrength;\n':
+        lighting+(alpineLake?lakePenumbra:''))+receiveSun;
       if(hardware&&world.region==='acadia'){
         // Moonlight over the islands. Keep the warm windows and the black
         // water near the bird, and separate successive headlands at range.

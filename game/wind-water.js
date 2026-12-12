@@ -146,6 +146,26 @@ window.addReadableWindWater=function(T,scene,world){
             vec3 deepRun=mix(vec3(.014,.064,.058),sky,blueCone);
             base=mix(base,deepRun,.58*runDepth*(1.-fresnel));
             glare*=.89+.64*runDepth*riverWind;
+            // Pale tongues of turbulence run through the dark centre of
+            // the Firehole. Advect them along the channel station, not XZ.
+            vec2 thread=vec2(coord.x-time*(.56+.73*runDepth),coord.y);
+            float twist=noise(thread*vec2(.09,.17));
+            float braid=noise(vec2(thread.x*.18,thread.y*.73+twist*3.2));
+            float core=smoothstep(.1,.87,runDepth);
+            float riffle=smoothstep(.49,.85,braid)*smoothstep(.31,.78,twist);
+            vec3 current=mix(vec3(.012,.067,.064),vec3(.068,.186,.141),twist);
+            float glancing=pow(1.-clamp(view.y,0.,1.),2.);
+            base=mix(base,mix(current,sky,.15+.54*glancing),.64*core);
+            float reach=1.-smoothstep(.4,2.4,max(foot.x,foot.y));
+            base+=vec3(.17,.206,.186)*riffle*core*reach;
+          }else if(kind>.5&&kind<4.5){
+            // Through clear water the silica edge is more visible from
+            // overhead. A broken rim catches skylight at oblique angles.
+            float lipBand=smoothstep(.57,.82,edge)*(1.-smoothstep(.86,.99,edge));
+            float crust=.43+.57*noise(p*.37+.26*bend);
+            base=mix(base,base*vec3(.72,1.07,1.18),.85*(1.-shallow));
+            base+=lipBand*crust*vec3(.042,.103,.078)*(.35+.65*visibility);
+            glare*=.51+.49*crust;
           }
           vec3 surfaceRGB=mix(base,sky,`);
     }else if(mesh.isWater && m.uniforms.shoreField){
@@ -257,6 +277,23 @@ window.addReadableWindWater=function(T,scene,world){
           vec3 greenRun=mix(vec3(.023,.117,.120),vec3(.107,.232,.165),sunVisibility);
           vec3 depthView=mix(greenRun*(.76+.47*plume),reflected,bankMirror);
           river=mix(river,depthView,.52*suspendedLoad*(1.-fres));
+          // The Colorado carries fine sediment along the fast inside seam.
+          // Sample both moving parcels in world space. Shear stretches the
+          // plume locally along the flow, even where the channel doubles back.
+          vec2 leeDrift=dir*13.0;
+          float farSilt=channelNoise(here*.006+vec2(1.2*surge,.61*drift));
+          float silk=.50*drift+.25*channelNoise((run+leeDrift)*.050)+
+                  .25*channelNoise((run-leeDrift)*.050);
+          float brown=smoothstep(.32,.76,.50*farSilt+.50*silk+.12*sheltered);
+          float protection=smoothstep(2.,15.,bankMeters)*smoothstep(65.,260.,dist);
+          float deepChannel=mix(smoothstep(1.,39.,bankMeters),smoothstep(.8,5.7,surveyDepth),surveyWeight);
+          vec3 emerald=mix(vec3(.118,.351,.294),vec3(.018,.168,.162),deepChannel);
+          vec3 loadColor=mix(emerald,vec3(.32,.334,.188),.59*brown)*(.69+.31*sunVisibility+.39*openSky);
+          vec3 wallReturn=reflected*vec3(1.11,.97,.81);
+          float cliffShare=clamp(.14+.42*bankMirror+.54*fres+.18*(1.-sweep),.12,.81);
+          vec3 eddyLight=mix(loadColor,wallReturn,cliffShare);
+          river=mix(river,eddyLight,.79*protection);
+          river*=1.+.30*protection*(silk-.5)*(1.-smoothstep(3.,15.,waterFootprint));
           color=mix(color,river*(1.-.24*front),wet);`);
     }else if(mesh.name==='Ashuelot River below Surry Dam'){
       shader=shader.replace('vec3 N=normalize(vec3(slope.x,1.,slope.y));',`
@@ -279,7 +316,17 @@ window.addReadableWindWater=function(T,scene,world){
           // Slow bends reflect the valley. Keep the transmitted stones
           // and the brighter tint of the shallows on either side.
           float basinPool=mainFlow*pool*smoothstep(.09,.85,depth);
-          body=mix(body,skyLight,.30*basinPool*(1.-.58*front));
+          // Pockets between riffles hold the reflected cliff. Carry
+          // aerated foam into a narrower tongue in the faster centre.
+          float shoalEdge=smoothstep(.30,.84,coarse)*mainFlow;
+          float turbulence=smoothstep(.26,.83,riffle+.42*shoalEdge);
+          float froth=smoothstep(.48,.84,streak+.19*(wrinkle-.5));
+          float broken=turbulence*froth*(1.-smoothstep(.24,1.8,px));
+          float angle=1.-clamp(v.y,.0,1.);
+          vec3 poolTint=mix(vec3(.021,.133,.109),vec3(.011,.063,.052),pool);
+          body=mix(body,poolTint,.52*basinPool);
+          body=mix(body,skyLight,(.29+.45*angle)*basinPool*(1.-.58*front));
+          body=mix(body,vec3(.52,.63,.62),.46*broken);
           float cosine=max(0.,dot(v,n));`)
         .replace('vec4(mix(c,vec3(.65,.70,.65)', 'vec4(mix(c*(1.-.21*front),vec3(.65,.70,.65)');
     }else return;
