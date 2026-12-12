@@ -256,6 +256,7 @@
       const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(indices,1));
       g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,2));
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
+      world.receiveWeather?.(mesh);
       group.add(mesh);return {mesh,pos,mask};
     }
     // Short ground cover follows the same triangles used by bedAt. Unloaded
@@ -311,6 +312,11 @@
           if(moon>.5)tone*=vec3(.25,.33,.48);
           gl_FragColor=vec4(tone,1.);
         }`}) : null;
+    // One receiver per material, including tiles streamed after launch.
+    for(const m of [material,tuft]){
+      if(!m)continue;
+      m.userData.groundWeather=true;
+    }
     function understory(tile,ox,oz) {
       const {pos,mask}=tile;
       let seed=Math.imul(ox+93,219829)^Math.imul(oz-347,803189);
@@ -361,6 +367,7 @@
       g.instanceCount=feet.length/4;
       g.boundingSphere=tile.mesh.geometry.boundingSphere.clone();g.boundingSphere.radius+=2;
       const patch=new T.Mesh(g,tuft);patch.name='Low meadow and fern cover';
+      world.receiveWeather?.(patch);
       group.add(patch);return patch;
     }
     function clearTile(v){

@@ -8,7 +8,7 @@ require('../game/moving-weather.js');
 require('../game/landscape-sheet.js');
 
 async function flight(advanced,region='surry'){
-  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture();}}};
+  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture({width:512,height:256});}}};
   const scene=new T.Scene(),sun=new T.DirectionalLight();
   function mesh(){
     return new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
@@ -28,7 +28,7 @@ async function flight(advanced,region='surry'){
   const stand=mesh();
   world.receiveWeather?.(stand);
   world.receiveWeather?.(stand);
-  return {tick,sky:compile(sky),ground:compile(ground),stand:compile(stand),water:compile(water)};
+  return {tick,world,mesh,compile,sky:compile(sky),ground:compile(ground),stand:compile(stand),water:compile(water)};
 }
 test('one advected volume feeds sky, ground, reflected view and streamed stands',async()=>{
   const {tick,sky,ground,stand,water}=await flight(true);
@@ -46,6 +46,47 @@ test('one advected volume feeds sky, ground, reflected view and streamed stands'
   tick(16);assert.ok(ground.uniforms.valleyDrift.value>first);
   tick(10);assert.equal(sky.uniforms.valleyDrift.value,first);
   assert.deepEqual((await flight(true,'acadia')).sky.uniforms.valleyVapour.value.image.data,volume.image.data);
+});
+test('light reaches the mirror and main camera before their output transforms',async()=>{
+  const {world,mesh,compile,ground,water,sky}=await flight(true);
+  function precedes(fragment,first,last){
+    const i=fragment.indexOf(first),j=fragment.indexOf(last);
+    assert.ok(i>=0 && j>i,first+' must precede '+last);
+  }
+  for(const {fragmentShader:source} of [ground,water])
+    precedes(source,'softened*spectral','#include <colorspace_fragment>');
+  precedes(sky.fragmentShader,'weatherLight =','#include <colorspace_fragment>');
+  const sample=mesh(),legacy=mesh(),wet=mesh();
+  const adjust=(m,marker)=>{
+    m.material.fragmentShader=m.material.fragmentShader.replace('#include <colorspace_fragment>',marker);
+    world.receiveWeather(m);
+    return compile(m).fragmentShader;
+  };
+  const finish='#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+  precedes(adjust(sample,finish),'softened*spectral','#include <tonemapping_fragment>');
+  precedes(adjust(legacy,'if(linearOutput){gl_FragColor.rgb*=.8;}'),'softened*spectral','if(linearOutput)');
+  const rain=adjust(wet,'/* before local precipitation */\nvec3 localRain=vec3(1.);\n'+finish);
+  precedes(rain,'softened*spectral','vec3 localRain');
+  assert.equal(rain.match(/softened\*spectral/g).length,1);
+});
+test('streamed relief receives the same projected cloud once and skips distant air',async()=>{
+  const {world,mesh,compile,ground}=await flight(true);
+  const local=mesh(),overlay=mesh();
+  for(const obj of [local,overlay]){
+    obj.material.transparent=true;
+    obj.material.depthWrite=false;
+  }
+  local.material.userData.groundWeather=true;
+  world.receiveWeather(local);world.receiveWeather(local);world.receiveWeather(overlay);
+  const tile=compile(local);
+  assert.equal(tile.uniforms.valleyVapour.value,ground.uniforms.valleyVapour.value);
+  assert.equal(tile.vertexShader.match(/float valleyCover\(/g).length,1);
+  assert.match(tile.vertexShader,/valleyFoot/);
+  assert.doesNotMatch(tile.vertexShader,/sunInAir|airLight/);
+  assert.match(tile.fragmentShader,/underCloud/);
+  assert.doesNotMatch(compile(overlay).vertexShader,/valleyFoot/);
+  const dark=await flight(false,'acadia');
+  assert.doesNotMatch(dark.sky.fragmentShader,/valleyDrift|sampler3D/);
 });
 test('fallback retains cirrus without 3D sampling',async()=>{
   const {sky,ground,water}=await flight(false);
@@ -125,7 +166,7 @@ test('ridge clouds stay at the condensation height as the viewer moves',()=>{
 require('../game/terrain-shadows.js');
 test('air samples share the regional shadow tile without adding lake sampler pressure',async()=>{
   const scene=new T.Scene(),sun=new T.DirectionalLight();
-  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture();}}};
+  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture({width:512,height:256});}}};
   const world={region:'winnipesaukee',spawn:{x:0,y:30,z:0},sunDirection:new T.Vector3(.8,.6,0),
     windField:{phase:.3,direction:{x:.8,z:.6},advection:4},elevation:()=>0,
     bounds:{minX:-8000,maxX:8000,minZ:-8000,maxZ:8000}};

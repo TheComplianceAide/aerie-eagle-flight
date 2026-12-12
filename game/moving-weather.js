@@ -320,7 +320,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     cloudShade=clamp(.72*cloudShade+(.84*opacity-.38)*beneath,-.36,.61);
     }`:`
     float sunbreak=smoothstep(.36,.76,valleyCover(valleyFoot));
-    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`}`}`:''}
+    cloudShade=.82*cloudShade+(.49*sunbreak-.19)*beneath;`}`}
+    // Smaller lobes on the underside cut a ragged penumbra into broad
+    // openings. Keep the additional contrast away from the horizon.
+    vec3 lipUV=bankUV(valleyFoot,.22);
+    vec3 edgeUV=vec3(mat2(2.14,1.48,-1.48,2.14)*lipUV.xz,.31);
+    float cloudRim=textureLod(valleyVapour,edgeUV.xzy,.88).r;
+    float penumbra=1.-smoothstep(.15,.48,abs(cloudShade));
+    cloudShade=clamp(cloudShade+(cloudRim-.50)*1.35*penumbra*beneath,-.49,.66);`:''}
   `;
   // Shallow, broken inversion in the valley bottom. Clip the segment first:
   // clear ridgelines and the near field never receive a full-screen veil.
@@ -521,7 +528,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     const apply = 'gl_FragColor.rgb = scatterCirrus(gl_FragColor.rgb, normalize(ray));';
     // Local weather inserts the rainbow, fog and storm shelf at this marker.
     // Composite the high layer behind them and before the sky's output transform.
-    const marker = source.includes(precipitation) ? precipitation : output;
+    const marker = source.includes(precipitation) ? precipitation : linear ? output : 'if(linearOutput){';
     const composed = source.includes(marker) ? source.replace(marker, apply + '\n' + marker) : appendMain(source, apply);
     sky.fragmentShader = `
       ${billows}
@@ -578,6 +585,19 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float upperRay=smoothstep(-.031,.047,arc)*exp(-4.9*max(0.,arc));
         skyLight+=horizon*(1.9*emission*curtain*columnLight+
           vec3(.083,.014,.135)*upperRay*sheet*(.4+.72*fineRay));
+        // A second, tilted curtain sweeps up from the lower arc. Its
+        // changing folds remain in sky coordinates for the ocean mirror.
+        float sweep=${volume?'valleyDrift*.009':'drift'};
+        float foldLine=dot(az,vec2(-.42,.91));
+        foldLine+=.068*sin(9.*bend+sweep)+.017*cos(27.*bend-.58*sweep);
+        float altitudeBand=sight.y-.19-.075*sin(5.*foldLine+.6*sweep)-.044*sin(16.*foldLine+sweep);
+        float fieldLine=foldLine+.24*altitudeBand;
+        float filament=texture2D(cirrusMap,vec2(2.17*fieldLine-.015*sweep,.28)).r;
+        float clump=texture2D(cirrusMap,vec2(.63*fieldLine+.007*sweep,.87)).r;
+        float ion=smoothstep(-.021,.023,altitudeBand)*exp(-10.*max(0.,altitudeBand));
+        float glowBand=smoothstep(.003,.159,altitudeBand)*exp(-5.*max(0.,altitudeBand));
+        float stream=smoothstep(.24,.72,clump*.56+filament*.44);
+        skyLight+=horizon*stream*(ion*vec3(.004,.268,.146)+glowBand*vec3(.136,.025,.188));
         // Sparse moonlit ice veils bright stars and scatters the most light near the moon.
         skyLight *= 1. + horizon * (.75*smoothstep(.002,.024,skyLight.b)*(1.-smoothstep(.16,.82,skyLight.b)));
         float moonScattering = pow(max(0.,dot(sight,cirrusSun)),84.);
@@ -642,7 +662,13 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   }
   // Near-field rain and its rainbow scatter light in front of the cloud deck.
   function lightSurface(fragment, lighting){
-    return fragment.includes(precipitation) ? fragment.replace(precipitation,lighting) : appendMain(fragment,lighting);
+    // Shade radiance before the display transfer. The reflected camera
+    // renders to a linear target and must see the same light as the eye.
+    if(fragment.includes(precipitation))return fragment.replace(precipitation,()=>lighting);
+    for(const marker of ['#include <tonemapping_fragment>','#include <colorspace_fragment>','if(linearOutput){']){
+      if(fragment.includes(marker))return fragment.replace(marker,()=>lighting+'\n'+marker);
+    }
+    return appendMain(fragment,lighting);
   }
   const seen = new Set();
   function receiveWeather(object){
@@ -651,7 +677,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     for(const material of Array.isArray(object.material)?object.material:[object.material]){
       if(!material || seen.has(material) || material.isShadowMaterial)continue;
       // Air volumes, decals and additive foam inherit the underlying surface.
-      if(!sky && material.transparent && !material.depthWrite && !object.isWater)continue;
+      const closeGround=material.userData?.groundWeather===true;
+      if(!sky && !closeGround && material.transparent && !material.depthWrite && !object.isWater)continue;
       if(sky && !/varying vec3 ray/.test(material.vertexShader))continue;
       seen.add(material);
       const prior=material.onBeforeCompile, key=material.customProgramCacheKey();
@@ -676,7 +703,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
               }
               gl_FragColor=vec4(upper,1.);`);
           } else {
-            shader.fragmentShader=cloudSampling+lightSurface(shader.fragmentShader,coverSky(shader.fragmentShader.includes(precipitation)));
+            shader.fragmentShader=cloudSampling+lightSurface(shader.fragmentShader,coverSky(shader.fragmentShader.includes('#include <colorspace_fragment>')));
           }
         }else{
           // Survey grids and skinned/instanced meshes already have densely
@@ -684,21 +711,23 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           // for the photographic terrain and multilayer feather materials.
           const surveyedCliff=(world.region==='milford'||penumbra)&&material.uniforms?.halfMap&&material.uniforms.terrainLight;
           const direct=surveyedCliff?'(.10+.90*sunlit*max(.0,dot(normal,sun)))':'1.';
+          const linear=shader.fragmentShader.includes('#include <colorspace_fragment>');
           const shadeRGB=(brokenLight||slantLight)&&volume?`{
             vec3 softened=gl_FragColor.rgb;
-            float reserve=1.-smoothstep(.21,.83,max(softened.r,max(softened.g,softened.b)));
+            float reserve=1.-smoothstep(${linear?'.052,.66':'.21,.83'},max(softened.r,max(softened.g,softened.b)));
             float gap=max(0.,-cloudShade);
             float occlusion=max(0.,cloudShade);
-            vec3 spectral=vec3(1.)+vec3(2.05,1.42,.66)*gap*reserve-vec3(1.07,.87,.52)*occlusion;
+            vec3 spectral=vec3(1.)+${linear?'vec3(4.52,2.87,1.36)':'vec3(2.05,1.42,.66)'}*gap*reserve
+              -${linear?'vec3(1.19,1.04,.72)':'vec3(1.07,.87,.52)'}*occlusion;
             // Preserve indirect light in crevices. The bright side reflects
             // the warmer solar disc, the dark side the local blue sky.
             float value=dot(softened,vec3(.2126,.7152,.0722));
-            vec3 reflected=vec3(.045,.063,.082)*smoothstep(.015,.16,value);
+            vec3 reflected=${linear?'vec3(.012,.016,.026)*smoothstep(.002,.036,value)':'vec3(.045,.063,.082)*smoothstep(.015,.16,value)'};
             reflected*=1.-smoothstep(.23,.51,value);
             softened+=reflected*(.39+.92*occlusion);
             gl_FragColor.rgb=softened*spectral;
             // The low fjord path already includes haze in the reflection.
-            float pathWeight=${water?'.46':slantLight?'.72':'.82'};
+            float pathWeight=${water?'.23':linear?'.19':slantLight?'.72':'.82'};
             gl_FragColor.rgb=gl_FragColor.rgb*(1.-pathWeight*airLight.a)+airLight.rgb*pathWeight;
           }`:'gl_FragColor.rgb*=vec3(1.)-vec3(1.,.85,.65)*cloudShade*'+direct+';'+(volume?`
             // Preserve the shadow detail already in the photograph. The
@@ -713,11 +742,21 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           const ridge=volume&&!water&&world.ridgeAir;
           const pathSource=volume?(ridge?.source||'float sunInAir(vec3 p){return 1.;}\n'):'';
           if(ridge)Object.assign(shader.uniforms,ridge.uniforms);
-          if(water){
+          if(closeGround){
+            // Both the ground and its plants disappear before the first
+            // atmospheric sample. Project cloud cover, without marching air.
+            const varying='varying float cloudShade;\n';
+            shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
+            shader.fragmentShader=varying+appendMain(shader.fragmentShader,`
+              vec3 underCloud=vec3(1.)-vec3(1.19,1.04,.72)*max(0.,cloudShade);
+              vec3 sunSpot=vec3(4.52,2.87,1.36)*max(0.,-cloudShade);
+              gl_FragColor.rgb*=sqrt(max(vec3(.10),underCloud+sunSpot));
+            `);
+          }else if(water){
             // Large lake quads need per-fragment projection across their span.
             const varying='varying vec3 cloudWorld;\n';
             shader.vertexShader=varying+appendMain(shader.vertexShader,worldPosition.replace('vec3 cloudWorld=','cloudWorld='));
-            shader.fragmentShader=varying+pathSource+densitySource+cloudSampling+appendMain(shader.fragmentShader,
+            shader.fragmentShader=varying+pathSource+densitySource+cloudSampling+lightSurface(shader.fragmentShader,
               'float cloudShade;'+(volume?'vec4 airLight;':'')+projectedCover+pathLight+'cloudShade*=.46;'+shadeRGB);
           }else{
             const varying='varying float cloudShade;\n'+(volume?'varying vec4 airLight;\n':'');
@@ -726,7 +765,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           }
         }
       };
-      material.customProgramCacheKey=()=>key+(sky?':cloud-sky':water?':cloud-water':':cloud-ground');
+      material.customProgramCacheKey=()=>key+(closeGround?':cloud-near':sky?':cloud-sky':water?':cloud-water':':cloud-ground');
       material.needsUpdate=true;
     }
   }

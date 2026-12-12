@@ -521,7 +521,57 @@
         ground=mix(ground,faceLight,faceMix*mix(.65,1.,protection));
       }
       #endif
-      return woodedSlope(ground,p,n,sun,coverage*closure*protection,d);
+      ground=woodedSlope(ground,p,n,sun,coverage*closure*protection,d);
+      // Across the valley the ground photograph already contains baked
+      // light. Separate it from the light cast by today's low sun. Resolve
+      // the sky aperture and the shelter of the ridge in survey coordinates.
+      float rangeWeight=coverage*protection*(1.-smoothstep(7300.,15700.,d));
+      if(groundFarRect.z>0.&&rangeWeight>.002){
+        vec4 site=aerieTerrainField(p.xz);
+        vec3 measured=aerieTerrainNormal(site.rg);
+        vec3 plane=normalize(n*.61+measured*.39);
+        float sky=smoothstep(.49,.98,site.a);
+        float wall=smoothstep(.046,.61,1.-plane.y);
+        float stands=max(woody,closure);
+        float grazing=1.-smoothstep(.08,.48,sun.y);
+        float exposedRim=smoothstep(-.15,.41,dot(plane,sun))*smoothstep(.08,.82,site.b);
+        float available=clamp(.18+.82*sky,0.,1.);
+        float noon=smoothstep(.23,.54,landscapeSky.g);
+        vec3 bounce=mix(vec3(.42,.52,.67),vec3(.76,.85,.97),available);
+        vec3 rim=mix(vec3(1.57,1.38,1.06),vec3(1.92,1.31,.78),grazing);
+        vec3 gain=mix(bounce,rim,exposedRim);
+        gain=mix(vec3(.62,.82,1.11)*(.55+available*.98),gain,noon);
+        vec3 hill=ground*gain;
+        // A vertical projection preserves flutes on steep faces. Blend the
+        // east and north scans across spurs instead of stretching the ortho.
+        float cliffWeight=wall*(1.-.78*stands)*smoothstep(39.,220.,d);
+        if(groundScanRect.z>0.&&cliffWeight>.012){
+          vec2 slopeWeight=plane.xz*plane.xz;
+          float east=slopeWeight.x/max(.001,slopeWeight.x+slopeWeight.y);
+          vec2 warp=vec2(6.8*sin(.031*p.y+.024*p.z-.014*p.x),.16*p.x-.11*p.z+4.6*sin(p.z*.036));
+          vec2 metric=vec2(98.,237.);
+          #ifdef LANDSCAPE_SANDSTONE
+            metric=vec2(210.,90.);
+            warp=vec2(warp.x,.025*p.z+.021*p.x);
+          #endif
+          vec3 xe,xn,ze,zn;
+          aerieReadScan((vec2(p.z,-p.y)+warp)/metric,0.,xe,xn);
+          aerieReadScan((vec2(-p.x,-p.y)+warp)/metric,0.,ze,zn);
+          vec3 facets=normalize(plane+vec3(-zn.x*(1.-east),-mix(zn.y,xn.y,east),xn.x*east)*1.60);
+          float grain=clamp(landscapeLuma(mix(ze,xe,east)),.32,1.65);
+          float recess=clamp(mix(zn.z,xn.z,east),.25,1.);
+          float lip=clamp(dot(facets-plane,sun)*site.b,-.52,.59);
+          float shade=clamp((.38+.75*grain)*(.27+.80*recess)*exp2(lip*1.62),.24,2.2);
+          vec3 stone=hill*shade;
+          float stoneY=landscapeLuma(stone);
+          #ifdef EXPOSED_HEADWALL
+            stone=mix(stone,stoneY*vec3(.98,.985,1.04),.34);
+          #endif
+          hill=mix(hill,stone,cliffWeight);
+        }
+        ground=mix(ground,hill,rangeWeight*(.63+.32*wall));
+      }
+      return ground;
     }
   `;
 
