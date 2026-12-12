@@ -163,11 +163,19 @@
             // irregular rim is traced by the survey mesh, including its lobes.
             float column=(1.-clamp(lip,0.,1.))/sqrt(.44+.56*view.y*view.y);
             vec3 transmittance=exp(-column*vec3(14.,6.1,3.4));
-            vec3 vent=mix(vec3(.002,.061,.264),vec3(.004,.265,.568),smoothstep(.16,.73,lip));
-            vec3 shelf=mix(vec3(.043,.76,.66),vec3(.96,.57,.034),smoothstep(.82,.97,lip));
+            // Light penetrates deepest at the vent. A scalloped shelf
+            // of silica and warm microbial mats is visible through the
+            // shorter path at the margins. Keep the deposits still as
+            // the small refracted image of the bed moves over them.
+            float shelfGrain=noise(bed*.19+2.4*lobes);
+            float mineral=noise(bed*.54+shelfGrain*2.);
+            float finger=clamp(lip+.12*(shelfGrain-.5)+.066*(mineral-.5),.0,1.);
+            vec3 vent=mix(vec3(.001,.013,.115),vec3(.0,.152,.487),smoothstep(.04,.69,finger));
+            vec3 shelf=mix(vec3(.013,.61,.58),vec3(1.,.51,.016),smoothstep(.77,.94,finger));
+            shelf*=.69+.51*mineral+.26*shelfGrain;
             base=mix(vent,shelf,transmittance);
-            base+=vec3(.003,.252,.067)*smoothstep(.48,.83,lip)*(1.-smoothstep(.82,.95,lip));
-            base=mix(base,vec3(.69,.214,.012),smoothstep(.942,1.02,lip));
+            base+=vec3(.0,.376,.139)*smoothstep(.42,.78,finger)*(1.-smoothstep(.76,.94,finger));
+            base=mix(base,vec3(.78,.156,.004)*(.48+.74*shelfGrain),smoothstep(.88,1.,finger));
           }else if(kind>1.5&&kind<4.5){
             base=mix(vec3(.024,.33,.43),vec3(.095,.57,.42),smoothstep(.38,.98,edge));
             if(kind>3.5)base=mix(base,vec3(.031,.43,.70),.46*(1.-shallow));

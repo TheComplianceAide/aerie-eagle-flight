@@ -167,8 +167,8 @@ window.aerieSceneryRelief=(()=>{
       // terrain blocks the sky even when its sunlit rock is brighter.
       float view=clamp(ray.y,.0,1.);
       float skim=1.-smoothstep(.14,.76,view);
-      float reach=smoothstep(1.,12.,bank)*smoothstep(47.,182.,rangeMetres);
-      float surface=reach*strength*skim*(.97-.26*gust);
+      float reach=smoothstep(.3,6.,bank)*smoothstep(47.,182.,rangeMetres);
+      float surface=reach*strength*max(skim,.54*(1.-view*view))*(.98-.17*gust);
       float land=clamp(image.a,0.,1.);
       // Wind-driven wavelets face alternately into the sky and down
       // into the cooler water. Use the same band-limited rollers that
@@ -180,7 +180,7 @@ window.aerieSceneryRelief=(()=>{
       sky=mix(sky,water*vec3(.23,.56,.81),.40*gust);
       sky*=light;
       vec3 submerged=water*vec3(.17,.33,.38);
-      vec3 terrain=image.rgb*vec3(.62,.72,.81)*light+vec3(.002,.008,.010);
+      vec3 terrain=image.rgb*vec3(.70,.79,.86)*light+vec3(.002,.008,.010);
       vec3 cover=mix(terrain,submerged,.38*view);
       // In the shallows a piling, a low cabin or a bright window can
       // occlude sky well before the more distant ridge becomes visible.
@@ -226,7 +226,7 @@ window.aerieSceneryRelief=(()=>{
       vec2 ripple=up*slant+down*crossing*.69;
       float resolved=1.-smoothstep(3.6,24.,px);
       float fleck=clamp(dot(ripple,vec2(3.45,1.67))+.91*roller.y,-1.,1.)*resolved;
-      float face=mix(swell*chop,(.15*swell*resolved+fleck)*(.16+.60*chop),smoothstep(.18,1.7,px));
+      float face=mix(swell*chop,(.21*swell*resolved+fleck)*(.25+.72*chop),smoothstep(.18,1.7,px));
       // Long rollers still break up a distant mirror. They turn in
       // patches where the prevailing wind bends around a headland.
       face+=clamp(dot(group,vec2(.91,-.66)),-.34,.34)*smoothstep(.7,4.,px)*(1.-smoothstep(8.,41.,px));
@@ -237,26 +237,45 @@ window.aerieSceneryRelief=(()=>{
     // of a bright cloud from above and exposes the cooler water beneath.
     // Grazing rays still carry the far horizon and the reflected ridgeline.
     vec3 lakeReach(vec3 light,vec4 mirror,vec3 dye,vec3 viewRay,vec2 position,
-                   float t,float px,float bank,float gust,float crest,float gain,vec3 sun,float direct){
+                   float t,float px,float bank,float gust,vec3 packet,float gain,vec3 sun,float direct){
+      float crest=packet.z;
       vec2 d=normalize(reachWind+vec2(.0001));
       vec2 uv=vec2(dot(position,d)-t*1.68,dot(position,vec2(-d.y,d.x)));
-      float drift=surfaceNoise(uv*vec2(.0031,.0047));
-      float cove=surfaceNoise(uv*vec2(.007,.012)+vec2(drift,-drift)*1.25);
-      cove=mix(cove,.48,smoothstep(8.,47.,px));
-      float streak=surfaceNoise(uv*vec2(.019,.033)+vec2(cove,drift)*1.63);
-      float spreadMap=mix(cove,streak,.36*(1.-smoothstep(1.4,8.,px)));
-      float rough=smoothstep(.22,.73,.55*spreadMap+.29*gust+.16*drift);
-      rough=mix(rough,.5,smoothstep(24.,95.,px));
+      // The wind sorts smooth slicks and broken water into long,
+      // curving lanes. Filter across each lane in water coordinates:
+      // in a banked view one pixel can cross several crests.
+      vec2 basin=uv*vec2(.0021,.0034);
+      float drift=surfaceNoise(basin);
+      float turn=surfaceNoise(basin.yx*1.86+vec2(5.2,1.1));
+      float meander=surfaceNoise(uv*.0097+vec2(turn,drift)*1.21);
+      vec2 stream=uv+vec2(turn*113.,drift*86.)+vec2(-27.,49.)*meander;
+      float cove=surfaceNoise(stream*vec2(.0049,.0092));
+      float windrow=surfaceNoise(stream*vec2(.019,.044)+vec2(cove,turn)*1.68);
+      float fine=surfaceNoise(stream*vec2(.023,.136)+windrow*1.83);
+      float width=max(abs(dFdx(uv.y)),abs(dFdy(uv.y)));
+      float lanes=mix(cove,windrow,.47*(1.-smoothstep(4.,24.,width)));
+      lanes+=.17*(fine-.5)*(1.-smoothstep(1.2,6.,width));
+      float rough=smoothstep(.24,.76,.43*lanes+.35*gust+.22*turn);
+      rough=mix(rough,.5,smoothstep(23.,98.,px));
       float nv=clamp(viewRay.y,.0,1.);
       float grazing=pow(1.-nv,4.2);
       float rim=clamp(mirror.a,.0,1.);
-      float reflection=.034+.94*grazing;
-      reflection+=(1.-reflection)*(.55-.53*rough)*(.81-.63*nv);
-      float lift=1.+(.27+.27*rough)*crest;
-      vec3 sky=mirror.rgb*lift*mix(vec3(1.),vec3(.50,.68,.86),rough);
-      vec3 body=dye*(.26+.66*drift+.19*rough)*(.77+.32*crest);
-      vec3 scatter=body+vec3(.010,.023,.029)*rough*rough;
-      vec3 water=mix(scatter,sky,reflection);
+      // The resolved slope tilts the reflecting facet. Unresolved
+      // wavelets broaden the reflected sky, especially out in the wind.
+      float incline=dot(packet.xy,viewRay.xz);
+      float cosine=clamp(nv+incline*1.5,.0,1.);
+      float reflection=.021+.979*pow(1.-cosine,4.8);
+      float slick=(1.-rough)*(1.-rough);
+      float returnWeight=reflection+(1.-reflection)*(.016+${id==='lofoten'?'.32':'.50'}*slick)*(.86-.73*nv);
+      // In cross light the bright side of a short crest contrasts
+      // against its shaded trough even far from the solar path.
+      float edgeLight=dot(sun.xz,packet.xy);
+      float lift=clamp(1.+(.31+.67*rough)*crest-.55*incline+edgeLight,.33,1.84);
+      vec3 sky=mirror.rgb*lift*mix(vec3(1.),vec3(.45,.63,.78),rough);
+      vec3 body=dye*(.28+.73*drift+.25*lanes)*(.82+.42*crest);
+      ${id==='lofoten'?`body*=vec3(.60,1.26,1.46);`:''}
+      vec3 scatter=body+vec3(.013,.042,.067)*rough*rough*(.84+.56*crest);
+      vec3 water=mix(scatter,sky,returnWeight);
       // The glint path widens in the rougher water. The sun-facing
       // waves interrupt it, breaking up the sky in the same wind frame.
       vec3 h=normalize(viewRay+sun);
@@ -270,8 +289,8 @@ window.aerieSceneryRelief=(()=>{
       water+=pathColor*flash*(.48+4.2*glitter)*(.6+.93*rough);
       // Preserve bottom detail, wakes and the close reflection. Narrow
       // ripples merge into a band of scattered light at the horizon.
-      float area=smoothstep(5.,56.,bank)*smoothstep(.035,.39,px)*(1.-smoothstep(13.,92.,px));
-      return mix(light,water,gain*area*(1.-.90*rim)*(1.-.71*grazing));
+      float area=smoothstep(1.,32.,bank)*smoothstep(.04,.42,px)*(1.-smoothstep(20.,115.,px));
+      return mix(light,water,gain*area*(1.-.94*rim)*(1.-.56*grazing));
     }
     // Near water has two different apparent speeds. The shorter
     // capillaries ride across longer sloping faces and lose contrast as
@@ -362,6 +381,13 @@ window.aerieSceneryRelief=(()=>{
       const classic=m.fragmentShader.includes('gl_FragColor = vec4( outgoingLight, alpha );');
       if(!atlas&&!classic)return;
       m.userData.standWater=true;receivers++;
+      // The two glacial lakes use a non-mipmapped render target by
+      // default. Filter their ridge silhouettes like the atlas lakes.
+      if(classic){
+        const mirror=m.uniforms.mirrorSampler.value;
+        mirror.generateMipmaps=true;
+        mirror.minFilter=T.LinearMipmapLinearFilter;
+      }
       m.uniforms.reachWind=window.getCanopyWind(T,scene).uniforms.canopyDownwind;
       let s=m.fragmentShader;
       const rainCell=atlas&&m.uniforms.stormTime&&s.includes('float showers=dropsNow(rainPass(p))');
@@ -420,7 +446,15 @@ window.aerieSceneryRelief=(()=>{
         float stillWater=.22+.58*(1.-depthWindPatch);
         float lunarGlance=pow(1.-clamp(v.y,0.,1.),3.);
         float skyReturn=stillWater*(.16+.72*mirrorWeight)+aurora*(.24+.45*lunarGlance);
+        // The landward side of each swell gathers the aurora into
+        // short reflected streaks. Leave the white breaker itself clear.
+        float flare=clamp(.42+.89*packet.z+.31*(waveShade-.5),.0,1.);
+        float oceanFace=airglowReach*(1.-sceneReturn.a)*smoothstep(.03,.28,footprint);
+        float luminous=smoothstep(.025,.14,ionLight);
+        vec3 northLight=nocturne*(.51+1.09*flare);
         radiance=mix(radiance,nocturne,airglowReach*min(.84,skyReturn));
+        radiance=mix(radiance,northLight+vec3(.001,.007,.012),
+                     oceanFace*(.43+.37*luminous));
         `:`
         float offBank=smoothstep(2.,54.,bank)*(1.-smoothstep(14.,94.,footprint));
         float exposureWeight=smoothstep(.18,.93,depthWindPatch);
@@ -490,7 +524,7 @@ window.aerieSceneryRelief=(()=>{
           ${id==='acadia'?'.31':id==='crater'?'.39':'1.'});
         ${id==='acadia'?'':`
         radiance=lakeReach(radiance,sceneReturn,basinDye*(.47+.82*daylight),v,p,time,
-                             footprint,bank,depthWindPatch,packet.z,${id==='crater'?'.23':'.78'},sunDirection,sunlit);
+                             footprint,bank,depthWindPatch,packet,${id==='crater'?'.42':'.93'},sunDirection,sunlit);
         `}
         // On an open reach the sky breaks into warmer reflections on
         // the wave faces. Restrict the brightest flecks to the sun path.
@@ -565,18 +599,29 @@ window.aerieSceneryRelief=(()=>{
         vec3 surfaceNormal=normalize`).replace('gl_FragColor = vec4( outgoingLight, alpha );',`
         vec4 sceneReturn=surfaceMirror(mirrorSampler,projection,eyeDirection,slope,edgeDistance,pixel,depthWindPatch);
         vec3 mountain=sceneReturn.rgb;
-        float bankClear=clamp(nearShore,0.,1.);
+        // The same 49 m strip can include both a shallow fan and a
+        // near-vertical wall. Follow the surveyed bed for the path through
+        // water. Reserve the detailed refracted gravel at the waterline.
+        float fanDepth=max(.0,min(littoral.y,edgeDistance*(.095+.43*littoral.z)));
+        float transit=fanDepth/max(.67,sqrt(.4375+.5625*eyeDirection.y*eyeDirection.y));
+        float bankClear=nearShore*exp(-transit*${id==='swiss'?'.39':'.72'});
+        float deepBank=smoothstep(.0,5.,edgeDistance)*(1.-bankClear);
+        float column=smoothstep(18.,174.,distance);
+        // Gravel remains visible through very shallow water. A steep
+        // bank extinguishes the warm component within the first metres.
+        vec3 shelfImage=mix(outgoingLight,mountain,.48*(1.-eyeDirection.y));
+        outgoingLight=mix(outgoingLight,shelfImage*(.37+.56*bankClear),nearShore*column);
         float flecks=surfaceNoise(surface*.083);
         vec3 mineral=mix(${body},${bed}*(.73+.46*flecks),bankClear);
-        outgoingLight=mix(outgoingLight,mineral+reflectionSample*reflectance*.8,(1.-reflectance)*(.30+.34*bankClear));
+        outgoingLight=mix(outgoingLight,mineral+reflectionSample*reflectance*.8,(1.-reflectance)*(.30+.34*bankClear)*(1.-column*.84));
         outgoingLight+=reflectionSample*(depthWindPatch-.45)*.105;
         // Mineral plumes in these lakes sit beneath the reflected ice and
         // cliff faces. Keep shore refraction and the existing wakes intact.
-        float offshore=(1.-bankClear)*smoothstep(2.,28.,distance);
+        float offshore=deepBank*smoothstep(2.,28.,distance);
         float drift=surfaceNoise(surface*.0029+lakeBreaks*.17);
         float current=surfaceNoise(surface*vec2(.006,.012)+vec2(drift*1.63,-time*.002));
         float suspended=smoothstep(.23,.78,.61*drift+.39*current);
-        vec3 basinHue=${id==='alaska'?'mix(vec3(.016,.074,.090),vec3(.14,.25,.224),suspended)':'mix(vec3(.003,.064,.095),vec3(.022,.274,.262),suspended)'};
+        vec3 basinHue=${id==='alaska'?'mix(vec3(.016,.074,.090),vec3(.14,.25,.224),suspended)':'mix(vec3(.001,.046,.076),vec3(.009,.169,.156),suspended)'};
         vec3 tinted=mix(scattered*vec3(.53,.95,1.07),basinHue,.59);
         float mirrorReturn=clamp(reflectance+(.15+.36*(1.-depthWindPatch))*
                           (1.-reflectance)*pow(1.-theta,1.6),0.,1.);
@@ -603,7 +648,11 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=reflectedRidge(outgoingLight,sceneReturn,eyeDirection,depthWindPatch,
           edgeDistance,distance,packet.z,.93);
         outgoingLight=lakeReach(outgoingLight,sceneReturn,basinHue*(.32+.71*lakeSun),
-                                eyeDirection,worldPosition.xz,time,pixel,edgeDistance,depthWindPatch,packet.z,.79,sunDirection,lakeSun);
+                                eyeDirection,worldPosition.xz,time,pixel,edgeDistance,depthWindPatch,packet,.94,sunDirection,lakeSun);
+        // Cool ambient light under the overhanging banks, leaving
+        // reflected rock and refracted gravel visible at the edge.
+        float recess=exp(-.026*max(.0,edgeDistance))*deepBank;
+        outgoingLight*=1.-recess*vec3(.49,.39,.27);
         float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
         outgoingLight*=1.+offshore*(faceLight-.49)*.52;
         outgoingLight+=offshore*alpineBeam*pow(faceLight,4.)*1.17;

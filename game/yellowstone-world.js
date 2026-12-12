@@ -366,6 +366,30 @@
             bank=mix(bank,brook,detail*rivulet*(.31+.69*flood));
             bank*=daylight;
             bank+=rivulet*detail*wet*shine*vec3(.71,.46,.25);
+            // Follow the photographed outflow across the broad fan.
+            // Compress only its radial coordinate. Neighbouring threads
+            // split as they travel, without a seam at a polar angle.
+            vec2 spoke=outflow/max(18.,length(outflow));
+            vec2 fan=spoke*(9.+length(outflow)*.046)+.69*bend;
+            float fork=sinterField(fan);
+            float vein=sinterField(fan*2.46+vec2(fork,1.-fork)*1.29);
+            float split=sinterField(fan*5.27+vec2(vein,-vein)*1.87);
+            float spread=.42*fork+.34*vein+.24*mix(.5,split,grainDetail);
+            float ribbonEdge=1.-smoothstep(.015,.084,abs(spread-.49));
+            float rimLine=1.-smoothstep(.008,.039,abs(abs(spread-.49)-.088));
+            float apronLight=smoothstep(.18,.64,grey+.20*tooth+.23*(spread-.5));
+            float flowMask=smoothstep(.066,.37,hue+.23*(spread-.5));
+            vec3 orangeMat=mix(vec3(.27,.057,.006),vec3(1.15,.42,.028),apronLight);
+            vec3 runoffBed=mix(vec3(.54,.52,.48),vec3(.96,.89,.74),apronLight);
+            runoffBed=mix(runoffBed,orangeMat,flowMask);
+            runoffBed*=daylight*clamp(.67+.59*spread+.56*face+.35*tooth,.34,1.37);
+            runoffBed=mix(runoffBed,vec3(.106,.033,.015)*daylight,
+                          ribbonEdge*flowMask*(.31+.48*wet));
+            runoffBed*=clamp(.99+.39*(run-.5)+.57*(crest-.5)+.71*tooth,.45,1.51);
+            runoffBed+=vec3(.36,.234,.049)*rimLine*detail*flowMask;
+            runoffBed=mix(runoffBed,vec3(.29,.384,.486),ribbonEdge*flowMask*horizon*.49);
+            float defined=smoothstep(.015,.13,nextApron-apron)*(1.-smoothstep(1.4,5.6,metres));
+            bank=mix(bank,runoffBed,.67*defined);
             bed=mix(bed,bank,.48+.41*detail);
             rgb=mix(rgb,bed,basin*bare*.97);
           }`:''}

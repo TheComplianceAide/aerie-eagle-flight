@@ -33,6 +33,8 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     const source=fs.readFileSync(path.join(__dirname,'../game/'+name+'.js'),'utf8');
     const fragmentShader=source.match(/fragmentShader:\s*(?:\/\* glsl \*\/)?\s*`([\s\S]*?)`/)[1];
     const tex={value:new T.Texture()};
+    tex.value.generateMipmaps=false;
+    tex.value.minFilter=T.LinearFilter;
     const mat=new T.ShaderMaterial({fragmentShader,uniforms:{mirrorSampler:tex}});
     const lake=new T.Mesh(new T.BufferGeometry(),mat);
     lake.isWater=true;scene.add(lake);
@@ -52,6 +54,15 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       assert.ok(resolve>glsl.indexOf(pass+'=reflectedRidge('));
       assert.ok(resolve<glsl.lastIndexOf('gl_FragColor'));
     }else assert.match(glsl,/float aurora=/);
+    // The two legacy lakes supply simple render targets. Their
+    // explicit LOD reads need a complete mip chain. The atlas owns
+    // its own filter and should retain it across reinstallation.
+    const alpine=name!=='atlas-worlds';
+    assert.equal(tex.value.generateMipmaps,alpine);
+    assert.equal(tex.value.minFilter,alpine?T.LinearMipmapLinearFilter:T.LinearFilter);
+    assert.equal(glsl.includes('min(littoral.y,edgeDistance'),alpine);
+    assert.equal(glsl.includes('float oceanFace='),region==='acadia');
+    assert.equal(glsl.includes('depthWindPatch,packet,'),region!=='acadia');
     assert.equal(mat.uniforms.mirrorSampler,tex);
     assert.equal(mat.uniforms.reachWind,wind);
     assert.match(mat.fragmentShader,/vec4 sceneReturn=surfaceMirror\(mirrorSampler/);

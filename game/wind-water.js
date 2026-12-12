@@ -289,18 +289,31 @@ window.addReadableWindWater=function(T,scene,world){
           // plume locally along the flow, even where the channel doubles back.
           vec2 leeDrift=dir*13.0;
           float farSilt=channelNoise(here*.006+vec2(1.2*surge,.61*drift));
-          float silk=.50*drift+.25*channelNoise((run+leeDrift)*.050)+
-                  .25*channelNoise((run-leeDrift)*.050);
+          float ahead=mix(channelNoise((p0+leeDrift)*.050),channelNoise((p1+leeDrift)*.050),weight);
+          float behind=mix(channelNoise((p0-leeDrift)*.050),channelNoise((p1-leeDrift)*.050),weight);
+          float silk=.50*drift+.25*(ahead+behind);
           float brown=smoothstep(.32,.76,.50*farSilt+.50*silk+.12*sheltered);
           float protection=smoothstep(2.,15.,bankMeters)*smoothstep(65.,260.,dist);
           float deepChannel=mix(smoothstep(1.,39.,bankMeters),smoothstep(.8,5.7,surveyDepth),surveyWeight);
-          vec3 emerald=mix(vec3(.118,.351,.294),vec3(.018,.168,.162),deepChannel);
-          vec3 loadColor=mix(emerald,vec3(.32,.334,.188),.59*brown)*(.69+.31*sunVisibility+.39*openSky);
+          vec3 emerald=mix(vec3(.13,.535,.395),vec3(.013,.328,.317),deepChannel);
+          vec3 loadColor=mix(emerald,vec3(.46,.47,.249),.48*brown)*(.69+.31*sunVisibility+.39*openSky);
           vec3 wallReturn=reflected*vec3(1.11,.97,.81);
           float cliffShare=clamp(.14+.42*bankMirror+.54*fres+.18*(1.-sweep),.12,.81);
           vec3 eddyLight=mix(loadColor,wallReturn,cliffShare);
-          river=mix(river,eddyLight,.79*protection);
-          river*=1.+.30*protection*(silk-.5)*(1.-smoothstep(3.,15.,waterFootprint));
+          // In the shade the upper layer still sees the blue sky.
+          // Show its return between dark, deeper runs of water.
+          // Filter along the flow in local metres, so the crest
+          // stretches around a bend while its short axis stays crisp.
+          vec2 stripe=dir*4.1;
+          vec2 eddyUV=here*.119+vec2(.56*surge,.39*silk);
+          float centre=channelNoise(eddyUV);
+          float roll=channelNoise(eddyUV+stripe*.119)+channelNoise(eddyUV-stripe*.119);
+          float train=.42*centre+.29*roll;
+          train=mix(train,.5,smoothstep(1.4,6.2,waterFootprint));
+          float turbulence=smoothstep(.26,.71,.27*drift+.25*silk+.48*train);
+          eddyLight+=vec3(.017,.081,.092)*turbulence*(.36+.64*openSky);
+          river=mix(river,eddyLight,.72*protection);
+          river*=1.+.51*protection*(train-.5)*(1.-smoothstep(3.,15.,waterFootprint));
           float nearRun=(1.-smoothstep(38.,169.,dist))*smoothstep(.85,6.,bankMeters);
           // Advected samples avoid a jump in phase when the bend changes heading.
           float fleckRun=mix(channelNoise(p0*vec2(1.35,1.92)),channelNoise(p1*vec2(1.35,1.92)),weight);

@@ -605,6 +605,31 @@
           float white=smoothstep(.68,.90,wrinkle+.21*(rills-.5));
           float tumbling=smoothstep(.43,.81,bar+.42*riffle);
           c+=vec3(.36,.44,.40)*clarity*white*tumbling*(.26+.74*mainFlow);
+          if(station>=0.){
+            // A dark channel under the pines with bright patches of
+            // broken water. The two parcels share the river's bend and
+            // phase, so the pale streaks travel through each reach.
+            float longRun=mix(streamNoise(parcel*vec2(.044,.17)),
+                              streamNoise(parcel2*vec2(.044,.17)),blend);
+            float lip=mix(streamNoise(parcel*vec2(.18,.33)),
+                          streamNoise(parcel2*vec2(.18,.33)),blend);
+            float broken=smoothstep(.41,.84,.58*longRun+.42*lip+.23*riffle);
+            broken=mix(broken,.42,smoothstep(2.4,10.,px));
+            float transmission=exp(-1.74*depth/max(.62,-ray.y));
+            vec3 jade=mix(vec3(.004,.022,.018),vec3(.012,.089,.071),longRun);
+            vec3 gravel=mix(jade,bedLight*.56,transmission);
+            // The valley walls cut the sky down to a narrow opening.
+            // Where the near bank is sheltered, even a bright reflected
+            // cloud sits in the broken shadow of overhanging pines.
+            float shade=streamNoise(wp.xz*.059+vec2(.31,.73)*longRun);
+            float canopy=smoothstep(.03,.67,abs(flow.x)+.68*(shade-.5));
+            vec3 banks=skyLight*(.15+.43*broken)*(.88-.57*canopy);
+            vec3 current=mix(gravel,banks,fr+(.18+.29*broken)*(1.-fr));
+            current+=vec3(.11,.153,.147)*broken*broken*riffle;
+            current*=mix(vec3(.39,.57,.61),vec3(1.12,1.13,1.03),shade);
+            float valleyWater=smoothstep(.15,2.3,margin)*smoothstep(42.,148.,length(wp-cameraPosition));
+            c=mix(c,current,.98*valleyWater);
+          }
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>

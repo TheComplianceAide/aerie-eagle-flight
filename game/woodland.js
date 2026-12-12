@@ -541,6 +541,33 @@ window.aerieWoodland=(()=>{
             cool+=landscapeSky*vec3(.021,.037,.031)*(.23+.77*upper)*viewSky;
             color=mix(color,cool,closeFir*(.43+.57*resolved));
           }
+          // As fine shoots merge at flight height, integrate over the
+          // sunward shoulder and shaded interior of the whole crown. A
+          // pale top sees the sky, but its leeward edge sits in shade.
+          float aerial=smoothstep(23.,98.,range);
+          // Integrate neighbouring pads over the scan footprint. The
+          // local normal carries the light across intersecting sections.
+          vec3 pad=mix(bulk,normalize(bulk+.48*tuftNormal+.16*v+.001),resolved);
+          float upperLobe=clamp(.55*height+.45*pad.y,.0,1.);
+          float slopeSun=clamp(dot(pad,sunInCrown),-1.,1.);
+          float sunCap=smoothstep(-.24,.63,slopeSun+.17*v.y)*outside*slit;
+          float lineLight=clamp(sunCap*openSun+upperLobe*(.29+.32*viewSky),0.,1.);
+          float treeLuma=dot(color,vec3(.24,.61,.15));
+          // Broad, pale sprays have a larger sky aperture than
+          // needles, but saturate sooner in the direct beam.
+          float aperture=.33+.67*transmission;
+          vec3 soft=color/(1.+treeLuma*mix(2.15,1.38,needle));
+          float shootAge=clamp((reflectance-.145)*4.32,0.,1.);
+          vec3 standTint=mix(vec3(.57,.78,1.09),vec3(1.25,1.14,.87),shootAge);
+          soft*=mix(vec3(1.),standTint,${world.region==='dixville'?'.24':'.73'});
+          vec3 litLeaf=mix(vec3(.38,.55,.72),vec3(1.14,1.12,.99),lineLight);
+          vec3 branchLight=soft*litLeaf*(.64+.69*lineLight)*(.67+.56*aperture);
+          vec3 coolAir=landscapeSky*vec3(.008,.015,.022)*(.45+.55*outside);
+          branchLight+=coolAir*(1.-lineLight);
+          branchLight+=beam*vec3(.028,.033,.014)*sunCap*transmission*albedo*openSun;
+          // The edge of a shaded clump returns cool scattered sky.
+          branchLight+=landscapeSky*vec3(.010,.017,.025)*needle*aperture*viewSky*outside;
+          color=mix(color,branchLight,aerial*.90);
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

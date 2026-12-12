@@ -661,16 +661,26 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         // where the river is in the shadow of the cliff. Preserve the mapped
         // gravel near the bank and advect fine streaks with the existing flow.
         float wideRun=smoothstep(82.,265.,dist)*smoothstep(.1,11.,bankMeters);
-        vec2 run=here-dir*clock*1.12;
-        float surge=channelNoise(run*.014+1.5*wn.xz);
-        float drift=channelNoise(run*.073+vec2(2.1*surge)+3.*wn.xz);
-        float sweep=smoothstep(.29,.72,mix(surge,drift,.43));
-        float pool=smoothstep(0.,8.,surveyDepth);
-        vec3 jade=mix(vec3(.135,.376,.297),vec3(.061,.286,.270),pool);
-        jade*=.56+.47*openSky+.39*sunVisibility+.31*sweep;
-        vec3 skyTrace=mix(reflected,vec3(.30,.36,.42),.24+.23*drift);
-        vec3 poolColor=mix(jade,skyTrace,clamp(.18+.69*fres+.17*sweep,.08,.88));
-        river=mix(river,poolColor,wideRun*.77);
+        // Sample the overlapping parcels in world space. Projecting
+        // absolute coordinates onto a varying tangent shears the texture
+        // at the apex of the bend as the clock advances.
+        float surge=mix(channelNoise(p0*.014),channelNoise(p1*.014),weight);
+        vec2 offset=vec2(1.5*surge,-.87*surge);
+        float drift=mix(channelNoise(p0*.073+offset),channelNoise(p1*.073+offset),weight);
+        float sweep=smoothstep(.23,.74,mix(surge,drift,.39));
+        float crossPool=mix(4.+bankMeters*.064,surveyDepth,surveyWeight);
+        float depthPath=crossPool/sqrt(.4375+.5625*eye.y*eye.y);
+        vec3 shelf=vec3(.38,.52,.32)*(.68+.53*sweep);
+        vec3 jade=mix(vec3(.033,.205,.206),vec3(.081,.381,.304),sweep);
+        jade=mix(jade,shelf,exp(-depthPath*vec3(.68,.22,.17)));
+        float skyAccess=.53+.61*openSky+.42*sunVisibility;
+        jade*=skyAccess;
+        // Smooth, deep runs return the red wall. Where flow crosses
+        // a submerged ledge, rippling facets scatter the cooler skylight.
+        float rapids=smoothstep(.32,.86,drift+.24*riffles);
+        vec3 skyTrace=mix(reflected,vec3(.31,.44,.52)*skyAccess,.08+.48*rapids);
+        vec3 poolColor=mix(jade,skyTrace,clamp(.08+.75*fres+.27*rapids,.06,.94));
+        river=mix(river,poolColor,wideRun*.91);
         // A low view into the channel looks through suspended minerals
         // and catches the warm wall reflected on the far faces of ripples.
         // The high rim view and shallow gravel fans retain their own optics.
