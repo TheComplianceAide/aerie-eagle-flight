@@ -64,13 +64,33 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
     while(i<source.length&&nesting){if(source[i]==='{')nesting++;if(source[i]==='}')nesting--;i++;}
     return source.slice(0,i-1)+'\n'+statement+'\n'+source.slice(i-1);
   }
+  // Share the stable regional tile with the air column. Using the moving
+  // near tile would shift an entire shaft at each projection change.
+  const depthUniform=`
+    #ifndef AERIE_HAS_RIDGE_DEPTH
+    #define AERIE_HAS_RIDGE_DEPTH
+    uniform highp sampler2DShadow terrainDepth;
+    #endif
+  `;
+  const pathSource=depthUniform+`
+    uniform mat4 ridgeToSun;
+    float sunInAir(vec3 point){
+      vec3 p=(ridgeToSun*vec4(point,1.)).xyz*.5+.5;
+      vec2 edge=min(p.xy,1.-p.xy);
+      float inside=smoothstep(.006,.047,min(edge.x,edge.y));
+      if(inside<=0.||p.z<=0.||p.z>=1.)return 1.;
+      vec3 q=vec3(p.x*.5+.5,p.y,p.z-${(6/depthRange).toFixed(9)});
+      return mix(1.,texture(terrainDepth,q),inside);
+    }
+  `;
+  if(hardware)world.ridgeAir={source:pathSource,uniforms:{ridgeToSun:{value:regionalPV},terrainDepth:uniforms.terrainDepth}};
   const vary='varying highp vec3 localSunCoord;\n';
   // A ridge kilometres away obscures the solar disc gradually. Compare
   // again two kilometres towards the sun so buildings and local ledges
   // retain their short contact shadows. The lookup stays in the same tile.
   const fjord=world.region==='lofoten';
   const lighting='uniform vec2 terrainBias; uniform float terrainShadeStrength,terrainRegionZ; uniform vec4 terrainToRegion;\n'+
-    (hardware?'uniform highp sampler2DShadow terrainDepth;':'uniform highp sampler2D terrainDepth;')+`
+    (hardware?depthUniform:'uniform highp sampler2D terrainDepth;')+`
     float terrainBlocked(vec3 p,float column,float bias){
       if(p.z<=0.||p.z>=1.)return 0.;
       vec2 uv=vec2(p.x*.5+column,p.y);
@@ -128,7 +148,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
       // Their dense survey vertices can sample the very same atlas in the vertex stage.
       const declarations=shader.fragmentShader.matchAll(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?[iu]?sampler\w*\s+([^;]+);/g);
       let slots=0;
-      for(const declaration of declarations)slots+=declaration[1].split(',').length;
+      for(const declaration of declarations)if(declaration[1]!=='terrainDepth')slots+=declaration[1].split(',').length;
       const atVertex=slots>=renderer.capabilities.maxTextures-1;
       const interpolator=atVertex?'varying highp float vertexRidgeShade;\n':vary;
       shader.vertexShader=interpolator+'uniform mat4 terrainLocalPV;\n'+(atVertex?lighting:'')+
@@ -145,6 +165,27 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
         'float visibleSun=getShadowMask()*(1.-'+shade+');'):
         finishMain(shader.fragmentShader,'float ridgeShade='+shade+';gl_FragColor.rgb*=mix(vec3(1.),vec3(.63,.66,.70),ridgeShade);');
       shader.fragmentShader=interpolator+(atVertex?'uniform float terrainShadeStrength;\n':lighting)+receiveSun;
+      if(hardware&&world.region==='acadia'){
+        // Moonlight over the islands. Keep the warm windows and the black
+        // water near the bird, and separate successive headlands at range.
+        Object.assign(shader.uniforms,world.ridgeAir.uniforms);
+        shader.uniforms.ridgeMoon={value:world.sunDirection};
+        const moon='varying vec3 islandLight;\n';
+        shader.vertexShader=moon+pathSource+'uniform vec3 ridgeMoon;\n'+finishMain(shader.vertexShader,`
+          vec3 toCoast=surveyPosition-cameraPosition;
+          float reach=length(toCoast);
+          islandLight=vec3(0.);
+          if(reach>190.){
+            vec3 ray=toCoast/reach;
+            float moonlit=.5*(sunInAir(cameraPosition+.34*toCoast)+sunInAir(cameraPosition+.72*toCoast));
+            float phase=pow(max(.0,dot(ray,ridgeMoon)),5.);
+            float beam=moonlit*(.26+.74*phase);
+            float air=smoothstep(190.,3600.,reach);
+            islandLight=air*mix(vec3(.006,.014,.037),vec3(.066,.125,.151),beam);
+          }`);
+        shader.fragmentShader=moon+finishMain(shader.fragmentShader,
+          'gl_FragColor.rgb+=islandLight*(1.-smoothstep(.16,.47,gl_FragColor.g));');
+      }
     };
     mat.needsUpdate=true;
   }
@@ -211,6 +252,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
   renderer.domElement.addEventListener('webglcontextrestored',invalidate);
   function dispose(){
     buildings?.dispose();
+    if(world.ridgeAir?.uniforms.terrainDepth===uniforms.terrainDepth)delete world.ridgeAir;
     renderer.domElement.removeEventListener('webglcontextrestored',invalidate);
     for(const [mat,{previous,cacheKey}] of receivers){
       mat.onBeforeCompile=previous;mat.customProgramCacheKey=cacheKey;mat.needsUpdate=true;

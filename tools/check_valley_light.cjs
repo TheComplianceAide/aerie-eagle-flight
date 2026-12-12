@@ -121,3 +121,37 @@ test('ridge clouds stay at the condensation height as the viewer moves',()=>{
     }
   }
 });
+
+require('../game/terrain-shadows.js');
+test('air samples share the regional shadow tile without adding lake sampler pressure',async()=>{
+  const scene=new T.Scene(),sun=new T.DirectionalLight();
+  const three={...T,TextureLoader:class {async loadAsync(){return new T.Texture();}}};
+  const world={region:'winnipesaukee',spawn:{x:0,y:30,z:0},sunDirection:new T.Vector3(.8,.6,0),
+    windField:{phase:.3,direction:{x:.8,z:.6},advection:4},elevation:()=>0,
+    bounds:{minX:-8000,maxX:8000,minZ:-8000,maxZ:8000}};
+  const mesh=()=>new T.Mesh(new T.BoxGeometry(),new T.ShaderMaterial({
+    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=vec4(position,1.);}',
+    fragmentShader:'varying vec3 ray;void main(){gl_FragColor=vec4(1.);\n#include <colorspace_fragment>\n}'
+  }));
+  const sky=mesh(),land=mesh(),water=mesh();sky.renderOrder=-1000;water.isWater=true;
+  land.userData.terrainCaster=true;water.userData.terrainReceiver=true;
+  scene.add(sky,land,water,sun);
+  const renderer={capabilities:{isWebGL2:true,maxTextures:16},domElement:{addEventListener(){},removeEventListener(){}}};
+  await makeMovingWeather(three,scene,world,true);
+  global.location={search:''};
+  const lighting=makeTerrainShadows(three,renderer,scene,world);
+  const compile=o=>{
+    const m=o.material,s={vertexShader:m.vertexShader,fragmentShader:m.fragmentShader,uniforms:{...m.uniforms}};
+    m.onBeforeCompile(s,renderer);return s;
+  };
+  const terrain=compile(land),lake=compile(water),clouds=compile(sky);
+  assert.match(terrain.vertexShader,/ridgeToSun\*vec4\(point/);
+  assert.match(terrain.vertexShader,/fraction\+=clearPath\*gap/);
+  assert.equal(terrain.uniforms.terrainDepth.value,world.ridgeAir.uniforms.terrainDepth.value);
+  assert.equal(lake.uniforms.terrainDepth.value,terrain.uniforms.terrainDepth.value);
+  assert.doesNotMatch(lake.fragmentShader,/ridgeToSun/);
+  assert.match(lake.fragmentShader,/terrainOcclusion\(localSunCoord\)/);
+  assert.match(clouds.fragmentShader,/textureLod\(valleyVapour,displaced,edgeMip\)/);
+  lighting.dispose();
+  assert.equal(world.ridgeAir,undefined);
+});
