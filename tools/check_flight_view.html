@@ -3,6 +3,7 @@
 <title>Flight view lighting checks</title>
 <script src="../game/three.min.js"></script>
 <script src="../game/terrain-bounce.js"></script>
+<script src="../game/terrain-shadows.js"></script>
 <script src="../game/flight-light.js"></script>
 <pre id="report">Running flight lighting checks…</pre>
 <script>
@@ -150,6 +151,47 @@
       block.scale.setScalar(12);block.position.set(0,1,-62);
       eye.lookAt(0,1,-62);
       const centrePixel=4*(160*512+256),clearWall=sample();
+      // A post on the sun ray blocks a wall in the display pass even
+      // when that wall has no texture unit left for a shadow sampler.
+      // Render the caster only into the real four-quadrant atlas.
+      const district=new T.Scene(),site=new T.Vector3(0,1,-50);
+      const post=new T.Mesh(new T.BoxGeometry(6,10,6),new T.MeshBasicMaterial());
+      post.userData.builtScenery=true;
+      post.position.copy(site).addScaledVector(world.sunDirection,16);
+      district.add(post);
+      const shade=makeAerieArchitectureOcclusion(T,r,district,world,(s,extra)=>s.replace(/}$/,extra+'}'));
+      shade.update(site);
+      const streets=makeFlightView(T,r,world),under=sample(streets);
+      check('Nearby structure screens a wall',under[centrePixel]+12<clearWall[centrePixel]);
+      check('Street shadow leaves the sky alone',under.slice(-4).every((v,i)=>v===clearWall[clearWall.length-4+i]));
+      eye.setViewOffset(512,320,1,0,512,320);
+      const movedStreet=sample(streets);
+      let shadowError=0;
+      for(let x=219;x<292;x++){
+        const i=(160*512+x)*4;
+        shadowError=Math.max(shadowError,Math.abs(under[i+4]-movedStreet[i]));
+      }
+      check('Street shadow follows a one pixel pan',shadowError<3);
+      eye.clearViewOffset();
+      // Place the same sample on the water plane. At this shallow
+      // angle most of the light should come from reflected sky.
+      const lake=makeFlightView(T,r,{...world,waterLevel:1});
+      const reflection=sample(lake);
+      check('Grazing reflection retains the sky above a shaded bed',
+        reflection[centrePixel]>under[centrePixel]+8&&reflection[centrePixel]<clearWall[centrePixel]);
+      lake.dispose();
+      // At the same wall, move the observer's shadow anchor far enough
+      // to select the wider projection and then back out of the district.
+      shade.update(site.clone().add(new T.Vector3(0,0,80)));
+      check('District tile retains the wall shadow',sample(streets)[centrePixel]+8<clearWall[centrePixel]);
+      shade.update(site.clone().add(new T.Vector3(0,0,255)));
+      check('Distant wall returns to the survey',Math.abs(sample(streets)[centrePixel]-clearWall[centrePixel])<2);
+      post.visible=false;
+      shade.update(site.clone().add(new T.Vector3(0,0,24)));
+      const reopened=sample(streets);
+      check('Unloading a caster restores the wall',Math.abs(reopened[centrePixel]-clearWall[centrePixel])<2);
+      streets.dispose();shade.dispose();post.geometry.dispose();post.material.dispose();
+      check('Releasing the town removes its atlas from the world',!world.streetDepth);
       voxels.fill(255);volume.needsUpdate=true;
       const shadedWall=sample();
       check('Cloud openings light nearby walls',clearWall[centrePixel]>shadedWall[centrePixel]+30);

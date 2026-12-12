@@ -421,6 +421,115 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
     yosemite:[1324,117,470,.54]
   })[world.region];
   const shadow=world.ridgeAir;
+  const street=air&&world.streetDepth;
+  const streetSource=street?`
+      uniform highp sampler2DShadow builtDepth;
+      uniform mat4 builtSun,builtSky,districtSun,districtSky;
+      uniform vec3 builtStation;
+      uniform float builtTexel;
+      // The two overhead tiles include roofs, stairs, piers and ground
+      // slabs. Estimate sky access in four directions, raising the ray so
+      // a low kerb and a multi-storey building do not cast equal shade.
+      float streetCover(vec3 q,vec2 tile,vec2 offset,float rise){
+        return 1.-texture(builtDepth,vec3(tile+.5*q.xy+offset,q.z-rise/1023.));
+      }
+      vec3 streetShelter(vec3 point,mat4 top,mat4 solar,float span,vec2 tile){
+        vec3 sky=(top*vec4(point,1.)).xyz*.5+.5;
+        vec3 sun=(solar*vec4(point,1.)).xyz*.5+.5;
+        vec2 margin=.5-abs(sky.xy-.5);
+        float inset=smoothstep(.068,.124,min(margin.x,margin.y));
+        if(inset<=0.)return vec3(0.);
+        // The overlap of this surface and the footprint directly below
+        // distinguishes masonry and decking from gaps between the buildings.
+        float solid=streetCover(sky,tile,vec2(0.),-.58);
+        float shade=0.,baseShade=0.,edge=0.;
+        vec2 d=vec2(.915,.404)*(.5/span);
+        for(int i=0;i<4;++i){
+          float sill=streetCover(sky,tile,d*.87,.66);
+          float yard=streetCover(sky,tile,d*3.41,1.83);
+          float roof=streetCover(sky,tile,d*9.71,4.68);
+          shade+=max(.81*yard,.50*roof);
+          baseShade+=sill;
+          // A roof edge or balcony has a clear drop beyond it. Broad
+          // pavement, a level quay and exposed bedrock do not.
+          edge+=1.-streetCover(sky,tile,4.6*d,-1.88);
+          d=vec2(-d.y,d.x);
+        }
+        vec2 shadowEdge=.5-abs(sun.xy-.5);
+        float direct=smoothstep(.013,.068,min(shadowEdge.x,shadowEdge.y));
+        vec2 base=tile-vec2(.5,0.);
+        vec2 u=vec2(.92,.37)*builtTexel*.39;
+        vec2 v=vec2(-u.y,u.x);
+        float bias=.29+.66*span*builtTexel;
+        float beam=streetCover(sun,base,u,bias)+streetCover(sun,base,-u,bias)
+                  +streetCover(sun,base,v,bias)+streetCover(sun,base,-v,bias);
+        float porch=streetCover(sky,tile,vec2(0.),.51);
+        solid*=clamp(.19+.46*edge+.74*porch,0.,1.);
+        return vec3(.14*shade+.11*baseShade+.16*porch,direct*beam*.25,solid)*inset;
+      }
+      vec3 streetReturn(vec3 color,vec3 p,float eye){
+        float range=distance(p,builtStation);
+        if(eye<5.||range>223.)return color;
+        vec3 field=vec3(0.);
+        float outer=smoothstep(42.,62.,range);
+        if(outer<1.)field=streetShelter(p,builtSky,builtSun,186.,vec2(.5,0.));
+        if(outer>0.)field=mix(field,streetShelter(p,districtSky,districtSun,660.,vec2(.5)),outer);
+        float reach=smoothstep(5.,13.,eye)*(1.-smoothstep(142.,223.,range));
+        float energy=dot(color,vec3(.23,.68,.09));
+        float response=smoothstep(.023,.16,energy)*(1.-smoothstep(.68,.92,energy));
+        float crowd=smoothstep(.021,.74,field.x);
+        float solid=field.z;
+        float high=max(color.r,max(color.g,color.b));
+        float sky=1.-smoothstep(.08,.47,field.x);
+        // A lake reflects the bright sky between the boats. At shallow
+        // viewing angles the shadow falls mainly on the bed below it.
+        float surface=1.;
+        ${Number.isFinite(world.waterLevel)?`
+        float above=abs(p.y-(${world.waterLevel.toFixed(4)}));
+        float viewY=abs(origin.y-p.y)/max(1.,length(origin-p));
+        float bank=smoothstep(.28,1.34,above);
+        surface=mix(.15+.43*smoothstep(.18,.78,viewY),1.,bank);
+        `:''}
+        // A shaded wall still sees the opposite façade and the sky. A
+        // horizontal return in open water contains the reflected sky, too.
+        float dark=1.-smoothstep(.14,.42,energy);
+        float shelter=field.y*(1.-.38*dark);
+        // Narrow openings between the buildings are still filled by cool
+        // daylight. Give the bright edges a warmer transmitted component.
+        float gap=4.*field.y*(1.-field.y);
+        vec3 indirect=mix(vec3(1.),vec3(.51,.61,.76),crowd);
+        vec3 direct=mix(vec3(1.),vec3(.56,.65,.81),shelter);
+        vec3 light=direct*indirect;
+        float warm=1.-smoothstep(.1,.47,dot(sunward,zenith));
+        vec3 ray=mix(vec3(1.23,1.17,1.09),vec3(1.38,1.20,1.03),warm);
+        float face=solid*(1.-field.y)*(.33+.67*sky);
+        light+=face*(ray-1.);
+        // Skylight picks up the lower part of shaded boards and window
+        // frames. A dark surface receives more of its light indirectly.
+        float fill=solid*(.34+.66*field.y)*(.41+.79*dark);
+        light+=fill*vec3(.27,.24,.20);
+        // A dark wall under the eaves sees the broad sky across the
+        // street. Give it cool fill without whitening the sunlit roof.
+        light+=solid*dark*vec3(.16,.21,.23)*(.42+.58*sky);
+        light+=gap*vec3(.114,.074,.041)*solid;
+        // Blue light reflected back from the water reaches the underside
+        // of siding. Keep the gleam off the surrounding rock and plants.
+        ${Number.isFinite(world.waterLevel)?`
+        float shore=1.-smoothstep(.7,8.,above);
+        light+=solid*shore*(.38+.62*shelter)*vec3(.23,.31,.36);
+        `:''}
+        ${world.region==='acadia'?`
+        float lamp=smoothstep(.018,.13,color.r-color.b);
+        light=mix(light,vec3(1.),lamp);
+        light=mix(vec3(1.),light,.78);
+        light+=solid*(1.-lamp)*vec3(.08,.14,.13)*sky;
+        `:''}
+        vec3 extra=max(light-1.,vec3(0.));
+        light-=extra*smoothstep(.38,.86,high);
+        return color*mix(vec3(1.),light,reach*response*surface);
+      }
+  `:'';
+
   const driftLayer=air&&ridges&&inversion?`
       // The inversion top is approximately horizontal over water. Cool
       // air drains into low ground and thins on a shoulder above the basin.
@@ -503,7 +612,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       uniform sampler2D image;
@@ -514,6 +623,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       ${air?air.densitySource+`
       uniform mat3 viewToWorld;
       uniform vec3 origin;
+      ${streetSource}
       ${ridges?`      uniform sampler2D ridgeSurvey;
       uniform vec4 ridgeArea;
       ${shadow?.source||'float sunInAir(vec3 p){return 1.;}'}
@@ -857,6 +967,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
         }`:''}
         gl_FragColor.rgb=surfaceResponse(gl_FragColor.rgb,p,sz,eye,pixel.rgb);
+        ${street?`if(eye<290.){
+          vec3 streetRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+          vec3 streetPoint=origin+viewToWorld*streetRay*eye;
+          gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye);
+        }`:''}
         if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
         vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
         vec3 ray=vec3(screen*lens.z+centre,-1.);

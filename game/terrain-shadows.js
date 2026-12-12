@@ -364,6 +364,12 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     districtSun:{value:townSun},districtSky:{value:townSky},
     builtLight:{value:world.sunDirection},builtHorizon:{value:world.skyTexture},
     builtTexel:{value:1/size},builtStrength:{value:world.region==='acadia'?.26:1}};
+  // Share the four existing architectural projections with the resolved
+  // camera. No extra render target, depth copy or new terrain sampler.
+  const street={builtStation:uniforms.builtStation,builtDepth:uniforms.builtDepth,
+    builtTexel:uniforms.builtTexel,builtSun:uniforms.builtSun,builtSky:uniforms.builtSky,
+    districtSun:uniforms.districtSun,districtSky:uniforms.districtSky};
+  world.streetDepth=street;
   const glsl=`
     uniform highp sampler2DShadow builtDepth;
     uniform mat4 builtSun,builtSky,districtSun,districtSky;
@@ -1200,6 +1206,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   return {update,dispose(){
     renderer.domElement.removeEventListener('webglcontextrestored',reset);
     for(const [m,{prev,cache}] of receivers){m.onBeforeCompile=prev;m.customProgramCacheKey=cache;m.needsUpdate=true;}
+    if(world.streetDepth===street)delete world.streetDepth;
     if(fittings)fittings.managed=false;
     boughs?.dispose();atlas.dispose();material.dispose();casters.clear();streamed.clear();
   },get stats(){return {casters:casters.children.length-(boughs?1:0),crowns:boughs?.mesh.geometry.instanceCount||0,receivers:receivers.size};}};
