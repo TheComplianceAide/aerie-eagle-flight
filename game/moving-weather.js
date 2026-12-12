@@ -145,9 +145,14 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       sweep.xz-=valleyWind*145.;
       // Across a shell the footprint is angular. Filter the small lobes
       // over this footprint and let their contribution fall with distance.
-      // Cells repeat over 2.56 km rather than the 7.1 km humidity field.
+      // Use a shorter period for cells than for the 7.1 km humidity field.
       // A finer outline repeats 2.78 times per cell in both light passes.
-      float cellMip=clamp(log2(stride*64./(2560.*bankScale))-.73,0.,4.);
+      // Horizontal integration follows the length of a march step.
+      // Approximate a pixel cone for the coarse and fine view presets.
+      // Limit loss of definition across the face of a distant cloud.
+      const float pixelCone=${mobile?'.0032':'.0018'};
+      const float cellSpan=3280.;
+      float cellMip=clamp(log2(stride*64./(cellSpan*bankScale))-1.24,0.,2.45);
       // Sampling horizontal planes projects repeated stripes near the
       // horizon. Use spherical shells around the eye instead. A geometric
       // progression gives each ray the same count inside the layer.
@@ -179,18 +184,18 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float curl=textureLod(valleyVapour,displaced,edgeMip).r-.5;
         // Two radii of rising cells. Bend each outline with the same
         // moving humidity as the rest of the bank. Filter over the step.
-        vec3 cell=(start+h*sweep)/(2560.*vec3(bankScale,1.,bankScale))+.085*vec3(detail,field,curl);
+        vec3 cell=(start+h*sweep)/(cellSpan*vec3(bankScale,1.23,bankScale))+.085*vec3(detail,field,curl);
         float dome=textureLod(valleyVapour,cell,cellMip).g;
         vec3 fringe=cell.yzx*2.78+vec3(.14*curl,.03*field,.09*detail);
-        float bead=textureLod(valleyVapour,fringe,cellMip+1.47).g;
+        float bead=textureLod(valleyVapour,fringe,cellMip+.84).g;
         vec3 lace=cell.zxy*8.74+fringe*.54;
-        float level=clamp(max(cellMip+1.25,log2(along*${mobile?'.00117':'.00072'})),.56,4.6);
+        float level=min(4.3,max(cellMip+.72,log2(along*pixelCone*.134)));
         vec2 fold=textureLod(valleyVapour,lace,level).rg-.5;
         vec3 smallCell=lace.yzx*2.37+vec3(fold.x,fold.y,-fold.x)*.32;
         float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
-        float scallop=dot(fold,vec2(.066,.136))+.050*tuft;
-        float draftShape=.37*(dome-.50)+.20*(bead-.50)+scallop;
-        float full=coarse+.19*detail+.11*curl+1.41*draftShape-.035;
+        float scallop=dot(fold,vec2(.093,.151))+.051*tuft;
+        float draftShape=.47*(dome-.462)+.26*(bead-.462)+scallop;
+        float full=coarse+.19*detail+.11*curl+1.24*draftShape-.027;
         float towerHeight=.29+.64*push+.174*detail;
         full-=.36*smoothstep(towerHeight-.15,towerHeight+.045,h);
         float density=border*smoothstep(-.063,.157,full);
@@ -205,12 +210,12 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float fine=textureLod(valleyVapour,swirl+axis.zxy*.069+axis.yzx*.014,lobeMip).r;
         float mid=textureLod(valleyVapour,uv+axis*.071,mip+.26).r;
         float farCloud=textureLod(valleyVapour,uv+axis*.166,mip+.6).r;
-        vec3 sunStep=valleySun/vec3(bankScale,1.,bankScale);
-        vec3 probeCell=cell+.038*sunStep;
+        vec3 sunStep=(98./cellSpan)*valleySun/vec3(bankScale,1.23,bankScale);
+        vec3 probeCell=cell+sunStep;
         float domeSun=textureLod(valleyVapour,probeCell,cellMip).g;
-        float beadSun=textureLod(valleyVapour,fringe+.106*sunStep.yzx,cellMip+1.47).g;
-        vec2 litFold=textureLod(valleyVapour,lace+sunStep.zxy*.149,level).rg-.5;
-        float rimShape=.37*(domeSun-.50)+.20*(beadSun-.50)+dot(litFold,vec2(.066,.136));
+        float beadSun=textureLod(valleyVapour,fringe+2.78*sunStep.yzx,cellMip+.84).g;
+        vec2 litFold=textureLod(valleyVapour,lace+sunStep.zxy*3.96,level).rg-.5;
+        float rimShape=.47*(domeSun-.462)+.26*(beadSun-.462)+dot(litFold,vec2(.093,.151));
         float shade=max(0.,lip+humidityBias+.21*(fine-.5)-.51-profile.x+rimShape);
         shade+=.96*max(0.,mid+humidityBias-.50-profile.y)+.64*max(0.,farCloud+humidityBias-.52-profile.z);
         // A narrow probe sees light through the sunward edge of a tower.
@@ -233,13 +238,22 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Moonlit fringes against the aurora, cool shadow on the underside.
         source*=vec3(.019,.036,.073)*(.36+1.93*phase);
         source+=vec3(.002,.011,.008)*exposure;`:''}
-        source*=clamp(1.+.85*draftShape+.51*scallop,.67,1.42);
+        // Multiple scattering around the sunward edges of each cell.
+        float relief=smoothstep(-.068,.128,draftShape-rimShape);
+        float cap=smoothstep(.16,.64,h);
+        vec3 bounce=mix(vec3(.29,.38,.52),day,.24+.55*relief);
+        source+=bounce*((.035+.174*relief+.154*cap)*exp(-3.75*shade))*${night?'.014':'1.'};
+        source*=clamp(.71+.53*relief+.53*draftShape+.4*scallop,.65,1.37);
+        // Preserve colour where direct and multiply scattered light meet.
+        float peak=max(source.r,max(source.g,source.b));
+        float excess=max(0.,peak-.63-.17*phase);
+        source*=1.-excess*excess/((.54+excess)*max(.1,peak));
         float integral=1.-exp(-density*7.6*along*logStep/depth*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
         trans*=1.-integral;
         if(trans<.018)break;
       }
-      float optical=smoothstep(.044,.212,ray.y)*reach;
+      float optical=smoothstep(.033,.158,ray.y)*reach;
       optical*=1.-.85*smoothstep(.988,1.,costheta);
       // Keep fine structure and the local ambient hue of the sky behind
       // the translucent fringes. Opaque cores contribute their own light.
