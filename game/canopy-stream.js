@@ -1368,14 +1368,27 @@
       const selected=rows.slice(0,limit),highLimit=maine?(mobile?22:36):(mobile?20:32);
       const midLimit=maine?(mobile?43:76):(mobile?32:48);
       const capEdge=rows.length>limit?clamp(selected[limit-1].d,14,far):far;
+      // Rank each crown by its apparent size in the flight view. A
+      // mature cedar across a road can occupy more of the frame than a
+      // young sapling beside the camera. Keep the existing instance caps,
+      // shadow cameras, and fade intervals. Bias gradually through a bank.
+      const gaze=detailCamera?.quaternion?new T.Vector3(0,0,-1).applyQuaternion(detailCamera.quaternion):null;
       for(const row of selected){
-        const size=clamp(Math.sqrt(row.t.h/15),.68,1.25);
-        row.detailDistance=row.d/size-(row.old?.lod===0?4:0);
+        const t=row.t,dx=t.x-detailEye.x,dy=t.y+.58*t.h-detailEye.y,dz=t.z-detailEye.z;
+        const range=Math.max(1,Math.hypot(dx,dy,dz));
+        const direction=gaze?(dx*gaze.x+dy*gaze.y+dz*gaze.z)/range:1;
+        const alignment=rangeFade(-.05,.74,direction+(t.radius+.16*t.h)/range);
+        // A tall narrow leader still cuts a long silhouette against the sky.
+        const extent=.47*t.h+.53*Math.sqrt(t.h*Math.min(t.h,t.radius*2));
+        const size=clamp(.36+.065*extent,.61,2.12);
+        const apparent=row.d/(size*(.60+.60*alignment));
+        row.detailDistance=apparent-(row.old?.lod===0?4:0);
+        row.branchDistance=apparent-(row.old?.lod===1?5:0);
       }
       const high=selected.filter(r=>r.detailDistance<highLimit).sort((a,b)=>a.detailDistance-b.detailDistance);
       const nearRoots=new Set(high.slice(0,capacity[0]).map(r=>r.t));
-      const middle=selected.filter(r=>!nearRoots.has(r.t)&&r.d<(midLimit+(r.old?.lod===1?6:0)));
-      middle.sort((a,b)=>(a.d-(a.old?.lod===1?5:0))-(b.d-(b.old?.lod===1?5:0)));
+      const middle=selected.filter(r=>!nearRoots.has(r.t)&&r.branchDistance<midLimit);
+      middle.sort((a,b)=>a.branchDistance-b.branchDistance);
       const middleRoots=new Set(middle.slice(0,capacity[1]).map(r=>r.t));
       // After holding still the previous rebuild can be over a second old.
       // Spend at most one visible blend increment on the first moving frame.
