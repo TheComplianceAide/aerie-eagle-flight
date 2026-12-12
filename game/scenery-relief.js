@@ -124,10 +124,13 @@ window.aerieSceneryRelief=(()=>{
   // just under one mip level, leaving close water unchanged.
   // Open-water scattering tints in linear light. Shallow margins retain
   // their own bottom colour, foam and shoreline reflections.
-  const inland={
+  const openWaterTint={
     alaska:'vec3(.018,.067,.073)',
     swiss:'vec3(.006,.090,.092)',
     crater:'vec3(.003,.016,.052)',
+    dixville:'vec3(.012,.025,.019)',
+    labrador:'vec3(.010,.027,.034)',
+    lofoten:'vec3(.004,.036,.051)',
     surry:'vec3(.012,.021,.016)',
     moosehead:'vec3(.008,.024,.023)',
     winnipesaukee:'vec3(.007,.027,.036)'
@@ -383,7 +386,7 @@ window.aerieSceneryRelief=(()=>{
     // looking along the surface. A steep near face shows cooler water
     // beneath the sky reflection. Only the sunward facets catch the sun.
     vec3 facetLight(vec3 water,vec3 mirror,float coverage,vec3 eye,vec3 body,vec3 sun,float light,
-                    vec3 wave,float gust,float shore,float pixel,vec2 position,float t){
+                    vec3 wave,float gust,float shore,float pixel,vec2 position,float t,sampler2D sheet){
       float open=smoothstep(1.,12.,shore)*(1.-smoothstep(13.,61.,pixel));
       float slope=dot(wave.xy,eye.xz);
       float crest=clamp(wave.z*4.,-1.,1.);
@@ -467,7 +470,7 @@ window.aerieSceneryRelief=(()=>{
       broken*=clamp(1.+.32*windward,.50,1.55);
       broken+=vec3(.052,.075,.086)*smoothstep(.42,1.,highlight)*rough*(.20+.80*light);
       float breeze=amount*smoothstep(.035,.19,eye.y)*(1.-smoothstep(14.,69.,pixel));
-      ${inland[id]?`// Wind-darkened runs cross the glint path. Light reflected at
+      ${openWaterTint[id]?`// Wind-darkened runs cross the glint path. Light reflected at
       // grazing angles comes from the far bank even on overcast days.
       float reachMask=smoothstep(.10,.50,pixel)*smoothstep(2.,38.,shore);
       float leeWater=smoothstep(.016,.098,eye.y)*(1.-smoothstep(54.,181.,pixel));
@@ -487,7 +490,7 @@ window.aerieSceneryRelief=(()=>{
       float lanes=mix(streak,surfaceNoise(threads),1.-smoothstep(.25,.89,filterWidth));
       float gustFront=smoothstep(.24,.74,.64*rippleField+.36*lanes);
       float diffuseSky=mix(1.,.26,gustFront);
-      vec3 tint=${inland[id]}*(.59+.70*reach+.29*light);
+      vec3 tint=${openWaterTint[id]}*(.59+.70*reach+.29*light);
       ${hasGlacialSilt(id)?`
       // Suspended glacial flour scatters light back through the surface.
       // Anchor the larger plumes to the basin, independently of the wind.
@@ -499,18 +502,60 @@ window.aerieSceneryRelief=(()=>{
       tint=mix(tint,sediment*(.42+.52*light+.19*reach),(.16+.81*plume)*(1.-.53*land));`:''}
       vec3 reflection=mirror*mix(vec3(.75,.79,.82),vec3(.77,.84,.87),land);
       float escape=mix(diffuseSky,.94,land);
-      vec3 inlandLight=mix(tint,reflection,skyShare*escape);
-      float sunFacet=solar*(.23+1.48*max(.0,highlight+.25*windward));
-      inlandLight+=hue*light*(1.-land)*sunFacet;
-      ${hasGlacialSilt(id)?`// Glacial silt softens the dark troughs. Resolve the smaller
-      // crosswind ripples separately to break up long streaks of sky.
+      vec3 basinLight=mix(tint,reflection,skyShare*escape);
+      // The steeper faces of a short wave see a different patch of
+      // sky than a long crest. Resolve tilt in the wind frame, keeping
+      // short waves on the water as the camera rolls.
+      vec2 warp=vec2(8.32*breakup+14.3*yaw,6.27*pressure+7.1*reach);
+      mat2 turnWind=mat2(.835,.55,-.55,.835);
+      vec2 frontUV=(metres+warp-vec2(3.13*t,0.))*vec2(.009,.0071);
+      vec2 crossUV=(turnWind*(metres+.42*warp)-vec2(1.67*t,0.))*vec2(.019,.014);
+      vec2 broadWave=textureGrad(sheet,frontUV,dFdx(frontUV),dFdy(frontUV)).rg-.498;
+      vec2 secondary=textureGrad(sheet,crossUV,dFdx(crossUV),dFdy(crossUV)).rg-.498;
+      vec2 shortWaves=broadWave*vec2(1.12,.79)+(secondary*turnWind)*vec2(.83,.67);
+      float exposedSide=clamp(.22+.59*gustFront+.19*lanes,.0,1.);
+      float line=clamp(shortWaves.x*4.1+shortWaves.y*2.8+.19*highlight,-1.,1.);
+      float ramp=smoothstep(-.49,.76,line);
+      vec2 irregular=along*shortWaves.x+across*shortWaves.y;
+      vec2 brokenSlope=tilt*.42+irregular*exposedSide+wave.xy*.18;
+      vec3 flake=normalize(vec3(brokenSlope.x,1.,brokenSlope.y));
+      float incident=clamp(dot(flake,eye),.022,.998);
+      float turn=clamp((eye.y-incident)*6.1,-1.,1.);
+      float fresnelFacet=.0204+.9796*pow(1.-incident,5.);
+      float longReturn=clamp(fresnelFacet+.031*(1.-incident)+.078*(1.-gustFront)*(1.-incident),0.,1.);
+      // Hide facets tilted past the horizon. A steep crest eclipses
+      // its neighbour at grazing angles, but leaves the ridge intact.
+      float smith=2.*incident/(incident+sqrt(.036*gustFront+incident*incident));
+      float glancingSky=smoothstep(-.23,.18,2.*incident*flake.y-eye.y);
+      vec3 cellSky=mix(reflection,reflection*vec3(.39,.56,.72),gustFront*.78);
+      cellSky*=mix(.43,1.,glancingSky)*(.67+.33*smith);
+      vec3 shade=mix(tint*vec3(.64,.72,.80),tint*vec3(1.14,1.17,1.16),ramp);
+      vec3 facet=mix(shade,cellSky,longReturn);
+      vec2 tiltError=halfRay.xz/max(.09,halfRay.y)-brokenSlope;
+      // Unresolved waves broaden the sun's image. A sheltered lane
+      // keeps a tighter, brighter glint than the wind-ruffled side.
+      float lobe=.0011+.0052*gustFront+.0061*smoothstep(.18,1.6,pixel);
+      float gleam=exp(-.5*dot(tiltError,tiltError)/lobe);
+      float glint=gleam*.028/(.004+lobe)*(.21+1.27*ramp);
+      // A passing front breaks the reflection into bright and dark
+      // runs. Keep the shelter of the land visible across the front.
+      float front=smoothstep(.29,.72,.46*pressure+.34*lanes+.20*breakup);
+      float modulate=mix(1.13,.73,front)*(1.-.48*land)+.48*land;
+      float dim=clamp(1.+.29*turn+.38*line+.72*(lanes-.5)+.95*chop,.39,1.74)*modulate;
+      facet=facet*dim+hue*light*(1.-land)*glint;
+      ${hasGlacialSilt(id)?`
       vec2 crossSea=mat2(.82,.57,-.57,.82)*advect*vec2(.11,.34)+vec2(breakup,yaw);
       float detail=length(vec2(length(dFdx(crossSea)),length(dFdy(crossSea))));
       float ruffle=(surfaceNoise(crossSea)-.5)*(1.-smoothstep(.32,.85,detail));
-      inlandLight*=clamp(1.+.19*windward+.08*crest+.17*(lanes-.50)+.46*chop+.51*ruffle,.61,1.50);`:
-      `inlandLight*=clamp(1.+.42*windward+.15*crest+.68*(lanes-.50)+1.21*chop,.38,1.84);`}
+      facet=mix(facet,tint*(1.+.41*ruffle+.24*windward),.22*(1.-longReturn));`:''}
+      basinLight*=clamp(1.+.33*windward+.12*crest+.60*(lanes-.50)+.96*chop,.44,1.74);
+      basinLight+=hue*light*(1.-land)*solar*(.23+1.48*max(.0,highlight+.25*windward));
+      // Low winds leave smooth patches. Fade individual facets into the
+      // filtered reflection as the waves fall below the pixel footprint.
+      float distinct=(.68+.27*gustFront)*(1.-smoothstep(5.,27.,pixel));
+      basinLight=mix(basinLight,facet,distinct);
       vec3 margin=mix(surface,broken,breeze);
-      return mix(margin,inlandLight,reachMask*leeWater*${hasGlacialSilt(id)?'.86':'.94'});`:`return mix(surface,broken,breeze);`}
+      return mix(margin,basinLight,reachMask*leeWater*${hasGlacialSilt(id)?'.86':'.94'});`:`return mix(surface,broken,breeze);`}
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];
@@ -767,7 +812,7 @@ window.aerieSceneryRelief=(()=>{
         radiance*=1.-.41*(1.-smoothstep(0.,1.8,bank))*inletSight;
         `:''}
         radiance=facetLight(radiance,tilting,tiltedReturn.a,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
-                            waveFace,depthWindPatch,bank,footprint,p,time);
+                            waveFace,depthWindPatch,bank,footprint,p,time,normalSampler);
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain
@@ -863,7 +908,7 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight*=1.+nearIce*(.50*surfacelets.z+.58*(iceF-flatIce));
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
         outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
-                                 waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time);
+                                 waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time,normalSampler);
         gl_FragColor = vec4( outgoingLight, alpha );`);
       m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;
     });

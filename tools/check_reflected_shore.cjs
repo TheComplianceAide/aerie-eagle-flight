@@ -55,7 +55,7 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     assert.ok(glsl.includes('float ridge=1.-.67*land;'));
     assert.ok(glsl.includes('float breeze=amount*smoothstep('));
     const glacial=['alaska','swiss'].includes(region);
-    const inland=glacial||['surry','moosehead','winnipesaukee','crater'].includes(region);
+    const openWater=region!=='acadia';
     assert.equal(glsl.includes('tint=mix(tint,sediment*'),glacial);
     assert.equal(glsl.includes('float ruffle='),glacial);
     if(glacial){
@@ -63,8 +63,16 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       assert.ok(glsl.includes('dFdx(crossSea)')&&glsl.includes('dFdy(crossSea)'));
       assert.ok(glsl.includes('reachMask*leeWater*.86'));
     }
-    assert.equal(glsl.includes('float reachMask='),inland);
-    if(inland){
+    assert.equal(glsl.includes('float reachMask='),openWater);
+    assert.equal(glsl.includes('vec2 shortWaves='),openWater);
+    if(openWater){
+      // Both short-wave fields use the resident normal map. Filter in
+      // their own warped coordinates, including through a bank.
+      assert.ok(glsl.includes(',time,normalSampler);'));
+      assert.ok(glsl.includes('frontUV,dFdx(frontUV),dFdy(frontUV)'));
+      assert.ok(glsl.includes('crossUV,dFdx(crossUV),dFdy(crossUV)'));
+      assert.ok(glsl.includes('1.-smoothstep(5.,27.,pixel)'));
+      assert.ok(glsl.includes('mix(basinLight,facet,distinct)'));
       // Leave the waterline intact. Resolve each pattern in screen space
       // before combining it with the reflected sky and the far bank.
       assert.ok(glsl.includes('vec3 margin=mix(surface,broken,breeze)'));
@@ -72,7 +80,7 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       assert.ok(glsl.includes('dFdx(curls),gy=dFdy(curls)'));
       assert.ok(glsl.includes('dFdx(threads),dy=dFdy(threads)'));
       assert.ok(glsl.includes('mix(tint,reflection,skyShare*escape)'));
-      assert.ok(glsl.includes('return mix(margin,inlandLight,reachMask*leeWater*'));
+      assert.ok(glsl.includes('return mix(margin,basinLight,reachMask*leeWater*'));
     }else assert.ok(glsl.includes('return mix(surface,broken,breeze)'));
     // The long fetch and crossing sea use filtered wave bands too.
     // Use the alpha coverage of the same mirror tap as the colour.
