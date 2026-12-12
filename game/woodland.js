@@ -117,6 +117,17 @@ window.aerieWoodland=(()=>{
           rotation=vec2(cos(yaw),sin(yaw));
           mat2 spin=mat2(rotation.x,-rotation.y,rotation.y,rotation.x);
           specimenPoint=position;specimenId=variant;
+          // Every section on an axis shares its angle and root fade.
+          // Reject only when even fully opaque leaves cannot reach the
+          // minimum cut of .097. Later branch fades only reduce coverage.
+          visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
+          if(visibility<.096){gl_Position=vec4(2.,2.,2.,1.);return;}
+          vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
+          range=length(look);look/=max(.001,range);
+          vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
+          vec3 weights=abs(vec3(local.y,local.x,look.y));
+          axisWeight=weights[int(section.x)]/max(.01,max(weights.x,max(weights.y,weights.z)));
+          if(visibility*smoothstep(.08,.83,axisWeight)<.096){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec2 localSun=vec2(dot(landscapeSun.xz,spin[0]),dot(landscapeSun.xz,spin[1]));
           sunInCrown=normalize(vec3(localSun.x/max(r,.1),landscapeSun.y/max(.5*h,.1),localSun.y/max(r,.1)));
           // Uneven branch spread and a small lean, anchored at the same root.
@@ -129,7 +140,11 @@ window.aerieWoodland=(()=>{
           // and base at their surveyed elevations.
           float spread=dot(position.xz,habit.xy-.5);
           float shoulder=1.-position.y*position.y;
-          float asymmetry=.18*spread*shoulder*(1.-needle);
+          // Stagger the outer boughs on the two sides of a shoulder. The
+          // centre, uppermost tip and foot retain their survey elevations.
+          float twist=position.x*position.z*(habit.z-.5);
+          float lift=.28*spread+.25*twist;
+          float asymmetry=lift*shoulder*mix(1.,.57,needle);
           // The taper follows each specimen, so leaning crowns retain the
           // same silhouette when the camera crosses their horizontal layers.
           if(section.x>1.5){
@@ -142,18 +157,15 @@ window.aerieWoodland=(()=>{
             float drop=fall*(.56+.44*shoulderHeight+.32*fork);
             asymmetry+=.091*(1.-radius)-min(.95*(1.+position.y),drop)*radius;
           }
+          asymmetry=clamp(asymmetry,-1.-position.y,1.-position.y);
           float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
           foot*=1.-.95*root;
           vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*(position.y+asymmetry))*h-.26*root,foot.y);
-          visibility=woodlandWeight(treeRoot.xyz,${reach.toFixed(1)},step(.999,crownSize.w)*(1.-step(1.999,crownSize.w)));
-          if(visibility<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
-          vec3 look=cameraPosition-(treeRoot.xyz+vec3(0.,h*.57,0.));
           ${boughs?`
           if(needle<.5&&(crownSize.w<.999||crownSize.w>=1.999)){
             float r=distance(cameraPosition,treeRoot.xyz+vec3(0.,.50*h,0.));
             visibility*=mix(1.,smoothstep(19.,46.,r),smoothstep(-.48,-.16,position.y));
           }`:''}
-          range=length(look);look/=max(.001,range);
           if(branchRadius>0.&&crownSize.w>=1.999){
             // Leave the interior foliage under the curved branches until
             // the solid limbs are in view. Avoid a screen-space discard.
@@ -173,10 +185,6 @@ window.aerieWoodland=(()=>{
           vec2 sides=mix(skyline.yw,skyline.xz,quadrant.x);
           shelter=1.50*mix(dot(skyline,vec4(.25)),mix(sides.y,sides.x,quadrant.y),.72);
           stand=vec4(standExposure.xyz,max(0.,-dot(look,landscapeSun)));
-          vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
-          vec3 weights=abs(vec3(local.y,local.x,look.y));
-          axisWeight=weights[int(section.x)]/max(.01,max(weights.x,max(weights.y,weights.z)));
-          if(axisWeight<.075){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec4 field=landscapeSurvey(landscapeUV(treeRoot.xz));
           ${params.landscapeStation.value.z>0?'vec2 st=approachUV(treeRoot.xz);field.rgb=mix(field.rgb,approachPhoto(st).rgb,approachWeight(st));':''}
           field.rgb=photographedCrown(treeRoot.xz,field.rgb);
@@ -266,6 +274,7 @@ window.aerieWoodland=(()=>{
           // Keep the leaf edge attached to its photographed section. Filtered alpha
           // retains smaller branches in the more distant mip levels.
           float leafCut=mix(.215,.097,smoothstep(180.,950.,range));
+          if(alpha<leafCut)discard;
           // Thin the outside of the upper sprays in specimen space.
           // The edge follows the branches through a bank. A wide footprint
           // gradually returns to the coverage encoded by the mip chain.
@@ -313,6 +322,26 @@ window.aerieWoodland=(()=>{
           float gap=dot(cos(phase)+fine*.67*cos(twig),vec3(.33));
           float recess=smoothstep(.11,.75,gap)*resolved;
           if(alpha<threshold+.51*recess*gapsAtTips)discard;
+          // Groups of shoots turn up at different heights on each leader.
+          // The axes are in the same local coordinates as the scan sections,
+          // so the clefts stay attached when seen from above or from the side.
+          vec3 seed=fract(incident.y*vec3(13.7,27.1,51.3));
+          float widthLeaf=max(length(sectionX),length(sectionY));
+          float bough=(1.-smoothstep(.18,.62,widthLeaf))*(1.-needle)*smoothstep(12.,74.,range);
+          vec3 side=vec3(0.);
+          float loose=0.;
+          if(bough>0.){
+            vec3 offset=specimenPoint+(.049*resolved)*tuftPos;
+            vec3 delta=offset-vec3(.08+.41*seed.x,.26+.33*seed.y,seed.z*.47-.23);
+            vec3 fork=offset-vec3(-.58+.31*seed.y,-.01+.55*seed.z,.11+.39*seed.x);
+            vec3 limb=offset-vec3(.25-.59*seed.z,.12+.47*seed.x,-.64+.31*seed.y);
+            float df=dot(delta,delta),ff=dot(fork,fork),lf=dot(limb,limb);
+            side=mix(delta,fork,smoothstep(-.085,.085,df-ff));
+            side=mix(side,limb,smoothstep(-.085,.085,min(df,ff)-lf));
+            loose=1.-smoothstep(.28,.79,sqrt(min(min(df,ff),lf)));
+            float split=(1.-loose)*bough*smoothstep(.10,.57,reach);
+            if(alpha<threshold+.32*split)discard;
+          }
           vec3 n=observedNormal.rgb/max(.002,observedNormal.a)*2.-1.;
           vec2 horizontal=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*n.xz;
           n=normalize(vec3(horizontal.x,n.y,horizontal.y)+vec3(0.,.0001,0.));
@@ -471,6 +500,32 @@ window.aerieWoodland=(()=>{
           vec3 canopyLight=landscapeSky*(.32+.61*viewSky)+beam*(.21+.89*sunward)*openSun;
           vec3 crownMean=pigment*(.14+.23*reflectance)*canopyLight;
           color=mix(color,crownMean,.46*distanceMix);
+          float spire=needle*smoothstep(12.,74.,range)*(1.-smoothstep(.085,.41,widthLeaf));
+          if(bough>0.){
+            // Catch light on the raised side of a fork, leaving a cool
+            // opening between it and the next leader. Preserve the autumn hue.
+            vec3 padN=normalize(side+vec3(.0,.134,.0)+.084*resolved*tuftNormal+.001);
+            float solar=clamp(dot(padN,sunInCrown),0.,1.);
+            float topLight=smoothstep(-.43,.85,padN.y);
+            vec3 skylight=vec3(.62,.73,.82)*(.66+.75*topLight);
+            vec3 rimLight=vec3(1.39,1.12,.59)*solar*(.24+.76*transmission)*openSun;
+            vec3 crownTone=(skylight+rimLight)*(.62+.70*loose);
+            color*=mix(vec3(1.),crownTone,.82*bough);
+            color+=beam*vec3(.087,.091,.032)*solar*loose*bough*openSun*tipSun;
+          }else if(spire>0.){
+            // Sloping sprays grow on alternating sides of the central stem.
+            // Turn the rows away from one another, retaining the blue-green
+            // interior between the sprays and a sunlit rim on the high side.
+            vec3 growthAxis=normalize(vec3(seed.x-.5,.23,seed.y-.5));
+            float forkHeight=dot(specimenPoint,growthAxis);
+            float bud=specimenPoint.y*(8.+seed.z*5.)+2.6*reach+4.9*forkHeight;
+            float forkLight=.5+.5*sin(bud+2.13*v.y+seed.y*5.6);
+            float tip=clamp(.49*forkLight+.31*sunward+.24*outside+.15*v.x,.0,1.);
+            float recessLight=smoothstep(.16,.85,tip);
+            vec3 spraysLit=mix(vec3(.34,.44,.58),vec3(1.37,1.28,1.07),recessLight);
+            color*=mix(vec3(1.),spraysLit,spire);
+            color+=beam*vec3(.054,.062,.023)*spire*openSun*forkLight*sunward*outside;
+          }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

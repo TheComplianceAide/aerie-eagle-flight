@@ -174,6 +174,13 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
     const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);
+    // A whole block can be beyond the last opaque leaf even while
+    // its neighbours still need the roots for shadows and collisions.
+    // Check the eye of each pass separately, including the lake mirror.
+    const rootBox=new T.Box3().setFromBufferAttribute(geo.attributes.treeRoot);
+    mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+      geo.drawRange.count=rootBox.distanceToPoint(camera.position)>.92*reach+2?0:Infinity;
+    };
     if(world.region==='surry')scene.userData.keeneAir?.(mesh);
     scene.add(mesh);
     return mesh;

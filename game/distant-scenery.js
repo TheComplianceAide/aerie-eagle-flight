@@ -393,7 +393,7 @@
         }`
     });
     const tiles=[];
-    function crownTile(bounds){
+    function crownTile(){
       const roots=[];
       // Stratify each triangular patch, then jitter inside each subtriangle.
       // Geographic seeds keep the same trees on a return pass or in a mirror.
@@ -421,7 +421,7 @@
         if(!touch&&(seed&4))scatter(b,c,a,Math.imul(seed,1013904223));
       }
       if(!roots.length)return;
-      const geo=new T.InstancedBufferGeometry(),verts=[],faces=[],branches=[];
+      const verts=[],faces=[],branches=[];
       // Two overlapping lobes per group on desktop. The off-axis
       // leader gives adjacent slopes a broken skyline in both reflections
       // and chase view, with a single, shared root and no extra draw call.
@@ -438,12 +438,27 @@
       }
       leader(5,0);
       if(!touch)leader(4,1);
-      geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-      geo.setAttribute('secondary',new T.Float32BufferAttribute(branches,1));
-      geo.setAttribute('standRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
-      geo.instanceCount=roots.length/4;geo.setIndex(faces);geo.boundingSphere=bounds.clone();
-      geo.boundingSphere.radius+=35;
-      const mesh=new T.Mesh(geo,tips);mesh.name='Surveyed stand crowns';tiles.push(mesh);group.add(mesh);
+      // Broad terrain tiles extend well past the stand visibility
+      // range. Batch their tips in smaller cells, preserving every root.
+      // Both cameras can now reject whole groups outside their view.
+      const cells=new Map(),cell=touch?1050:720;
+      for(let i=0;i<roots.length;i+=4){
+        const key=Math.floor(roots[i]/cell)+','+Math.floor(roots[i+2]/cell);
+        let list=cells.get(key);if(!list){list=[];cells.set(key,list);}
+        list.push(roots[i],roots[i+1],roots[i+2],roots[i+3]);
+      }
+      const pos=new T.Float32BufferAttribute(verts,3),secondary=new T.Float32BufferAttribute(branches,1);
+      const index=new T.Uint16BufferAttribute(faces,1);
+      for(const list of cells.values()){
+        const geo=new T.InstancedBufferGeometry();
+        geo.setAttribute('position',pos);geo.setAttribute('secondary',secondary);
+        const attr=new T.InstancedBufferAttribute(new Float32Array(list),4);
+        geo.setAttribute('standRoot',attr);geo.instanceCount=attr.count;geo.setIndex(index);
+        geo.boundingSphere=new T.Box3().setFromBufferAttribute(attr).getBoundingSphere(new T.Sphere());
+        // Account for the full inclined leader and the offset side lobe.
+        geo.boundingSphere.radius+=64;
+        const mesh=new T.Mesh(geo,tips);mesh.name='Surveyed stand crowns';tiles.push(mesh);group.add(mesh);
+      }
     }
     const elev=world.elevation||world.height, habitat=window.aerieCanopyProfile?.(world);
     const water=Number.isFinite(world.waterLevel)?world.waterLevel:-Infinity;
@@ -485,7 +500,7 @@
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('crownHeight',new T.Float32BufferAttribute(heights,1));
       geo.setIndex(indices);geo.computeBoundingSphere();geo.boundingSphere.radius+=55;
       const mesh=new T.Mesh(geo,material);mesh.name='Surveyed woodland skyline';group.add(mesh);
-      crownTile(geo.boundingSphere);
+      crownTile();
       total+=indices.length/3;positions.length=0;heights.length=0;indices.length=0;
     }
     for(let v=0;v<nz;v+=48)for(let u=0;u<nx;u+=48){

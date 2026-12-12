@@ -37,7 +37,7 @@ test('only the two central upright sections get a separate stem segment',()=>{
   g.dispose();
 });
 
-function tree(slope,solarX,x,width=10,h=18,inspect=false){
+function tree(slope,solarX,x,width=10,h=18,inspect=false,renderCheck=null,touch=true){
   const scene=new T.Scene(),height=X=>120+(X-x)*slope;
   // Suppress optional infill so this test sees just the measured root.
   const world={region:'canyon',height};
@@ -47,10 +47,11 @@ function tree(slope,solarX,x,width=10,h=18,inspect=false){
     }};
   const params={landscapeSun:{value:new T.Vector3(solarX,.25,0).normalize()},
     landscapeStation:{value:new T.Vector3()}};
-  const canopy=makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],survey);
+  const canopy=makeLandscapeCanopy(T,scene,world,params,'',touch,[null,null],survey);
   canopy.update({position:new T.Vector3(x,150,160)});
   const crowns=scene.getObjectByName('Photographed forest crowns');
   assert.equal(crowns.geometry.instanceCount,1);
+  if(renderCheck)renderCheck(canopy,crowns);
   const horizon=crowns.geometry.attributes.standExposure.getZ(0);
   const aspect=crowns.geometry.attributes.standExposure.getW(0);
   assert.ok(Number.isFinite(aspect)&&Math.abs(aspect)<=1);
@@ -60,6 +61,28 @@ function tree(slope,solarX,x,width=10,h=18,inspect=false){
   canopy.dispose();
   return inspect?specimen:horizon;
 }
+
+test('culled blocks retain roots and render again for the next camera',()=>{
+  for(const touch of [false,true])tree(0,1,160,10,18,false,(canopy,mesh)=>{
+    const geo=mesh.geometry;
+    const draw=d=>{
+      mesh.onBeforeRender(null,null,{position:new T.Vector3(160+d,120,160)});
+      return geo.drawRange.count;
+    };
+    assert.equal(draw(.90*canopy.reach),Infinity);
+    assert.equal(draw(.93*canopy.reach),0);
+    const roots=[];
+    canopy.visit(0,0,320,320,(x,y,z)=>roots.push([x,y,z]));
+    assert.deepEqual(roots,[[160,120,160]]);
+    assert.equal(geo.instanceCount,1);
+    assert.equal(draw(42),Infinity);
+    // Even the slowest outer fade is below the minimum leaf cut at this range.
+    for(let i=0;i<=100;i++){
+      const phase=i/100,inner=.57+.07*phase,outer=.86+.11*phase;
+      assert.ok(1-T.MathUtils.smoothstep(.92,inner,outer)<.096);
+    }
+  },touch);
+});
 
 test('ground under the neighbouring crown changes its shadow, including across block edges',()=>{
   for(const edge of [0.1,159,319.9])for(const sign of [-1,1]){
@@ -237,6 +260,8 @@ test('far crowns stay on surveyed dry land and keep their roots across distance 
       assert.ok(attr.count>20);
       for(let j=0;j<attr.count;j++){
         const x=attr.getX(j),z=attr.getZ(j);
+        const sphere=o.geometry.boundingSphere;
+        assert.ok(sphere.center.distanceTo(new T.Vector3(x,attr.getY(j),z))+64<=sphere.radius+1e-5);
         assert.ok(x>=65&&x<=410&&(x<=101||x>=180)&&z>=65&&z<=310);
         assert.ok(Math.abs(attr.getY(j)-world.height(x,z))<1e-4);
         assert.ok(attr.getW(j)>0&&attr.getW(j)<=18);
