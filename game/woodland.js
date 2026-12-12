@@ -690,6 +690,17 @@ window.aerieWoodland=(()=>{
             lit+=landscapeSky*vec3(.016,.022,.022)*(.17+.83*skyAccess)*
                  (.41+.59*pocket*fineBranch)*(.53+.47*height);
             lit*=mix(vec3(.83,.97,1.04),vec3(1.28,1.22,1.04),group);`:''}
+            // Carry the outline of a sunlit side through the scan handoff.
+            // Use radial position inside the tree instead of screen gradients.
+            vec3 radial=normalize(vec3(specimenPoint.x,.15+.24*height,specimenPoint.z));
+            float sunnySide=smoothstep(-.48,.86,dot(radial,sunInCrown));
+            float gapLight=sunnySide*sunAccess*openSun*(.44+.56*pocket);
+            vec3 shadeSide=mix(vec3(.39,.48,.60),vec3(.71,.91,.98),skyAccess);
+            vec3 sideLight=shadeSide+beam*gapLight*vec3(1.81,1.63,1.16);
+            vec3 returnLight=landscapeSky*vec3(.014,.028,.029)*skyAccess;
+            vec3 halo=beam*vec3(.095,.12,.049)*gapLight*(.24+.76*transmission);
+            vec3 rounded=lit*sideLight+returnLight*(.35+.65*pocket)+halo;
+            lit=mix(lit,rounded,.86);
             color=mix(color,lit,forestView);
           }
           // Ashuelot banks already integrate the whole path in Surry.

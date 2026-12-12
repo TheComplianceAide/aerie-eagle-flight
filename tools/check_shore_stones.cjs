@@ -142,3 +142,40 @@ test('the shingle material shares its scan and leaves flight clearance on the su
     assert.equal(scene.children.length,0);
   }
 });
+
+test('ferns stay rooted when forest tiles stream and leave protected ground clear',async()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../game/terrain-surface.js'),'utf8');
+  for(const region of ['yellowstone','labrador'])for(const touch of [false,true]){
+    const window={
+      aerieCanopyProfile:()=>({landAt:()=>1}),
+      makeFlightGroundShade:()=>({update(){},dispose(){}}),
+      makeFlightLandforms:()=>({time(){},rebuild(){},dispose(){},stones:[],clearance:()=>-Infinity})
+    };
+    require('node:vm').runInNewContext(source,{window,fetch:global.fetch,matchMedia:()=>({matches:touch})});
+    const scene=new T.Scene(),leafSheet=new T.Texture();
+    const world={
+      region,height:(x,z)=>78+.04*x-.05*z,waterLevel:0,approachCanopy:{leafSheet},
+      openRoadAt:x=>Math.abs(x)<3,buildings:{clearance:(x,z)=>z>25?200:-Infinity},
+      channelWater:(x,z)=>z>8&&z<9?200:undefined,habitat:{wet:(x,z)=>x>40},blockVegetationAt:(x,z)=>z< -36
+    };
+    const terrain=await window.installFlightTerrain(T,scene,world);
+    const plants=()=>terrain.group.children.filter(m=>m.material===terrain.tuftMaterial&&m.visible);
+    terrain.update({x:0,z:0});
+    const first=plants().map(m=>Array.from(m.geometry.attributes.foot.array));
+    assert.ok(first.length>0);
+    for(const mesh of plants()){
+      const {foot,grade}=mesh.geometry.attributes;
+      for(let n=0;n<foot.count;n++){
+        const x=foot.getX(n),z=foot.getZ(n);
+        assert.ok(Math.abs(x)>=3&&x<=40&&z<=25&&z>=-36&&!(z>8&&z<9),JSON.stringify([x,z,foot.getY(n),mesh.name]));
+        assert.ok(grade.getW(n)<0&&foot.getW(n)>0&&foot.getW(n)<1.321);
+        assert.ok(Math.abs(terrain.clearance(x,z)-foot.getY(n))<.001);
+      }
+    }
+    terrain.update({x:850,z:0});
+    assert.equal(plants().length,0);
+    terrain.update({x:0,z:0});
+    assert.deepEqual(plants().map(m=>Array.from(m.geometry.attributes.foot.array)),first);
+    terrain.dispose();leafSheet.dispose();
+  }
+});

@@ -556,6 +556,26 @@
         crown*=blush*(.90+.22*shell);
         #endif
       }
+      // A single lit leaf cannot describe the broad shadow of its bough.
+      // Light the outer tips from the solar side of the whole crown and
+      // admit cooler sky at the top of each branch. Use the original root
+      // frame so highlights stay attached when the tree bends.
+      if(barkUV.w>.5){
+        float height=lighting.x;
+        vec3 radial=normalize(vec3(canopyLocal.x,.048+.09*height,canopyLocal.z));
+        float litSide=smoothstep(-.41,.78,dot(radial,sunVector));
+        float shell=smoothstep(.06,.94,lighting.y);
+        float skyView=clamp(.06+.54*height+.39*shell+.13*n.y,0.,1.);
+        float crownSun=litSide*directSun*smoothstep(.09,.66,height+.14*shell);
+        vec3 diffuse=vec3(.44,.61,.74)*(.36+.90*skyView);
+        vec3 beam=vec3(1.27,1.20,.85)*crownSun*(.32+.68*shell);
+        vec3 washed=crown/(1.+1.6*max(.0,dot(crown,vec3(.24,.61,.15))-.32));
+        vec3 tinted=washed*(diffuse+beam);
+        // Waxy shoot tips return skylight even in the shade of the ridge.
+        vec3 tips=mix(vec3(.033,.063,.053),vec3(.12,.18,.088),lighting.z);
+        tinted+=tips*(.12+.36*crownSun)*skyView*(.42+.58*shell);
+        crown=mix(crown,tinted,.82*(1.-smoothstep(96.,215.,dist)));
+      }
       #ifdef STARLIT_CANOPY
       crown=mix(crown,vec3(dot(crown,vec3(.22,.67,.11))),.48)*vec3(.36,.44,.55);
       #endif

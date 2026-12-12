@@ -372,6 +372,7 @@
         float dry=smoothstep(.33,.68,.59*swath.a+.32*pasture.a+.24*hummock-.08);
         float stalk=clamp((.29+lum(swath.rgb))/(.29+${means[grass]}),.49,1.57);
         sward*=mix(vec3(.49,.68,.56),vec3(1.44,1.23,.91),dry)*stalk;
+        ${region==='lofoten'?'sward*=vec3(.74,.84,.94);':''}
         sward=mix(sward,dyed(forest,grassTone,${means[litter]},.51)*.73,mask.z);
         vec3 bedSoil=mix(sward,slabColor,embedded);
         vec3 fill=vec3(.59,.70,.87)*sky;
@@ -383,6 +384,15 @@
         float peak=max(0.,lum(surface)-.40);
         surface=mix(surface,surface/(1.+1.78*peak),weight);
         surface=mix(surface,bedSoil*daylight,weight);
+        // Keep pockets of needle litter and lichen visible through gaps
+        // in the fern layer. The photographs stay registered to the slope.
+        float floorWeight=bank*fade*extent*(1.-moon);
+        float bedMoss=smoothstep(.29,.65,.40*forest.a+.38*meadow.a+.22*closeCover.a);
+        vec3 matColor=mix(vec3(.34,.21,.11),vec3(.42,.53,.23),bedMoss);
+        matColor*=clamp(.32+1.67*lum(forest.rgb)+.48*(closeCover.a-.5),.42,1.61);
+        vec3 coolSky=vec3(.62,.71,.84)*sky*(.63+.37*localLight);
+        surface=mix(surface,matColor*(coolSky+bedBeam*localLight),floorWeight*.85);
+        alpha+=alpha*(1.-alpha)*floorWeight;
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
@@ -475,14 +485,29 @@
           vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz*foot.w*(.72+.83*abs(grade.w));
           float d=distance(foot.xyz,cameraPosition);
           float grow=1.-smoothstep(${onPhone?'27.,48.':'42.,76.'},d);
+          // Stagger the margin of the shrub layer. Keep the furthest
+          // leaves inside the two-tile streaming margin, even in a bank.
+          float shrub=step(grade.w,0.);
+          float pad=grade.z*2.2;
+          grow=mix(grow,1.-smoothstep(${onPhone?'22.+pad,51.+pad':'30.+pad,79.+pad'},d),shrub);
+          // Fern fronds spring from one point. Let the tips lean away from
+          // the root by different amounts instead of forming a hollow prism.
+          float whorl=fract(dot(position.xz,vec2(.63,.87))+grade.z);
+          float bud=max(0.,position.y);
+          float arch=mix(1.,.34+bud*.55,shrub);
+          q*=arch;
           float h=position.y*foot.w*grow;
+          h*=1.+shrub*(.51*(whorl-.5)-.31*bud);
           float wind=sin(dot(foot.xz,vec2(.21,.14))-tuftClock*1.9+grade.z*.24);
           vec2 bend=h*vec2(.18,.094)*(.44+wind);
           vec3 p=foot.xyz+vec3(q.x+bend.x,h+dot(grade.xy,q)-.042,q.y+bend.y);
           float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
           float beam=clamp(dot(sun,normalize(vec3(-grade.x,1.,-grade.y))),0.,1.);
           float light=(.51+.5*sky)*(.43+.81*beam+.22*position.y);
-          tint=vec4(light,grade.w,position.y,grow);
+          vec3 axis=normalize(vec3(q.x,.27*foot.w,q.y));
+          float face=clamp(dot(sun,axis),0.,1.);
+          float sprayLight=(.40+.61*sky)*(.54+.65*beam+.72*face*sky+.26*position.y);
+          tint=vec4(mix(light,sprayLight,shrub),grade.w,position.y,grow);
           leafUV=uv;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
@@ -493,7 +518,7 @@
         uniform vec3 grassTone;
         uniform float moon;
         void main(){
-          float id=tint.y<0.?(tint.y<-.54?6.:8.):${dry?'7.':'(tint.y>.71?7.:10.)'};
+          float id=tint.y<0.?(tint.y<-.67?11.:tint.y<-.36?8.:5.):${dry?'7.':'(tint.y>.71?7.:10.)'};
           vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-leafUV.y)))*.25;
           vec4 spray=texture2D(plants,st);
           if(spray.a*tint.w<.26)discard;
@@ -503,6 +528,12 @@
           tone*=mix(vec3(.56,.67,.62),vec3(1.08,1.02,.81),abs(tint.y));
           float sunward=.32+.65*tint.z;
           tone*=clamp(.52+1.51*l,.55,1.58)*sunward*tint.x;
+          if(tint.y<0.){
+            float bud=smoothstep(.19,.89,tint.z);
+            vec3 fresh=mix(vec3(.076,.115,.068),vec3(.285,.31,.159),bud);
+            fresh*=mix(vec3(.56,.80,.88),vec3(1.23,1.01,.73),abs(tint.y));
+            tone=fresh*(.59+.53*bud)*clamp(.35+1.27*l,.45,1.14)*tint.x;
+          }
           if(moon>.5)tone*=vec3(.25,.33,.48);
           gl_FragColor=vec4(tone,1.);
         }`}) : null;
@@ -526,21 +557,30 @@
         const reverse=fx+fz>1,sign=reverse?-1:1;
         const k=j*count+i+(reverse?count+1:0),a=k+sign,b=k+sign*count;
         const X=reverse?1-fx:fx,Z=reverse?1-fz:fz;
-        if(Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3])<(boreal?.20:.31)||mask[4*k]>.38||mask[4*k+1]>(boreal?.79:.41))continue;
-        const wooded=mask[4*k+2]>.64;
+        // Every corner must clear the same visibility threshold as bedAt.
+        const support=Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3]);
+        if(support<=.25||(!boreal&&support<.31)||mask[4*k]>.38||mask[4*k+1]>(boreal?.79:.41))continue;
         const wx=ox+x,wz=oz+z;
+        const land=landAt(wx,wz),wooded=land===1;
         const band=.5+.23*Math.sin(wx*.49+wz*.19)+.20*Math.sin(wz*.41-wx*.23)+.12*Math.sin(wz*1.26+wx*1.18);
         if(boreal&&Math.hypot(wx+28,wz-1752)<8.5)continue;
-        if(rand()>(boreal?.95:wooded?.42:region==='canyon'?.19:1)*(.19+.91*band))continue;
+        if(rand()>(boreal?.95:wooded?.71:region==='canyon'?.19:1)*(.19+.91*band))continue;
         const y=pos[k*3+1],dx=pos[a*3+1]-y,dz=pos[b*3+1]-y;
         if(dx*dx+dz*dz>spacing*spacing*.56)continue;
-        const land=landAt(wx,wz);
         if(![1,2,3,9,11].includes(land)||world.openRoadAt?.(wx,wz,.4))continue;
         const base=y+dx*X+dz*Z;
-        if(world.glacierDistance?.(wx,wz)>0||world.blockVegetationAt?.(wx,wz,base)||
+        // The coarser site mask interpolates across narrow inlets. Check
+        // the actual root as well, including creeks below the tree line.
+        const water=world.channelWater?.(wx,wz);
+        if((Number.isFinite(water)&&water>base-.24)||world.habitat?.wet(wx,wz,base)||
+           world.glacierDistance?.(wx,wz)>0||world.blockVegetationAt?.(wx,wz,base)||
            (world.buildings?.clearance(wx,wz)??-Infinity)>base+.09)continue;
         const height=(boreal?.26+.68*rand():.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
-        feet.push(wx,base,wz,height);
+        // Decimetre ferns under denser crowns give way to spreading
+        // groups of young willow at forest edges. Keep the existing road,
+        // building and water exclusions for every new root.
+        const clump=wooded?Math.min(1.32,height*(1.06+.98*band)):height;
+        feet.push(wx,base,wz,clump);
         grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.16+.74*rand()));
       }
       if(!feet.length)return null;
