@@ -882,6 +882,28 @@ window.aerieWoodland=(()=>{
             vec3 fresh=(returning+passing)*young*(.09+.91*split)*(.31+.69*rim);
             color=mix(color,color*(.49+.84*split)+fresh,sprayDetail);
           }
+          // At a distance the footprint spans multiple small shoots.
+          // Catch light on the outer shoulder that clears the surrounding
+          // crown line. The understory sees mainly diffuse sky.
+          float standView=smoothstep(28.,93.,range)*(1.-smoothstep(840.,1700.,range));
+          if(standView>.0){
+            vec3 mass=normalize(bulk+.37*tuftNormal*resolved+.27*v*detail+vec3(0.,.17,0.));
+            float edgeLight=smoothstep(-.14,.81,dot(mass,sunInCrown));
+            float topLight=smoothstep(.12,.91,height+.19*mass.y-.37*shelter);
+            float outcrop=smoothstep(.03,.70,reach+.25*specimenPoint.y);
+            float directPath=openSun*(.19+.81*transmission)*(.23+.77*edgeLight)*topLight;
+            float glow=stand.w*stand.w*outcrop*topLight*openSun;
+            float youth=smoothstep(.09,.92,.58*groveAge+.42*seed.y);
+            vec3 bud=mix(vec3(.49,.81,.58),vec3(1.19,1.18,.56),youth);
+            ${world.region==='dixville'?'bud=mix(vec3(1.92,.59,.14),bud,needle);':''}
+            vec3 skyFill=landscapeSky*vec3(.017,.025,.016)*topLight*(.43+.57*upperLobe);
+            vec3 capLight=beam*vec3(.091,.104,.051)*(directPath+.32*glow);
+            vec3 face=color*(.51+.31*topLight+.18*edgeLight*openSun);
+            face+=bud*(skyFill+capLight)*(.51+.54*outcrop);
+            float peak=dot(face,vec3(.24,.61,.15));
+            face/=1.+6.3*max(0.,peak-.063);
+            color=mix(color,face,standView);
+          }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

@@ -81,12 +81,24 @@
         vec4 capture(float side){return texture2D(captures,vec2((side+.006+.988*card.x)*.25,(7.-kind+.006+.988*card.y)*.125));}
         void main(){
           vec4 a=capture(0.),b=capture(1.),c=capture(2.),d=capture(3.);
-          vec4 weight=blend*vec4(a.a,b.a,c.a,d.a);float cover=dot(weight,vec4(1.));
+          // Reduce the halo of overlapping side and overhead views.
+          // Keep a thin silhouette on the tips of the resolved branches.
+          float width=max(length(dFdx(card)),length(dFdy(card)));
+          float fine=1.-smoothstep(.018,.109,width);
+          float under=smoothstep(.18,.62,abs(card.x-.5)+.18*card.y);
+          // Preserve the dominant photographed view in a shallow bank.
+          vec4 lobes=blend*blend;
+          vec4 weight=(lobes/dot(lobes,vec4(1.)))*vec4(a.a,b.a,c.a,d.a);float cover=dot(weight,vec4(1.));
           float edge=1.-smoothstep(${Math.round(reach*.71)}.,${reach}.,range);
           if(gap>.5)edge=1.-smoothstep(${gapInner}.,${gapOuter}.,range);
           // Thin the least opaque leaf clusters at the edge of the stream.
           // A turn keeps the silhouette on the same photographed branches.
           float cutoff=mix(.19,.085,smoothstep(320.,1000.,range));
+          float fringe=smoothstep(.08,.41,abs(card.x-.5)+.21*card.y);
+          float cleft=sin(43.*card.y+11.*abs(card.x-.5)+kind*9.);
+          float pocket=sin(28.*card.x+5.*card.y+cleft*1.3);
+          float ridge=smoothstep(.18,1.5,cleft+pocket);
+          cutoff+=fine*(.097+.24*under+.54*fringe*ridge);
           float core=clamp(1.-length((card-.5)*1.6),0.,1.);
           if(cover<cutoff||edge*residency<=(1.-cutoff)*.49*(1.-core)+.50*(1.-cover))discard;
           vec3 foliage=(a.rgb*weight.x+b.rgb*weight.y+c.rgb*weight.z+d.rgb*weight.w)/max(cover,.001);

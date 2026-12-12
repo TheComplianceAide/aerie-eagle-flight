@@ -923,6 +923,20 @@
         vec3 gravelTone=surface*exp2(split*polish)*lightGrain;
         float rolloff=1.-.77*smoothstep(.28,.67,lum(surface));
         surface=mix(surface,gravelTone,dryGround*fineStone*rolloff*.79);
+        // Couple the light on the fine gravel and the leaning grass to
+        // the relief of the whole bank. The light side of a projecting
+        // slab picks up sky. Lower bedding lies in its lee.
+        float overlap=smoothstep(.04,.49,primary.a-bedPhoto.a);
+        float overhang=smoothstep(.04,.44,bedPhoto.a-primary.a);
+        float crevice=clamp(.76*ledge+.43*crack+.56*overlap,.0,1.);
+        float topFace=clamp(.55*ridgeExposure+.35*overhang+.40*fissureDepth+.21*faceGrain,.0,1.);
+        float bankLight=(.34+.66*localLight)*(.41+.59*openLight);
+        float reliefStops=topFace*(.35+.94*bankLight)-1.27*crevice-.27;
+        float grassStops=clamp((.58*litter+.42*stalk-.91)*1.58+.84*sunPatch,-.94,.74);
+        float materialLight=mix(grassStops,reliefStops,embedded);
+        vec3 occlusionHue=mix(vec3(1.19,1.,.68),vec3(1.08,1.,.77),embedded);
+        float reachLight=catchLight*(1.-.91*mask.y)*(1.-.75*moon);
+        surface*=exp2(occlusionHue*materialLight*reachLight*(.63+.37*rolloff));
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;

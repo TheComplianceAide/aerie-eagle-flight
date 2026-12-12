@@ -834,7 +834,7 @@
     const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
     const matchStand=!!reach;
     if(matchStand)mat.userData.groveLight=true;
-    const vary=(matchStand?window.aerieWoodland.groveGLSL+'varying vec3 groveField;\n':'')+(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
+    const vary=(card?'varying vec4 standRay;\n':'')+(matchStand?window.aerieWoodland.groveGLSL+'varying vec3 groveField;\n':'')+(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
       ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},${mat.userData.surveyedFallback?'0.':'1.'});
@@ -850,6 +850,10 @@
         smoothstep(.0,.012,min(min(geo.x,geo.y),min(1.-geo.x,1.-geo.y))));
       vec2 right=normalize(vec2(view.z+.001,-view.x));
       crownPhase=vec3(fract(treeBase.xz*vec2(.0171,.0239)),standGrowth(treeBase));
+      ${card?`vec3 sight=normalize(view+vec3(.0,.0001,.0));
+      vec3 leader=cross(sight,vec3(right.x,0.,right.y));
+      standRay=vec4(dot(leader,landscapeSun),dot(sight,landscapeSun),
+        (.21+.79*beam)*clamp(landscapeBeam.g,0.,1.38),clamp(landscapeSky.g,0.,1.));`:''}
       crownFrame=vec4(${card?'uv*2.-1.':'vec2(0.)'},length(view),dot(right,landscapeSun.xz));}
     `;
     mat.vertexShader=window.aerieWoodland.standGLSL+uniforms+'uniform vec3 landscapeSun;\n'+(reach?window.aerieWoodland.rangeGLSL+'attribute float pairedCrown;\n':'')+vary+
@@ -885,6 +889,35 @@
       foliage*=mix(vec3(1.),canopyPigment(crownPhase.z),.74);
       ${matchStand?`float shoulder=clamp(.54+.32*crownFrame.y+.21*crownFrame.x*crownFrame.w,0.,1.);
       foliage=groveLight(foliage,groveField,crownFrame.z,shoulder,${autumn?'1.':'0.'});`:''}
+      ${card?`
+      // Resolve the crown as a sunlit shoulder over a sheltered interior.
+      // In a bank the sun stays in the tree's own view plane. Blend away
+      // the smaller branch volumes as each tree shrinks into the hillside.
+      vec2 q=crownFrame.xy;
+      float scale=smoothstep(65.,290.,crownFrame.z);
+      vec2 lobes=sin(q*vec2(9.,14.)+crownPhase.xy*13.+sin(q.yx*8.+crownPhase.z*9.));
+      vec2 branch=q+(.16*lobes+.17*clusters.xy)*(1.-scale);
+      float depth=sqrt(max(.02,1.-dot(branch,branch)));
+      vec3 normalLeaf=normalize(vec3(branch.x,branch.y+.22,depth*.70));
+      float incidence=dot(normalLeaf,vec3(crownFrame.w,standRay.xy));
+      float tip=smoothstep(-.47,.82,branch.y+.25*branch.x*crownFrame.w);
+      float shoulderLight=smoothstep(-.11,.78,incidence)*(.28+.72*tip);
+      float edgeGlow=smoothstep(.31,.83,-standRay.y)*smoothstep(.48,.90,length(branch));
+      float open=standRay.z*(shoulderLight+.57*tip*edgeGlow);
+      float skyGap=(.12+.88*tip)*(.82+.32*crownPhase.z);
+      vec3 leafLight=vec3(.027,.047,.036)*skyGap*standRay.w;
+      leafLight+=vec3(.15,.196,.086)*open;
+      ${autumn?'leafLight*=vec3(2.2,.61,.36);':''}
+      // Do not introduce a point of light over a shaded hillside.
+      // The measured crown radiance limits its intercepted light.
+      float valueLeaf=dot(foliage,vec3(.24,.61,.15));
+      leafLight*=valueLeaf/(valueLeaf+.043);
+      vec3 contour=foliage*(.37+.62*tip+.39*open)+leafLight;
+      float body=smoothstep(.005,.046,y);
+      float peak=dot(contour,vec3(.24,.61,.15));
+      contour/=1.+2.9*max(.0,peak-.092);
+      foliage=mix(foliage,contour,(.41+.55*body)*(1.-smoothstep(390.,910.,crownFrame.z)));
+      `:''}
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
     mat.fragmentShader=window.aerieWoodland.standGLSL+vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
