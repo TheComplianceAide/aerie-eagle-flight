@@ -33,10 +33,17 @@ window.installMendenhallGround=async function(T,group,world){
     const scan=world.approachMaterial?.approachGround;
     if(scan?.value){
       shader.uniforms.graniteSurvey=scan;
+      const rockSheet=world.flightTerrain?.groundMaterial.uniforms.rockMap;
+      const ledges=world.flightTerrain?.ledges;
+      if(ledges&&rockSheet){
+        shader.uniforms.shelfRock=rockSheet;
+        shader.uniforms.shelfLight={value:world.sunDirection};
+      }
       const point='varying highp vec3 shelfPoint;\n';
       shader.vertexShader=point+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\nshelfPoint=position;');
       shader.fragmentShader=point+`
+        ${ledges&&rockSheet?'uniform sampler2D shelfRock;uniform vec3 shelfLight;'+ledges:''}
         uniform sampler2D graniteSurvey;
         float graniteHeight(vec2 uv,vec2 dx,vec2 dy){
           vec4 chip=textureGrad(graniteSurvey,.008+.484*fract(uv),dx,dy);
@@ -51,7 +58,28 @@ window.installMendenhallGround=async function(T,group,world){
         float south=graniteHeight(q+offset.yx,dx,dy)-graniteHeight(q-offset.yx,dx,dy);
         float rangeFade=1.-smoothstep(42.,139.,distance(cameraPosition,shelfPoint));
         vec3 gradient=mat3(viewMatrix)*vec3(east,0.,south);
-        normal=normalize(normal-2.6*rangeFade*(1.-.79*moss)*gradient);
+        ${ledges&&rockSheet?`
+        // The original ortho resolves the stairs and trail alignment but
+        // spans whole metres per pixel. Keep the paths smooth and carry
+        // granite, deposited grit and moss across the surveyed slope.
+        vec3 up=normalize(normal*mat3(viewMatrix));
+        float stone=smoothstep(.018,.20,reflectance)*(1.-.88*moss);
+        float slope=smoothstep(.014,.14,1.-up.y);
+        float outcrop=max(stone*.51,slope*smoothstep(.011,.13,reflectance)*(1.-.97*moss));
+        vec3 block=brokenSlab(shelfRock,shelfPoint,up,shelfLight,.82);
+        vec4 skin=texture2D(shelfRock,(shelfPoint.xz+vec2(.32,-.73)*shelfPoint.y)/9.8);
+        float seam=clamp(.46+.55*skin.a+.90*skin.g,.47,1.59);
+        float lightness=dot(block,vec3(.26,.61,.13));
+        vec3 glacial=mix(vec3(.057,.068,.075),vec3(.33,.34,.348),skin.a);
+        vec3 slab=mix(diffuseColor.rgb,glacial,.61)*block*seam;
+        float damp=smoothstep(.15,.69,.61*(1.-skin.a)+.4*(1.-lightness));
+        slab=mix(slab,slab*vec3(.46,.61,.45),.81*damp);
+        vec3 mulch=mix(vec3(.021,.018,.011),vec3(.065,.1,.033),skin.a);
+        vec3 soil=mix(diffuseColor.rgb,mulch*seam,.74*moss);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(soil,slab,outcrop),
+                             1.-smoothstep(130.,295.,distance(cameraPosition,shelfPoint)));
+        `:''}
+        normal=normalize(normal-1.84*rangeFade*(1.-.79*moss)*gradient);
       `);
     }
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`

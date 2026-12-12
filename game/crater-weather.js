@@ -392,8 +392,10 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     float rimBreak=clamp(.72+.86*(fissure-.5)+.73*(cliff-.48),.25,1.);
     c*=mix(vec3(.42,.58,.80),vec3(1.94,1.28,.74),sunFace*rimBreak*(1.-.66*squallShade));
     // Restore the surveyed talus relief under the oblique storm light.
-    float flank=clamp(dot(measuredNormal,calderaSun),-.65,.86);
-    float pockets=clamp((field.b-.5)*2.,-.72,.85);
+    // The high-resolution field ends at z=3900, north of the Lodge. Outside
+    // its boundary a clamped edge texel would light an entire line of hills.
+    float flank=clamp(dot(mix(normal,measuredNormal,surveyed),calderaSun),-.65,.86);
+    float pockets=clamp(mix(relief,field.b-.5,surveyed)*2.,-.72,.85);
     float outcrop=clamp(.88+.93*flank+.75*pockets,.32,1.58);
     float lee=smoothstep(-.27,.44,flank+.3*pockets);
     vec3 rockLight=mix(vec3(.43,.58,.79),vec3(1.18,1.02,.76),lee);
@@ -445,7 +447,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     gl_FragColor.rgb*=1.+stoneReach*(.51*(cavity-.5)+.44*pockets+.68*crackShade);
     // The dense trees on the rim admit much less sky between their
     // trunks than exposed talus. Keep the edge tied to measured needles.
-    float needles=smoothstep(.39,.81,field.a);
+    float needles=mix(woody,smoothstep(.39,.81,field.a),surveyed);
     vec3 understory=mix(vec3(.014,.026,.022),vec3(.094,.112,.055),cavity);
     understory*=clamp(.79+.68*flank+.87*pockets+crackShade,.19,1.65);
     gl_FragColor.rgb=mix(gl_FragColor.rgb,understory,needles*rimDistance*surveyed*.71);
@@ -478,10 +480,41 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     vec3 slopeN=normalize(normal+vec3(faults.x+.82*stones.x,0.,faults.y+.82*stones.y)*1.8);
     float facets=dot(slopeN-normal,calderaSun);
     float gritLight=clamp(.86*(roughStone-.45)+1.2*(cavity-.51)+facets*1.72,-1.65,1.3);
+    float outerSlope=smoothstep(.025,.235,1.-normal.y);
     float screeMask=rimDistance*(1.-.75*needles)*(1.-.82*veg)*smoothstep(-.1,3.,wp.y-shoreLevel);
+    screeMask*=mix(outerSlope*(1.-snow),1.,surveyed);
     vec3 baseStone=mix(vec3(.036,.047,.064),vec3(.25,.165,.09),lee*(1.-.64*squallShade));
     vec3 broken=mix(gl_FragColor.rgb,baseStone,.47)*exp2(gritLight);
     gl_FragColor.rgb=mix(gl_FragColor.rgb,broken,screeMask*.89);
+    // The outer rim has a coarse terrain survey but no caldera field. Resolve
+    // the jointed rock across the face and down the fall line. Keep the two
+    // projections fixed as the slope turns so a bank cannot drag the seams.
+    float outerRock=(1.-surveyed)*outerSlope*(1.-snow)*smoothstep(4.,22.,wp.y-shoreLevel)
+         *(1.-smoothstep(.13,.64,max(veg,woody)))*(1.-smoothstep(760.,3400.,d));
+    vec2 ledgeWarp=warp*1.52+vec2(.13*wp.y,.071*wp.x-.034*wp.z);
+    vec2 ledgeX=(vec2(wp.z,wp.y)+ledgeWarp)/vec2(24.,17.);
+    vec2 ledgeZ=(vec2(wp.x,wp.y)-ledgeWarp.yx)/vec2(31.,21.);
+    vec2 dxX=dFdx(ledgeX),dyX=dFdy(ledgeX),dxZ=dFdx(ledgeZ),dyZ=dFdy(ledgeZ);
+    if(outerRock>.002){
+      vec2 planes=normal.xz*normal.xz;
+      float east=planes.x/max(.0001,planes.x+planes.y);
+      vec2 jointsX=textureGrad(fracture,ledgeX,dxX,dyX).rg*2.-1.;
+      vec2 jointsZ=textureGrad(fracture,ledgeZ,dxZ,dyZ).rg*2.-1.;
+      vec3 tiltFace=mix(vec3(jointsZ,0.),vec3(0.,jointsX.yx),east);
+      vec3 strataN=normalize(normal+1.82*(tiltFace-normal*dot(normal,tiltFace)));
+      vec3 stoneX=textureGrad(rockScan,ledgeX,dxX,dyX).rgb;
+      vec3 stoneZ=textureGrad(rockScan,ledgeZ,dxZ,dyZ).rgb;
+      float stoneTone=clamp((lum(mix(stoneZ,stoneX,east))-.284)*5.4,-.91,.91);
+      // Raking light reaches the west-facing chips through a gap in the
+      // storm. In the lee the same chips only see the cold sky overhead.
+      float directRock=sunlit*(1.-.86*squallShade);
+      float ridges=dot(strataN-normal,calderaSun)*directRock;
+      float lifted=strataN.y-normal.y;
+      float rockBias=clamp(stoneTone+1.82*ridges+1.37*lifted,-1.48,1.24);
+      vec3 shade=mix(vec3(.039,.053,.076),vec3(.29,.198,.118),lee*directRock);
+      vec3 stone=mix(gl_FragColor.rgb,shade*(.81+.31*roughStone),.38);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,stone*exp2(rockBias),outerRock*.92);
+    }
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){

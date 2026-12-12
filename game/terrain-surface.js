@@ -83,6 +83,46 @@
       const deposits=.10+gravel*.47+bed*.14;
       return (base*(1-shoreW)+deposits*shoreW)*(1-stoneW)+stoneW*(.12+amplitude*bed**1.6)*h;
     }
+    // Broken ledges seen on the approach and on the fitted visitor shelf
+    // use the same world coordinates. Probe both sides of a joint along
+    // the solar bearing. Preserve the face colour in shadow and follow
+    // the slab over a fold without stretching the plan view up a cliff.
+    const ledges=`
+      vec3 slabReturn(sampler2D stone,vec2 uv,vec2 toward,float scale){
+        vec2 dx=dFdx(uv),dy=dFdy(uv);
+        vec4 face=textureGrad(stone,uv,dx,dy);
+        vec2 probe=toward*.016;
+        float up=textureGrad(stone,uv+probe,dx,dy).a;
+        float down=textureGrad(stone,uv-probe,dx,dy).a;
+        float toe=textureGrad(stone,uv+2.8*probe,dx,dy).a;
+        float relief=clamp((down-up)*2.1,-.47,.54);
+        float lee=smoothstep(.028,.204,max(up,.68*toe+.32*up)-face.a);
+        float dry=smoothstep(.18,.70,face.a);
+        float luma=dot(face.rgb,vec3(.26,.61,.13));
+        float stoneTone=clamp(.28+.72*luma/${means[stone]},.36,1.82);
+        float resolve=1.-smoothstep(.018,.094,max(length(dx),length(dy)));
+        float value=stoneTone*(.69+.52*dry)*(1.+relief*scale)*(1.-.63*lee*scale);
+        vec3 tint=mix(vec3(.82,.89,.99),vec3(1.12,1.04,.92),dry);
+        return mix(vec3(1.),tint*clamp(value,.24,1.97),resolve);
+      }
+      vec3 brokenSlab(sampler2D stone,vec3 p,vec3 axis,vec3 light,float direct){
+        // Fix the strike of both families to the survey, not the viewer.
+        vec3 s=vec3(.811,0.,-.585),t=vec3(.585,0.,.811);
+        vec2 bed=vec2(dot(p,s),dot(p,t));
+        vec2 ray=vec2(dot(light,s),dot(light,t));
+        vec2 normal=vec2(dot(axis,s),dot(axis,t));
+        vec2 uv=bed/vec2(36.,23.);
+        vec4 strataMap=texture2D(stone,uv*.37+vec2(.14,.73));
+        float warp=(strataMap.a-.47)*.083;
+        float turn=smoothstep(.10,.82,1.-abs(axis.y));
+        vec3 broad=slabReturn(stone,uv+warp,ray,direct);
+        vec2 split=vec2(bed.x+bed.y*.18,-p.y+.16*bed.y);
+        vec2 cut=vec2(bed.y-.12*bed.x,-p.y-.23*bed.x);
+        vec3 edge=slabReturn(stone,split/vec2(17.,12.)+warp,vec2(ray.x,-light.y),direct);
+        vec3 crossFace=slabReturn(stone,cut/vec2(14.,19.)-warp,vec2(ray.y,-light.y),direct);
+        vec3 wall=mix(edge,crossFace,smoothstep(-.40,.40,abs(normal.x)-abs(normal.y)));
+        return mix(broad,wall,turn);
+      }`;
     const material=new T.ShaderMaterial({
       // This is a blended veneer. Keep the opaque survey and solid rocks in the depth buffer.
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
@@ -90,6 +130,7 @@
         void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon;
       varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
+      ${ledges}
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
       vec3 dyed(vec4 photo,vec3 tint,float mean,float nativeColor){
         float y=lum(photo.rgb);vec3 pigment=photo.rgb/max(.065,y);
@@ -256,6 +297,24 @@
           base=mix(base,soil*(.95+fissure),.74*bank*detail);
           shade*=mix(1.,.62+.64*forest.a+.49*fissure,bank*detail);
         }
+        // At low altitude, separate breaks in the exposed beds from the
+        // scree in their hollows. The underlying survey keeps its colour.
+        float mass=mask.x*(1.-smoothstep(81.,151.,distanceToEagle));
+        if(mass>.005){
+          vec3 slab=brokenSlab(rockMap,wp,normalize(smoothN),sun,lightInfo.x);
+          float gravelTongue=smoothstep(.27,.65,gravel.a+.43*(pasture.a-.46));
+          float debris=clamp(.48+.55*lum(gravel.rgb)/${means[deposit]},.56,1.47);
+          base*=mix(vec3(1.),mix(slab,vec3(debris),.24*gravelTongue),.81*mass);
+        }
+        // Moss-filled hollows and drier seed heads on the light-facing
+        // slope. Keep the coarse and fine surveys registered as the camera
+        // banks. Keep the open waterline and rock untouched.
+        float turfWeight=(1.-mask.x)*(1.-mask.y)*(1.-mask.z*.67)*fade;
+        float hummock=smoothstep(.24,.74,.51*meadow.a+.49*pasture.a+.38*(closeCover.a-.5));
+        float straw=clamp(.57+.54*lum(closeCover.rgb)/${means[grass]},.63,1.51);
+        vec3 shoots=mix(vec3(.51,.68,.62),vec3(1.48,1.21,.83),hummock);
+        ${region==='canyon'?'shoots=mix(vec3(.69,.56,.47),vec3(1.38,1.12,.89),hummock);':''}
+        base*=mix(vec3(1.),shoots*straw,.77*turfWeight);
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
         if(moon>.5)shade=(vec3(.17,.23,.30)*sky+vec3(.24,.32,.40)*direct*lightInfo.x)*lightInfo.y*mix(1.,relief,extent*.65);
         // Keep sky fill beneath overlapping crowns. Resolve shafts through
@@ -608,6 +667,6 @@
     }
     forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}
-    return {update,clearance,group,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();scree.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
+    return {update,clearance,group,ledges,groundMaterial:material,tuftMaterial:tuft,stats:forms.stats,stones:forms.stones,dispose(){forms.dispose();shade.dispose();scree.dispose();tuft?.dispose();for(const tile of grid.values())clearTile(tile);grid.clear();scene.remove(group);material.dispose();maps.forEach(t=>t.dispose());}};
   };
 })();

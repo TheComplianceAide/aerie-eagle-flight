@@ -62,7 +62,7 @@ window.aerieGroundLight=`
     return mix(vec3(1.),tone*shade,resolved);
   }
   vec3 aerieTalus(vec3 base,vec3 p,vec3 n,vec3 sun,float closure,float shore,float protect,float d){
-    float visibility=smoothstep(33.,151.,d)*(1.-smoothstep(2300.,7700.,d))*protect;
+    float visibility=(1.-smoothstep(2300.,7700.,d))*protect;
     if(groundScanRect.z<=0.||visibility<.002)return base;
     float steep=1.-smoothstep(.39,.91,n.y);
     float slope=max(steep,shore*.65);
@@ -84,9 +84,34 @@ window.aerieGroundLight=`
       vec3 north=groundShelf((vec2(-p.x,-p.y)-warp.yx*2.)/width,0.,vec2(-sun.x,-sun.y),cosine);
       grain=mix(grain,mix(north,east,n.x*n.x/max(.001,1.-n.y*n.y)),steep);
     }
+    // A broad aerial scan alone cannot resolve the broken ground between
+    // the near mesh and the roots. Use a second, shorter pair of scans on
+    // the same metre grid. Carry their shadows through the cross-fade.
+    float closeRange=1.-smoothstep(78.,370.,d);
+    if(closeRange>.001){
+      mat2 crossBed=mat2(.387,.922,-.922,.387);
+      vec2 fall=vec2(.38,-.21);
+      vec2 seam=crossBed*(p.xz+p.y*fall);
+      vec2 beam=crossBed*(sun.xz+sun.y*fall);
+      vec2 line=seam*vec2(.049,.094)+warp*.26;
+      vec3 deposits=groundShelf(line,1.,beam,cosine);
+      vec3 humus=groundShelf((flatUV+fall*p.y)/8.6,2.,turn*(sun.xz+fall*sun.y),cosine);
+      float spread=smoothstep(.61,1.27,dot(soil,vec3(.21,.64,.15)));
+      float open=smoothstep(.0,.33,1.-n.y);
+      float stony=clamp(max(shore,.12+.59*open+.37*spread)*(1.-.72*closure),0.,1.);
+      vec3 floorScan=mix(humus,deposits,stony);
+      // Dense roots trap dark litter while exposed knolls keep a
+      // scattering of pale gravel. Preserve the survey's native hue.
+      float colour=dot(floorScan,vec3(.26,.63,.11));
+      float arid=clamp(.68*spread+.44*stony-.27*closure,0.,1.);
+      vec3 tint=mix(vec3(.70,.86,.71),vec3(1.20,1.08,.90),arid);
+      vec3 mixScan=mix(vec3(colour),floorScan,.36)*tint;
+      grain=mix(grain,clamp(mixScan,vec3(.26),vec3(1.89)),
+                closeRange*(.94-.72*steep));
+    }
     float l=dot(grain,vec3(.23,.62,.15));
     vec3 lit=base*clamp(mix(vec3(l),grain,.44)*(.55+.45*l),.32,2.12);
-    float weight=visibility*(1.-.72*closure);
+    float weight=visibility*(1.-(.72-.28*closeRange)*closure);
     return mix(base,lit,weight);
   }
   vec3 aerieRelightGround(vec3 old,vec3 p,vec3 n,vec3 sun,vec3 previousLight,vec3 raw,float coverage,

@@ -357,6 +357,9 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
         if(pathRun>0.&&pathRun<46.){
           float lateral=wp.x+855.-.68*pathRun-2.4*sin(.21*pathRun);
           float shoulder=1.-smoothstep(1.17,1.86,abs(lateral));
+          float bank=smoothstep(1.45,2.37,abs(lateral))*(1.-smoothstep(3.1,5.4,abs(lateral)));
+          float drift=.5+.25*sin(1.6*pathRun+lateral)+.25*cos(.7*pathRun-2.9*lateral);
+          rgb*=mix(vec3(1.),vec3(.64,.83,.47),bank*drift*smoothstep(3.,8.,pathRun)*(1.-smoothstep(39.,45.,pathRun)));
           float worn=shoulder*smoothstep(0.,2.,pathRun)*(1.-smoothstep(36.,46.,pathRun));
           rgb=mix(rgb,vec3(.54,.45,.33)*(.49+dot(rgb,vec3(.6,1.1,.3))),worn*.86);
         }
@@ -410,6 +413,36 @@ window.makeOeschinenLanding=function makeOeschinenLanding(T,scene,texture,elevat
     for(const h of hulls){const dx=x-h.x,dz=z-h.z;if(Math.abs(dx*h.cs-dz*h.sn)<.73&&Math.abs(dx*h.sn+dz*h.cs)<2.)base=Math.max(base,.80);}
     return base;
   }
+  // The general canopy skips the whole trail corridor. Bring low grass
+  // back to the gravel edge in small drifts, leaving the tread clear.
+  const verge=buffers(),herbs=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  herbs.userData.plainFinish=true;
+  let seed=57913;
+  const sample=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const blades=[0x768140,0x97994a,0x677735,0xbba85c,0x899440];
+  for(const side of [-1,1])for(let patch=0;patch<106;patch++){
+    const along=5+sample()*37,offset=2.35+sample()*2.12;
+    const height=.21+.38*sample(),flower=[0xffe8ad,0xf7bd42,0x8672ab,0xfff6da][patch%4];
+    for(let i=0;i<9;i++){
+      const s=along+2*(sample()-sample()),lateral=offset+.95*(sample()-sample());
+      if(lateral<2.2||lateral>4.7)continue;
+      const x=-855+.68*s+2.4*Math.sin(.21*s)+side*lateral,z=406+s,ground=elevation(x,z);
+      if(ground<1||managed(x,z)||clearance(x,z,ground)>ground+.05)continue;
+      const y=ground-.07,h=height*(.62+.5*sample()),angle=sample()*Math.PI*2;
+      for(let j=0;j<5;j++){
+        const a=angle+2.4*j,dx=Math.cos(a),dz=Math.sin(a),r=h*(.24+.58*sample());
+        const w=.035+.052*sample();
+        face(verge,herbs,[[x-w*dz,y,z+w*dx],[x+w*dz,y,z-w*dx],
+          [x+r*dx,y+h*(1.15-r*.6),z+r*dz]],blades[(sample()*blades.length)|0]);
+      }
+      if(patch%3===0&&sample()<.72){
+        const top=y+h*1.22,w=.06+.045*sample();
+        face(verge,herbs,[[x-.02,y,z],[x+.02,y,z],[x,top,z]],0x808444);
+        face(verge,herbs,[[x-w,top,z],[x,top+w*.48,z+w],[x+w,top,z],[x,top-w*.42,z-w]],flower);
+      }
+    }
+  }
+  mesh(verge,root,'Berghotel · trail grasses and wildflowers');
   return {landmarks:[{name:'Berghotel Oeschinensee',x:-856,z:395,approach:[-718,418,-868,389,24,-1,8]},
     {name:'Oeschinen rowing shore',x:-684,z:324,approach:[-615,351,-703,321,12,1,9]}],root,hulls,managed,clearance,shadeGround,
     update(t,player){root.visible=!player||Math.abs(player.x+784)<2800&&Math.abs(player.z-373)<2800;}};

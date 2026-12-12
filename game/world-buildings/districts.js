@@ -451,9 +451,19 @@
       for(const [x,y] of pts)ctx.lineTo(x,y);
       ctx.lineWidth=width+extra;ctx.strokeStyle=col;ctx.stroke();
     }
-    for(const path of walks)draw(path,0,'#474747');
-    for(const [spread,tint] of [[2,'#424242'],[.9,'#888888'],[0,'#ffffff']])
+    // Pack the surveyed road, gravel shoulder and wear into the existing
+    // mask. Draw all shoulders first so a junction stays open. Red holds
+    // coverage, green holds the pair of wheel tracks along each lane and
+    // blue separates the worn edge of the seal from the packed cinders.
+    for(const path of walks)draw(path,0,'#540000');
+    for(const [spread,tint] of [[3.3,'#390000'],[1.6,'#8d0000'],[.6,'#b40055'],[0,'#ff003e'],[-.8,'#ff0000']])
       for(const path of drives)draw(path,spread,tint);
+    for(const [width,pts] of drives){
+      for(const radius of [.73,.30]){
+        draw([width*radius,pts],.76,'#ffcc00');
+        draw([width*radius,pts],-.62,'#ff0000');
+      }
+    }
     const material=ground.material;
     // Retain soil around the roots next to the paths.
     const [west,north,east,south]=bounds;
@@ -468,17 +478,23 @@
     mask.anisotropy=4;
     material.userData.plainFinish=true;
     material.emissiveMap=mask;
-    material.customProgramCacheKey=()=> 'rim-lodge-drives-v1';
+    material.customProgramCacheKey=()=> 'rim-lodge-drives-v2';
     material.onBeforeCompile=shader=>{
       shader.uniforms.pavingGrain={value:surface};
       shader.fragmentShader='uniform sampler2D pavingGrain;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-        float drive=texture2D(emissiveMap,vEmissiveMapUv).r;
+        vec3 mask=texture2D(emissiveMap,vEmissiveMapUv).rgb;
+        vec2 st=vEmissiveMapUv*vec2(106.,48.);
         float grain=clamp(dot(diffuseColor.rgb,vec3(.26,.63,.11)),.04,.5);
-        float edge=max(.1,.55*fwidth(drive));
-        vec3 pavement=mix(vec3(.194,.16,.126),vec3(.105,.111,.118),smoothstep(.65-edge,.65+edge,drive));
-        vec3 aggregate=texture2D(pavingGrain,vEmissiveMapUv*vec2(106.,48.)).rgb;
-        diffuseColor.rgb=pavement*(.56+.67*grain+2.9*aggregate);
-        diffuseColor.a*=smoothstep(.018,.33,drive);
+        vec3 aggregate=texture2D(pavingGrain,st).rgb;
+        vec3 frost=texture2D(pavingGrain,mat2(.76,.65,-.65,.76)*st*.28).rgb;
+        float edge=max(.058,.43*fwidth(mask.r));
+        float road=smoothstep(.64-edge,.79+edge,mask.r);
+        float wear=clamp(.28+.71*grain+4.2*aggregate.g+2.7*frost.r,.52,1.46);
+        vec3 ash=vec3(.31,.229,.153)*wear*(.7+2.9*aggregate.b);
+        vec3 seal=vec3(.103,.092,.082)*wear*(1.-.20*mask.g+.45*mask.b);
+        float shoulder=1.-smoothstep(.035,.19+edge,abs(mask.r-.58));
+        diffuseColor.rgb=mix(ash,seal,road)*(1.-.48*shoulder);
+        diffuseColor.a*=smoothstep(.026,.34,mask.r);
       `);
     };
     ground.renderOrder=2;
