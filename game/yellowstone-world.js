@@ -443,6 +443,7 @@
     geometry.computeBoundingSphere();
     const mesh = new T.Mesh(geometry, material);
     mesh.name = 'Yellowstone · 3DEP ' + summary;
+    mesh.userData.reliefBase=true;
     mesh.userData.terrainCaster = true;
     mesh.userData.prepareFlightMaterial = true;
     return mesh;

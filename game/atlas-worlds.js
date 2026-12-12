@@ -1713,6 +1713,7 @@ class Water extends Mesh {
     }
     grid.computeBoundingSphere();
     const mesh=new THREE.Mesh(grid,terrain);
+    mesh.userData.reliefBase=true;
     mesh.userData.terrainCaster=true;
     if(otterCut){mesh.name='Otter Cliff · surveyed NOAA ledges';worldOtterMetadata=grid.userData.otterSurvey;}
     scene.add(mesh);

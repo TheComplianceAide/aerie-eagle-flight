@@ -86,14 +86,15 @@ test('the water response travels with rocks, preserves bank survey channels and 
   m.dispose();mesh.geometry.dispose();field.dispose();
 });
 
-function loadTerrain(){
+function loadTerrain(landAt=()=>3,phone=false,wall=null){
   const window={
-    aerieCanopyProfile:()=>({landAt:()=>3}),
+    aerieCanopyProfile:()=>({landAt}),
+    aerieRegionalLandforms:{get:()=>wall},
     makeFlightGroundShade:()=>({update(){},dispose(){}}),
     makeFlightLandforms:()=>({time(){},rebuild(){},dispose(){},stones:[],clearance:()=>-Infinity})
   };
   const source=fs.readFileSync(path.join(__dirname,'../game/terrain-surface.js'),'utf8');
-  require('node:vm').runInNewContext(source,{window,fetch:global.fetch,matchMedia:()=>({matches:false})});
+  require('node:vm').runInNewContext(source,{window,fetch:global.fetch,matchMedia:()=>({matches:phone})});
   return window.installFlightTerrain;
 }
 
@@ -229,5 +230,80 @@ test('ferns stay rooted when forest tiles stream and leave protected ground clea
     terrain.update({x:0,z:0});
     assert.deepEqual(plants().map(m=>Array.from(m.geometry.attributes.foot.array)),first);
     terrain.dispose();leafSheet.dispose();
+  }
+});
+
+test('native grid crossings use the detailed index and exclude unrelated shadow casters',async()=>{
+  const scene=new T.Scene(),ground=loadTerrain(),world={region:'crater',height:()=>30,waterLevel:0};
+  function addPlane(x,y,base){
+    const g=new T.PlaneGeometry(8,8,1,1);
+    g.rotateX(-Math.PI/2);g.translate(x,y,16);
+    const m=new T.Mesh(g);m.userData.terrainCaster=true;
+    if(base)m.userData.reliefBase=true;
+    scene.add(m);
+    return m;
+  }
+  const tile=addPlane(16,31,true),roof=addPlane(30,34,false);
+  const terrain=await ground(T,scene,world);
+  const find=()=>terrain.group.getObjectByName('Ground relief 0 0');
+  const ray=new T.Raycaster(new T.Vector3(16.31,42,16.69),new T.Vector3(0,-1,0));
+  const caps=()=>ray.intersectObject(find()).filter(h=>h.faceIndex>=3456/3);
+  terrain.update({x:0,z:0});
+  const clearance=terrain.clearance(16.31,16.69);
+  assert.ok(clearance>30&&clearance<31);
+  assert.equal(caps().length,1);
+  assert.ok(Math.abs(caps()[0].point.y-31)<1e-5);
+  const {position,exposure}=find().geometry.attributes;
+  assert.equal(position.count,exposure.count);
+  assert.equal(exposure.itemSize,3);
+  ray.ray.origin.x=30.31;
+  assert.equal(caps().length,0);
+  const indices=find().geometry.index.array;
+  terrain.update({x:850,z:0});
+  assert.equal(find(),undefined);
+  tile.geometry.setIndex([0,2,1]); // Simplified distant draw.
+  terrain.update({x:0,z:0});
+  assert.deepEqual(find().geometry.index.array,indices);
+  assert.equal(terrain.clearance(16.31,16.69),clearance);
+  terrain.dispose();
+  for(const m of [tile,roof]){m.geometry.dispose();m.material.dispose();}
+});
+
+test('ground cover follows supported terrain in all 13 profiles and respects missing map data',async()=>{
+  for(const region of ['alaska','canyon','swiss','acadia','winnipesaukee','yosemite','crater',
+                       'lofoten','labrador','yellowstone','dixville','moosehead','surry']){
+    const scene=new T.Scene(),leafSheet=new T.Texture();
+    const wall={rect:[-40,-40,40,40],edge:x=>x<0?1:0,surfacePatch:()=>null};
+    // Missing cover on either side of the measured wall boundary.
+    const landAt=(x,z)=>z<-12?0:z>14?7:3;
+    const ground=loadTerrain(landAt,true,wall);
+    const world={region,height:(x,z)=>200+.06*x-.04*z,waterLevel:0,approachCanopy:{leafSheet},
+      openRoadAt:x=>Math.abs(x)<2,buildings:{clearance:x=>x>24?330:-Infinity},
+      channelWater:x=>x<-23?330:undefined,glacierDistance:(x,z)=>z<-36?2:-1};
+    const terrain=await ground(T,scene,world);
+    terrain.update({x:0,z:0});
+    let count=0,unmapped=0;
+    for(const mesh of terrain.group.children.filter(m=>m.material===terrain.tuftMaterial)){
+      const {foot,rootLight,position}=mesh.geometry.attributes;
+      assert.equal(rootLight.count,foot.count);
+      assert.equal(position.count,24);
+      for(let i=0;i<foot.count;i++){
+        const x=foot.getX(i),z=foot.getZ(i);
+        assert.ok(x>=-23&&x<=24&&Math.abs(x)>=2&&z>=-36&&z<=14);
+        if(landAt(x,z)===0){assert.ok(x<0&&region==='lofoten');unmapped++;}
+        assert.ok(Math.abs(foot.getY(i)-terrain.clearance(x,z))<.001);
+        assert.ok(rootLight.getX(i)>=0&&rootLight.getX(i)<=1);
+        assert.ok(rootLight.getY(i)>=0&&rootLight.getY(i)<=1);
+        count++;
+      }
+      mesh.onBeforeRender(null,null,{position:new T.Vector3(0,800,0)});
+      assert.equal(mesh.geometry.drawRange.count,0);
+      mesh.onBeforeRender(null,null,{position:mesh.geometry.boundingSphere.center});
+      assert.equal(mesh.geometry.drawRange.count,Infinity);
+    }
+    assert.ok(count>0,region);
+    assert.equal(unmapped>0,region==='lofoten');
+    terrain.dispose();leafSheet.dispose();
+    assert.equal(scene.children.length,0);
   }
 });

@@ -1016,6 +1016,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
     for(const [depth,first,stride] of edges)if(depth)joinEdge(mat,pos,normal,uv,first,stride,steps,depth);
     scene.userData.flightGround?.refine(THREE,geo,elevation,steps,steps);
     geo.computeBoundingSphere();const tile=new THREE.Mesh(geo,mat);
+    tile.userData.reliefBase=true;
     tile.userData.terrainCaster=true;
     scene.add(tile);
   }

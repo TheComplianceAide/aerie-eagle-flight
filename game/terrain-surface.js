@@ -128,11 +128,11 @@
     const material=new T.ShaderMaterial({
       // This is a blended veneer. Keep the opaque survey and solid rocks in the depth buffer.
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-      vertexShader:`attribute vec4 landMask;attribute vec2 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
+      vertexShader:`attribute vec4 landMask;attribute vec3 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
         void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
       ${nightRock?'uniform sampler2D tideSky;':''}
-      varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
+      varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
       ${ledges}
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
       vec3 dyed(vec4 photo,vec3 tint,float mean,float nativeColor){
@@ -518,6 +518,15 @@
         broken/=1.+.89*max(.0,lum(broken)-.34);`:''}
         float openWeight=broad*(1.-mask.y)*(1.-mask.z)*(1.-moon);
         surface=mix(surface,broken,openWeight*.81);
+        // The ground continues to show the ochre tips and dark root beds
+        // between leaf clusters after individual leaves become subpixel.
+        float growth=smoothstep(.19,.79,lightInfo.z+.23*(pasture.a-.5)+.31*(forest.a-.5));
+        float tuftBed=(1.-smoothstep(.43,.95,embedded))*(1.-smoothstep(.31,.94,mask.y));
+        float rootZone=smoothstep(.23,.46,mask.w)*tuftBed*(1.-.65*moon);
+        vec3 leanSoil=mix(vec3(1.19,1.065,.85),vec3(.62,.82,.76),growth);
+        vec3 bedLight=leanSoil*mix(.76,1.27,leafHeight);
+        surface*=mix(vec3(1.),bedLight,.85*rootZone);
+        alpha+=alpha*(1.-alpha)*rootZone*.57;
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
@@ -575,11 +584,17 @@
       const a=z*count+x;indices.set([a,a+count,a+1,a+1,a+count,a+count+1],n);n+=6;
     }
     const key=(a,b)=>a+','+b;
+    // Use the same moisture field under the plants and across their
+    // draw-distance transition. Evaluate once per terrain vertex.
+    function plantBed(x,z){
+      const u=.59*Math.sin(x*.081-z*.056)+.41*Math.cos(z*.13+x*.05);
+      return clamp(.51+.24*Math.sin(x*.37+z*.17+u*3.8)+.16*Math.cos(z*.47-x*.24)+.22*u+.12*Math.sin(z*.86+x*.68));
+    }
     function makeTile(tx,tz) {
       const ox=tx*span,oz=tz*span, masks=[];
       for(let j=0;j<=6;j++)for(let i=0;i<=6;i++)masks.push(site(ox+i*8,oz+j*8));
       if(!masks.some(v=>v[3]>.03))return {mesh:null};
-      const verts=count*count,pos=new Float32Array(verts*3),mask=new Float32Array(verts*4),illum=new Float32Array(verts*2);
+      const verts=count*count,pos=new Float32Array(verts*3),mask=new Float32Array(verts*4),illum=new Float32Array(verts*3);
       for(let j=0;j<count;j++)for(let i=0;i<count;i++){
         const idx=j*count+i,x=ox+i*spacing,z=oz+j*spacing,ix=Math.min(5,i>>2),iz=Math.min(5,j>>2),fx=i*.25-ix,fz=j*.25-iz;
         const a=iz*7+ix,m=masks[a],n=masks[a+1],o=masks[a+7],p=masks[a+8],v=[];
@@ -587,10 +602,10 @@
         const [u,w]=texCoords(x,z), detail=relief(u,w,v[0],v[1],v[2],1);
         const baseline=ground(x,z);
         pos.set([x,baseline+.022+detail*ramp(.04,.48,v[3]),z],idx*3);
-        mask.set(v.slice(0,4),idx*4);illum.set(v.slice(4),idx*2);
+        mask.set(v.slice(0,4),idx*4);illum.set([v[4],v[5],plantBed(x,z)],idx*3);
       }
       const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(indices,1));
-      g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,2));
+      g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,3));
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
       world.receiveWeather?.(mesh);
       const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);group.add(mesh);return tile;
@@ -609,37 +624,44 @@
         uniform vec3 sun;
         uniform sampler2D shadowField;
         attribute vec4 foot;
+        attribute vec2 rootLight;
         attribute vec4 grade;
         varying vec2 leafUV;
         varying vec4 tint;
         void main(){
-          vec2 spin=vec2(cos(grade.z),sin(grade.z));
-          vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz*foot.w*(.72+.83*abs(grade.w));
           float d=distance(foot.xyz,cameraPosition);
-          float grow=1.-smoothstep(${onPhone?'27.,48.':'42.,76.'},d);
-          // Stagger the margin of the shrub layer. Keep the furthest
-          // leaves inside the two-tile streaming margin, even in a bank.
           float shrub=step(grade.w,0.);
-          float pad=grade.z*2.2;
-          grow=mix(grow,1.-smoothstep(${onPhone?'22.+pad,51.+pad':'30.+pad,79.+pad'},d),shrub);
-          // Fern fronds spring from one point. Let the tips lean away from
-          // the root by different amounts instead of forming a hollow prism.
-          float whorl=fract(dot(position.xz,vec2(.63,.87))+grade.z);
-          float bud=max(0.,position.y);
-          float arch=mix(1.,.34+bud*.55,shrub);
-          q*=arch;
-          float h=position.y*foot.w*grow;
-          h*=1.+shrub*(.51*(whorl-.5)-.31*bud);
-          float wind=sin(dot(foot.xz,vec2(.21,.14))-tuftClock*1.9+grade.z*.24);
-          vec2 bend=h*vec2(.18,.094)*(.44+wind);
-          vec3 p=foot.xyz+vec3(q.x+bend.x,h+dot(grade.xy,q)-.042,q.y+bend.y);
+          // Each rosette has its own transition, inside the two-tile buffer.
+          float pad=grade.z*1.6;
+          float grow=1.-smoothstep(${onPhone?'42.+pad,72.+pad':'53.+pad,80.+pad'},d);
+          if(grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+          vec2 spin=vec2(cos(grade.z),sin(grade.z));
+          float h=max(0.,uv.y);
+          float size=foot.w*grow;
+          vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz;
+          q*=size*(.85+.57*abs(grade.w));
+          // The crown is anchored. Wind lifts and rolls the free tips
+          // across the slope in coherent gusts instead of moving the roots.
+          float breeze=sin(dot(foot.xz,vec2(.19,.13))-tuftClock*1.94);
+          float gust=sin(dot(foot.xz,vec2(-.047,.081))-tuftClock*.97);
+          float flutter=sin(grade.z+position.x*2.1+tuftClock*3.8);
+          float lean=.34+.18*breeze+.17*gust+.04*flutter;
+          q+=size*h*h*vec2(.86,.43)*lean*(1.-.6*shrub);
+          vec3 p=foot.xyz+vec3(q.x,position.y*size+dot(grade.xy,q)-.027,q.y);
           float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
-          float beam=clamp(dot(sun,normalize(vec3(-grade.x,1.,-grade.y))),0.,1.);
-          float light=(.51+.5*sky)*(.43+.81*beam+.22*position.y);
-          vec3 axis=normalize(vec3(q.x,.27*foot.w,q.y));
-          float face=clamp(dot(sun,axis),0.,1.);
-          float sprayLight=(.40+.61*sky)*(.54+.65*beam+.72*face*sky+.26*position.y);
-          tint=vec4(mix(light,sprayLight,shrub),grade.w,position.y,grow);
+          vec3 normal=normalize(vec3(-grade.x,1.,-grade.y));
+          vec3 face=normalize(vec3(q.x,foot.w*.38,q.y));
+          float upright=max(.0,dot(normal,sun));
+          float raking=max(.0,dot(face,sun));
+          // Thin blades transmit low sun when viewed from the shaded side.
+          vec3 toEye=normalize(cameraPosition-p);
+          float glow=max(.0,dot(-toEye,sun));
+          float transmitted=glow*glow*max(0.,-dot(face,sun));
+          float sunlit=rootLight.x*smoothstep(-.05,.27,dot(normal,sun));
+          float light=(.41+.59*sky)*(.56+sunlit*(.42*upright+.28*raking+.38*transmitted*h));
+          light*=mix(.80,1.04,rootLight.y);
+          light=mix(light,.53+.46*light,shrub);
+          tint=vec4(light,grade.w,h,grow);
           leafUV=uv;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
@@ -656,16 +678,16 @@
           if(spray.a*tint.w<.26)discard;
           vec3 c=spray.rgb/max(spray.a,.01);
           float l=dot(c,vec3(.24,.61,.15));
-          vec3 tone=mix(grassTone,c,.22);
-          tone*=mix(vec3(.56,.67,.62),vec3(1.08,1.02,.81),abs(tint.y));
-          float sunward=.32+.65*tint.z;
-          tone*=clamp(.52+1.51*l,.55,1.58)*sunward*tint.x;
+          float bud=smoothstep(.03,.86,tint.z);
+          float dryBlade=smoothstep(.27,.84,abs(tint.y));
+          vec3 fresh=grassTone*vec3(.61,.87,.66);
+          vec3 straw=grassTone*vec3(1.19,1.03,.89);
+          vec3 tone=mix(fresh,straw,dryBlade);
           if(tint.y<0.){
-            float bud=smoothstep(.19,.89,tint.z);
-            vec3 fresh=mix(vec3(.076,.115,.068),vec3(.285,.31,.159),bud);
-            fresh*=mix(vec3(.56,.80,.88),vec3(1.23,1.01,.73),abs(tint.y));
-            tone=fresh*(.59+.53*bud)*clamp(.35+1.27*l,.45,1.14)*tint.x;
+            tone=mix(vec3(.12,.204,.113),vec3(.403,.362,.17),dryBlade);
           }
+          tone=mix(tone,c,.14)*clamp(.54+.92*l,.54,1.21);
+          tone*=mix(vec3(.41,.48,.46),vec3(1.21,1.18,1.06),bud)*tint.x;
           if(moon>.5)tone*=vec3(.25,.33,.48);
           gl_FragColor=vec4(tone,1.);
         }`}) : null;
@@ -678,11 +700,12 @@
       const {pos,mask}=tile;
       let seed=Math.imul(ox+93,219829)^Math.imul(oz-347,803189);
       const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-      const feet=[],grade=[];
+      const feet=[],grade=[],exposure=[];
+      const field=tile.mesh.geometry.attributes.exposure.array;
       // Low black-spruce understory, broken up by the existing
       // moisture bands. Keep the worn camp landing and shore clear.
       const boreal=region==='labrador';
-      const num=boreal?(onPhone?44:72):(onPhone?36:58);
+      const num=rockWall?(onPhone?54:72):boreal?(onPhone?47:68):(onPhone?39:56);
       for(let row=0;row<num;row++)for(let col=0;col<num;col++){
         const x=(col+rand())*span/num,z=(row+rand())*span/num;
         const u=x/spacing,v=z/spacing,i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
@@ -691,48 +714,75 @@
         const X=reverse?1-fx:fx,Z=reverse?1-fz:fz;
         // Every corner must clear the same visibility threshold as bedAt.
         const support=Math.min(mask[4*k+3],mask[4*a+3],mask[4*b+3]);
-        if(support<=.25||(!boreal&&support<.31)||mask[4*k]>.38||mask[4*k+1]>(boreal?.79:.41))continue;
+        if(support<=.25||(!boreal&&support<.31)||mask[4*k]>.92||mask[4*k+1]>(boreal?.79:.41))continue;
         const wx=ox+x,wz=oz+z;
         const land=landAt(wx,wz),wooded=land===1;
-        const band=.5+.23*Math.sin(wx*.49+wz*.19)+.20*Math.sin(wz*.41-wx*.23)+.12*Math.sin(wz*1.26+wx*1.18);
+        const band=field[3*k+2]*(1-X-Z)+field[3*a+2]*X+field[3*b+2]*Z;
         if(boreal&&Math.hypot(wx+28,wz-1752)<8.5)continue;
         if(rand()>(boreal?.95:wooded?.71:region==='canyon'?.19:1)*(.19+.91*band))continue;
         const y=pos[k*3+1],dx=pos[a*3+1]-y,dz=pos[b*3+1]-y;
-        if(dx*dx+dz*dz>spacing*spacing*.56)continue;
-        if(![1,2,3,9,11].includes(land)||world.openRoadAt?.(wx,wz,.4))continue;
+        const slope2=(dx*dx+dz*dz)/(spacing*spacing);
+        if(slope2>.82)continue;
+        // The measured Reinebringen face reaches beyond the WorldCover
+        // grid. Use its exposed turf only on supported moderate slopes.
+        const fell=land===0&&rockWall&&rockWall.edge(wx,wz)>.97;
+        if((!fell&&![1,2,3,9,11].includes(land))||world.openRoadAt?.(wx,wz,.4))continue;
         const base=y+dx*X+dz*Z;
         // The coarser site mask interpolates across narrow inlets. Check
         // the actual root as well, including creeks below the tree line.
         const water=world.channelWater?.(wx,wz);
-        if((Number.isFinite(water)&&water>base-.24)||world.habitat?.wet(wx,wz,base)||
+        if((world.landscape?.outcrops?.clearance(wx,wz)??-Infinity)>base+.09||
+           (Number.isFinite(water)&&water>base-.24)||world.habitat?.wet(wx,wz,base)||
            world.glacierDistance?.(wx,wz)>0||world.blockVegetationAt?.(wx,wz,base)||
            (world.buildings?.clearance(wx,wz)??-Infinity)>base+.09)continue;
-        const height=(boreal?.26+.68*rand():.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
+        const rockiness=mask[4*k]*(1-X-Z)+mask[4*a]*X+mask[4*b]*Z;
+        // Leave ledges bare. Shorter plants can root in sloping, mapped
+        // woodland and in gaps between scree, away from bare faces.
+        const hold=1-ramp(.40,.90,rockiness);
+        if(hold<.08)continue;
+        const height=(.22+.78*hold)*(boreal?.26+.68*rand():.14+.43*rand())*(.65+.78*band)*(wooded?1.13:1.);
         // Decimetre ferns under denser crowns give way to spreading
         // groups of young willow at forest edges. Keep the existing road,
         // building and water exclusions for every new root.
-        const clump=wooded?Math.min(1.32,height*(1.06+.98*band)):height;
+        const clump=wooded?Math.min(1.32,height*(1.22+1.09*band)):
+          Math.min(.85,height*(dry?1.14:fell?1.52:1.35));
         feet.push(wx,base,wz,clump);
-        grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.16+.74*rand()));
+        // Carry the terrain triangle's horizon and metre-scale moisture
+        // into the plant. Both ends of a tile sample the same terrain.
+        const direct=field[3*k]*(1-X-Z)+field[3*a]*X+field[3*b]*Z;
+        exposure.push(direct,band);
+        grade.push(sign*dx/spacing,sign*dz/spacing,rand()*6.283,(wooded?-1:1)*(.12+.29*rand()+.53*(1.-band)));
       }
       if(!feet.length)return null;
       const g=new T.InstancedBufferGeometry(),p=[],uv=[],faces=[];
-      for(let i=0;i<3;i++){
-        const angle=2.094*i,x=Math.cos(angle),z=Math.sin(angle),w=.66,j=p.length/3;
-        const left=.08*i;
-        for(const [a,h] of [[-w,-.10],[w,-.10],[w,.92],[-w,.92]]){
-          const r=left+.32*h;
-          p.push(x*a-z*r,h,z*a+x*r);uv.push(a>0?1:0,h>0?1:0);
+      // Each bent spray has its own bearing, height and radial reach.
+      // Narrow basal leaves let the underlying ground show between plants.
+      const sprays=onPhone?4:6;
+      for(let i=0;i<sprays;i++){
+        const angle=i*2.39996323,x=Math.cos(angle),z=Math.sin(angle),first=p.length/3;
+        const rise=.64+.30*Math.cos(i*1.72),reach=1.27-.79*rise;
+        for(const t of [0,.49,1]){
+          const r=.045+reach*t*t,w=.22+.40*Math.sin(2.31*t);
+          for(const sign of [-1,1]){
+            p.push(x*r-z*sign*w,rise*(t-.06),z*r+x*sign*w);
+            uv.push((sign+1)/2,t);
+          }
         }
-        faces.push(j,j+1,j+2,j,j+2,j+3);
+        for(const k of [first,first+2])faces.push(k,k+1,k+2,k+2,k+1,k+3);
       }
       g.setIndex(faces);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
       g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
       g.setAttribute('foot',new T.InstancedBufferAttribute(new Float32Array(feet),4));
       g.setAttribute('grade',new T.InstancedBufferAttribute(new Float32Array(grade),4));
+      g.setAttribute('rootLight',new T.InstancedBufferAttribute(new Float32Array(exposure),2));
       g.instanceCount=feet.length/4;
-      g.boundingSphere=tile.mesh.geometry.boundingSphere.clone();g.boundingSphere.radius+=2;
+      g.boundingSphere=tile.mesh.geometry.boundingSphere.clone();g.boundingSphere.radius+=3;
       const patch=new T.Mesh(g,tuft);patch.name='Low meadow and fern cover';
+      // A descending bank and its reflection have different viewpoints.
+      // Skip whole patches outside the last staggered fade for either camera.
+      patch.onBeforeRender=(_renderer,_scene,camera)=>{
+        g.drawRange.count=g.boundingSphere.distanceToPoint(camera.position)>(onPhone?83:91)?0:Infinity;
+      };
       world.receiveWeather?.(patch);
       group.add(patch);return patch;
     }
@@ -837,20 +887,30 @@
     // At a crossing the opaque survey can poke through the coloured veneer.
     // Carry the veneer onto just the exposed portion of each survey triangle.
     // Positions, clearance, plant roots and the opaque depth pass stay intact.
+    // The coarse world grids are also surveyed surfaces. Snapshot their
+    // detailed indices before distant simplification can replace them.
+    // Only ordinary elevation grids opt in. Shadow casters can also be
+    // bridges, trees, glass roofs and buildings above protected sites.
     const surveys=[];
     scene.traverse?.(o=>{
+      if(o.userData?.reliefBase&&o.geometry?.index){
+        const g=o.geometry;
+        if(!g.boundingBox)g.computeBoundingBox();
+        surveys.push({g,box:g.boundingBox,index:g.index,base:true});
+        return;
+      }
       if(!o.userData?.aerieLandform&&o!==world.landformMesh)return;
       for(const mesh of o.children){
         if(!mesh.isMesh||mesh.userData.distantIsland||!mesh.geometry.index)continue;
         const g=mesh.geometry;
         if(!g.boundingBox)g.computeBoundingBox();
-        surveys.push({g,box:g.boundingBox});
+        surveys.push({g,box:g.boundingBox,index:g.index});
       }
     });
     // Only index sections reached in flight. Reuse the face lists while
     // streaming rows of tiles, including on a return to the same ledge.
-    function indexSection(g){
-      const buckets=new Map(),p=g.attributes.position.array,ix=g.index.array;
+    function indexSection(g,index){
+      const buckets=new Map(),p=g.attributes.position.array,ix=index.array;
       for(let i=0;i<ix.length;i+=3){
         const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
         const x0=Math.floor(Math.min(p[a],p[b],p[c])/span),x1=Math.ceil(Math.max(p[a],p[b],p[c])/span);
@@ -904,15 +964,17 @@
           function copy(array,size,to){
             for(let n=0;n<size;n++)to.push(w*array[size*k+n]+u*array[size*a+n]+v*array[size*b+n]);
           }
-          copy(attr.normal.array,3,smooth);copy(mask,4,weights);copy(attr.exposure.array,2,exposure);
+          copy(attr.normal.array,3,smooth);copy(mask,4,weights);copy(attr.exposure.array,3,exposure);
         }
         for(let i=2;i<poly.length;i++)faces.push(start,start+i-1,start+i);
       }
       for(const section of surveys){
-        const {g,box}=section;
+        const {g,box,index}=section;
         if(box.max.x<=ox||box.min.x>=ox+span||box.max.z<=oz||box.min.z>=oz+span)continue;
-        const p=g.attributes.position.array,ix=g.index.array;
-        if(!section.tiles)section.tiles=indexSection(g);
+        if(section.base&&surveys.some(other=>!other.base&&other.box.min.x<ox+span&&other.box.max.x>ox&&
+           other.box.min.z<oz+span&&other.box.max.z>oz))continue;
+        const p=g.attributes.position.array,ix=index.array;
+        if(!section.tiles)section.tiles=indexSection(g,index);
         for(const i of section.tiles.get(key(ox/span,oz/span))||[]){
           const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
           const ax=p[a],bx=p[b],cx=p[c],az=p[a+2],bz=p[b+2],cz=p[c+2];
@@ -958,6 +1020,13 @@
       const cx=Math.floor(point.x/span),cz=Math.floor(point.z/span);
       if(cx===lx&&cz===lz)return;
       lx=cx;lz=cz;
+      // Release the triangle bins for sections that have left the
+      // streaming window. A return flight rebuilds them on demand.
+      for(const section of surveys){
+        if(!section.tiles)continue;
+        const {min,max}=section.box;
+        if(max.x<=(cx-4)*span||min.x>=(cx+5)*span||max.z<=(cz-4)*span||min.z>=(cz+5)*span)section.tiles=null;
+      }
       for(const [k,v] of grid){if(Math.abs(v.x-cx)>4||Math.abs(v.z-cz)>4){clearTile(v);grid.delete(k);}}
       for(let b=cz-4;b<=cz+4;b++)for(let a=cx-4;a<=cx+4;a++){
         const k=key(a,b);if(!grid.has(k))grid.set(k,Object.assign(makeTile(a,b),{x:a,z:b}));

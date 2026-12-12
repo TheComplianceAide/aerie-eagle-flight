@@ -983,6 +983,7 @@ class Water extends Mesh {
 
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.BufferAttribute(normal,3));g.setIndex(gridIndex(nx,nz,1));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,material);
+    mesh.userData.reliefBase=true;
     mesh.userData.terrainCaster=true;
     scene.add(mesh);
     g.computeBoundingBox();

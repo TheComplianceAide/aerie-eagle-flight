@@ -652,6 +652,7 @@ class Water extends Mesh {
     g.setIndex(new THREE.BufferAttribute(indices.subarray(0,indexCount),1));
     scene.userData.flightGround?.refine(THREE,g,elevation,steps,steps);g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);
+    mesh.userData.reliefBase=true;
     mesh.userData.terrainCaster=true;
     scene.add(mesh);
   }
