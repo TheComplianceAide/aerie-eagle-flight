@@ -134,6 +134,36 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float handGloss=smoothstep(.68,.98,spanM)*facingSky*celestial;
     vec3 handSky=mix(dome,wingSheen,.52*sunEdge);
     reflectedLight.indirectSpecular+=handSky*handGloss*(.006+.061*graze+.014*wrap)*vanePigment;
+    // The reflection stretches along each curved primary. Recover its
+    // shaft direction from the deformed skin, keeping the tangent on the
+    // actual wing as it banks. The alternate side of a vane tilts away.
+    vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);
+    vec3 bladeVector=sx*dFdy(flightBlade)-sy*dFdx(flightBlade);
+    float length2=dot(bladeVector,bladeVector);
+    vec3 along=(bladeVector*mat3(viewMatrix))*inversesqrt(max(length2,1.e-19));
+    vec3 transverse=cross(facing,along);
+    vec3 halfLight=toEye+plumageSun;
+    halfLight*=inversesqrt(max(.0001,dot(halfLight,halfLight)));
+    float alongShaft=dot(along,halfLight);
+    float acrossShaft=dot(transverse,halfLight);
+    float spread=exp(-17.*alongShaft*alongShaft-3.*acrossShaft*acrossShaft);
+    float reflectance=spread*sunEdge*smoothstep(-.18,.50,oblique);
+    float vaneFace=mix(.53,.045+1.13*overlap,clearVane);
+    float bladeWeight=wingArea*vanePigment*smoothstep(.0,1.e-12,length2);
+    float skyWindow=smoothstep(-.23,.65,reflectedRay.y+.36*facing.y);
+    vec3 skylight=mix(coldSky,dome,.65)*(.14+.86*skyWindow);
+    vec3 glint=mix(skylight,skylight*vec3(1.33,.96,.67),sunEdge);
+    vec3 silk=glint*(.18+.37*graze)+solar*.39*reflectance;
+    reflectedLight.indirectSpecular+=silk*bladeWeight*vaneFace*celestial*(.41+.59*relief);
+    // Warm transmitted light is strongest through the exposed ends of
+    // a feather. Preserve the dark overlap at its root and the tips.
+    float thin=smoothstep(.37,.66,row+.38*outerWeb);
+    vec3 webLight=solar*vec3(1.,.61,.31)*sunEdge*(.21+.79*againstSun);
+    reflectedLight.indirectDiffuse+=webLight*bladeWeight*thin*(.024+.16*relief)*vaneFace;
+    reflectedLight.indirectDiffuse+=plumage*skyReturn*celestial*(.75+.79*wrap)*vanePigment*wingArea;
+    // Light penetrates the thin white fan beyond the rump shadow.
+    float fringe=fan*smoothstep(.30,.46,chordM);
+    reflectedLight.indirectDiffuse+=fringe*(1.-vanePigment)*plumage*(.67*skyReturn+.53*solar*sunEdge);
     // The shadow of the rump falls across the root of the white fan.
     float shelter=fan*(1.-smoothstep(.28,.44,chordM));
     reflectedLight.indirectDiffuse*=1.-.33*shelter;
@@ -743,7 +773,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         if(strength<=0.)return color;
         const vec3 filmY=vec3(.23,.67,.10);
         float centreLight=dot(raw,filmY);
-        float sum=centreLight*2.,weight=2.;
+        float sum=centreLight*2.,weight=2.,energy=centreLight*centreLight*2.;
         vec2 axis=vec2(.94,.342);
         for(int i=0;i<4;++i){
           ivec2 at=clamp(p+ivec2(round(axis*lens.w*8.)),ivec2(0),sz-1);
@@ -751,7 +781,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float sampleRange=rangeAt(at);
           float share=1.-smoothstep(.09,.42,abs(eye-sampleRange)/eye);
           float value=dot(texelFetch(image,at,0).rgb,filmY);
-          sum+=value*share; weight+=share;
+          sum+=value*share; weight+=share; energy+=value*value*share;
         }
         float mean=sum/weight;
         // Meter shadow detail against the local environment. Preserve
@@ -774,6 +804,21 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float diffuse=.04+.24*smoothstep(.105,.43,spread);
         result=mix(result,vec3(dot(result,filmY)),diffuse*daylight);
         `}
+        // Use the spread of the readings to distinguish low-contrast
+        // surfaces from hard silhouettes and already sunlit tree crowns.
+        float deviation=sqrt(max(0.,energy/weight-mean*mean));
+        float lowContrast=1.-smoothstep(.045,.204,deviation);
+        float body=smoothstep(.075,.26,mean)*(1.-smoothstep(.61,.94,mean));
+        float signal=clamp((centreLight-mean)/(.096+deviation),-.86,.86);
+        // Restrict local contrast to broad features. A single sample in
+        // a moving crown must not flash against its neighbours.
+        float margin=smoothstep(.013,.065,deviation)*smoothstep(32.,185.,eye);
+        float contrast=.172*signal*lowContrast*body*margin;
+        float toe=smoothstep(.022,.18,y)*(1.-smoothstep(.22,.61,y));
+        float density=contrast-.17*toe+.146*smoothstep(.35,.66,mean);
+        ${world.region==='acadia'?`// Lift blue moonlight and retain the warm lamp exposure.
+        density=(.23*toe+contrast)*(1.-smoothstep(.025,.115,raw.r-raw.b));`:''}
+        result*=exp2(density*(1.-smoothstep(.62,.96,high)));
         // Scattered light already opens up the most distant mountain ranges.
         strength*=1.-.58*smoothstep(440.,3700.,eye);
         ${world.region==='acadia'?`

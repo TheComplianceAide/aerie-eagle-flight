@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>Flight view lighting checks</title>
 <script src="../game/three.min.js"></script>
+<script src="../game/terrain-bounce.js"></script>
 <script src="../game/flight-light.js"></script>
 <pre id="report">Running flight lighting checks…</pre>
 <script>
@@ -236,7 +237,48 @@
     check(api+' GPU clean',gl.getError()===gl.NO_ERROR);
     r.dispose();
   }
+  // Render a patch of the moving upper wing. A one-pixel change of
+  // projection should translate its highlights without changing the
+  // feather pattern, even where the vane edges are close together.
+  function plumage(){
+    const r=new T.WebGLRenderer({antialias:false});
+    const w=256,h=128,scene=new T.Scene(),camera=new T.PerspectiveCamera(40,w/h,.05,20);
+    const gl=r.getContext();
+    r.setSize(w,h,false);
+    const sheet=new T.PlaneGeometry(.67,.35).rotateX(-Math.PI/2).translate(.51,0,.062);
+    const m=new T.MeshStandardMaterial({color:0x523629,roughness:.76});
+    m.userData.flightPlumage=true;
+    const wing=new T.Mesh(sheet,m),sky=new T.Texture();
+    scene.add(wing,new T.DirectionalLight(0xffdbb2,.7));
+    // Attach the sky after setup to exercise the asynchronous load path.
+    const sun=new T.Vector3(.42,.82,-.39).normalize();
+    window.makeFlightLight(T,r,scene,{skyTexture:sky,sunDirection:sun,elevation:()=>0},{object:wing});
+    const canvas=document.createElement('canvas');canvas.width=32;canvas.height=16;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#8daac0';ctx.fillRect(0,0,32,16);
+    sky.image=canvas;sky.needsUpdate=true;
+    camera.position.set(.51,.71,.78);camera.lookAt(.51,0,.062);
+    function take(offset){
+      camera.setViewOffset(w,h,offset,0,w,h);
+      r.render(scene,camera);
+      const pixels=new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels;
+    }
+    const base=take(0),shift=take(1);
+    let peak=0,low=255,high=0;
+    for(let y=57;y<=70;y++)for(let x=95;x<160;x++){
+      const k=(y*w+x)*4;
+      peak=Math.max(peak,Math.abs(base[k]-shift[k-4]));
+      low=Math.min(low,base[k]);high=Math.max(high,base[k]);
+    }
+    check('Resolved feather ridges remain visible',low>0&&high-low>12);
+    check('Feather reflections follow the projection',peak<4);
+    check('Feather GPU clean',gl.getError()===gl.NO_ERROR);
+    scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();o.shadow?.dispose();});
+    sky.dispose();r.dispose();
+  }
   try{
+    plumage();
     run('webgl2',true);run('webgl2',false,false);run('webgl',true);
     report.dataset.result='pass';
   }catch(e){results.push(e.message);report.dataset.result='fail';throw e;}
