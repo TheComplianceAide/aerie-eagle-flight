@@ -22,7 +22,21 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
         vec3 regional=mix(vec3(dot(sampleColor,vec3(.25,.61,.14))),sampleColor,.75);
         vec3 rock=pow(max(regional,vec3(.001)),vec3(2.2))*scanTint;
         vec3 light=landscapeSky*(.48+.44*max(0.,n.y))+landscapeBeam*(.08+.92*max(0.,dot(n,landscapeSun)));
-        gl_FragColor=vec4(standGroundLight(rock*light,wp),1.);
+        ${world.region==='acadia'?`
+        // The fitted perch is a freestanding extension of the ledge.
+        // Its source tint already includes the nighttime exposure.
+        // Restore the skylight on top and a weaker return from the sea.
+        vec3 viewDir=normalize(cameraPosition-wp);
+        vec3 shelf=normalize(vec3(n.x,.28+abs(n.y),n.z));
+        float lift=clamp(.47+.53*n.y,0.,1.);
+        float slip=smoothstep(.06,.89,1.-abs(dot(shelf,viewDir)));
+        float facing=clamp(.14+.86*dot(shelf,landscapeSun),0.,1.);
+        float vein=clamp((dot(regional,vec3(.24,.61,.15))-.34)*1.7,-.36,.65);
+        vec3 mineral=vec3(.026,.053,.091)*(.41+.59*lift)*(.71+.66*facing);
+        vec3 skyReturn=vec3(.013,.043,.059)*slip*(.24+.76*lift);
+        vec3 reflected=(mineral+skyReturn)*(.84+vein);
+        gl_FragColor=vec4(standGroundLight(rock*light+reflected,wp),1.);
+`:'gl_FragColor=vec4(standGroundLight(rock*light,wp),1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});

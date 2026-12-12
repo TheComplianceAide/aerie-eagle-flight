@@ -88,6 +88,16 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       const dx=Math.max(-.9,Math.min(.9,(ground(x+2,z)-ground(x-2,z))*.25));
       const dz=Math.max(-.9,Math.min(.9,(ground(x,z+2)-ground(x,z-2))*.25));
       const y=p.h-embed;
+      // A wide scan pinned at its centre can leave its rectangular
+      // underside hanging out of a cliff. Test the four outer contacts
+      // in the same sheared frame used by rendering and clearance.
+      if(i===3||i===4){
+        const halfX=.41*m.size[0]*sx,halfZ=.41*m.size[2]*sz;
+        for(let a=-1;a<=1;a+=2)for(let b=-1;b<=1;b+=2){
+          const u=c*a*halfX-s*b*halfZ,v=s*a*halfX+c*b*halfZ;
+          if(y+dx*u+dz*v>ground(x+u,z+v)+.12)return;
+        }
+      }
       objects.push({i,x,z,y,sx,sz,sy,s,c,dx,dz,stain,exposure:p.a?.[4]??1});
     }
     const localLevel=world.waterLevel;

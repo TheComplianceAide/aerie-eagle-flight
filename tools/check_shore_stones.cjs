@@ -459,3 +459,33 @@ test('exposed beds share light and collision heights across tile boundaries and 
     assert.equal(scene.children.length,0);
   }
 });
+
+test('wide scans remain on supported slopes and never bridge a steep drop',async()=>{
+  const scene=new T.Scene(),eye=new T.Vector2(),shade={map:new T.Texture(),center:new T.Vector2()};
+  const height=x=>x<0?.35*x:3.2*x;
+  const world={region:'lofoten',height,sunDirection:new T.Vector3(.4,.8,.4)};
+  const forms=await makeFlightLandforms(T,world,scene,()=>[1,0,0,1],()=>-Infinity,eye,[.5,.5,.5],[.3,.4,.2],shade);
+  const wide=scene.children[0].children.filter(m=>m.name==='ledge0'||m.name==='shelf0');
+  const matrix=new T.Matrix4(),point=new T.Vector3();
+  function check(){
+    forms.rebuild(0,0);
+    assert.equal(wide.length,2);
+    for(const m of wide){
+      assert.ok(m.count>0,'the supported side should retain '+m.name);
+      m.geometry.computeBoundingBox();
+      const size=m.geometry.boundingBox.getSize(new T.Vector3());
+      for(let i=0;i<m.count;i++){
+        m.getMatrixAt(i,matrix);
+        for(const u of [-.41,.41])for(const v of [-.41,.41]){
+          point.set(u*size.x,0,v*size.z).applyMatrix4(matrix);
+          assert.ok(point.y<=height(point.x)+.125,m.name+' extends over the drop');
+        }
+      }
+    }
+    return forms.stones.slice();
+  }
+  const first=check();
+  eye.set(960,960);forms.rebuild(20,20);
+  eye.set(0,0);assert.deepEqual(check(),first);
+  forms.dispose();shade.map.dispose();
+});

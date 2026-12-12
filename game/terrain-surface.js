@@ -67,6 +67,11 @@
     const uniforms={waterline:{value:Number.isFinite(level)?level:-10000},shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
       grassTone:{value:new T.Vector3(...plantColor)},moon:{value:region==='acadia'?1:0},angle:{value:new T.Vector2(co,si)}};
     if(nightRock)uniforms.tideSky={value:world.skyTexture};
+    // Share the textures owned by the regional terrain. A missing
+    // optional survey leaves the normal ground material intact.
+    let localStone=world.kineoTerrainMaterial?.uniforms?.localRhyolite;
+    if(nightRock)scene.traverse(o=>{localStone??=o.material?.uniforms?.danceStone;});
+    if(localStone)uniforms.localStone=localStone;
     const [rockM,grassM,bankM,leafM]=tiles.map(i=>widths[i]);
     function texCoords(x,z) {return [co*x-si*z,si*x+co*z];}
     function sample(tile,u,v) {
@@ -132,6 +137,7 @@
         void main(){bedSky=bedHorizon;wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
       ${nightRock?'uniform sampler2D tideSky;':''}
+      ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
       ${ledges}
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
@@ -937,6 +943,114 @@
         vec3 occlusionHue=mix(vec3(1.19,1.,.68),vec3(1.08,1.,.77),embedded);
         float reachLight=catchLight*(1.-.91*mask.y)*(1.-.75*moon);
         surface*=exp2(occlusionHue*materialLight*reachLight*(.63+.37*rolloff));
+        ${localStone&&nightRock?`
+        // Baker Island. Sample the same granite swatches as the survey
+        // below. Keep the wet joints in the granite and the reflection
+        // on the almost level water that collects between the slabs.
+        vec2 margin=min(wp.xz-vec2(-563.,9166.),vec2(-382.,9254.)-wp.xz);
+        float dance=smoothstep(1.,8.,min(margin.x,margin.y))*catchLight;
+        if(dance>.001){
+          mat2 strike=mat2(.885,.466,-.466,.885);
+          vec2 shelf=strike*(wp.xz-vec2(-460.,9210.));
+          vec2 joints=shelf+vec2(.10,.08)*sin(shelf.yx*1.32)+.13*(primary.ag-.5);
+          vec2 coarse=joints/vec2(12.3,8.4)+.17;
+          vec2 micro=mat2(.71,.704,-.704,.71)*joints/vec2(3.13,5.61);
+          vec3 blocks=textureGrad(localStone,vec2(.006,.009)+fract(coarse)*vec2(.488,.982),
+            dFdx(shelf)*vec2(.040,.117),dFdy(shelf)*vec2(.040,.117)).rgb;
+          vec3 salt=textureGrad(localStone,vec2(.754,.009)+fract(micro)*vec2(.242,.982),
+            dFdx(micro)*vec2(.242,.982),dFdy(micro)*vec2(.242,.982)).rgb;
+          float reflectance=clamp(.94+2.54*(lum(blocks)-.44)+1.26*(lum(salt)-.48),.38,1.51);
+          float pooled=.49*primary.a+.36*bedPhoto.a+.15*joint.a;
+          float cracks=1.-smoothstep(.18,.38,lum(blocks));
+          float trough=clamp((.46-pooled)*2.97+cracks,.0,1.);
+          float shelfLevel=smoothstep(.62,.98,smoothN.y);
+          float wet=smoothstep(.25,.74,trough+.13*plateReturn.b)*shelfLevel;
+          float edge=4.*wet*(1.-wet);
+          vec3 granite=mix(vec3(.094,.144,.192),vec3(.35,.452,.553),.19+.64*shelfLevel);
+          granite*=reflectance*(.59+.62*fissureDepth)*(.76+.26*bedSky.y);
+          granite*=1.-.53*trough;
+          vec3 mirrorLight=northern*vec3(1.07,1.62,1.48)*(.84+1.43*grazing);
+          vec3 pools=mix(granite,granite*.21+mirrorLight,wet);
+          pools+=vec3(.032,.079,.077)*edge;
+          // Do not put the blue return on high, dry stone.
+          float saltLine=1.-smoothstep(2.2,9.4,wp.y-waterline+1.3*pooled);
+          float coolFilm=saltLine*shelfLevel;
+          float glareCut=smoothstep(.78,.92,reflectance);
+          granite*=.78+.34*glareCut;
+          vec3 grainLight=(granite*.86+surface*.14)*(.69+.41*faceGrain);
+          float crystals=clamp(.94*(faceGrain-.91)+.89*(lum(fleck.rgb)/${means[stone]}-.95),-.69,.80);
+          vec3 exposed=mix(grainLight,pools,coolFilm);
+          exposed*=exp2(crystals*(.86-.66*wet*coolFilm));
+          surface=mix(surface,exposed,dance*.78);
+        }
+        `:''}
+        ${localStone&&region==='moosehead'?`
+        // Carry the Kineo wall's fracture scan onto the close relief.
+        // The photograph encodes tone, two slopes and sky openness.
+        vec2 bounds=abs(wp.xz-vec2(108.,-970.))/vec2(840.,740.);
+        float headland=1.-smoothstep(.72,1.29,length(bounds));
+        float scarp=headland*catchLight*smoothstep(.11,.60,1.-smoothN.y);
+        if(scarp>.001){
+          float run=dot(wp.xz,vec2(.27,-.963));
+          float dip=.085*run+2.35*sin(run*.032)+.93*sin(run*.091+wp.y*.029);
+          vec2 face=vec2(run,wp.y+dip);
+          vec2 broadFace=face/vec2(74.,16.);
+          broadFace+=vec2(.10*sin(wp.y*.047+run*.031),.14*sin(run*.057-wp.y*.011));
+          vec2 narrow=vec2(face.x+.17*face.y,face.y-.072*run)/vec2(27.2,5.94);
+          vec4 plate=texture2D(localStone,broadFace);
+          vec4 splitRock=texture2D(localStone,narrow+vec2(.32,-.17));
+          vec4 faceSample=mix(plate,splitRock,.51);
+          vec3 tiltRock=normalize(smoothN);
+          vec3 axisRock=normalize(vec3(tiltRock.z,.001,-tiltRock.x));
+          vec3 slopeRock=normalize(cross(tiltRock,axisRock));
+          vec2 slopes=(faceSample.gb-.5)*2.;
+          vec3 facetRock=normalize(tiltRock+2.3*slopes.x*axisRock+2.6*slopes.y*slopeRock);
+          float valueRock=clamp((faceSample.r-.23)*1.64,.0,1.);
+          float ledgeLight=smoothstep(-.30,.70,facetRock.y+.46*(faceSample.a-.5));
+          float faceSun=smoothstep(-.23,.83,dot(facetRock,sun));
+          float trapped=1.-smoothstep(.13,.41,min(plate.r,splitRock.r));
+          vec3 toneRock=mix(vec3(.135,.157,.196),vec3(.635,.573,.493),valueRock);
+          vec3 ambientRock=vec3(.47,.55,.71)*(.32+.91*ledgeLight);
+          vec3 sunRock=vec3(1.,.85,.61)*faceSun*(.16+.72*lightInfo.x);
+          vec3 slab=toneRock*(ambientRock+sunRock)*(.52+.63*faceSample.a);
+          // Exposed ledges borrow warm light from across the lake.
+          float lip=smoothstep(-.05,.81,facetRock.y+.53*slopes.y+.27*slopes.x);
+          vec3 ochre=vec3(.34,.256,.157)*lip*faceSample.a;
+          slab+=ochre*(.47+.53*faceSun)+vec3(.036,.041,.052)*valueRock;
+          slab*=1.-.65*trapped;
+          surface=mix(surface,slab,.91*scarp);
+        }
+        `:''}
+        {
+          // Two oblique joint sets split the exposed bed into plates.
+          // Project the strike through the face in metres. On a steep
+          // bank the height term keeps the joints from stretching uphill.
+          vec2 planes=mat2(.884,.468,-.468,.884)*field+wp.y*vec2(.29,-.87);
+          vec2 sunPlane=mat2(.884,.468,-.468,.884)*beam+sun.y*vec2(.29,-.87);
+          vec2 metric=vec2(.76*planes.x+.26*planes.y,planes.y-.13*planes.x);
+          vec2 fretting=vec2(primary.a-.43,bedPhoto.a-.47);
+          vec2 crackLine=metric/vec2(4.96,2.83)+fretting*.074;
+          // Long, straight runs with small offsets where the strike changes.
+          vec2 offsets=abs(fract(.055*metric+.033*metric.yx)-.5);
+          vec2 chips=abs(fract(.21*metric.yx-.027*metric)-.5);
+          crackLine+=.73*offsets+.128*chips;
+          vec2 lips=fract(crackLine+.5)-.5;
+          // Fold only after taking the footprint of the supporting plane.
+          vec2 spread=clamp(fwidth(metric),.006,.84);
+          vec2 opening=vec2(.037,.027)+.053*abs(fretting);
+          vec2 distJoint=lips*vec2(4.96,2.83);
+          vec2 fissure=1.-smoothstep(opening*.16,opening+spread*.57,abs(distJoint));
+          vec2 broken=smoothstep(vec2(.17),vec2(.65),vec2(primary.a,bedPhoto.a)+.18*sin(metric.yx*.61));
+          vec2 caught=fissure*vec2(.16,.13)/(vec2(.16,.13)+spread)*(.19+.81*broken);
+          vec2 facets=1.-smoothstep(vec2(.01),vec2(.16)+.52*spread,abs(distJoint));
+          vec2 slopeLip=facets*distJoint/(vec2(.073)+spread)*broken;
+          float skySide=dot(slopeLip,sunPlane*vec2(.77,.83)+vec2(.08,-.34));
+          float stops=clamp(2.05*skySide-2.12*max(caught.x,caught.y),-1.91,1.05);
+          float intact=catchLight*${region==='canyon'?"(1.-mask.z)*(.61+.39*embedded)":"smoothstep(.16,.81,embedded)"}*(1.-.64*mask.y);
+          float edgeLight=.46+.54*openLight;
+          float weathering=clamp(.34*(faceGrain-1.)+.79*(bedPhoto.a-.47),-.29,.39);
+          surface*=exp2((stops*edgeLight+weathering)*intact*vec3(1.04,1.,.88));
+        }
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
