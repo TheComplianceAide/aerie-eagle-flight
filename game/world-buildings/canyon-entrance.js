@@ -127,12 +127,14 @@ window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
     }
   }
   // Stationary visitor vehicles. Fit the body to the grade between the axles.
+  const parking=[];
   function vehicle(u,v,paint,height,side=0){
     // Vehicles on the two sides of the shared headstop turn in from
     // opposite service aisles. Sample grade along both chassis axes.
     const along=side?0:1;
     const sedan=height<1.56,compact=height<1.48;
     const scale=compact?.872:sedan?.975:height>1.73?1.061:1;
+    parking.push({u,v,side,scale});
     const rear=sedan?1.11:1.69;
     const point=(x,z,y)=>P(u+x*along-z*scale*side,v+x*side+z*scale*along,y);
     const ground=(x,z)=>surface(u+x*along-z*scale*side,v+x*side+z*scale*along);
@@ -210,7 +212,7 @@ window.addCanyonFeePlaza=function({ring,level,face,beam,cover}){
   box('coping',-11.93,-9.4,1.61,1.99,floor+.94,floor+1.02);
   box('steel',-13.51,-9.23,1.61,2.51,floor+2.3,floor+2.42);
   for(const x of [-13.38,-9.36])beam('darkMetal',P(x,1.69,floor+1.78),P(x,2.40,floor+2.33),.07);
-  return {annex,annexTop,top:roof(0,depth),street:{center,axis:[ux,uz],half}};
+  return {annex,annexTop,top:roof(0,depth),street:{center,axis:[ux,uz],half,parking}};
 };
 
 window.addCanyonParkingShade=function({P,lo,hi,near,far,floor,face,beam,cover}){

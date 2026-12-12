@@ -70,19 +70,30 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     valleyVapour:{value:volume},valleyBase:{value:cloudBase},valleySun:{value:world.sunDirection},
     valleyWind:{value:new THREE.Vector2(windXZ.x,windXZ.z)},valleyDrift:{value:0}
   };
+  // Horizontal radius of a tower and mean humidity bias. The stable air
+  // over the desert leaves windows between large updrafts. Marine banks
+  // are lower and broader. Keep the footprint shared by the light pass.
+  const [radius,humidityBias]=({
+    canyon:[2.32,-.092],swiss:[1.87,-.045],yosemite:[1.94,-.043],
+    dixville:[1.54,-.034],yellowstone:[2.25,-.018],surry:[1.82,-.024],
+    lofoten:[2.07,-.021],winnipesaukee:[1.82,.012],labrador:[1.73,.027],
+    moosehead:[1.64,.018],alaska:[1.51,.036],crater:[1.48,.025],acadia:[1.96,-.052]
+  })[world.region]||[1,0];
   const densitySource=volume?`
     uniform highp sampler3D valleyVapour;
     uniform float valleyBase,valleyDrift;
     uniform vec2 valleyWind;
     uniform vec3 valleySun;
+    const float bankScale=${radius.toFixed(3)};
+    const float humidityBias=${humidityBias.toFixed(3)};
     vec3 bankUV(vec2 p,float h){
-      vec2 q=(p-valleyWind*(valleyDrift+h*145.))/7100.;
+      vec2 q=(p-valleyWind*(valleyDrift+h*145.))/(7100.*bankScale);
       // Low-frequency wind shear breaks up repeated banks at long range.
       q+=.063*sin(q.yx*vec2(3.08,2.39)+q*vec2(.58,1.27));
       return vec3(q.x,.24+h*.12,q.y);
     }
     float valleyCover(vec2 point){
-      return textureLod(valleyVapour,bankUV(point,.36),.7).r;
+      return textureLod(valleyVapour,bankUV(point,.36),.7).r+humidityBias;
     }`:'';
   // Rising lake air builds deeper towers over a relatively low deck.
   // Keep their base locked to the humidity field used by terrain shadows.
@@ -125,7 +136,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       float lobeMip=clamp(lod+1.88,.0,4.35);
       float edgeMip=clamp(lod+3.72,.0,5.4);
       vec2 bottom=cameraPosition.xz+path*ray.xz;
-      vec3 axis=vec3(valleySun.x,.12*valleySun.y*7100./layerDepth,valleySun.z);
+      vec3 axis=vec3(valleySun.x/bankScale,.12*valleySun.y*7100./layerDepth,valleySun.z/bankScale);
       float climb=axis.y/.12;
       // March through the volume in metres. A shallow view should see the
       // front and lit top of a tower, not a stretched copy of its footprint.
@@ -151,7 +162,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Cumulus grows upward over the moist core. Erode its cap with
         // smaller, wind-sheared eddies, keeping the cool base almost level.
         float envelope=.216*h*h+.11*exp(-23.*h);
-        float coarse=field-${night?'.553':lakeTowers?'.441':'.472'}-envelope;
+        float coarse=field+humidityBias-${night?'.553':lakeTowers?'.441':'.472'}-envelope;
         // Feather the dry boundary so the last fine curls recede
         // continuously even when a sample passes the early exit.
         if(coarse<-.39)continue;
@@ -162,7 +173,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float curl=textureLod(valleyVapour,displaced,edgeMip).r-.5;
         // Two radii of rising cells. Bend each outline with the same
         // moving humidity as the rest of the bank. Filter over the step.
-        vec3 cell=(start+h*sweep)/2560.+.085*vec3(detail,field,curl);
+        vec3 cell=(start+h*sweep)/(2560.*vec3(bankScale,1.,bankScale))+.085*vec3(detail,field,curl);
         float dome=textureLod(valleyVapour,cell,cellMip).g;
         vec3 fringe=cell.yzx*2.78+vec3(.14*curl,.03*field,.09*detail);
         float bead=textureLod(valleyVapour,fringe,cellMip+.34).g;
@@ -171,9 +182,9 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec2 fold=textureLod(valleyVapour,lace,level).rg-.5;
         vec3 smallCell=lace.yzx*2.37+vec3(fold.x,fold.y,-fold.x)*.32;
         float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
-        float scallop=dot(fold,vec2(.109,.209))+.091*tuft;
-        float draftShape=.48*(dome-.50)+.32*(bead-.50)+scallop;
-        float full=coarse+.21*detail+.15*curl+draftShape-.058;
+        float scallop=dot(fold,vec2(.066,.136))+.050*tuft;
+        float draftShape=.37*(dome-.50)+.20*(bead-.50)+scallop;
+        float full=coarse+.19*detail+.11*curl+draftShape-.045;
         float density=border*smoothstep(-.063,.157,full);
         if(density<.001)continue;
         // Three distances on the way to the sun. A bulging foreground
@@ -186,16 +197,17 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float fine=textureLod(valleyVapour,swirl+axis.zxy*.069+axis.yzx*.014,lobeMip).r;
         float mid=textureLod(valleyVapour,uv+axis*.071,mip+.26).r;
         float farCloud=textureLod(valleyVapour,uv+axis*.166,mip+.6).r;
-        vec3 probeCell=cell+.038*valleySun;
+        vec3 sunStep=valleySun/vec3(bankScale,1.,bankScale);
+        vec3 probeCell=cell+.038*sunStep;
         float domeSun=textureLod(valleyVapour,probeCell,cellMip).g;
-        float beadSun=textureLod(valleyVapour,fringe+.106*valleySun.yzx,cellMip+.34).g;
-        vec2 litFold=textureLod(valleyVapour,lace+valleySun.zxy*.149,level).rg-.5;
-        float rimShape=.48*(domeSun-.50)+.32*(beadSun-.50)+dot(litFold,vec2(.109,.209));
-        float shade=max(0.,lip+.21*(fine-.5)-.51-profile.x+rimShape);
-        shade+=.96*max(0.,mid-.50-profile.y)+.64*max(0.,farCloud-.52-profile.z);
+        float beadSun=textureLod(valleyVapour,fringe+.106*sunStep.yzx,cellMip+.34).g;
+        vec2 litFold=textureLod(valleyVapour,lace+sunStep.zxy*.149,level).rg-.5;
+        float rimShape=.37*(domeSun-.50)+.20*(beadSun-.50)+dot(litFold,vec2(.066,.136));
+        float shade=max(0.,lip+humidityBias+.21*(fine-.5)-.51-profile.x+rimShape);
+        shade+=.96*max(0.,mid+humidityBias-.50-profile.y)+.64*max(0.,farCloud+humidityBias-.52-profile.z);
         // A narrow probe sees light through the sunward edge of a tower.
         // The longer probes still shadow concave pockets below its cap.
-        float sunlight=max(0.,full-lip-.21*(fine-.5)+.51+profile.x-rimShape);
+        float sunlight=max(0.,full-lip-humidityBias-.21*(fine-.5)+.51+profile.x-rimShape);
         float crest=smoothstep(.005,.165,sunlight)*smoothstep(-.055,.104,full);
         float direct=exp(-shade*10.3-.66*density);
         float rim=smoothstep(.014,.16,full-shade*.38)*(1.-smoothstep(.06,.32,shade));
@@ -212,7 +224,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         // Moonlit fringes against the aurora, cool shadow on the underside.
         source*=vec3(.019,.036,.073)*(.36+1.93*phase);
         source+=vec3(.002,.011,.008)*exposure;`:''}
-        source*=clamp(1.+1.29*draftShape+1.06*scallop,.67,1.42);
+        source*=clamp(1.+.85*draftShape+.51*scallop,.67,1.42);
         float integral=1.-exp(-density*5.2*along*logStep/depth*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
         trans*=1.-integral;
@@ -374,13 +386,13 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     // Trace both sides of the lower deck along the sun direction.
     // A warm opening through the cloud illuminates the entire scene.
     vec2 skew=valleySun.xz*(90./max(.13,valleySun.y));
-    float facing=textureLod(valleyVapour,bankUV(valleyFoot-skew,.16),.9).r;
-    float cap=textureLod(valleyVapour,bankUV(valleyFoot+skew,.62),.85).r;
+    float facing=textureLod(valleyVapour,bankUV(valleyFoot-skew,.16),.9).r+humidityBias;
+    float cap=textureLod(valleyVapour,bankUV(valleyFoot+skew,.62),.85).r+humidityBias;
     float bankShadow=smoothstep(.392,.642,.52*valleyCover(valleyFoot)+.26*facing+.22*cap);
     ${grazingSun?`
     // The edge of a break sees across the bank along the solar azimuth.
     // Light the slope, its trees and its reflection from the same opening.
-    float outer=textureLod(valleyVapour,bankUV(valleyFoot+2.1*skew,.83),1.2).r;
+    float outer=textureLod(valleyVapour,bankUV(valleyFoot+2.1*skew,.83),1.2).r+humidityBias;
     float slot=smoothstep(.43,.68,.54*cap+.27*outer+.19*facing);
     float shadeBand=.57*bankShadow+.43*slot;
     cloudShade=clamp(.56*cloudShade+(1.26*shadeBand-.61)*beneath,-.48,.71);`:`
@@ -388,8 +400,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     }`:`
     ${slantLight?`{
     vec2 shear=valleySun.xz*(${lakeTowers?'215.':'122.'}/max(.14,valleySun.y));
-    float rising=textureLod(valleyVapour,bankUV(valleyFoot-shear,.11),1.).r;
-    float falling=textureLod(valleyVapour,bankUV(valleyFoot+shear,.70),1.).r;
+    float rising=textureLod(valleyVapour,bankUV(valleyFoot-shear,.11),1.).r+humidityBias;
+    float falling=textureLod(valleyVapour,bankUV(valleyFoot+shear,.70),1.).r+humidityBias;
     float cover=.40*valleyCover(valleyFoot)+.30*(rising+falling);
     float opacity=smoothstep(.36,.645,cover);
     cloudShade=clamp(.72*cloudShade+(.84*opacity-.38)*beneath,-.36,.61);
@@ -765,7 +777,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         bankLight*=mix(vec3(1.),clamp(key,vec3(.55),vec3(1.65)),.74);
         float extent=smoothstep(.039,.192,altitude)*(1.-smoothstep(.63,1.22,altitude));
         extent*=1.-smoothstep(.90,.988,dot(direction,cirrusSun));
-        float strength=${({surry:'.94',labrador:'.86',yosemite:'.54',canyon:'.58',swiss:'.58',dixville:'.71'})[world.region]||'.73'};
+        float strength=${({surry:'.74',labrador:'.32',yosemite:'.44',canyon:'.22',swiss:'.32',dixville:'.28'})[world.region]||'.42'};
         lit=mix(lit,bankLight,extent*strength);`:''}
         // The distant photo and drifting deck are behind the rising towers.
         // Keep precipitation, solar arcs and the output transform in front.

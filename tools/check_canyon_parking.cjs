@@ -25,6 +25,10 @@ test('Horseshoe Bend parking follows grade and participates in flight clearance'
     args.face(key,pts,...rest);
   }});
   const scene=new T.Scene();
+  const land=new T.PlaneGeometry(620,652).rotateX(-Math.PI/2).translate(520,1370,146);
+  scene.add(new T.Mesh(land,new T.ShaderMaterial({
+    fragmentShader:'color=mix(color,haze,1.-exp(-dist*dusty));'
+  })));
   const rockSurface=(x,z)=>1370+.027*x-.035*z;
   const site=await window.installVisitorBuildings(T,scene,{region:'canyon',rockSurface});
   assert.equal(panels.length,32);
@@ -37,6 +41,22 @@ test('Horseshoe Bend parking follows grade and participates in flight clearance'
     assert.ok(site.clearance(x,z)>=y);
     assert.ok(centers.every(([a,b])=>Math.hypot(a-x,b-z)>2.3));
     centers.push([x,z]);
+  }
+  // Project the independently measured roof centres into the same
+  // ground coordinates as the photograph. Both rows face across the
+  // slope, while the three cars at the entrance face down it.
+  let road;
+  scene.traverse(o=>{if(o.material?.uniforms?.vehicleShade)road=o.material.uniforms;});
+  assert.ok(road);
+  const {data,width,height}=road.vehicleShade.value.image;
+  const shade=(u,v)=>data[Math.floor((v+24)*height/64)*width+Math.floor((u+44)*width/64)];
+  const axis=road.gateAxis.value;
+  for(const [x,z] of centers){
+    const pos=new T.Vector2(x,z).sub(road.gateCenter.value);
+    assert.ok(shade(pos.dot(axis),axis.cross(pos))>150);
+  }
+  for(const side of [-1,1])for(const stall of [4,9]){
+    assert.ok(shade(-30+side*2.91,-14.85+stall*2.95)<15);
   }
   site.setEnabled(false);
   assert.ok(centers.every(([x,z])=>site.clearance(x,z)===-Infinity));

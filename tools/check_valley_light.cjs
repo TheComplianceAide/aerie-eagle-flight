@@ -286,3 +286,20 @@ test('cloud samples stay within the layer as the camera pitches through a shell 
     }finally{global.matchMedia=previous;}
   }
 });
+
+test('the sky and receivers share regional cloud size and humidity',async()=>{
+  const profiles=[];
+  for(const region of ['canyon','alaska','winnipesaukee']){
+    const {sky,ground,stand,water}=await flight(true,region);
+    const profile=shader=>['bankScale','humidityBias'].map(name=>{
+      const value=Number(shader.match(new RegExp('const float '+name+'=([^;]+);'))?.[1]);
+      assert.ok(Number.isFinite(value));
+      return value;
+    });
+    const bank=profile(sky.fragmentShader);
+    for(const source of [ground.vertexShader,stand.vertexShader,water.fragmentShader])assert.deepEqual(profile(source),bank);
+    profiles.push(bank);
+  }
+  assert.ok(profiles[0][0]>profiles[1][0]);
+  assert.ok(profiles[0][1]<profiles[2][1]&&profiles[2][1]<profiles[1][1]);
+});

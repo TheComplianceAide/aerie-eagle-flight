@@ -298,13 +298,25 @@ window.aerieSceneryRelief=(()=>{
     vec3 nearRippleTrain(sampler2D sheet,vec2 p,float t,float footprint,float gust){
       vec2 d=normalize(reachWind+vec2(.0001)),s=vec2(-d.y,d.x);
       vec2 metres=vec2(dot(p,d),dot(p,s));
+      // The width of a pixel *along* the wave normal determines whether
+      // successive crests can be seen. A long footprint parallel to the
+      // crest need not erase the ripple. Warp two crossing groups with
+      // the same low-frequency travelling sheet to keep their ends soft.
       vec2 longWave=texture2D(sheet,metres*vec2(.024,.010)-t*vec2(.027,.003)).rg-.498;
       vec2 turn=mat2(.84,-.543,.543,.84)*(metres+longWave*.62);
       vec2 fineWave=texture2D(sheet,turn*vec2(.128,.053)-t*vec2(.046,-.0043)).rg-.498;
       float fine=1.-smoothstep(.018,.105,footprint);
       float scale=(1.-smoothstep(.09,.55,footprint))*(.39+.61*gust);
-      vec2 waves=longWave*vec2(.42,.16)+fineWave*vec2(.51,.23)*fine;
-      return vec3((d*waves.x+s*waves.y)*scale,clamp(waves.x*6.,-1.,1.)*scale);
+      vec2 waves=(longWave*vec2(.42,.16)+fineWave*vec2(.51,.23)*fine)*scale;
+      vec2 bend=texture2D(sheet,metres*vec2(.0026,.0038)-t*vec2(.003,.0004)).rg-.498;
+      vec2 travel=metres-vec2(1.18*t,0.);
+      vec2 group=vec2(surfaceNoise(travel*vec2(.48,.33)),surfaceNoise(turn*vec2(.75,.43)-vec2(t*.82,0.)));
+      vec2 phase=mat2(4.12,6.95,1.26,-3.59)*metres+10.*bend+7.4*group-vec2(6.50,8.76)*t;
+      vec2 pass=1.-smoothstep(vec2(.46),vec2(2.62),fwidth(phase));
+      vec2 faces=sin(phase)*pass*(.48+.52*gust)*(.18+.86*smoothstep(.08,.72,group.yx));
+      faces*=1.-smoothstep(.12,.73,footprint);
+      waves+=vec2(.078,.024)*faces.x+vec2(.052,-.027)*faces.y;
+      return vec3(d*waves.x+s*waves.y,clamp(waves.x*5.2,-1.,1.));
     }
     vec2 windBreaks(vec2 p,float t,float pixel,out float patchWeight){
       vec2 wind=normalize(reachWind+vec2(.0001)),crosswind=vec2(-wind.y,wind.x);
@@ -554,9 +566,12 @@ window.aerieSceneryRelief=(()=>{
         float cover=skin*smoothstep(.6,5.,bank);
         vec3 deepCasting=waterMineral*vec3(.24,.57,.72);
         radiance=mix(radiance,deepCasting,cover*.34*(1.-mirrorF)*(1.-bankClear));
-        radiance*=1.+cover*(.48*surfacelets.z+.55*(mirrorF-flatF));
+        // A succession of darker transmitted faces and bright sky-facing
+        // backs interrupts the mirror between docks and exposed rock.
+        float localTurn=dot(surfacelets.xy,v.xz);
+        radiance*=1.+cover*clamp(.16*surfacelets.z-2.5*localTurn+.42*(mirrorF-flatF),-.56,.62);
         vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch).rgb;
-        radiance=mix(radiance,tilting,cover*(.13+.41*mirrorF));
+        radiance=mix(radiance,tilting,cover*clamp(.094+.55*mirrorF-.68*localTurn,.02,.73));
         ${id==='labrador'?`
         // The sheltered narrows have dark water between a thin gravel
         // shelf and the sky reflection. Preserve glancing tree reflections.

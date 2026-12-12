@@ -47,6 +47,11 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     const glsl=mat.fragmentShader;
     assert.match(glsl,/textureGrad\(normals,windrow,/);
     assert.match(glsl,/textureGrad\(normals,crossRow,/);
+    // Suppress unresolved crests in the direction of propagation
+    // before the short waves perturb the reflected shoreline.
+    assert.match(glsl,/fwidth\(phase\)/);
+    assert.match(glsl,/vec2 faces=sin\(phase\)\*pass/);
+    assert.equal(glsl.match(/=nearRippleTrain\(/g)?.length,1);
     const pass=name==='atlas-worlds'?'radiance':'outgoingLight';
     const resolve=glsl.indexOf(pass+'=lakeReach(');
     assert.equal(resolve!==-1,region!=='acadia');

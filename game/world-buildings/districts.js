@@ -522,20 +522,53 @@
     m.emissiveMap=spill;
     m.customProgramCacheKey=()=> 'bar-harbor-pavement';
     m.onBeforeCompile=shader=>{
+      shader.uniforms.harborFrame={value:new T.Vector4(west+1391.34,south+7408.06,east-west,north-south)};
+      shader.fragmentShader='uniform vec4 harborFrame;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
         vec2 street=texture2D(emissiveMap,vEmissiveMapUv).rg;
         float pane=street.r;
         float curb=3.-9.*street.g;
-        float edge=max(.16,.52*fwidth(curb));
+        // The raised hotel road tapers into this sheet. Continue the
+        // actual 9 m carriageway beneath both ends rather than ending
+        // the street with a circular cap against a square sidewalk.
+        vec2 offset=harborFrame.xy+vEmissiveMapUv*harborFrame.zw;
+        vec2 avenue=mat2(.9659,.2589,-.2589,.9659)*offset+vec2(0.,16.5);
+        float tie=smoothstep(-30.,-23.,avenue.x)*(1.-smoothstep(41.,47.,avenue.x));
+        float across=abs(avenue.y);
+        float throat=across-4.5;
+        float joinRoad=tie*(1.-smoothstep(2.45,3.2,throat));
+        // Keep the cross street open at the east junction.
+        curb=mix(curb,min(throat,curb),joinRoad);
+        float edge=max(.10,.52*fwidth(curb));
         float walk=smoothstep(-edge,edge,curb);
         float lip=1.-smoothstep(.05,.18+edge,abs(curb));
         float grit=dot(diffuseColor.rgb,vec3(.28,.63,.09));
         vec3 paving=mix(vec3(.073,.071,.074),vec3(.265,.235,.197),walk)+lip*.14;
+        float drain=1.-smoothstep(.025,.32+edge,abs(curb+.20));
+        float contact=1.-smoothstep(.12,.87+edge,abs(curb+.31));
+        paving*=1.-.38*drain-.22*contact;
+        float wheelPath=abs(abs(across-2.25)-.82);
+        paving*=1.-.24*joinRoad*(1.-smoothstep(.04,.37+edge,wheelPath));
+        float spanPx=max(.012,.5*fwidth(avenue.x));
+        float joint=abs(mod(avenue.x+1.,2.)-1.);
+        float cut=1.-smoothstep(.018-spanPx,.018+spanPx,joint);
+        paving*=1.-.63*walk*cut*joinRoad*(1.-smoothstep(.09,.38,spanPx));
+        float stripe=1.-smoothstep(.07-edge,.07+edge,abs(avenue.y-.02));
+        float segment=1.-smoothstep(.93-spanPx,.93+spanPx,abs(mod(avenue.x+2.075,6.)-3.));
+        float ends=smoothstep(22.,26.,abs(avenue.x-9.));
+        paving=mix(paving,vec3(.58,.38,.17),stripe*segment*ends*joinRoad*(1.-smoothstep(.15,.35,edge)));
         float strength=(1.-smoothstep(1.75,2.78,curb))*(1.-smoothstep(100.,235.,vViewPosition.z));
         diffuseColor.rgb=mix(diffuseColor.rgb,paving*(.83+clamp(grit,.0,.35)),strength);
         vec3 stone=clamp(diffuseColor.rgb,vec3(.025),vec3(.45));
         totalEmissiveRadiance+=vec3(.83,.385,.116)*pane*pane*(.21+2.25*stone);
         totalEmissiveRadiance+=strength*paving*vec3(.028,.034,.061);
+        // Carry light from the two outer hotel lanterns past the grade
+        // change onto the neighbourhood mesh.
+        vec2 delta=avenue-(avenue.x<9.?vec2(-16.,-5.):vec2(32.,5.05));
+        float d2=14.44+dot(delta,delta);
+        float flux=max(0.,1.-d2/324.);
+        float pool=flux*flux*(.14+3.268*inversesqrt(d2))/(3.5+d2);
+        totalEmissiveRadiance+=strength*stone*vec3(1.,.485,.155)*40.*pool;
       `);
     };
     // Centre lines traced on the district orthophoto. The widths, sidewalk

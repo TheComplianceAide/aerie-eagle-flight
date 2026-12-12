@@ -157,6 +157,10 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
     m.customProgramCacheKey=()=>road?'harbor-asphalt':'harbor-siding';
     m.onBeforeCompile=s=>{
       s.uniforms.hotelLights={value:lights};
+      if(road){
+        s.uniforms.hotelGrid={value:new T.Vector4(ox,oz,ux,uz)};
+        s.fragmentShader='uniform vec4 hotelGrid;\n'+s.fragmentShader;
+      }
       s.vertexShader='varying vec3 hotelPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhotelPoint=position;');
       s.fragmentShader='varying vec3 hotelPoint;\nuniform vec3 hotelLights['+lights.length+'];\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 front=normalize(normal*mat3(viewMatrix));
@@ -179,6 +183,15 @@ window.installAcadiaHotel=async function installAcadiaHotel(T,scene,world,render
         }
         vec3 tungsten=vec3(1.,.485,.155);
         outgoingLight+=tungsten*(diffuseColor.rgb*amber*`+(road?'40.':'18.')+`+shinePool);
+        `+(road?`
+        vec2 along=hotelGrid.zw;
+        float lane=abs(dot(hotelPoint.xz-hotelGrid.xy,vec2(-along.y,along.x))+16.5);
+        float edgePx=max(.018,.44*fwidth(lane));
+        float shoulder=1.-smoothstep(.08,.44+edgePx,abs(lane-4.28));
+        float path=abs(abs(lane-2.25)-.82);
+        float rubber=1.-smoothstep(.04,.37+edgePx,path);
+        outgoingLight*=1.-.46*shoulder-.24*rubber;
+        `:'')+`
         #include <opaque_fragment>`);
     };
   }

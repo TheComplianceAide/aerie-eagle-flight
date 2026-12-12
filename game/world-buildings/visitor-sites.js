@@ -298,6 +298,26 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
   scene.add(group);
   if(!alaska){
     const ortho=await new T.TextureLoader().loadAsync(asset('world-buildings/canyon-facilities.webp'));ortho.anisotropy=8;
+    // Paint undercarriage and tire occlusion into the ground pass. The car
+    // and its shadow share one placement, even on sloping terrain. Empty
+    // stalls stay bright. Eight texels per metre resolves a pair of wheels.
+    const pitch=8,size=64*pitch,contact=new Uint8Array(size*size);
+    for(const {u,v,scale,side} of plazaStreet.parking){
+      const cx=(u+44)*pitch,cy=(v+24)*pitch;
+      for(let j=Math.max(0,Math.floor(cy-4*pitch));j<Math.min(size,cy+4*pitch);j++){
+        for(let i=Math.max(0,Math.floor(cx-4*pitch));i<Math.min(size,cx+4*pitch);i++){
+          const a=Math.abs(i+.5-cx)/pitch,b=Math.abs(j+.5-cy)/pitch;
+          const x=side?b:a,z=(side?a:b)/scale;
+          const d=Math.hypot(Math.max(x-.68,0),Math.max(z-1.83,0));
+          const tire=Math.exp(-((x-.9)**2/.046+(z-1.37)**2/.085));
+          const shade=.56*Math.exp(-d*d*3.4)+.19*Math.exp(-d*d*.65)+.32*tire;
+          contact[j*size+i]=Math.max(contact[j*size+i],Math.round(239*Math.min(1,shade)));
+        }
+      }
+    }
+    const shadows=new T.DataTexture(contact,size,size,T.RedFormat);
+    shadows.generateMipmaps=true;shadows.minFilter=T.LinearMipmapLinearFilter;
+    shadows.magFilter=T.LinearFilter;shadows.needsUpdate=true;
     // The terrain's primary shader already consumes all 16 texture slots on
     // some GPUs. Drape the photograph in its own pass over the native triangles.
     const layers=[];
@@ -315,9 +335,9 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
       }
       if(!kept.length)return;
       const sub=new T.BufferGeometry();sub.setAttribute('position',positions);sub.setAttribute('normal',geometry.attributes.normal);sub.setIndex(kept);
-      const material=new T.ShaderMaterial({uniforms:{siteOrtho:{value:ortho},gateCenter:{value:new T.Vector2(...plazaStreet.center)},gateAxis:{value:new T.Vector2(...plazaStreet.axis)},gateHalf:{value:plazaStreet.half}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+      const material=new T.ShaderMaterial({uniforms:{siteOrtho:{value:ortho},vehicleShade:{value:shadows},gateCenter:{value:new T.Vector2(...plazaStreet.center)},gateAxis:{value:new T.Vector2(...plazaStreet.axis)},gateHalf:{value:plazaStreet.half}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
         vertexShader:'varying vec2 siteUv;varying float up;void main(){siteUv=(position.xz-vec2(210.,-180.))/vec2(620.,652.);up=normal.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader:`uniform sampler2D siteOrtho;uniform vec2 gateCenter,gateAxis;uniform float gateHalf;
+        fragmentShader:`uniform sampler2D siteOrtho,vehicleShade;uniform vec2 gateCenter,gateAxis;uniform float gateHalf;
         varying vec2 siteUv;varying float up;
         void main(){
           float f=smoothstep(0.,.065,min(min(siteUv.x,siteUv.y),min(1.-siteUv.x,1.-siteUv.y)));if(f<=0.)discard;
@@ -344,7 +364,10 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           vec2 gritUV=vec2(u,v)/5.6;
           float grain=textureGrad(siteOrtho,vec2(.27,.34)+.064*fract(gritUV),
                                   .064*dFdx(gritUV),.064*dFdy(gritUV)).g;
-          float wear=clamp(.51+.46*gritValue+.64*grain,.58,1.28);
+          vec2 sweep=vec2(u*.33,v*.108);
+          float scuff=textureGrad(siteOrtho,vec2(.27,.34)+.064*fract(sweep),
+                                  .064*dFdx(sweep),.064*dFdy(sweep)).g;
+          float wear=clamp(.50+.46*gritValue+.64*grain+.65*(scuff-grain*.5-.2),.54,1.32);
           vec3 asphalt=vec3(.287,.291,.288)*wear;
           asphalt*=1.-.26*tracks-.17*(1.-smoothstep(.01,.31,rim));
           asphalt=mix(asphalt,vec3(.56,.438,.315),dust*(.45+.27*gritValue));
@@ -353,10 +376,25 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           float shoulder=1.-smoothstep(.08-px,.08+px,abs(abs(u)-roadway+.56));
           float paint=max(doubleLine*smoothstep(18.4,20.2,v),shoulder);
           asphalt=mix(asphalt,vec3(.86,.73,.41),paint*(.62+.25*gritValue)*(1.-smoothstep(.14,.39,px)));
+          // Continue the concrete and painted stop bars on the native
+          // triangles where a rise in the survey hides part of the mesh.
+          float pv=max(.018,.50*fwidth(v));
+          float nose=abs(u)<spacing*.5?19.7:16.9;
+          float split=1.01-.60*clamp((v-3.87)/(nose-5.27),0.,1.)-.30*clamp((v-nose+1.4)/1.4,0.,1.);
+          float curb=spacing*.5-lateral-split;
+          float band=smoothstep(-4.1-pv,-4.1+pv,v)*(1.-smoothstep(nose-pv,nose+pv,v));
+          asphalt*=1.-.40*band*(1.-smoothstep(.0,.29,abs(curb)));
+          asphalt=mix(asphalt,vec3(.72,.64,.53)*wear,band*(1.-smoothstep(-px,px,curb)));
+          // Paint only the two inbound lanes. The repeating curb
+          // distance also has minima just beyond both shoulders.
+          float laneOffset=abs(abs(u)-.346*gateHalf);
+          float stopBar=max(laneOffset-1.63,abs(v-4.64)-.15);
+          float arrow=max(abs(v-13.175)-1.925,laneOffset-(v<12.7?.83*clamp((v-11.25)/1.45,0.,1.):.14));
+          float stripe=1.-smoothstep(-pv,pv,min(stopBar,arrow));
+          asphalt=mix(asphalt,vec3(.86,.823,.73)*wear,stripe*(1.-smoothstep(.17,.45,pv)));
           color=mix(color,asphalt,road);
           // Replace the parked cars in the ortho under the modelled rows.
           // Stall boundaries and painted lines follow the actual entrance axis.
-          float pv=max(.018,.50*fwidth(v));
           float row=abs(u+30.);
           float stalls=(1.-smoothstep(5.7,6.25,row))*smoothstep(-16.8,-16.3,v)*(1.-smoothstep(27.9,28.7,v));
           float dividers=abs(mod(v+14.85,2.95)-1.475);
@@ -367,7 +405,12 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
           float drive=min(1.,parking+office);
           vec3 lot=mix(vec3(.39,.38,.35),vec3(.51,.46,.392),stalls)*wear;
           lot=mix(lot,vec3(.87,.849,.76),max(lines,spine)*stalls*(1.-smoothstep(.11,.33,pv)));
+          float bay=abs(mod(v-5.26+2.94,5.88)-2.94);
+          float officePaint=(1.-smoothstep(.069-pv,.069+pv,abs(bay-1.47)))*office;
+          lot=mix(lot,vec3(.835,.798,.71)*wear,officePaint*(1.-smoothstep(.13,.33,pv)));
           color=mix(color,lot,drive);
+          float occluded=texture2D(vehicleShade,(vec2(u,v)+vec2(44.,24.))/64.).r;
+          color*=1.-occluded*vec3(.88,.855,.81);
           // A graded sand apron connects the narrow pedestrian shoulder
           // to the native sandstone outside the east edge of the facility.
           float margin=smoothstep(roadway+.5,roadway+5.7,u+2.2*(grain-.5));
