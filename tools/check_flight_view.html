@@ -49,6 +49,19 @@
       const screen=p=>Math.floor((p.project(eye).y*.5+.5)*320);
       const foot=screen(new T.Vector3(0,0,1)),face=screen(new T.Vector3(0,1,1));
       check('Shaded footing under the wall',at(256,foot+2)+6<at(256,face));
+      // Exchange red and blue ground without changing the neutral wall.
+      // Its footing should pick up the colour, while the upper face stays
+      // out of range. Use a distinct material so only the ground changes.
+      const originalFloor=floor.material;
+      floor.material=originalFloor.clone();
+      floor.material.color.setHex(0xcc4020);
+      const ochre=draw();
+      floor.material.color.setHex(0x2040cc);
+      const mineral=draw();
+      const low=4*((foot+3)*512+256),high=4*(face*512+256);
+      check('Footing reflects ground colour',ochre[low]>mineral[low]+2&&mineral[low+2]>ochre[low+2]+2);
+      check('Ground tint stops below the upper wall',Math.abs(ochre[high]-mineral[high])<2);
+      floor.material.dispose();floor.material=originalFloor;
       world.sunDirection.z*=-1;
       const reverse=draw();
       check('Vertical face responds to sunlight',at(256,face)>reverse[(face*512+256)*4]+5);
@@ -108,6 +121,13 @@
       const near=draw();
       check('No cloud column at the bird',close.every((v,i)=>v===near[i]));
       floor.visible=false;
+      block.scale.setScalar(12);block.position.set(0,1,-62);
+      eye.lookAt(0,1,-62);
+      const centrePixel=4*(160*512+256),clearWall=sample();
+      voxels.fill(255);volume.needsUpdate=true;
+      const shadedWall=sample();
+      check('Cloud openings light nearby walls',clearWall[centrePixel]>shadedWall[centrePixel]+30);
+      voxels.fill(0);volume.needsUpdate=true;
       block.scale.setScalar(200);block.position.set(0,1,-870);
       eye.lookAt(0,1,-870);
       const sunlit=sample();
@@ -141,6 +161,19 @@
       const front=sample(mist);
       voxels.fill(0);volume.needsUpdate=true;
       check('Foreground stays clear inside the inversion',front[center]===sample(mist)[center]);
+      // At night only the cool part of the reflected light should track
+      // the cloud opening. Leave the warm light from a streetlamp intact.
+      block.scale.setScalar(12);block.position.z=-62;
+      function nightRange(color){
+        block.material.color.setHex(color);
+        voxels.fill(0);volume.needsUpdate=true;
+        const clear=sample(mist);
+        voxels.fill(255);volume.needsUpdate=true;
+        const cloud=sample(mist);
+        return clear[center+2]-cloud[center+2];
+      }
+      check('Open sky lights blue slate at night',nightRange(0x586477)>9);
+      check('Amber pool retains its colour under clouds',Math.abs(nightRange(0xcb8344))<4);
       mist.dispose();air.dispose();volume.dispose();
     }
     view.dispose();

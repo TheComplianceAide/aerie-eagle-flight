@@ -226,7 +226,6 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
 
   const lens={value:new T.Vector4()},depth={value:null},image={value:null};
   const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
-  const strength={value:world.region==='acadia' ? .24 : .83};
   const air=world.flightAir;
   // Elevation, half-depth and horizontal scale in metres, then optical
   // density. The inversion stays in the basin when the eagle climbs out.
@@ -304,18 +303,17 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,strength,viewToWorld,origin,centre,...air?.lowLayer},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       uniform sampler2D image;
       uniform highp sampler2D depth;
       uniform vec4 lens;
       uniform vec3 sunward,zenith;
-      uniform float strength;
+      uniform vec2 centre;
       ${air?air.densitySource+`
       uniform mat3 viewToWorld;
       uniform vec3 origin;
-      uniform vec2 centre;
       ${driftLayer}
       // Estimate the sunlit fraction of the air column inside the scene.
       // All samples use the same deck, shear and drift as the visible clouds.
@@ -323,7 +321,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       vec3 valleyWindow(vec3 rgb,vec3 view,float eye){
         vec3 line=viewToWorld*view;
         float path=length(line)*eye;
-        if(path<34.||path>30000.)return rgb;
+        if(path<16.||path>30000.)return rgb;
         vec3 ray=normalize(line);
         vec2 axis=valleySun.xz/max(.11,valleySun.y);
         vec2 foot=origin.xz+axis*(valleyBase+150.-origin.y);
@@ -364,6 +362,38 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 sunbeam=mix(vec3(1.13,1.095,1.02),vec3(1.24,1.105,.925),lowSun);
         vec3 cloud=mix(vec3(.76,.84,.97),sunbeam,sunlit);
         vec3 surface=rgb*mix(vec3(1.),cloud,zone*below*support*${air.night?'.18':'1.'});
+        // A torn lower edge leaves smaller openings between the towers.
+        // Follow the same wind and solar projection as the broad shadow.
+        // The footprint of the solar disc softens the boundary on the ground.
+        if(path<640.){
+          float radius=max(4.,.00465*max(0.,valleyBase-origin.y-path*ray.y));
+          vec2 coord=mat2(.78,.626,-.626,.78)*eddy;
+          float mipEdge=clamp(log2(64.*radius/437.5),.15,2.2);
+          vec2 front=textureLod(valleyVapour,vec3(4.*coord,.386),mipEdge).rg;
+          float edge=textureLod(valleyVapour,vec3(7.5*coord+.27*front,.412),mipEdge+.93).r;
+          float depth=.29*shadow+.21*turret+.32*front.x+.18*edge;
+          float gap=1.-smoothstep(.407,.583,depth);
+          float window=smoothstep(16.,34.,path)*(1.-smoothstep(280.,640.,path))*below;
+          vec3 indirect=vec3(.694,.771,.866);
+          vec3 sunny=mix(vec3(1.228,1.209,1.177),vec3(1.278,1.185,1.083),lowSun);
+          vec3 illumination=mix(indirect,sunny,gap);
+          ${air.night?`
+          // Light from the aurora reaches roofs in gaps in the low cloud.
+          // The pool beneath a lamp is already illuminated. Use the
+          // warm part of the reflected light to separate it from blue
+          // slate, without a hard boundary around the light.
+          float lamplit=smoothstep(.014,.112,rgb.r-rgb.b);
+          vec3 northern=mix(vec3(.91,.95,1.),vec3(1.056,1.27,1.31),gap);
+          illumination=mix(northern,vec3(1.075,1.025,.973),lamplit);
+          `:''}
+          float energy=smoothstep(.018,.177,luma)*(1.-smoothstep(.51,.91,luma));
+          // Keep detail on pale roofs. Roll off the added sunlight using
+          // the brightest channel without lifting an already clipped patch.
+          float hot=max(surface.r,max(surface.g,surface.b));
+          vec3 lightGain=illumination-1.;
+          lightGain-=max(lightGain,vec3(0.))*smoothstep(.59,.96,hot);
+          surface*=1.+lightGain*(energy*window);
+        }
         // Shade and light across successive forested slopes separate by
         // path length. Keep the distant photograph's own atmosphere.
         float weight=smoothstep(75.,530.,path)*(1.-smoothstep(5100.,20300.,path));
@@ -408,7 +438,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         }`:''}
         if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
         vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
-        vec3 ray=vec3(screen*lens.z,-1.);
+        vec3 ray=vec3(screen*lens.z+centre,-1.);
         vec3 left=deltaAt(p,ivec2(-1,0),ray,eye);
         vec3 right=deltaAt(p,ivec2(1,0),ray,eye);
         vec3 up=deltaAt(p,ivec2(0,1),ray,eye);
@@ -426,33 +456,56 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // screen-space noise pattern on feathers and foliage.
         float radius=clamp(eye*.23,.48,13.);
         float occlusion=0.;
+        vec3 returned=vec3(0.);
         for(int i=0;i<8;i++){
           float a=float(i)*.7853981634;
           vec2 axis=vec2(cos(a),sin(a));
           float peak=0.;
+          ivec2 hit=p;
           for(int j=0;j<4;j++){
             float stride=exp2(float(j)*1.38)*1.53*lens.w;
             ivec2 stepPx=ivec2(round(axis*stride));
             ivec2 at=clamp(p+stepPx,ivec2(0),sz-1);
-            peak=max(peak,horizon(deltaAt(p,at-p,ray,eye),n,radius));
+            float angle=horizon(deltaAt(p,at-p,ray,eye),n,radius);
+            if(angle>peak){peak=angle;hit=at;}
           }
           occlusion+=peak;
+          // Gather the neighbour subtending the largest angle in each
+          // sector. Approximate linear intensity before exchanging diffuse light.
+          vec3 reflected=texelFetch(image,hit,0).rgb;
+          returned+=peak*reflected*reflected*.125;
         }
         float cover=occlusion*.125;
         float light=dot(pixel.rgb,vec3(.22,.68,.10));
         float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*stable*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
-        float diffuse=visible*smoothstep(.03,.22,light)*(1.-smoothstep(.68,.99,light));
         // Sun-facing facets keep a warm edge, while surfaces facing away
         // from the sun receive the blue sky and reflected light below.
         float facing=dot(n,sunward);
         float top=dot(n,zenith);
         float openSky=smoothstep(-.53,.84,top);
-        float beam=smoothstep(-.15,.91,facing)*(1.-min(1.,1.6*cover));
-        vec3 direct=vec3(.295,.23,.145)*beam;
-        vec3 bounced=mix(vec3(-.155,-.17,-.18),vec3(-.072,-.046,.007),openSky);
-        vec3 transfer=1.+strength*(direct+bounced);
-        transfer*=1.-min(.44,cover*1.04)*vec3(.92,.86,.76);
-        gl_FragColor.rgb*=mix(vec3(1.),transfer,diffuse);
+        // An open, sunlit wall sees the full warm beam. In a recess
+        // the upper hemisphere supplies diffuse light and the lower one
+        // is coloured by the nearby ground, roofs and neighbouring walls.
+        float elevation=clamp(dot(sunward,zenith),0.,1.);
+        float late=1.-smoothstep(.11,.53,elevation);
+        float access=clamp(1.-1.75*cover,0.,1.);
+        float daylight=smoothstep(-.08,.81,facing)*access;
+        float exposure=smoothstep(.02,.24,light)*(1.-smoothstep(.54,.93,light));
+        vec3 shade=mix(vec3(.58,.61,.68),vec3(.79,.87,.97),openSky)*(.68+.32*access);
+        vec3 sunlight=mix(vec3(1.136,1.112,1.087),vec3(1.189,1.114,1.04),late);
+        vec3 transfer=mix(shade,sunlight,daylight);
+        transfer+=returned*vec3(1.22,1.08,.92);
+        ${world.region==='acadia'?`
+        // Northern skylight reaches open roofs between the lamps.
+        float amber=smoothstep(.014,.112,pixel.r-pixel.b);
+        vec3 diffuseSky=mix(vec3(.76,.81,.89),vec3(1.035,1.17,1.24),openSky*access);
+        transfer=mix(diffuseSky,vec3(.86+.17*access),amber);
+        transfer+=returned*vec3(1.12,.85,.69);`:''}
+        vec3 rgb=gl_FragColor.rgb;
+        vec3 target=rgb*transfer;
+        vec3 over=max(vec3(0.),target-.72);
+        target-=over*over/(over+.38);
+        gl_FragColor.rgb=mix(rgb,target,visible*exposure);
       }`
   });
   const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -496,9 +549,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
     if(air){
       viewToWorld.value.setFromMatrix4(camera.matrixWorld);
       origin.value.setFromMatrixPosition(camera.matrixWorld);
-      const projection=camera.projectionMatrix.elements;
-      centre.value.set(projection[8]/projection[0],projection[9]/projection[5]);
     }
+    const projection=camera.projectionMatrix.elements;
+    centre.value.set(projection[8]/projection[0],projection[9]/projection[5]);
     sunward.value.copy(world.sunDirection).transformDirection(camera.matrixWorldInverse);
     zenith.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
     const reset=renderer.info.autoReset,clear=renderer.autoClear;
