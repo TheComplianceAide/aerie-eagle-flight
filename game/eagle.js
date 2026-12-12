@@ -295,6 +295,19 @@ window.makeEagle = function makeEagle(THREE) {
         }
       }
     }
+    // The greater coverts bridge the mantle and the long flight
+    // feathers. Their staggered ends overlap the secondary shafts.
+    for(const side of [-1,1]){
+      for(let i=0;i<15;i++){
+        const root=.141+i*.038, sweep=.016+.068*root;
+        const back=sample(rearProfile,root+sweep);
+        const start=back-.253+.016*random();
+        const extent=.117+.015*random();
+        const width=.021+.004*random();
+        feather((t,a)=>({x:side*(root+t*sweep)+a*width,
+          v:start+t*extent-a*side*width*.47/length}),false,true);
+      }
+    }
     // Three overlapping thumb feathers pivot from the leading edge of each hand.
     for(const {sign,alula} of wings){
       for(let i=0;i<3;i++){
@@ -313,6 +326,7 @@ window.makeEagle = function makeEagle(THREE) {
     atlas.colorSpace=THREE.SRGBColorSpace;atlas.anisotropy=8;
     const material=new THREE.MeshStandardMaterial({map:atlas,alphaTest:.36,alphaToCoverage:true,
       vertexColors:true,side:THREE.DoubleSide,roughness:.69,bumpMap:atlas,bumpScale:.00021});
+    material.userData.flightPlumage=true;
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{featherTime,featherWind,separatedFlow,featherLoads,napeTwist,featherTurb,featherSlip,featherFluff});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',
@@ -495,6 +509,31 @@ window.makeEagle = function makeEagle(THREE) {
           diffuseColor.rgb=mix(diffuseColor.rgb,napeBase,white*.72);
           vec3 mapped=layers*mix(.86,1.12,smoothstep(.045,.52,ratio));
           diffuseColor.rgb=mix(diffuseColor.rgb,mapped,coverage*.76);
+          // Feather tracts stay attached to the bind pose. The white fan
+          // turns about the same pivot as the tail bones. Its overlapping
+          // inner vanes catch less light than the free ends.
+          float shaftAngle=atan(restPlumage.x,max(.025,restPlumage.z-${zAt(.625).toFixed(6)}));
+          float tailPitch=shaftAngle/.202;
+          float tailPixel=max(fwidth(tailPitch),.002);
+          float fanStep=abs(fract(tailPitch+.5)-.5);
+          float fanEdge=smoothstep(.27-tailPixel*.25,.51+tailPixel*.25,fanStep);
+          float rib=1.-smoothstep(.014,.049+tailPixel*.35,fanStep);
+          float resolve=1.-smoothstep(.32,.80,tailPixel);
+          float rectrix=smoothstep(.681,.805,v)*smoothstep(.15,.54,ratio);
+          float shade=.72+.28*smoothstep(.71,.944,v)+resolve*(.10*rib-.42*fanEdge);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.965,.986,1.)*shade,rectrix);
+          // Darker secondaries emerge from below the shorter coverts.
+          // Their shafts sweep out toward the wrist as the wing fans.
+          float chord=smoothstep(.33,.60,v+.31*max(.0,ax-.53));
+          float blade=(ax-(.061+.24*ax)*(v-.38))/.044;
+          float bladeWidth=fwidth(blade);
+          float featherShade=cos(6.2831853*blade);
+          float vane=smoothstep(.17,.27,ax)*(1.-smoothstep(.70,.85,ax));
+          float line=vane*chord*(1.-smoothstep(.26,.68,bladeWidth));
+          diffuseColor.rgb*=1.+line*(.23*featherShade-.20);
+          float tip=smoothstep(.63,1.04,ax);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.55,.63,.74),tip);
+          diffuseColor.rgb*=1.-.22*vane*smoothstep(.38,.451,v)*(1.-smoothstep(.451,.53,v));
         `);
     }
     // An elliptical throat and a vaulted cranium provide a continuous profile as
@@ -525,6 +564,7 @@ window.makeEagle = function makeEagle(THREE) {
       for (const [key,data,size] of [['position',positions,3],['color',colors,3],['uv',uv,2],['skinWeight',skinWeight,4]])g.setAttribute(key,new THREE.Float32BufferAttribute(data,size));
       g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinIndex,4));g.setIndex(indices);g.computeVertexNormals();
       const mat=new THREE.MeshStandardMaterial({map:nape,vertexColors:true,bumpMap:nape,bumpScale:.00030,roughness:.75});
+      mat.userData.flightPlumage=true;
       mat.onBeforeCompile=shader=>{
         shader.uniforms.sidePortrait={value:sidePortrait};shader.uniforms.eyeLids=eyeLids;
         shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 skull;')
@@ -573,6 +613,7 @@ window.makeEagle = function makeEagle(THREE) {
       const mesh=new THREE.SkinnedMesh(g,mat);mesh.name='Crown, cheeks and throat';mesh.frustumCulled=false;
       mesh.castShadow=true;rig.add(mesh);mesh.bind(skeleton,new THREE.Matrix4());
     }
+    plumage.userData.flightPlumage=true;
     plumage.onBeforeCompile=dorsalShading;
     const ventral = plumage.clone();
     ventral.color.setHex(0xd6c9b4);

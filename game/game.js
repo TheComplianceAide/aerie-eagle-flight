@@ -1115,13 +1115,19 @@
     // A high boom shows the mantle and wing coverts, while its independent
     // near-horizontal optical axis keeps the ridgelines and sky in frame.
     const framing=clamp(1.65/camera.aspect,.80,3.3);
-    const wingRoom=Math.min(1,Math.abs(Math.sin(s.bank))+.35*s.effort);
-    const range=2.42*framing*(1+.18*wingRoom),up=1.18*framing+range*Math.tan(arrivalLookDown*reveal*.76);
+    const wingRoom=Math.min(1,.72*Math.abs(Math.sin(s.bank))+2.3*Math.abs(cameraBank)+.15*s.effort);
+    const range=2.09*framing*(1+.085*wingRoom);
+    const up=(1.145+.278*wingRoom)*framing+range*Math.tan(arrivalLookDown*reveal*.76);
     const back=range*Math.cos(cameraPath)+up*Math.sin(cameraPath);
-    cameraTarget.set(s.x+headingX*back,s.y+up*Math.cos(cameraPath)-range*Math.sin(cameraPath),s.z+headingZ*back);
+    // Let the boom follow a small part of the roll. Shift toward the
+    // raised wing so the bird's back remains visible during the turn.
+    const lateral=-1.92*cameraBank*framing;
+    cameraTarget.set(s.x+headingX*back+headingZ*lateral,
+      s.y+up*Math.cos(cameraPath)-range*Math.sin(cameraPath),
+      s.z+headingZ*back-headingX*lateral);
     cameraTarget.y=Math.max(cameraTarget.y,world.height(cameraTarget.x,cameraTarget.z)+.72);
     camera.position.copy(cameraTarget);
-    const look=30, lensPitch=cameraPath-.034-.105*wingRoom-arrivalLookDown*reveal*.76;
+    const look=30, lensPitch=cameraPath-.094-.17*wingRoom-arrivalLookDown*reveal*.76;
     gaze.set(camera.position.x-headingX*look,camera.position.y+Math.tan(lensPitch)*look,camera.position.z-headingZ*look);
     camera.up.set(-headingZ*Math.sin(cameraBank),Math.cos(cameraBank),headingX*Math.sin(cameraBank));
     camera.lookAt(gaze);

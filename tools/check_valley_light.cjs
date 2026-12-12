@@ -196,3 +196,19 @@ test('air samples share the regional shadow tile without adding lake sampler pre
   lighting.dispose();
   assert.equal(world.ridgeAir,undefined);
 });
+
+test('nearby plumage receives direct cloud shade separately from sky and feather sheen',async()=>{
+  for(const advanced of [false,true]){
+    const {world,mesh,compile}=await flight(advanced,'surry');
+    const bird=mesh();
+    bird.material.userData.eagleLight=true;
+    bird.material.fragmentShader='void main(){\n#include <lights_fragment_end>\n#include <tonemapping_fragment>\n}';
+    world.receiveWeather(bird);
+    const {fragmentShader,vertexShader}=compile(bird);
+    assert.match(vertexShader,/varying float cloudShade/);
+    assert.match(fragmentShader,/reflectedLight.directDiffuse\*=solarCover/);
+    assert.match(fragmentShader,/reflectedLight.directSpecular\*=solarCover/);
+    assert.doesNotMatch(fragmentShader,/airLight|softened\*spectral|indirectSpecular\*=solarCover/);
+    assert.ok(fragmentShader.indexOf('float solarCover')<fragmentShader.indexOf('#include <tonemapping_fragment>'));
+  }
+});

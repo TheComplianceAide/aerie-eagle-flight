@@ -683,6 +683,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       seen.add(material);
       const prior=material.onBeforeCompile, key=material.customProgramCacheKey();
       const water=!!object.isWater;
+      const eagleLight=material.userData?.eagleLight===true;
       material.onBeforeCompile=function(shader,renderer){
         prior.call(this,shader,renderer);
         Object.assign(shader.uniforms,uniforms,lowLayer);
@@ -742,7 +743,20 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           const ridge=volume&&!water&&world.ridgeAir;
           const pathSource=volume?(ridge?.source||'float sunInAir(vec3 p){return 1.;}\n'):'';
           if(ridge)Object.assign(shader.uniforms,ridge.uniforms);
-          if(closeGround){
+          if(eagleLight&&shader.fragmentShader.includes('#include <lights_fragment_end>')){
+            // At chase distance there is no visible column of air between
+            // camera and wing. Shade the solar lobe under passing cloud.
+            // Sky, reflected terrain and feather sheen still light the bird.
+            const varying='varying float cloudShade;\n';
+            shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
+            shader.fragmentShader=varying+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+              #include <lights_fragment_end>
+              float solarCover=clamp(1.-1.31*cloudShade,.05,1.37);
+              reflectedLight.directDiffuse*=solarCover;
+              reflectedLight.directSpecular*=solarCover;
+              reflectedLight.indirectDiffuse*=1.-.22*max(.0,cloudShade);
+            `);
+          }else if(closeGround){
             // Both the ground and its plants disappear before the first
             // atmospheric sample. Project cloud cover, without marching air.
             const varying='varying float cloudShade;\n';
@@ -765,7 +779,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           }
         }
       };
-      material.customProgramCacheKey=()=>key+(closeGround?':cloud-near':sky?':cloud-sky':water?':cloud-water':':cloud-ground');
+      material.customProgramCacheKey=()=>key+(eagleLight?':cloud-eagle':closeGround?':cloud-near':sky?':cloud-sky':water?':cloud-water':':cloud-ground');
       material.needsUpdate=true;
     }
   }

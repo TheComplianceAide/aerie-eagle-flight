@@ -36,6 +36,27 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     ${world.region==='acadia'?'skyFill=vec3(.039,.065,.115);':''}
     reflectedLight.indirectDiffuse+=material.diffuseColor*skyFill*(.4+.83*brownVane);
     reflectedLight.indirectSpecular+=skyFill*(.065*sheen+.009)*brownVane*(1.-.65*cover);`;
+  // A broad reflection of the sky moves across the vane as the eagle
+  // rolls, even in the shade of a mountain. Keep the light off the bill,
+  // cornea and feet. White feathers retain the photographed exposure.
+  const vaneLighting=`
+    float vanePigment=1.-smoothstep(.15,.42,quillLight);
+    float celestial=clamp(.46+.54*facing.y,.04,1.)*(1.-.74*cover);
+    float graze=1.-clamp(dot(normal,geometryViewDir),.0,1.);
+    vec3 reflectedRay=reflect(-inverseTransformDirection(geometryViewDir,viewMatrix),facing);
+    float upperSky=smoothstep(-.33,.67,reflectedRay.y);
+    float featherLobe=(.27+.73*upperSky)*(.16+.84*graze*graze);
+    vec3 coldSky=${world.region==='acadia'?'vec3(.053,.098,.118)':'vec3(.214,.203,.197)'};
+    vec3 bounceTint=mix(coldSky,sideLight,clamp(cover,.0,.46));
+    vec3 plumage=material.diffuseColor;
+    float relief=smoothstep(.006,.115,quillLight);
+    reflectedLight.indirectDiffuse+=plumage*bounceTint*(1.03+.41*relief)*celestial*vanePigment;
+    reflectedLight.indirectSpecular+=coldSky*featherLobe*(.12+.41*relief)*vanePigment;
+    // Optical scattering in the unpigmented head and tail tracts.
+    vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.105,.119,.131)'};
+    reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
+    reflectedLight.directDiffuse*=mix(.83,1.,vanePigment);
+    reflectedLight.indirectDiffuse*=mix(.89,1.,vanePigment);`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
@@ -49,15 +70,17 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
       // Modify the sunlight term after the feather shader has installed its
       // own maps and animation. Diffuse sky light still reaches a shaded bird.
       const before=m.onBeforeCompile,cacheKey=m.customProgramCacheKey();
+      const plumage=!!m.userData.flightPlumage;
+      m.userData.eagleLight=true;
       m.onBeforeCompile=function(shader,renderer){
         before.call(this,shader,renderer);
         shader.uniforms.birdSunVisibility=directVisibility;
         shader.uniforms.terrainBounce={value:probe.value};shader.uniforms.terrainCover={value:probe.blocked};
         shader.fragmentShader='uniform float birdSunVisibility;uniform vec3 terrainBounce[6];uniform float terrainCover[6];\n'+shader.fragmentShader
           .replace('#include <lights_fragment_begin>',lightChunk)
-          .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+terrainLighting);
+          .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+terrainLighting+(plumage?vaneLighting:''));
       };
-      m.customProgramCacheKey=()=>cacheKey+':sun-occlusion';
+      m.customProgramCacheKey=()=>cacheKey+(plumage?':vane-light':':sun-occlusion');
     }
   });
   for(const obj of scene.children){
