@@ -70,11 +70,14 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       return smoothstep(-310.,330.,k)*(1.-smoothstep(4700.,7400.,k))*(.92+.08*rainLoad(wide))*(1.-apertures(clearSlot(ground)));
     }
     float slitIntegral(float x,float width){
-      float u=min(1.,abs(x)/width);
-      return sign(x)*width*(u-.5*u*u);
+      // Smooth penumbra, with the same integrated light as the slit.
+      return .50*width*x*inversesqrt(x*x+.25*width*width);
     }
     float shaftSample(float a,float b,float width){
-      if(abs(a-b)<.5)return max(0.,1.-abs(a)/width);
+      if(abs(a-b)<.5){
+        float r=(a+b)/width;
+        return pow(1.+r*r,-1.5);
+      }
       return abs((slitIntegral(b,width)-slitIntegral(a,width))/(b-a));
     }
     vec3 craterRays(vec3 color,vec3 ray,float farMetres){
@@ -93,13 +96,16 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
         float f=float(n)/3.,d=nearAir+lengthRay*f*f;
         vec2 g=clearSlot(cameraPosition+ray*d);
         float w=.5*(g.y+prev.y);
-        float lit=shaftSample(prev.x,g.x,w)+.57*shaftSample(prev.x-680.,g.x-680.,98.);
+        // Cloud edges broaden with distance below the deck.
+        float blur=clamp(2920.-cameraPosition.y-ray.y*(last+d)*.5,0.,1100.)*.27;
+        float lit=shaftSample(prev.x,g.x,w+blur)*w/(w+blur)+
+                  .48*shaftSample(prev.x-680.,g.x-680.,98.+blur)*98./(98.+blur);
         through+=lit*(d-last)*exp(-.000094*(last+d)*.5);
         prev=g;last=d;
       }
       float forward=.11+.89*pow(max(0.,dot(ray,calderaSun)),4.);
-      float light=1.-exp(-through*.00053*forward);
-      return mix(color,vec3(1.09,.670,.293),min(.49,light));
+      float light=1.-exp(-through*.00030*forward);
+      return mix(color,vec3(1.09,.670,.293),.27*light);
     }
     float rainAtDepth(vec3 p,float d,float side){
       float broken=.70+.22*cos(side*.0019+.4)+.08*sin(side*.0043);
@@ -157,9 +163,9 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       vec3 rain=rainCell(origin,slope,vec2(2260.,370.),vec2(503.,1270.),farAir)
                +rainCell(origin,slope,vec2(3800.,-1420.),vec2(334.,677.),farAir)
                +rainCell(origin,slope,vec2(3230.,2350.),vec2(481.,959.),farAir);
-      float alpha=1.-exp(-rain.x*.00294);
+      float alpha=1.-exp(-rain.x*.00135);
       float sunlight=pow(max(dot(ray,calderaSun),0.),3.);
-      float warm=sunlight*(.19+.95*rain.y/max(.01,rain.x));
+      float warm=sunlight*(.21+.44*rain.y/max(.01,rain.x));
       vec3 silver=mix(vec3(.239,.326,.453),vec3(.049,.092,.168),rain.z/max(.01,rain.x));
       silver+=vec3(1.18,.49,.169)*warm;
       return mix(color,silver,min(.8,alpha));
@@ -209,8 +215,14 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       }
       float sunward=pow(max(dot(ray,calderaSun),0.),5.);
       vec3 air=mix(vec3(.042,.067,.113),vec3(.50,.272,.149),sunward);
-      air+=vec3(.42,.265,.153)*smoothstep(.02,.73,silver/max(amount,1.))*(.17+.83*sunward);
-      return passingShowers(mix(color,air,1.-exp(-.000376*amount)),ray,farAir);
+      // A thin illuminated edge scatters according to its optical
+      // depth. A high silver fraction alone can also mean almost dry air.
+      float shine=1.-exp(-.00065*silver);
+      air+=vec3(.32,.19,.105)*shine*(.17+.83*sunward);
+      // Backlighting picks out individual showers. Preserve the shelf
+      // through the drier western air, including its reflection.
+      float opacity=mix(.000185,.000062,sunward);
+      return passingShowers(mix(color,air,1.-exp(-opacity*amount)),ray,farAir);
     }`;
   function extend(material,fields,where,replacement){
     Object.assign(material.uniforms,uniforms);
@@ -290,7 +302,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       // Away from this bank the rest of the photographic sky remains live.
       float az=atan(heading.z,heading.x)-atan(calderaSun.z,calderaSun.x);
       az=atan(sin(az),cos(az));
-      vec2 plate=vec2(.097+az/2.36,.074+asin(clamp(heading.y,-1.,1.))/.91);
+      vec2 plate=vec2(.097+az/2.36,.164+.125*smoothstep(.11,.72,az)+asin(clamp(heading.y,-1.,1.))/1.04);
       float coverage=smoothstep(.0,.143,plate.x)*(1.-smoothstep(.88,1.,plate.x))*
         (1.-smoothstep(.88,1.08,plate.y))*smoothstep(-.075,.032,ray.y);
       vec3 shelf=texture2D(calderaArcus,clamp(plate,0.,1.)).rgb;
@@ -306,7 +318,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       vec3 upstream=texture2D(calderaArcus,clamp(face+vec2(-.019,-.008),0.,1.)).rgb;
       float rim=max(0.,dot(shelf-upstream,vec3(.24,.63,.13)));
       float faceLight=pow(cosSun,3.)*coverage;
-      vec3 storm=mix(vec3(.42,.61,.90),vec3(1.28,.92,.71),smoothstep(.05,.52,shelf.r));
+      vec3 storm=mix(vec3(.55,.73,.98),vec3(1.28,.92,.71),smoothstep(.05,.52,shelf.r));
       base*=mix(vec3(1.),storm,coverage*.94);
       base+=vec3(1.,.46,.13)*faceLight*(rim*1.7+.16*smoothstep(.24,.88,shelf.r));
       // Light penetrates below the cloud deck and falls off away from
@@ -319,8 +331,10 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float recess=clamp(.33+.80*cloudDepth+.37*coverage,0.,1.);
       float amber=smoothstep(.38,.97,cosSun)*smoothstep(.048,.40,shelf.r);
       vec3 cloudLight=mix(vec3(.32,.53,.90),vec3(1.21,.98,.84),amber);
-      base*=mix(vec3(1.),cloudLight,recess*.85);
-      base+=vec3(1.31,.556,.164)*faceLight*rim*.83;
+      base*=mix(vec3(1.),cloudLight,recess*.61);
+      base+=vec3(.82,.431,.19)*faceLight*rim;
+      // Retain the shadow between overlapping billows on the backlit face.
+      base*=1.-coverage*.32*smoothstep(.01,.15,upstream.r-shelf.r);
       return craterRays(craterCurtain(base,ray,95000.),ray,95000.);
     }`;
   const skyLine='gl_FragColor=vec4(texture2D(map,uv).rgb,1.);';
@@ -505,8 +519,8 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float glint=exp(-.5*dot(beamOffset,beamOffset)/(sigma*sigma));
       float clearSun=visibleSun*daylight*(1.-weatherCover);
       stormLake+=vec3(1.51,.69,.25)*clearSun*glint*(.37+frontChop+.56*windrow.g);
-      stormLake+=vec3(.27,.107,.044)*gap*(.22+.78*skim)*(.48+.52*squall);
-      stormLake*=1.+frontChop*(.58*windrow.r+.32*streak.y);
+      stormLake+=vec3(.086,.041,.019)*gap*(.22+.78*skim)*(.48+.52*squall);
+      stormLake*=1.+frontChop*(.88*windrow.r+.56*streak.y);
       float brokenCrest=smoothstep(.11,.24,windrow.x+.46*streak.y);
       stormLake+=vec3(.13,.17,.22)*brokenCrest*(.12+.80*downburst)*frontChop*
                  (1.-smoothstep(2.,9.,footprint));
