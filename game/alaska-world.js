@@ -849,57 +849,79 @@ class Water extends Mesh {
         float crest=smoothstep(.40,.85,cap.g+.36*(cut.b-.42));
         vec3 surface=base*mix(vec3(.48,.83,.99),vec3(1.24,1.24,1.18),crest);
         surface=mix(surface,vec3(.065,.25,.36)*(.7+.5*irr.g),channel*.79);
-        // Five-metre survey of the lower tongue. The green channel carries
-        // about 22 metres of residual height per unit. UV north is -Z.
-        // Sample the same relief at both sides of a ten metre baseline.
-        vec2 iceStep=vec2(1./801.,1./881.);
-        float west=texture2D(iceDetail,iuv-vec2(iceStep.x,0.)).g;
-        float east=texture2D(iceDetail,iuv+vec2(iceStep.x,0.)).g;
-        float north=texture2D(iceDetail,iuv+vec2(0.,iceStep.y)).g;
-        float south=texture2D(iceDetail,iuv-vec2(0.,iceStep.y)).g;
-        vec2 reliefSlope=2.2*vec2(west-east,north-south);
-        vec3 lipNormal=normalize(vec3(reliefSlope.x,1.,reliefSlope.y));
-        float saddle=irr.g-.25*(west+east+north+south);
-        float hollow=smoothstep(.008,.114,-saddle);
-        float rimLight=smoothstep(.004,.087,saddle);
-        // A larger image footprint resolves diagonal compression bands
-        // during a ridge departure. Keep those bands separate from the
-        // measured cuts and taper them into the oblique terminus image.
-        vec2 tongue=mat2(.945,-.327,.327,.945)*(p.xz-vec2(24.,-1370.));
-        tongue+=vec2(28.,47.)*sin(.008*tongue.yx+.0047*tongue);
-        vec2 splitUV=tongue/vec2(493.,362.)+vec2(.33,.46);
-        vec2 crossUV=mat2(.854,.52,-.52,.854)*tongue/vec2(303.,237.)+vec2(.75,.19);
-        // Taper each specimen before the reflected edge. A second
-        // projection at an oblique angle keeps the fissures asymmetric.
-        vec2 edgeA=.5-abs(fract(splitUV)-.5);
-        vec2 edgeB=.5-abs(fract(crossUV)-.5);
-        float coverA=smoothstep(.0,.16,min(edgeA.x,edgeA.y));
-        float coverB=smoothstep(.0,.17,min(edgeB.x,edgeB.y));
-        float bandA=texture2D(blueIce,splitUV).r;
-        float bandB=texture2D(blueIce,crossUV).r;
-        float flankA=texture2D(blueIce,splitUV+vec2(.003,.009)).r;
-        float flankB=texture2D(blueIce,crossUV+vec2(.004,.011)).r;
-        float coarseWeight=coverA*(.57+.43*smoothstep(.29,.76,cap.g));
-        float fineWeight=(1.-coarseWeight)*coverB;
-        float fissures=coarseWeight*(1.-smoothstep(.49,.902,bandA))
-                      +fineWeight*(1.-smoothstep(.45,.86,bandB));
-        float sideLight=clamp(2.1*(coarseWeight*(bandA-flankA)+fineWeight*(bandB-flankB)),-.48,.47);
-        float channelDepth=smoothstep(.04,.65,irr.r+.84*hollow);
-        float groove=clamp(.13*(1.-smoothstep(.38,.68,cap.g))+.77*fissures+
-                           .42*channelDepth,0.,1.);
-        // Broad sky light reaches the exposed lip from the open lake.
-        // The channel loses red light with depth, even in mountain shade.
-        float openSky=dot(lipNormal,normalize(vec3(.44,.47,.77)));
-        float rake=clamp(.57+.80*openSky+.42*rimLight-.35*hollow,.35,1.45);
-        vec3 frost=mix(vec3(.56,.69,.76),vec3(.97,.99,1.),smoothstep(.30,.71,irr.g));
-        vec3 seam=mix(vec3(.079,.36,.48),vec3(.012,.101,.19),channelDepth);
-        vec3 block=mix(frost,seam,groove)*rake*(1.+sideLight);
-        block*=.80*diffuseSky+vec3(.34)+warmDirect*max(.2,1.+dot(lipNormal.xz,sun.xz));
-        float clean=smoothstep(.14,.58,base.g+.31*(base.b-base.r));
         float reach=sheet*(1.-smoothstep(4100.,6500.,d));
-        surface=mix(surface,block,clean*(.24+.66*lowerIce*(1.-smoothstep(.26,.73,1.-nn.y))));
-        surface*=1.+lowerIce*(.20*rimLight-.18*hollow);
-        base=mix(base,surface,reach);
+        // The two ice photographs cover different ranges of reflectance.
+        // Remove the diffuse exposure of each before recovering the dark
+        // fracture lines. Distinguish them from surveyed cuts on the tongue.
+        float narrow=1.-smoothstep(.63,.94,cut.g);
+        float fracture=1.-smoothstep(.42,.65,cap.g);
+        float blueWall=smoothstep(.13,.76,.59*fracture+.74*narrow);
+        float cleft=smoothstep(.16,.58,irr.r)*(.55+.45*(1.-irr.g));
+        float rise=clamp((irr.g-.471)*4.6,-.27,.31);
+        float aperture=clamp(1.+rise-.28*cleft,.61,1.25);
+        vec3 frost=mix(vec3(.50,.73,.82),vec3(.94,.98,1.),aperture*.78);
+        vec3 wallBlue=vec3(.091,.328,.47)*(.69+.40*viewSky);
+        vec3 block=mix(frost,wallBlue,max(blueWall,cleft)*.77);
+        vec3 iceLight=(.67*diffuseSky+warmDirect*.87+vec3(.13))*aperture;
+        // Keep dark debris on the medial moraine. The lower tongue is
+        // rougher where pressure shears it against the stationary banks.
+        float clean=smoothstep(.15,.54,base.g+.26*(base.b-base.r));
+        vec3 upper=mix(surface,block*iceLight,clean*.37);
+        upper*=1.+.26*rise-.11*cleft;
+        // Preserve the upper moraine bands and the high-resolution
+        // survey outside the terminal shear zone.
+        if(p.z> -2220.){
+          // Five-metre survey of the lower tongue. The green channel carries
+          // about 22 metres of residual height per unit. UV north is -Z.
+          // Sample the same relief at both sides of a ten metre baseline.
+          vec2 iceStep=vec2(1./801.,1./881.);
+          float west=texture2D(iceDetail,iuv-vec2(iceStep.x,0.)).g;
+          float east=texture2D(iceDetail,iuv+vec2(iceStep.x,0.)).g;
+          float north=texture2D(iceDetail,iuv+vec2(0.,iceStep.y)).g;
+          float south=texture2D(iceDetail,iuv-vec2(0.,iceStep.y)).g;
+          vec2 reliefSlope=2.2*vec2(west-east,north-south);
+          vec3 lipNormal=normalize(vec3(reliefSlope.x,1.,reliefSlope.y));
+          float saddle=irr.g-.25*(west+east+north+south);
+          float hollow=smoothstep(.008,.114,-saddle);
+          float rimLight=smoothstep(.004,.087,saddle);
+          // A larger image footprint resolves diagonal compression bands
+          // during a ridge departure. Keep those bands separate from the
+          // measured cuts and taper them into the oblique terminus image.
+          vec2 tongue=mat2(.945,-.327,.327,.945)*(p.xz-vec2(24.,-1370.));
+          tongue+=vec2(28.,47.)*sin(.008*tongue.yx+.0047*tongue);
+          vec2 splitUV=tongue/vec2(493.,362.)+vec2(.33,.46);
+          vec2 crossUV=mat2(.854,.52,-.52,.854)*tongue/vec2(303.,237.)+vec2(.75,.19);
+          // Taper each specimen before the reflected edge. A second
+          // projection at an oblique angle keeps the fissures asymmetric.
+          vec2 edgeA=.5-abs(fract(splitUV)-.5);
+          vec2 edgeB=.5-abs(fract(crossUV)-.5);
+          float coverA=smoothstep(.0,.16,min(edgeA.x,edgeA.y));
+          float coverB=smoothstep(.0,.17,min(edgeB.x,edgeB.y));
+          float bandA=texture2D(blueIce,splitUV).r;
+          float bandB=texture2D(blueIce,crossUV).r;
+          float flankA=texture2D(blueIce,splitUV+vec2(.003,.009)).r;
+          float flankB=texture2D(blueIce,crossUV+vec2(.004,.011)).r;
+          float coarseWeight=coverA*(.57+.43*smoothstep(.29,.76,cap.g));
+          float fineWeight=(1.-coarseWeight)*coverB;
+          float fissures=coarseWeight*(1.-smoothstep(.49,.902,bandA))
+                        +fineWeight*(1.-smoothstep(.45,.86,bandB));
+          float sideLight=clamp(2.1*(coarseWeight*(bandA-flankA)+fineWeight*(bandB-flankB)),-.48,.47);
+          float channelDepth=smoothstep(.04,.65,irr.r+.84*hollow);
+          float groove=clamp(.13*(1.-smoothstep(.38,.68,cap.g))+.77*fissures+
+                             .42*channelDepth,0.,1.);
+          // Broad sky light reaches the exposed lip from the open lake.
+          // The channel loses red light with depth, even in mountain shade.
+          float openSky=dot(lipNormal,normalize(vec3(.44,.47,.77)));
+          float rake=clamp(.57+.80*openSky+.42*rimLight-.35*hollow,.35,1.45);
+          vec3 frost=mix(vec3(.56,.69,.76),vec3(.97,.99,1.),smoothstep(.30,.71,irr.g));
+          vec3 seam=mix(vec3(.079,.36,.48),vec3(.012,.101,.19),channelDepth);
+          vec3 block=mix(frost,seam,groove)*rake*(1.+sideLight);
+          block*=.80*diffuseSky+vec3(.34)+warmDirect*max(.2,1.+dot(lipNormal.xz,sun.xz));
+          surface=mix(surface,block,clean*(.24+.66*(1.-smoothstep(.26,.73,1.-nn.y))));
+          surface*=1.+(.20*rimLight-.18*hollow);
+          upper=mix(upper,surface,smoothstep(-2220.,-1660.,p.z));
+        }
+        base=mix(base,upper,reach);
       }
       #endif
       float nearAir=exp(-max(0.,cameraPosition.y+p.y)/1250.);
