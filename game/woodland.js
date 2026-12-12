@@ -702,6 +702,24 @@ window.aerieWoodland=(()=>{
             vec3 rounded=lit*sideLight+returnLight*(.35+.65*pocket)+halo;
             lit=mix(lit,rounded,.86);
             color=mix(color,lit,forestView);
+            ${world.region==='dixville'?`
+            // Keep variation within a crown as well as between specimens.
+            // The taller, thinner sprays turn first, while the shaded part
+            // beneath still returns cool skylight. Never change leaf alpha.
+            float broadLeaf=(1.-needle)*(1.-smoothstep(390.,880.,range));
+            float ripeness=clamp(.59*seed.y+.24*incident.y+.27*height+.18*(pocket-.67),0.,1.);
+            float gold=smoothstep(.19,.48,ripeness);
+            float red=smoothstep(.58,.83,ripeness);
+            vec3 dye=mix(vec3(.72,1.03,.26),vec3(1.38,.73,.154),gold);
+            dye=mix(dye,vec3(1.67,.35,.127),red);
+            float leafDepth=clamp(.39+.55*skyAccess+.37*sunnySide+.22*pocket,.24,1.34);
+            float luma=dot(color,vec3(.25,.59,.16));
+            float litArea=clamp(luma,.012,.46)*leafDepth;
+            vec3 autumnLeaf=dye*litArea;
+            float windowLight=(.25+.75*openSun)*transmission*(.31+.69*gapLight);
+            autumnLeaf+=dye*beam*.14*windowLight*(.44+.56*height);
+            autumnLeaf+=landscapeSky*vec3(.014,.020,.030)*skyAccess;
+            color=mix(color,autumnLeaf,.68*broadLeaf);`:''}
           }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}

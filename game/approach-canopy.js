@@ -183,12 +183,21 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           light*=.56+.39*faceLight+.29*endLeaf+.24*margin;
           light+=vec3(1.,.86,.36)*scatter*(.29+.76*back*back);
           `+ (region==='dixville'?`
-          float age=clamp(.47+.43*pigment.x+.23*(id-3.5)+.19*(endLeaf-.5),0.,1.);
-          vec3 maple=mix(vec3(.84,.372,.185),vec3(.98,.682,.248),smoothstep(.16,.81,age));
-          maple=mix(maple,vec3(.64,.636,.287),smoothstep(.79,.99,age));
+          // A single maple carries green leaves near the shaded forks and
+          // bronze or scarlet at the exposed tips. The leaf scan follows the
+          // moving branch, so the transmitted light stays inside each blade.
+          float age=clamp(.47+.52*pigment.x+.18*(id-3.5)+.27*(endLeaf-.5),0.,1.);
+          float copper=smoothstep(.18,.69,age+.20*sunWash);
+          float lemon=smoothstep(.66,.98,age);
+          vec3 maple=mix(vec3(.47,.52,.205),vec3(.905,.62,.225),copper);
+          float blush=smoothstep(.51,.98,.27*copper+.33*mantle+.24*margin+.29*age);
+          maple=mix(maple,vec3(.805,.358,.142),blush);
+          maple=mix(maple,vec3(.94,.723,.204),lemon);
           float value=dot(albedo,vec3(.25,.61,.14));
-          albedo=mix(albedo,maple*(.057+1.10*value+.095*tissue),.69);
-          light+=vec3(.42,.35,.145)*mantle*(.48+.52*tissue);
+          float veinShade=clamp(.39+.96*inner,.51,1.26);
+          albedo=mix(albedo,maple*(.094+1.15*value+.185*tissue),.81);
+          light*=mix(1.,veinShade,blade*.72)*(.67+.48*outside);
+          light+=vec3(.66,.48,.19)*mantle*tissue*(.49+.72*endLeaf)*(.48+.52*sunWash);
           `:'')+`
         }
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
