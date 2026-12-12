@@ -414,3 +414,48 @@ test('meadow lighting follows grass and marsh cover without spilling onto rock o
   terrain.dispose();leafSheet.dispose();
   assert.equal(scene.children.length,0);
 });
+
+test('exposed beds share light and collision heights across tile boundaries and reloads',async()=>{
+  const install=loadTerrain(()=>6,true);
+  for(const region of ['canyon','lofoten','acadia']){
+    const scene=new T.Scene();
+    const world={region,waterLevel:0,sunDirection:new T.Vector3(.83,.21,.43),
+      height:(x,z)=>36+.085*x+2*Math.cos(.23*z)+1.6*Math.sin(.38*x-.15*z),
+      openRoadAt:(x,z)=>z>26&&z<46,buildings:{clearance:(x,z)=>x>12&&x<26?95:-Infinity}};
+    const bed=await install(T,scene,world);
+    bed.update({x:1,z:8});
+    const tile=x=>bed.group.getObjectByName('Ground relief '+x+' 0');
+    const read=()=>tile(0).geometry.attributes;
+    const first=read(),other=tile(-1).geometry.attributes;
+    const colours=first.bedHorizon.array.slice(),vertices=first.position.array.slice();
+    assert.equal(first.bedHorizon.normalized,true);
+    assert.equal(first.bedHorizon.itemSize,2);
+    assert.equal(first.bedHorizon.count,first.position.count);
+    assert.ok(new Set(colours).size>20);
+    for(let i=0;i<25;i++){
+      const left=i*25+24,right=i*25;
+      assert.equal(other.position.getY(left),first.position.getY(right));
+      assert.equal(other.bedHorizon.array[2*left],colours[2*right]);
+      assert.equal(other.bedHorizon.array[2*left+1],colours[2*right+1]);
+    }
+    const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+    for(const x of [-8.52,-2.11,-.005,.005,2.85,6.36,33.1]){
+      for(const z of [1.35,7.76,10.13,19.3]){
+        ray.ray.origin.set(x,100,z);
+        const face=ray.intersectObject(tile(x<0?-1:0),false)[0];
+        assert.ok(face&&Math.abs(face.point.y-bed.clearance(x,z))<1e-5);
+      }
+    }
+    assert.equal(bed.clearance(1,36),-Infinity);
+    assert.equal(bed.clearance(18,8),-Infinity);
+    bed.update({x:49,z:8});
+    assert.deepEqual(read().bedHorizon.array,colours);
+    bed.update({x:902,z:8});
+    assert.equal(tile(0),undefined);
+    bed.update({x:-1,z:8});
+    assert.deepEqual(read().position.array,vertices);
+    assert.deepEqual(read().bedHorizon.array,colours);
+    bed.dispose();
+    assert.equal(scene.children.length,0);
+  }
+});

@@ -128,11 +128,11 @@
     const material=new T.ShaderMaterial({
       // This is a blended veneer. Keep the opaque survey and solid rocks in the depth buffer.
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-      vertexShader:`attribute vec4 landMask;attribute vec3 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
-        void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      vertexShader:`attribute vec2 bedHorizon;varying vec2 bedSky;attribute vec4 landMask;attribute vec3 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
+        void main(){bedSky=bedHorizon;wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
       ${nightRock?'uniform sampler2D tideSky;':''}
-      varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
+      varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
       ${ledges}
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
       vec3 dyed(vec4 photo,vec3 tint,float mean,float nativeColor){
@@ -625,6 +625,8 @@
         vec2 cutUDx=dFdx(cutU),cutUDy=dFdy(cutU);
         vec2 cutVDx=dFdx(cutV),cutVDy=dFdy(cutV);
         float fissureDepth=.5;
+        vec3 plateReturn=surface;
+        float exposedBed=0.;
         if(coverFace>.001){
           vec3 grade=normalize(smoothN);
           vec2 normalUV=vec2(dot(grade.xz,vec2(angle.x,-angle.y)),dot(grade.xz,vec2(angle.y,angle.x)));
@@ -679,6 +681,39 @@
           crust/=1.+1.36*max(0.,lum(crust)-.25);`:''}
           float shoulderLight=clamp(lum(crust),.0,1.);
           crust/=1.+max(.0,shoulderLight-.48)*.88;
+          ${region==='canyon'||region==='lofoten'||nightRock?`
+          // A sharp lip blocks light from one side but still sees the
+          // sky overhead. Compare two lengths of the same sunward ray.
+          // Preserve the projected scale up steep faces and over level tops.
+          float macroRim=clamp((bluff.a-farLip)*2.23,-.68,.57);
+          float microRim=clamp((bluff.a-lead)*3.51,-.64,.49);
+          float highlight=clamp(.48+.43*macroRim+microRim,.04,.95);
+          float vent=smoothstep(.17,.85,.69*bluff.a+.28*pasture.a+.14*gravel.a);
+          float edge=clamp(.53+.61*macroRim+.72*microRim,0.,1.);
+          float glaze=clamp(.49+.51*valueRatio+.23*(depthBias.y-.5),.39,1.43);
+          vec3 slabDay=vec3(.45,.57,.75)*(.47+.53*grade.y)*(.51+.49*localLight);
+          slabDay+=vec3(1.18,.94,.78)*rake*lightInfo.x*litSlab*localLight*(.28+1.29*highlight);
+          vec3 rockBody=mix(vec3(.22,.245,.26),vec3(.54,.54,.49),vent);
+          ${region==='canyon'?`
+          // Pale windblown sand gathers below an iron-rich ledge. Break
+          // the bed into patches with the photographed grains in the scan.
+          float dune=smoothstep(.28,.73,.27*pasture.a+.54*joint.a+.32*gravel.a);
+          float quartz=smoothstep(.19,.92,.27*exposedBand+.32*fines+.58*dune);
+          vec3 ferricBed=mix(vec3(.48,.165,.081),vec3(.95,.62,.37),quartz);
+          rockBody=ferricBed*(.79+.36*vent+.27*rib+.13*lamina);
+          rockBody*=mix(.62,1.29,smoothstep(.04,.93,grains));
+          slabDay+=vec3(.54,.24,.13)*sky*(.69+.38*vent);
+          slabDay*=vec3(1.37,1.19,.94);
+          rockBody*=clamp(1.+.98*(glaze-.81)+.42*(gravel.a-.47),.46,1.43);`:''}
+          ${nightRock?`
+          vec3 glint=reflectedSky*vec3(.53,.86,1.05)*(.41+.62*skim);
+          slabDay=vec3(.28,.46,.69)*(.52+.92*highlight)+glint*(.31+.69*edge);
+          rockBody=mix(vec3(.27,.30,.34),vec3(.57,.62,.71),vent);`:''}
+          plateReturn=slabDay*rockBody*glaze*(.49+edge);
+          plateReturn/=1.+1.55*max(.0,lum(plateReturn)-.42);
+          exposedBed=smoothstep(.16,.72,mask.x)*(1.-smoothstep(.16,.73,mask.z));
+          exposedBed*=broad*(1.-.68*smoothstep(.66,1.,mask.y));
+          exposedBed*=smoothstep(.001,.035,coverFace);`:''}
           surface=mix(surface,crust,.94*coverFace);
           alpha+=alpha*(1.-alpha)*coverFace*.92;
         }
@@ -836,6 +871,58 @@
         vec3 woodSun=vec3(1.39,1.03,.61)*lightInfo.x*direct*localLight*grassLight;
         surface=mix(surface,coverBed*(skyFill+woodSun),.68*leafZone);
         `:''}
+
+        ${region==='canyon'||region==='lofoten'||nightRock?`
+        plateReturn*=mix(.86,1.19,fissureDepth);
+        ${region==='canyon'?`
+        // Windblown fines soften dark joints on the upper shelf.
+        float sandFill=smoothstep(.18,.66,.64*gravel.a+.41*grains);
+        vec3 sandLight=mix(vec3(.44,.203,.089),vec3(.83,.52,.31),sandFill);
+        float ripple=clamp(lum(fleck.rgb)/${means[stone]},.44,1.54);
+        vec3 slipFace=sandLight*(.36+.35*sky)*ripple*(.81+.22*rib+.17*lamina);
+        plateReturn=mix(plateReturn,slipFace,.54*sky);
+        // Iron oxide clings to the rough sheltered side of a
+        // cross-bed. The exposed tops bleach to a warm buff.
+        float trace=wp.y+.126*field.x-.045*field.y+.33*rock.a+.18*joint.a;
+        float brush=sin(4.09*trace+.96*sin(1.87*trace));
+        float thick=1.-smoothstep(.15,.64,fwidth(trace));
+        float sandTop=clamp(.09+.47*bedSky.y+.38*sandFill+.29*brush*thick,0.,1.);
+        vec3 veneer=mix(vec3(.39,.154,.082),vec3(.94,.61,.36),sandTop);
+        float rough=clamp(.52*(lum(rock.rgb)/.60)+.38*grains+.39*(gravel.a-.37),.44,1.63);
+        veneer*=rough*(.63+.32*sky)*(.63+.47*fissureDepth);
+        plateReturn=mix(plateReturn,veneer,.56);
+        exposedBed=max(exposedBed,broad*(1.-mask.y)*.90);`:''}
+        surface=mix(surface,plateReturn,exposedBed*${region==='canyon'?'.68':nightRock?'.14':'.38'});
+        alpha+=alpha*(1.-alpha)*exposedBed*.52;`:''}
+        // Light from an open sky spills over the crest into a groove.
+        // Blend out before the outermost ring of terrain can enter view.
+        float cavity=1.-bedSky.x;
+        float ridgeExposure=bedSky.y-.5;
+        float catchLight=(1.-smoothstep(107.,142.,distanceToEagle))*smoothstep(.09,.39,mask.w);
+        vec3 narrowing=mix(vec3(1.),vec3(.58,.64,.73),cavity);
+        vec3 flare=mix(vec3(.78,.92,1.14),vec3(1.19,1.06,.83),bedSky.y);
+        // Soften very deep seams where the underlying scan has
+        // already recorded a shadow. Keep the fine grain on sunlit rock.
+        float chiselled=clamp(.55*(grains-1.)+.33*(fissureDepth-.5),-.36,.36);
+        float incident=clamp(1.07*ridgeExposure-.14*cavity+chiselled*abs(ridgeExposure),-.57,.39);
+        vec3 weathered=surface*exp2(1.59*incident)*narrowing*flare;
+        weathered+=rockTone*vec3(.087,.068,.052)*cavity*(1.-moon);
+        weathered/=1.+max(.0,lum(weathered)-.52)*.7;
+        surface=mix(surface,weathered,catchLight*(.64+.29*mask.x));
+        // On dry ground, sand settles in hollows and angular chips
+        // stand out along exposed edges. The two scales come from the
+        // existing filtered colour and height scans. Keep water and dense
+        // vegetation clear and let the footprint remove unresolved grain.
+        float dryGround=catchLight*(1.-mask.z)*(1.-.69*mask.y)*(.17+.83*embedded);
+        dryGround*=1.-.81*lightInfo.y;
+        float faceGrain=clamp(lum(chip.rgb)/${means[stone]},.31,1.72);
+        float split=clamp(1.19*(grains-.96)+.71*(faceGrain-.94)+.92*(chip.a-.5),-.91,.81);
+        float fineStone=1.-smoothstep(.043,.26,length(fwidth(fineField/4.2)));
+        float polish=mix(1.07,.61,cavity);
+        vec3 lightGrain=mix(vec3(.77,.84,.97),vec3(1.17,1.09,.87),smoothstep(-.7,.79,split));
+        vec3 gravelTone=surface*exp2(split*polish)*lightGrain;
+        float rolloff=1.-.77*smoothstep(.28,.67,lum(surface));
+        surface=mix(surface,gravelTone,dryGround*fineStone*rolloff*.79);
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
@@ -901,6 +988,31 @@
       const u=.59*Math.sin(x*.081-z*.056)+.41*Math.cos(z*.13+x*.05);
       return clamp(.51+.24*Math.sin(x*.37+z*.17+u*3.8)+.16*Math.cos(z*.47-x*.24)+.22*u+.12*Math.sin(z*.86+x*.68));
     }
+    // Long sloping beds break into shorter plates across the strike.
+    // Warp the split with the same scan as the surface. An asymmetric
+    // profile leaves a steep lip above a more gently weathered ramp.
+    const sediment=region==='canyon',jointed=region==='lofoten'||region==='acadia';
+    function stepRock(u,w,y,v,x,z){
+      const bare=ramp(.29,.81,v[0])*(1-ramp(.14,.69,v[2]));
+      const support=ramp(.28,.51,v[3])*(1-ramp(.56,1,v[1])*.72);
+      if(!bare||!support)return 0;
+      // A narrow path or roof may lie between the eight-metre mask
+      // samples. Check again at the two-metre bed vertex before lifting it.
+      if(world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z)||
+         (world.buildings?.clearance?.(x,z)??-Infinity)>y+.5||
+         (world.landscape?.outcrops?.clearance(x,z)??-Infinity)>y+.18||
+         (world.channelWater?.(x,z)??-Infinity)>y-.24||world.habitat?.wet(x,z,y))return 0;
+      const p=sample(stone,u/41+.31,w/34+.57);
+      const q=sample(stone,(w+.34*u)/23,(u-.34*w)/17);
+      const across=sediment ? .048*u+.165*w : .24*u-.12*w;
+      const base=sediment ? .38*y : .19*y;
+      const warp=.43*Math.sin(.061*w+.031*u)+.87*(p-.49)+.30*(q-.45);
+      const course=(base+across+warp)/(sediment?2.48:3.17);
+      const t=course-Math.floor(course);
+      const plate=ramp(.12,.43,t)*(1-ramp(.64,1,t))+.25*ramp(.08,.92,q);
+      const exposure=sediment ? .58 : region==='acadia' ? .33 : .62;
+      return bare*support*exposure*plate;
+    }
     function makeTile(tx,tz) {
       const ox=tx*span,oz=tz*span, masks=[];
       for(let j=0;j<=6;j++)for(let i=0;i<=6;i++)masks.push(site(ox+i*8,oz+j*8));
@@ -912,14 +1024,18 @@
         for(let k=0;k<6;k++)v[k]=(m[k]*(1-fx)+n[k]*fx)*(1-fz)+(o[k]*(1-fx)+p[k]*fx)*fz;
         const [u,w]=texCoords(x,z), detail=relief(u,w,v[0],v[1],v[2],1);
         const baseline=ground(x,z);
-        pos.set([x,baseline+.022+detail*ramp(.04,.48,v[3]),z],idx*3);
+        const bench=(sediment||jointed)?stepRock(u,w,baseline,v,x,z):0;
+        pos.set([x,baseline+.022+bench+detail*ramp(.04,.48,v[3]),z],idx*3);
         mask.set(v.slice(0,4),idx*4);illum.set([v[4],v[5],plantBed(x,z)],idx*3);
       }
       const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(indices,1));
       g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,3));
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
       world.receiveWeather?.(mesh);
-      const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);group.add(mesh);return tile;
+      const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);
+      const field=new Uint8Array(2*mesh.geometry.attributes.position.count);
+      mesh.geometry.setAttribute('bedHorizon',new T.BufferAttribute(field,2,true));
+      group.add(mesh);return tile;
     }
     // Short ground cover follows the same triangles used by bedAt. Unloaded
     // tiles and protected land cannot sprout plants under the camera.
@@ -1440,6 +1556,54 @@
       for(let i=0;i<faces.length;i++)joined[indices.length+i]=first+faces[i];
       g.setIndex(new T.BufferAttribute(joined,1));g.computeBoundingSphere();
     }
+    // The nearest seven tiles across have a full ring of neighbours.
+    // Measure the horizon only once, after that ring is in memory.
+    function skyWindow(tile){
+      const g=tile.mesh.geometry,light=g.attributes.bedHorizon;
+      const values=light.array,pos=tile.pos;
+      const around=[];
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)
+        around.push(grid.get(key(tile.x+i,tile.z+j))?.pos);
+      function at(x,z,h){
+        const dx=x<0?-1:x>intervals?1:0,dz=z<0?-1:z>intervals?1:0;
+        const m=around[4+dx+dz*3];
+        return m?m[3*((z-dz*intervals)*count+x-dx*intervals)+1]:h;
+      }
+      const norm=Math.max(.01,Math.hypot(sun.x,sun.z));
+      for(let j=0,k=0;j<count;j++)for(let i=0;i<count;i++,k++){
+        const h=pos[k*3+1];
+        let air=0,rim=0,beam=0;
+        for(let z=-1;z<=1;z++)for(let x=-1;x<=1;x++){
+          if(!x&&!z)continue;
+          const inverse=x&&z ? Math.SQRT1_2 : 1;
+          const near=(at(i+x,j+z,h)-h)*inverse/spacing;
+          const far=(at(i+3*x,j+3*z,h)-h)*inverse/(3*spacing);
+          const horizon=Math.max(near,far);
+          const sector=Math.max(0,(x*sun.x+z*sun.z)*inverse/norm);
+          air+=Math.max(0,horizon)/Math.sqrt(1+horizon*horizon);
+          rim+=Math.min(1,Math.max(-1,.73*near+.27*far));
+          const square=sector*sector,quad=square*square;
+          beam=Math.max(beam,quad*quad*ramp(-.09,.29,horizon-sun.y/norm));
+        }
+        values[k*2]=Math.round(255*clamp(1-air*.13-rim*.052));
+        values[k*2+1]=Math.round(255*clamp(.5-.29*rim-.24*beam));
+      }
+      // The survey can split a triangle into several visible fragments.
+      // Give them the same interpolated horizon at the join.
+      for(let k=count*count;k<light.count;k++){
+        const x=clamp((g.attributes.position.getX(k)-span*tile.x)/span)*intervals;
+        const z=clamp((g.attributes.position.getZ(k)-span*tile.z)/span)*intervals;
+        const i=Math.min(intervals-1,Math.floor(x)),j=Math.min(intervals-1,Math.floor(z));
+        const u=x-i,v=z-j;
+        for(let c=0;c<2;c++){
+          const id=2*(j*count+i)+c;
+          const a=values[id],b=values[id+2],d=values[id+2*count],e=values[id+2*count+2];
+          values[2*k+c]=Math.round(u+v<=1?a+(b-a)*u+(d-a)*v:e+(b-e)*(1-v)+(d-e)*(1-u));
+        }
+      }
+      light.needsUpdate=true;
+      tile.skyReady=true;
+    }
     function clearTile(v){
       for(const child of v.herbs?.children||[])child.geometry.dispose();
       for(const mesh of [v.mesh,v.herbs,v.fragments])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
@@ -1463,7 +1627,9 @@
         const k=key(a,b);if(!grid.has(k))grid.set(k,Object.assign(makeTile(a,b),{x:a,z:b}));
       }
       for(const v of grid.values()){
-        const adjacent=Math.max(Math.abs(v.x-cx),Math.abs(v.z-cz))<=1;
+        const radius=Math.max(Math.abs(v.x-cx),Math.abs(v.z-cz));
+        if(radius<=3&&v.mesh&&!v.skyReady)skyWindow(v);
+        const adjacent=radius<=1;
         if(adjacent&&v.mesh&&v.fragments===undefined)v.fragments=fragments(v,v.x*span,v.z*span);
         if(v.fragments)v.fragments.visible=adjacent;
       }
