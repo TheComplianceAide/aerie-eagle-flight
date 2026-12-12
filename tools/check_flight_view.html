@@ -169,6 +169,36 @@
       }
       check('Distant light stays on the slope during a pan',peak<2);
       eye.clearViewOffset();
+      // Compare the same distant face with and without a ridge blocking
+      // direct light. Keep the lens, sky, weather and survey identical.
+      const regions=['acadia','alaska','canyon','crater','dixville','labrador','lofoten',
+        'moosehead','surry','swiss','winnipesaukee','yellowstone','yosemite'];
+      const horizon={value:1};
+      const ridgeAir={source:'uniform float solarAccess; float sunInAir(vec3 p){return solarAccess;}',
+        uniforms:{solarAccess:horizon}};
+      const bounds={minX:-1800,minZ:-1800,maxX:1800,maxZ:1800};
+      voxels.fill(0);volume.needsUpdate=true;
+      for(const region of regions){
+        const model={...world,region,ridgeAir,bounds,elevation:()=>0,
+          flightAir:{...world.flightAir,night:region==='acadia',mobile:true}};
+        const pass=makeFlightView(T,r,model);
+        horizon.value=1;
+        const exposed=sample(pass);
+        horizon.value=0;
+        const shaded=sample(pass);
+        const channel=centrePixel+(region==='acadia'?2:0);
+        check(region+' ridge screens direct light ('+exposed[channel]+' to '+shaded[channel]+')',
+          exposed[channel]>shaded[channel]+5);
+        check(region+' background stays clear under ridge shadow',
+          exposed.slice(-4).every((value,i)=>value===shaded[shaded.length-4+i]));
+        eye.setViewOffset(512,320,1,0,512,320);
+        const moved=sample(pass);
+        check(region+' ridge follows a one pixel pan',
+          Math.abs(shaded[channel+4]-moved[channel])<3);
+        eye.clearViewOffset();
+        pass.dispose();
+      }
+      voxels.fill(255);volume.needsUpdate=true;
       // The same dense volume now intersects the low marine layer. In
       // particular verify that a nearby object occludes the distant mist.
       world.region='acadia';

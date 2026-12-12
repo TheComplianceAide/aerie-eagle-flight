@@ -518,7 +518,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // of the aurora on the exposed upper surfaces.
         float cool=1.-smoothstep(.025,.115,color.r-color.b);
         float opening=smoothstep(.18,.82,sunlit);
-        vec3 north=vec3(.74,1.04,1.18)+skyColor*(crest*.34+.29*side-.24*basin+.11*opening);
+        // Headlands block the low moon while the sky remains visible.
+        float moon=sunInAir(origin+ray*path+vec3(0.,clamp(path*.015,6.,36.),0.));
+        vec3 north=vec3(.65,.84,1.02)+skyColor*(crest*.36+.29*side-.24*basin+.12*opening);
+        north+=vec3(.20,.36,.41)*moon*(.56+.55*front);
         result=color*mix(vec3(.98),north,cool);
         `:`
         // Broken light through the thinner outside edge of the cloud
@@ -535,19 +538,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float opening=smoothstep(.28,.71,.22+.55*sunlit+.76*(.5-margin));
         opening=mix(opening,.48,.80*oblique);
         float gentle=1.-smoothstep(.02,.43,length(tilt));
-        float warmth=.36+.64*late;
-        vec3 sun=mix(vec3(1.,.94,.79),vec3(1.,.71,.33),warmth);
-        vec3 shade=vec3(.97,.81,.54);
-        vec3 shelter=(.19*basin+.17*back)*shade;
-        vec3 direct=sun*(.195+.40*opening)*front;
-        vec3 light=mix(vec3(-.24,-.13,.015),.33*sun,opening);
-        vec3 energy=direct-shelter+light*(.38+.62*gentle)+.10*crest*skyColor;
-        // Retain detail on chalk, sandy canyon rims and sunlit talus.
+        // Direct and diffuse terms share one solar aperture. A shaft
+        // cannot illuminate a slope which lies behind another ridge.
         float peak=max(color.r,max(color.g,color.b));
-        energy-=max(energy,vec3(0.))*.85*smoothstep(.41,.94,peak);
-        // Keep cool recesses open even when cloud and terrain shade coincide.
-        energy=max(energy,vec3(-.34,-.26,-.16));
-        result=color+color*energy;
+        vec3 point=origin+ray*path;
+        float extent=clamp(.013*path,8.,54.);
+        float skyAccess=.5*sunInAir(point+vec3(0.,extent,0.))
+                       +.5*sunInAir(point+vec3(0.,2.7*extent,0.));
         // Use the same cloud projection along the last leg down to
         // the terrain. Smaller breaks illuminate a patch of hillside,
         // with a penumbra set by the distance to the cloud and depth
@@ -562,16 +559,24 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float groundTone=smoothstep(-.014,.082,color.g-color.b+.084*color.r);
         float cover=clamp(.37+groundTone*.5+.39*max(0.,bank)+length(tilt),.0,1.);
         float visible=.83*distanceFade*cover*(1.-.96*oblique)*(1.-smoothstep(.15,1.33,penumbra));
-        float dryLight=smoothstep(.09,.88,gap+.15*front-.19*basin);
-        vec3 diffuseSky=vec3(.71,.842,.988);
-        vec3 openSun=vec3(1.21,1.154,1.051)+late*vec3(.131,.012,-.141);
-        vec3 lightPool=mix(diffuseSky,openSun,dryLight);
-        // Cool shade retains the camera's local contrast. Roll off
-        // sunlit limestone and snow as the last channel approaches white.
-        vec3 bounded=lightPool-1.;
-        bounded-=max(bounded,vec3(.0))*smoothstep(.46,.84,peak);
-        result*=1.+bounded*visible;
-
+        // Mix broad and fine cloud samples before applying them. The
+        // rock face and its foreground trees now agree on shadow colour.
+        float clearSky=mix(opening,gap,visible);
+        float incidence=clamp(.59+.51*front-.73*back+.12*crest,.0,1.);
+        float beam=clearSky*skyAccess*incidence;
+        float horizon=clamp(1.-.44*basin+.08*crest,.44,1.);
+        vec3 vault=mix(vec3(.56,.66,.79),vec3(.68,.76,.84),gentle)*horizon;
+        vec3 sun=mix(vec3(1.60,1.46,1.18),vec3(2.14,1.54,.89),late);
+        // Warm reflected light from the opposite wall softens a shaded
+        // valley. Avoid colouring the open water or the sky.
+        float wall=smoothstep(.06,.47,length(tilt));
+        vec3 indirect=vec3(.23,.165,.092)*wall*(1.-beam)*(.54+.46*late);
+        vec3 flux=vault+indirect+sun*(1.54*beam);
+        // The source already has a display transfer. Apply relative
+        // irradiance in linear light, with a shoulder for sunlit snow.
+        vec3 gain=sqrt(max(flux,vec3(.22)));
+        gain-=max(gain-1.,vec3(0.))*smoothstep(.46,.96,peak);
+        result=color*gain;
         `}
         vec3 extra=max(vec3(0.),result-.73);
         return mix(color,result-extra*extra/(extra+.34),influence*mid);
@@ -632,7 +637,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float support=smoothstep(.01,.22,luma)*(1.-smoothstep(.63,.98,luma));
         vec3 sunbeam=mix(vec3(1.13,1.095,1.02),vec3(1.24,1.105,.925),lowSun);
         vec3 cloud=mix(vec3(.76,.84,.97),sunbeam,sunlit);
-        vec3 surface=rgb*mix(vec3(1.),cloud,zone*below*support*${air.night?'.18':'1.'});
+        vec3 surface=rgb*mix(vec3(1.),cloud,zone*below*support*${air.night?'.18':ridges?'.22':'1.'});
         // A torn lower edge leaves smaller openings between the towers.
         // Follow the same wind and solar projection as the broad shadow.
         // The footprint of the solar disc softens the boundary on the ground.
@@ -663,7 +668,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float hot=max(surface.r,max(surface.g,surface.b));
           vec3 lightGain=illumination-1.;
           lightGain-=max(lightGain,vec3(0.))*smoothstep(.59,.96,hot);
-          surface*=1.+lightGain*(energy*window);
+          surface*=1.+lightGain*(energy*window)*${ridges&&!air.night?'.41':'1.'};
         }
         // Shade and light across successive forested slopes separate by
         // path length. Keep the distant photograph's own atmosphere.
@@ -754,7 +759,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float y=dot(color,filmY);
         float textureDetail=clamp((centreLight-mean)/(.106+mean),-.54,.48);
         float dark=1.-smoothstep(.15,.54,mean);
-        float gain=.90+.57*dark+.36*textureDetail;
+        float gain=${world.region==='acadia'?'.90+.57*dark+.36*textureDetail':'.94+.43*dark+.19*textureDetail'};
         float high=max(color.r,max(color.g,color.b));
         float rolloff=1.-smoothstep(.49,.96,high);
         float daylight=smoothstep(.02,.15,y);
@@ -762,6 +767,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 result=color*gain;
         vec3 skylight=vec3(.933,1.003,1.094);
         result*=mix(vec3(1.),skylight,daylight*dark*rolloff);
+        ${world.region==='acadia'?'':`
+        // Diffuse skylight fills dark facets and reduces the saturation of
+        // narrow colour peaks from the survey and canopy photographs.
+        float spread=high-min(color.r,min(color.g,color.b));
+        float diffuse=.04+.24*smoothstep(.105,.43,spread);
+        result=mix(result,vec3(dot(result,filmY)),diffuse*daylight);
+        `}
         // Scattered light already opens up the most distant mountain ranges.
         strength*=1.-.58*smoothstep(440.,3700.,eye);
         ${world.region==='acadia'?`
@@ -912,7 +924,16 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float fine=smoothstep(9.,22.,eye)*(1.-smoothstep(240.,640.,eye));
         vec3 relit=mix(transfer,daylightGain,fine*.72*ambient);
         relit*=1.-fine*beam*vec3(.23,.14,.05);
-        transfer=relit;`:''}
+        transfer=mix(vec3(1.),relit,.74);`:`
+        // Moonward granite faces catch blue skylight. Use resolved
+        // silhouettes for cast shadows and leave the warm lamps alone.
+        float facingMoon=smoothstep(-.04,.66,facing);
+        float blocked=beamCover(p,sz,ray,eye,facing);
+        float coolRock=(1.-amber)*(1.-smoothstep(.047,.135,pixel.b-pixel.g));
+        float exposureMoon=facingMoon*(1.-blocked)*access;
+        vec3 moonBounce=vec3(.56,.68,.81)*(.68+.49*openSky);
+        moonBounce+=vec3(.86,1.04,1.16)*exposureMoon+returned*vec3(1.2,1.53,1.64);
+        transfer=mix(transfer,moonBounce,coolRock*smoothstep(4.,14.,eye)*.82);` }
         vec3 target=rgb*transfer;
         vec3 over=max(vec3(0.),target-.72);
         target-=over*over/(over+.38);
