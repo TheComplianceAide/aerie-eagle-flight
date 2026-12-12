@@ -562,3 +562,36 @@ test('hardwood forks meet their own trunk and lateral twigs in both seasons',()=
     summer.dispose();autumn.dispose();
   }
 });
+
+test('fallback crowns hand off at the outer range only and keep unmatched trees',()=>{
+  for(const touch of [true,false]){
+    const scene=new T.Scene(),material=new T.ShaderMaterial();
+    Object.assign(material.userData,{surveyedFallback:true,canopyRoot:'root',landscapeCrownRoot:'root.xyz'});
+    const geometry=new T.InstancedBufferGeometry();
+    const roots=[[11,101,24,16],[15,102,25,4],[29,103,29,9],[30,103,29,9]];
+    geometry.setAttribute('root',new T.InstancedBufferAttribute(new Float32Array(roots.flat()),4));
+    scene.add(new T.Mesh(geometry,material));
+    const trees=roots.slice(0,3).map(([x,y,z,height],i)=>({x,y,z,height,width:i===2?1:6,conifer:true}));
+    const cell=(x,z)=>Math.floor(x/50)+':'+Math.floor(z/50);
+    const treeGrid={cells:new Map([['0:0',trees]]),size:50,cell};
+    const world={region:'yellowstone',treeGrid,height:()=>100};
+    const params={landscapeSun:{value:new T.Vector3(1,.5,0).normalize()},landscapeStation:{value:new T.Vector3()}};
+    const forest=makeLandscapeCanopy(T,scene,world,params,'',touch,[null,null],null);
+    assert.deepEqual(Array.from(geometry.attributes.pairedCrown.array),[1,0,0,0]);
+    assert.equal(material.userData.pairedCrownReach,forest.reach);
+    for(const x of [12,5000,12]){
+      forest.update({position:new T.Vector3(x,120,24)});
+      const mesh=scene.getObjectByName('Photographed forest crowns');
+      if(x===5000){assert.equal(mesh,undefined);continue;}
+      assert.equal(mesh.geometry.instanceCount,1);
+      const {treeRoot,crownSize}=mesh.geometry.attributes;
+      assert.equal(treeRoot.getX(0),11);
+      assert.equal(treeRoot.getY(0),101);
+      assert.equal(crownSize.getX(0),16);
+      // The native paired mode shrinks the inner scan. A fallback
+      // instead remains fully sectioned up to the close tree mask.
+      assert.ok(crownSize.getW(0)<.999);
+    }
+    forest.dispose();material.dispose();geometry.dispose();
+  }
+});

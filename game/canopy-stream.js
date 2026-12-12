@@ -578,24 +578,33 @@
         // A twig looks toward the sky above it, but a branch carries
         // whole clusters. Vary their exposure within the crown using the
         // undisturbed tree coordinates so the pattern travels with the tree.
-        vec3 shootPoint=canopyLocal*vec3(8.3,10.7,8.3)+lighting.z*vec3(2.1,3.7,.7);
-        vec3 fold=sin(shootPoint*3.12+sin(1.9*shootPoint.zxy));
-        float budLight=clamp(.46+.24*fold.y+.19*fold.z+.21*dot(fold,sunVector),0.,1.);
-        float fringe=smoothstep(.32,.96,.56*shell+.26*height+.35*budLight);
-        float branchSun=smoothstep(-.41,.86,dot(radial+.49*fold,sunVector))*(.13+.87*directSun);
-        float backGlow=max(0.,-dot(toEye,sunVector));
-        vec3 skyLobe=vec3(.40,.58,.78)*(.41+.79*skyView)*(.48+.65*budLight);
-        vec3 litLobe=vec3(1.38,1.14,.72)*branchSun*(.44+1.19*fringe);
-        vec3 bladeTint=mix(vec3(.56,.78,.67),vec3(.95,1.11,.56),fringe);
-        if(leafSeason==1.&&broad>.5){
-          float blush=smoothstep(.25,.76,.55*lighting.z+.4*budLight+.18*shell);
-          bladeTint=mix(vec3(1.31,.318,.111),vec3(1.24,.936,.285),blush);
-        }
-        float canopyLuma=dot(c,vec3(.25,.61,.14));
-        vec3 bladeBase=mix(c,canopyLuma*bladeTint,.63);
-        vec3 leafGlow=bladeBase*(skyLobe+litLobe)+bladeTint*fringe*backGlow*backGlow*.13*directSun;
-        leafGlow/=1.+1.18*max(0.,dot(leafGlow,vec3(.25,.61,.14))-.43);
-        crown=mix(crown,leafGlow,.74*(1.-smoothstep(85.,216.,dist)));
+        // A shoot shares the light of its branch, even when the camera
+        // turns past a single bright leaf. Filter the whorl with distance.
+        float ring=canopyLocal.y*32.+4.*length(canopyLocal.xz)+lighting.z*23.;
+        float side=dot(canopyLocal.xz,vec2(.81,-.59));
+        float tier=.5+.5*cos(ring+1.49*sin(11.*side+1.7*lighting.z));
+        float leafGap=mix(tier,.5,smoothstep(37.,115.,dist));
+        float ambient=clamp(.13+.48*height+.40*shell+.17*n.y,.0,1.);
+        float cheek=smoothstep(-.36,.65,dot(radial,sunVector)+.26*(leafGap-.5));
+        float exposed=directSun*cheek*smoothstep(.12,.61,height+.15*shell);
+        float blades=clamp(.32+.40*leafGap+.54*lighting.z,.0,1.);
+        vec3 spruce=mix(vec3(.42,.61,.53),vec3(.84,.97,.56),blades);
+        vec3 aspen=mix(vec3(.58,.78,.29),vec3(1.06,1.14,.35),blades);
+        if(leafSeason==1.)aspen=mix(vec3(1.18,.18,.043),vec3(1.22,.85,.14),blades);
+        vec3 leafHue=mix(spruce,aspen,broad);
+        float leafValue=dot(c,vec3(.23,.61,.16));
+        vec3 leafBase=mix(c,leafValue*leafHue,.72);
+        vec3 skylight=vec3(.33,.52,.68)*(.27+.89*ambient);
+        vec3 shaft=vec3(1.47,1.25,.83)*exposed*(.39+.93*shell);
+        vec3 tissue=leafBase*(skylight+shaft)*(.57+.79*leafGap);
+        float backlight=pow(max(0.,-dot(toEye,sunVector)),4.)*directSun;
+        tissue+=leafHue*backlight*.095*ambient*shell;
+        tissue+=vec3(.014,.021,.032)*ambient;
+        // Compress the whole shoot in linear light so a sunlit
+        // needle retains its pigment rather than clipping to yellow.
+        float energy=dot(tissue,vec3(.24,.61,.15));
+        tissue/=1.+2.63*max(.0,energy-.149);
+        crown=mix(crown,tissue,.79*(1.-smoothstep(85.,216.,dist)));
       }
       #ifdef STARLIT_CANOPY
       crown=mix(crown,vec3(dot(crown,vec3(.22,.67,.11))),.48)*vec3(.36,.44,.55);

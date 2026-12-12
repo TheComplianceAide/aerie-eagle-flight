@@ -14,7 +14,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   function eligible(t){return Number.isFinite(t.y)&&t.height>=5&&t.width>=2;}
   // Match each original card to its surveyed tree so both use one fade range.
   if(grid?.cell)scene.traverse(mesh=>{
-    if(mesh.name!=='Hardwood canopy'&&mesh.name!=='Surveyed spruce stand')return;
+    const fallback=mesh.material?.userData?.surveyedFallback;
+    if(!fallback&&mesh.name!=='Hardwood canopy'&&mesh.name!=='Surveyed spruce stand')return;
     const geo=mesh.geometry,root=geo?.attributes.root||geo?.attributes.rootPosition;
     const mat=mesh.material;
     if(!root||!mat?.isShaderMaterial||!mat.userData.canopyRoot)return;
@@ -23,7 +24,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       const x=root.getX(i),z=root.getZ(i);
       const originals=grid.cells.get(grid.cell(x,z));
       const original=originals?.find(t=>eligible(t)&&Math.abs(t.x-x)<.03&&Math.abs(t.z-z)<.03);
-      if(original){paired[i]=1;pairedRoots.add(original);}
+      // A fallback carries no close geometry. Let the photographed
+      // sections keep the whole inner range for these stems.
+      if(original){paired[i]=1;if(!fallback)pairedRoots.add(original);}
     }
     geo.setAttribute('pairedCrown',new T.InstancedBufferAttribute(paired,1));
     if(geo.attributes.promoted)geo.attributes.promoted.woodlandPairs=paired;

@@ -173,6 +173,17 @@ window.aerieWoodland=(()=>{
           vec2 lean=vec2(fract(phase*27.83),fract(phase*61.17))-.5;
           vec3 habit=crownHabit(treeRoot.xz);
           vec2 shape=grownBranch(position.xz,.5+.5*position.y,habit,needle);
+          // Open-grown spruce retain their low, long fans. In closed
+          // stands lower branches die back in the shade of neighbours.
+          // The stem and measured leader height remain fixed.
+          float room=1.-smoothstep(.17,.86,standExposure.y);
+          float depthBand=smoothstep(-.90,-.38,position.y)*(1.-smoothstep(.17,.85,position.y));
+          float ring=sin(5.21*position.y+phase*13.1+2.30*dot(position.xz,habit.zy-.5));
+          float flare=.14+.28*habit.z+.23*room+.17*ring;
+          // Keep the inner portion of the scan close to the branch
+          // geometry, before the transition to fully sectioned trees.
+          flare*=smoothstep(23.,85.,range);
+          shape*=1.+depthBand*mix(.33*flare,flare,needle);
           vec2 foot=spin*(shape+lean*.15*(position.y+1.))*r;
           // Shorten one side of the upper crown around its own stem.
           // Apply the same transform to all eighteen sections. Keep the tip
@@ -766,27 +777,31 @@ window.aerieWoodland=(()=>{
             // A sunlit spray transmits light through its fine margins, while
             // the deep foliage below intercepts the beam. Use the measured
             // skyline and the same local shading axes as the close branches.
-            float deep=smoothstep(.06,.72,reach);
-            float plane=mix(.5,pocket,fineBranch);
-            float crownFace=clamp(.16+.41*sunnySide+.31*caught+.24*plane,0.,1.);
-            float sunPass=skyAccess*sunAccess*openSun*crownFace;
-            float rim=smoothstep(.32,.91,.46*height+.45*deep+.25*plane);
-            float daylight=clamp(.20+.47*height+.29*skyAccess+.19*plane,0.,1.);
-            float stemShade=.43+.47*daylight+.16*deep;
-            vec3 fir=mix(vec3(.34,.62,.58),vec3(.78,1.02,.57),.66*group+.34*rim);
-            vec3 hardwood=mix(vec3(.49,.77,.49),vec3(.99,1.08,.51),.53*group+.47*rim);
+            float deep=smoothstep(.07,.72,reach);
+            float planeLight=mix(.5,pocket,fineBranch);
+            float surfaceAge=smoothstep(.14,.87,.64*group+.36*seed.y);
+            float projection=dot(specimenPoint.xz,sunInCrown.xz);
+            float stepLight=smoothstep(-.38,.34,projection+.23*height+.17*(pocket-.5));
+            float ridge=smoothstep(.13,.91,.63*height+.31*deep+.22*planeLight);
+            float catchSun=skyAccess*sunAccess*openSun*stepLight;
+            float crownTop=smoothstep(.06,.84,.56*height+.28*skyAccess+.24*deep);
+            vec3 fir=mix(vec3(.28,.56,.48),vec3(.85,1.03,.47),surfaceAge);
+            vec3 hardwood=mix(vec3(.49,.78,.34),vec3(1.13,1.09,.42),surfaceAge);
             ${world.region==='dixville'?`
-            vec3 maple=mix(vec3(.83,.27,.088),vec3(1.21,.81,.19),smoothstep(.23,.81,seed.z+.23*rim));
+            vec3 maple=mix(vec3(.86,.19,.046),vec3(1.27,.81,.16),smoothstep(.23,.81,seed.z+.23*ridge));
             hardwood=mix(maple,vec3(.62,.75,.27),smoothstep(.81,.97,seed.y));`:''}
-            vec3 bladeColour=mix(hardwood,fir,needle);
-            float energy=dot(color,vec3(.24,.61,.15));
-            float reflected=energy/(1.+3.1*energy);
-            float shade=mix(.19,.81,daylight)*(.49+.51*rim);
-            vec3 sky=landscapeSky*vec3(.036,.056,.068)*shade;
-            vec3 sun=beam*bladeColour*sunPass*(.016+.064*rim)*(.42+.58*transmission);
-            vec3 grove=reflected*bladeColour*stemShade*(.25+.97*sunPass+.22*plane)+sky+sun;
-            float canopyMix=smoothstep(23.,79.,range)*(1.-smoothstep(850.,1860.,range));
-            color=mix(color,grove,.86*canopyMix);
+            vec3 foliageHue=mix(hardwood,fir,needle);
+            float value=dot(color,vec3(.24,.61,.15));
+            float detail=clamp((.016+value)/(.042+dot(groveField,vec3(.24,.61,.15))),.35,1.95);
+            float gap=mix(1.,.54+.83*planeLight,fineBranch);
+            vec3 skylight=landscapeSky*vec3(.046,.071,.090)*(.22+.78*crownTop);
+            vec3 sunward=beam*catchSun*(.031+.169*ridge)*(.27+.73*transmission);
+            vec3 leaf=foliageHue*(skylight+sunward)*gap*(.45+.73*detail);
+            leaf+=landscapeSky*vec3(.004,.010,.014)*(.43+.57*skyAccess);
+            float captured=dot(leaf,vec3(.24,.61,.15));
+            leaf/=1.+1.8*max(0.,captured-.17);
+            float canopyMix=smoothstep(18.,74.,range)*(1.-smoothstep(850.,1860.,range));
+            color=mix(color,leaf,.81*canopyMix);
           }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}

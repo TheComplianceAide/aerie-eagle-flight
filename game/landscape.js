@@ -756,7 +756,7 @@
     const vary=(matchStand?window.aerieWoodland.groveGLSL+'varying vec3 groveField;\n':'')+(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';
     const vertex=`
       {vec3 treeBase=${root};vec3 view=cameraPosition-treeBase;
-      ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},1.);
+      ${reach?`woodlandReplacement=pairedCrown*woodlandWeight(treeBase,${reach.toFixed(1)},${mat.userData.surveyedFallback?'0.':'1.'});
       if(woodlandReplacement>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}`:''}
       vec2 geo=landscapeUV(treeBase.xz);
       vec4 survey=landscapeSurvey(geo);

@@ -494,7 +494,7 @@
       if (!treeGrid.cells.has(key)) treeGrid.cells.set(key,[]);
       treeGrid.cells.get(key).push(tree);
     }
-    // Project the measured stands with multiple silhouttes and retain translucent
+    // Project the measured stands with multiple silhouettes and retain translucent
     // edges as they hand off to the shared close-up 3D tree renderer.
     const image = new T.TextureLoader().load('regional-crowns.webp');
     image.colorSpace = T.SRGBColorSpace;
@@ -538,13 +538,14 @@
         varying vec2 canopyUV; varying float angle,variant,distanceFromEye,projected;
         vec4 crown(float side){return texture2D(photo,vec2((side+.006+.988*canopyUV.x)*.25,(7.-variant+.006+.988*canopyUV.y)*.125));}
         void main(){
-          float nearby=smoothstep(37.,74.,distanceFromEye);
+          // The close tree mask tracks each stem. Keep a substitute
+          // until that stem actually has a model, including sparse groves.
           float distant=1.-smoothstep(2900.,4100.,distanceFromEye);
           vec4 a=mix(crown(0.),crown(1.),.5-.5*angle);
           vec4 b=crown(2.);
           vec4 crownColor=mix(a,b,smoothstep(.28,.81,projected));
-          float stipple=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-          if(crownColor.a<(.34+.50*(1.-nearby*distant)*stipple)||stipple>nearby*distant)discard;
+          float inside=1.-max(abs(2.*canopyUV.x-1.),abs(2.*canopyUV.y-1.));
+          if(crownColor.a<.31||inside*.61+crownColor.a*.39<1.-distant)discard;
           vec3 palette=mix(vec3(.94,1.04,.71),vec3(.75,.88,.69),step(2.5,variant));
           vec3 treeColor=crownColor.rgb*palette*(1.02+.27*angle*sun.y);
           gl_FragColor=vec4(mix(treeColor,haze,1.-exp(-distanceFromEye*.000069)),1.);
@@ -552,6 +553,8 @@
         }`
     });
     material.userData.landscapeCrownRoot='root.xyz';
+    material.userData.canopyRoot='root';
+    material.userData.surveyedFallback=true;
     for (const values of batches.values()) {
       const g = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(1,1);
       g.setAttribute('position',plane.attributes.position);g.setAttribute('uv',plane.attributes.uv);g.setIndex(plane.index);
