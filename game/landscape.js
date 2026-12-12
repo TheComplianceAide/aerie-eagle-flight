@@ -634,20 +634,27 @@
       #ifdef BERTE_HEATH
         scrub*=smoothstep(78.,150.,length(p.xz-vec2(-28.,1752.)));
       #endif
+      // Short scrub stays on the floor. Above it, resolve the
+      // shoulders of taller trees farther up the opposite slope.
+      float upperStand=smoothstep(2.,12.,heightMetres)*smoothstep(.07,.60,treeField.g);
       float bedWeight=coverage*protection*scrub*smoothstep(.46,.79,n.y)*
-                      (1.-shore)*(1.-smoothstep(420.,1310.,d));
+                      (1.-shore)*(1.-smoothstep(420.+1200.*upperStand,1310.+2700.*upperStand,d));
       if(distantCrownRect.z>0.&&bedWeight>.003){
         float plot=colony(p.xz/22.);
         float dampPatch=colony(p.xz/61.+.74);
         vec2 patchUV=(p.xz+vec2(plot,dampPatch)*9.)/92.;
         mat2 tilt=mat2(.8,-.6,.6,.8);
-        vec3 tall=canopyTexture(patchUV);
+        // Offset the upper layer along the viewing ray. Limit
+        // parallax at grazing angles and keep the lower layer fixed.
+        float rise=clamp(heightMetres,0.,26.)*upperStand*smoothstep(56.,250.,d);
+        vec2 leaderUV=patchUV-ray.xz*(.0049*rise/max(.60,-ray.y));
+        vec3 tall=canopyTexture(leaderUV);
         vec3 bush=canopyTexture(tilt*patchUV*1.79+.38);
         vec2 incline=(tall.xy-.5)*2.35+(bush.xy-.5)*tilt*1.54;
         vec3 normalLeaf=normalize(n+vec3(incline.x,.14,incline.y));
         float elevation=.65*tall.z+.35*bush.z;
         float skyGap=smoothstep(.32,.70,elevation);
-        float shadowHeight=canopyTexture(patchUV+.023*sun.xz).z;
+        float shadowHeight=canopyTexture(leaderUV+.023*sun.xz).z;
         float litEdge=smoothstep(-.04,.27,elevation-shadowHeight+.19*sun.y);
         float sunlight=max(dot(normalLeaf,sun),0.)*exposed*litEdge;
         float colonyAge=smoothstep(.25,.82,plot*.71+.29*dampPatch);
@@ -657,6 +664,13 @@
           float heath=smoothstep(.28,.64,dampPatch+.36*(bush.z-.52));
           mulch=mix(mulch,vec3(.22,.209,.113),heath*.80);
         #endif
+        // Deep cool foliage between crowns, lighter gaps towards
+        // exposed shoots. Preserve the local shadows of individual trees.
+        vec3 foliage=mix(vec3(.018,.041,.024),vec3(.169,.189,.053),colonyAge);
+        #ifdef AUTUMN_CANOPY
+          foliage=mix(vec3(.085,.025,.009),vec3(.242,.106,.022),colonyAge);
+        #endif
+        mulch=mix(mulch,foliage,upperStand*.86);
         vec3 lightLeaf=landscapeSky*(.44+1.27*skyGap)+landscapeBeam*sunlight;
         // The fine grain follows the same material scan as clearings.
         // Fade the small relief before it can flash across a pixel.
@@ -670,7 +684,12 @@
         }
         vec3 lower=mix(mulch*lightLeaf,standGroundLight(mulch*lightLeaf,p),.72);
         float contour=clamp(.32+1.23*skyGap+.52*litEdge+.61*dot(normalLeaf-n,sun),.16,2.39);
-        ground=mix(ground,(ground*.37+lower*.77*groundGrain)*contour,bedWeight*.96);
+        float opening=smoothstep(.29,.72,tall.z+.12*(bush.z-.5));
+        float sunEdge=litEdge*exposed*max(0.,dot(normalLeaf,sun));
+        vec3 gapShade=mix(vec3(.32,.46,.56),vec3(1.31,1.18,.87),opening);
+        vec3 foliageLight=gapShade*(1.+sunEdge*.87);
+        vec3 boughs=(ground*.37+lower*.77*groundGrain)*contour;
+        ground=mix(ground,boughs*mix(vec3(1.),foliageLight,upperStand),bedWeight*.96);
       }
       // Low-angle shelves and scree fans need a plan projection. Projecting
       // the wall texture onto a gentle slope stretches joints into bands.
@@ -941,7 +960,7 @@
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
       const floorLight=region==='labrador'?'#define BERTE_HEATH\n':'';
-      const geology=cliffLight+floorLight+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
       mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }

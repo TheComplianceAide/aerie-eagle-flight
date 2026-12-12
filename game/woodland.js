@@ -34,6 +34,13 @@ window.aerieWoodland=(()=>{
       radius*=mix(1.,mix(.48,.88,habit.z),spire*conifer);
       vec2 ecc=vec2(habit.z,habit.x)-.5;
       vec2 bend=(ecc*(.42*t+.26*tip)+(.5-habit.yz)*.19*shoulder)*mix(.74,1.,conifer);
+      // A crown grows farther into the light on one side. Stagger
+      // the two levels without moving the stem or changing survey height.
+      vec2 axis=habit.yz-.5;
+      float reach=clamp(dot(branch,axis),-.5,.5);
+      float shelf=smoothstep(.06,.27,t)*(1.-smoothstep(.74,.96,t));
+      float growth=mix(.14,.38,conifer)*(.6+.8*habit.y);
+      radius*=1.+shelf*(growth+reach*(.65-1.12*shoulder));
       return branch*radius*(1.+.36*ecc)+bend;
     }
   `;
@@ -819,6 +826,27 @@ window.aerieWoodland=(()=>{
             // of the foliage, including the interior below the leader.
             leaf+=groveField*vec3(.14,.18,.16)*(.87-.59*skyFraction);
             leaf+=landscapeSky*vec3(.0047,.0065,.0079)*(.30+.70*skyAccess);
+            // A tuft has a warm sunlit end and a skirt lit mainly by
+            // the sky. Reuse the measured light path of its specimen and
+            // the sloping branches on this side of the crown.
+            float topNeedle=smoothstep(.13,.95,height+.26*(pocket-.50)*fineBranch);
+            float sunWindow=smoothstep(-.29,.36,projection+.21*(planeLight-.5)+.25*height);
+            float litSide=sunWindow*openSun*sunAccess;
+            float leafAngle=smoothstep(-.45,.95,dot(pad,sunInCrown));
+            float throughLeaf=transmission*(.28+.72*leafAngle)*litSide;
+            float liveTip=smoothstep(.29,.80,.38*seed.y+.31*surfaceAge+.31*topNeedle);
+            vec3 young=mix(vec3(.68,.79,.72),vec3(1.24,1.14,.70),liveTip);
+            vec3 cap=landscapeSky*vec3(.048,.052,.057)*vault*(.36+.64*topNeedle);
+            vec3 sunward=beam*throughLeaf*(.09+.18*topNeedle);
+            vec3 shoots=tissue*young*(cap+sunward)*(.35+1.12*planeLight);
+            shoots+=groveField*vec3(.074,.131,.126)*(.26+.74*skyFraction);
+            float backlight=smoothstep(.18,.91,skyAccess*skyFraction);
+            shoots+=beam*tissue*vec3(.094,.098,.037)*litSide*backlight*topNeedle;
+            // A spray open to the sky receives reflected light even
+            // when the neighbouring tree blocks its direct sunlight.
+            float fanSky=skyFraction*(.37+.63*planeLight);
+            vec3 diffuseFan=tissue*landscapeSky*vec3(.084,.092,.071)*fanSky;
+            leaf=mix(leaf,shoots+diffuseFan,.70);
             float captured=dot(leaf,vec3(.24,.61,.15));
             leaf/=1.+2.3*max(0.,captured-.13);
             float canopyMix=smoothstep(18.,74.,range)*(1.-smoothstep(850.,1860.,range));
