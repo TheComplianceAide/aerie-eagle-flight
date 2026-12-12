@@ -53,3 +53,47 @@ for(let i=0;i<b.readUInt32LE(36);i++){
 }
 assert.ok(faces>10000);
 console.log('Surveyed summit, lake bed, parent cut, vegetation, trail cribbing, historic roof and floating dock passed');
+
+// The lake, shore apron and contact queries use the same refined outline.
+// Check the actual stitched contour in addition to the source raster.
+for(const file of ['atlas-crater-survey.js','atlas-worlds.js'])
+  vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
+const source=window.ATLAS_SURVEYS.crater.shore;
+const original=JSON.stringify(source);
+const outline=window.craterRimShore(source);
+assert.equal(JSON.stringify(source),original);
+const path2d=outline.map(([x,z])=>new T.Vector2(x,-z));
+const triangles=T.ShapeUtils.triangulateShape(path2d.slice(),[]);
+const area=Math.abs(T.ShapeUtils.area(path2d));
+const covered=triangles.reduce((sum,t)=>sum+Math.abs(T.ShapeUtils.area(t.map(i=>path2d[i]))),0);
+assert.ok(Math.abs(covered-area)<.001,'Water triangles must cover the lake exactly once');
+const measured=survey.cleetwood.shore;
+const start=outline.findIndex(([x])=>x===measured.at(-1)[0]);
+assert.ok(start>=0);
+const isWater=window.makeAtlasWorld.indexLakeOutline(outline);
+for(let i=0;i<measured.length;i++){
+  const [x,z]=measured[measured.length-i-1];
+  assert.equal(outline[start+i][0],x);
+  if(Math.min(x-measured[0][0],measured.at(-1)[0]-x)>19)assert.equal(outline[start+i][1],z);
+}
+let maxShift=0;
+for(let i=0;i<outline.length;i++){
+  const [x,z]=outline[i],b=outline[(i+1)%outline.length];
+  const dx=b[0]-x,dz=b[1]-z,len=Math.hypot(dx,dz);
+  if(len>.1){
+    const u=x+.5*dx,v=z+.5*dz;
+    assert.notEqual(isWater(u-.01*dz/len,v+.01*dx/len),isWater(u+.01*dz/len,v-.01*dx/len),
+                    'Contact index must switch sides at edge '+i);
+  }
+  if(i>=start&&i<start+measured.length)continue;
+  let nearest=Infinity;
+  for(let j=0;j<source.length;j++){
+    const [ax,az]=source[j],[bx,bz]=source[(j+1)%source.length];
+    const u=bx-ax,v=bz-az;
+    const t=Math.min(1,Math.max(0,((x-ax)*u+(z-az)*v)/(u*u+v*v||1)));
+    nearest=Math.min(nearest,(x-ax-t*u)**2+(z-az-t*v)**2);
+  }
+  maxShift=Math.max(maxShift,Math.sqrt(nearest));
+}
+assert.ok(maxShift<9.85,'Keep shoreline interpolation inside half a raster cell');
+console.log(outline.length,'points, bank classification, Cleetwood splice and exact lake coverage passed. Maximum offset',maxShift.toFixed(2),'m');

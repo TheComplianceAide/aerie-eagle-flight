@@ -442,6 +442,19 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     // Separate the low sun at the west rim from the wet, blue lee.
     vec3 leeTint=mix(vec3(.61,.75,1.08),vec3(1.33,1.02,.68),lee*(1.-squallShade));
     gl_FragColor.rgb*=mix(vec3(1.),leeTint,stoneReach);
+    // The high wall has scree down to the wave line. Preserve relief
+    // even where the near-vertical bank stretches the overhead photo.
+    float toe=1.-smoothstep(20.,178.,wp.y-shoreLevel);
+    float bankSlope=smoothstep(.02,.25,1.-normal.y);
+    float wallBelt=toe*rimDistance*(1.-.88*veg)*smoothstep(0.,6.,wp.y-shoreLevel);
+    vec2 bankPlane=vec2(dot(wp.xz,vec2(.56,.828)),wp.y+.19*wp.z);
+    vec3 gritFace=texture2D(rockScan,bankPlane/vec2(95.,72.)+.09*warp).rgb;
+    vec3 gritTop=texture2D(rockScan,wp.xz/vec2(67.,78.)-.068*warp.yx).rgb;
+    float roughStone=smoothstep(.17,.46,lum(mix(gritTop,gritFace,bankSlope)));
+    vec3 lavaToe=mix(vec3(.022,.026,.035),vec3(.32,.223,.141),roughStone);
+    lavaToe*=.47+.52*lee+.28*sunFace+.23*flank;
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,lavaToe,wallBelt*(.29+.28*bankSlope));
+    gl_FragColor.rgb*=1.+wallBelt*(.85*(roughStone-.48)+.24*crackShade);
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){
@@ -453,149 +466,71 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float weatherCover=craterShade(worldPosition.xyz);
       float gap=apertures(clearSlot(worldPosition.xyz));
       float wet=dropCover(worldPosition.xyz);
-      float grazing=pow(max(dot(reflect(-calderaSun,n),v),0.),19.);
-      // Average glints when several capillary facets share a screen pixel.
-      float a=710.*n.x+174.*n.z,b=315.*n.z;
-      float facets=clamp(.57+.34*sin(a)*(1.-smoothstep(.65,3.,fwidth(a)))+
-                             .22*sin(b)*(1.-smoothstep(.65,3.,fwidth(b))),.12,1.);
-      // The moving footprint appears in reflected roof light and individual
-      // rough facets facing the remaining low sun. Rain roughens its surface.
-      radiance*=mix(vec3(1.055,1.007,.94),vec3(.430,.548,.736),weatherCover);
-      radiance+=vec3(.89,.471,.113)*(gap*(.038+.76*grazing)*(.6+.9*facets));
-      // Under the shelf cloud, the wind breaks the reflected column
-      // into exposed patches. The shallow shelf retains scattered cyan.
-      float patchLight=texture2D(normalSampler,worldPosition.xz*.00053+vec2(.0006,-.0008)*calderaTime).g;
-      float shallowRock=exp(-bank*.021)*smoothstep(.35,7.,bank);
-      radiance*=mix(vec3(1.03,.99,.93),vec3(.38,.57,.81),weatherCover*(.63+.37*patchLight));
-      // Long wind streaks split the sky reflection at the shelf edge.
-      vec2 calderaFetch=vec2(dot(worldPosition.xz,frontSide),dot(worldPosition.xz,vec2(.948683,.316228)));
-      vec2 streakUV=calderaFetch*vec2(.0046,.00083)-calderaTime*vec2(.0003,.0026);
-      float calderaLanes=texture2D(normalSampler,streakUV).g;
-      float calderaBreaks=smoothstep(.20,.78,calderaLanes*.7+patchLight*.3);
-      radiance*=mix(vec3(.61,.77,.86),vec3(1.28,1.19,1.13),calderaBreaks);
-      radiance+=vec3(.008,.183,.174)*shallowRock*(.6+patchLight);
-      radiance+=vec3(1.,.62,.32)*pow(max(dot(reflect(-calderaSun,n),v),0.),48.)*
-        (.12+.53*facets)*(.94-.86*weatherCover);
-      // A footprint of wind-driven rain spreads across the lake. Ripples
-      // reflect a wider section of the sky than the smooth deep water.
-      vec2 fetchPos=worldPosition.xz+calderaTime*frontAxis*4.;
-      vec2 breeze=vec2(dot(fetchPos,frontAxis),dot(fetchPos,frontSide));
-      vec2 bend=texture2D(normalSampler,breeze*.000081).rg-.498;
-      vec2 streak=texture2D(normalSampler,(breeze+260.*bend)*vec2(.00029,.00058)).gr-.498;
-      vec2 ripples=texture2D(normalSampler,(breeze+streak*58.)*vec2(.0052,.0014)).rg-.498;
-      float exposed=smoothstep(-.14,.13,bend.g+streak.r+.68*ripples.x+.37*ripples.y+.105*wet);
-      float reach=smoothstep(25.,170.,bank)*smoothstep(36.,300.,viewDistance);
-      float sunPath=pow(max(0.,dot(reflect(-calderaSun,n),v)),9.);
-      vec3 ambientSky=mix(vec3(.036,.128,.209),vec3(.20,.225,.266),wet);
-      vec3 roughLight=ambientSky+vec3(1.21,.56,.185)*sunPath*(1.-.68*weatherCover);
-      vec3 stillLake=radiance*vec3(.44,.61,.86)+vec3(.001,.012,.016);
-      vec3 spray=roughLight*(.42+.40*facets);
-      radiance=mix(radiance,mix(stillLake,spray,.65*exposed),reach);
-      radiance+=reach*vec3(.79,.33,.087)*sunPath*facets*(.12+.61*exposed);
-      radiance=mix(radiance,vec3(.108,.149,.170)*(.65+.65*facets),wet*.13);
-      // The rougher patches beneath the rain scatter the warm shelf edge.
-      // Between gusts the lee still resolves the island and the caldera rim.
-      vec2 drift=breeze*vec2(.0011,.00029)+.25*bend+.06*streak;
-      vec2 gust=texture2D(normalSampler,drift).gr-.5;
-      float comb=smoothstep(-.18,.26,1.4*gust.x+.73*gust.y+.6*ripples.x);
-      float broken=clamp(.36*wet+.39*comb+.25*exposed,0.,1.);
-      vec2 glintOffset=(.0017+.006*broken)*(gust+streak+.5*ripples);
-      vec3 calderaMirror=texture2D(mirrorSampler,clamp(mirrorUV+glintOffset,.002,.998),.38+broken).rgb;
-      vec3 cobalt=mix(vec3(.004,.022,.074),vec3(.019,.096,.175),.64*broken+.36*(1.-weatherCover));
-      float skyReturn=.14+.78*pow(1.-clamp(cosV,0.,1.),2.8);
-      vec3 calderaReturn=mix(cobalt,calderaMirror,skyReturn*(1.-.55*broken));
-      float sunset=pow(max(0.,dot(reflect(-calderaSun,n),v)),30.);
-      calderaReturn+=vec3(1.36,.655,.215)*sunset*(.025+.72*comb)*(.14+.86*facets);
-      float lakeReach=smoothstep(5.,85.,bank)*smoothstep(85.,380.,viewDistance);
-      radiance=mix(radiance,calderaReturn,lakeReach*.79);
-      // The storm drives a broad wave train across the open lake. Resolve
-      // short crests only while they span several pixels along their normal.
-      // Use the same moving front and rain mask as the sky and shoreline.
-      vec2 wavePos=vec2(dot(p,frontAxis),dot(p,frontSide));
-      float waveTravel=wavePos.x+calderaTime*4.9;
-      float crossTravel=wavePos.y+calderaTime*2.2;
-      float windPatch=clamp(.39*wet+.66*exposed+.34*comb,0.,1.);
-      float frontChop=smoothstep(4.,152.,bank)*(.30+.70*windPatch);
-      // Offset each set by the local wind field. Cross seas break up
-      // long regular rows of light as gusts sweep past Wizard Island.
-      vec2 capillary=texture2D(normalSampler,vec2(waveTravel,crossTravel)*vec2(.00137,.0019)+.29*bend).rg-.50;
-      float k1=waveTravel*.34+wavePos.y*.074+35.*bend.x+24.*streak.y+12.*capillary.x;
-      float k2=crossTravel*.43+waveTravel*.37+13.*streak.x+5.*ripples.y;
-      float longRoll=sin(k1)*(1.-smoothstep(.85,2.9,fwidth(k1)));
-      float shortRoll=cos(k2)*(1.-smoothstep(.72,2.5,fwidth(k2)));
-      vec2 roll=frontAxis*longRoll+frontSide*(.76*shortRoll+.14*longRoll);
-      vec2 skySlope=(mat3(viewMatrix)*vec3(roll.x,0.,roll.y)).xy;
-      skySlope.y+=dot(roll,v.xz)*.57;
-      vec2 facetCoord=mirrorUV+frontChop*(.021*skySlope+.054*streak+.057*ripples+.037*capillary);
-      vec3 passingCloud=texture2D(mirrorSampler,clamp(facetCoord,.002,.998),.72).rgb;
-      float toward=clamp(dot(normalize(calderaSun.xz),-v.xz),0.,1.);
-      float sparkle=smoothstep(.37,.88,.48*longRoll+.69*shortRoll+1.6*capillary.x+streak.y);
-      float grazingSky=.12+.78*pow(1.-clamp(v.y,.0,1.),3.);
-      vec3 deepWater=mix(vec3(.0006,.008,.064),vec3(.008,.102,.232),windPatch);
-      vec3 stormWater=mix(deepWater,passingCloud,grazingSky*(1.-.34*frontChop));
-      stormWater*=1.+(.13*longRoll+.18*shortRoll+.80*ripples.x+.77*capillary.y)*frontChop;
-      float pathLight=pow(toward,13.)*(.22+.78*visibleSun)*(1.-.76*weatherCover);
-      stormWater+=vec3(1.48,.69,.28)*pathLight*(.13+frontChop*(.28+.96*sparkle));
-      stormWater+=vec3(.049,.094,.125)*wet*(.28+.72*comb);
-      // Shallow sunlight on the lava apron dies off rapidly at the rim.
-      float shoalLight=exp(-waterDepth*.138)*smoothstep(1.,12.,bank);
-      vec3 lavaShelf=mix(vec3(.013,.116,.154),vec3(.015,.316,.279),calderaBreaks);
-      stormWater=mix(stormWater,lavaShelf*(.55+.68*daylight),shoalLight);
-      float resolve=smoothstep(85.,395.,viewDistance)*smoothstep(.5,20.,bank);
-      // Short crossing waves return light from the sky at the gust front.
-      // Fade the breaking crests before one pixel spans a whole wave.
-      float crestField=.43*shortRoll+.39*longRoll+capillary.x+streak.y;
-      float breaking=smoothstep(.59,1.32,crestField)*(1.-smoothstep(2.,8.,footprint));
-      stormWater+=vec3(.165,.208,.228)*breaking*frontChop*(.3+.7*wet);
-      // Open water below a gap in the shelf cloud sees a strip of
-      // warm sky. The surface wind fragments its outline at the sides.
-      vec2 slit=clearSlot(worldPosition.xyz+vec3(streak.x,0.,streak.y)*332.);
-      // The narrow secondary shaft lights airborne spray, but scatters
-      // too widely on a rough surface to form a second line across the lake.
-      float opening=1.-smoothstep(.08*slit.y,2.06*slit.y,abs(slit.x));
-      opening*=mix(.19,.88,smoothstep(.02,.87,toward))*(.38+.62*comb);
-      stormWater+=vec3(.45,.232,.081)*opening*(.27+.82*frontChop+.37*sparkle);
-      float sprayShade=.58+.72*windPatch;
-      stormWater*=mix(vec3(1.12,.92,.79),vec3(.46,.66,.95),weatherCover)*sprayShade;
-      // Wind gusts beneath the three cells roughen the lake. Preserve a
-      // broken lee on the sheltered side of the cone and shallow shelves.
+      // Compute one return from the reflected caldera. The slope offsets
+      // the reflection, while its footprint comes from the flat lake.
+      // This keeps individual trees from blurring across the entire bank.
+      vec2 bandPos=vec2(dot(p,frontAxis),dot(p,frontSide))+calderaTime*vec2(4.9,2.2);
+      vec2 bend=texture2D(normalSampler,bandPos*vec2(.00011,.000078)).rg-.498;
+      vec2 streak=texture2D(normalSampler,(bandPos+255.*bend)*vec2(.00034,.00068)).gr-.498;
+      vec2 gustUV=bandPos*vec2(.0012,.0048)+.22*streak+.27*bend;
+      vec2 windrow=textureGrad(normalSampler,gustUV,dFdx(bandPos)*vec2(.0017,.0056),
+                               dFdy(bandPos)*vec2(.0017,.0056)).rg-.498;
       vec2 impact=squallSection(worldPosition.xyz).xy;
       impact.x=mod(impact.x+6000.,18000.)-6000.;
       float footprintA=length((impact-vec2(2260.,370.))/vec2(503.,1270.));
       float footprintB=length((impact-vec2(3800.,-1420.))/vec2(334.,677.));
       float footprintC=length((impact-vec2(3230.,2350.))/vec2(481.,959.));
       float downburst=1.-smoothstep(.40,1.34,min(footprintA,min(footprintB,footprintC))
-                                    +.44*gust.x+.36*streak.y);
-      float wakes=smoothstep(.19,.78,.36*comb+.55*calderaBreaks+.56*gust.x);
-      float whitecaps=smoothstep(.68,1.,wakes)*(.26+.74*sparkle);
-      vec3 sprayReturn=mix(vec3(.007,.052,.115),vec3(.065,.158,.228),wakes);
-      sprayReturn+=whitecaps*vec3(.19,.24,.31)+vec3(.43,.19,.055)*pathLight*comb;
-      stormWater=mix(stormWater,sprayReturn,downburst*.86*smoothstep(34.,165.,bank));
-      radiance=mix(radiance,stormWater,.91*resolve);
+                                    +.44*windrow.x+.36*streak.y);
+      float squall=smoothstep(-.18,.21,bend.y+.69*streak.x+.52*windrow.y);
+      float frontChop=clamp(.28+.47*squall+.30*wet+.35*downburst,.0,1.)*smoothstep(4.,155.,bank);
+      vec2 roll=frontAxis*windrow.x+frontSide*(.46*windrow.y+.23*streak.y);
+      vec2 rollView=(mat3(viewMatrix)*vec3(roll.x,0.,roll.y)).xy;
+      rollView.y+=dot(roll,v.xz)*.64;
+      vec2 lens=(.19+.39*frontChop)*jitter+.093*frontChop*rollView;
+      vec2 room=max(vec2(.001),min(mirrorUV,1.-mirrorUV)-.003);
+      vec2 coord=mirrorUV+lens*room/(room+abs(lens));
+      float cone=1.04+2.3*frontChop+1.1*smoothstep(1.,13.,footprint);
+      vec3 skyImage=textureGrad(mirrorSampler,clamp(coord,.002,.998),
+                                cone*dFdx(mirrorUV),cone*dFdy(mirrorUV)).rgb;
+      float skim=pow(1.-clamp(.67*v.y+.33*cosV,0.,1.),3.5);
+      vec3 cobalt=mix(vec3(.001,.011,.048),vec3(.004,.061,.146),.32*squall+.57*(1.-weatherCover));
+      vec3 silver=mix(vec3(.061,.136,.211),vec3(.14,.19,.235),wet);
+      float roughSky=frontChop*(.16+.19*downburst);
+      vec3 stormLake=mix(cobalt,mix(skyImage,silver,roughSky),.113+.80*skim);
+      // A narrow path under the low sun. Occlusion shuts off direct
+      // highlights without suppressing reflection of the orange cloud.
+      vec2 beamOffset=h.xz/max(.1,h.y)-.64*n.xz-.18*roll;
+      float sigma=.052+.10*frontChop+.03*smoothstep(1.,9.,footprint);
+      float glint=exp(-.5*dot(beamOffset,beamOffset)/(sigma*sigma));
+      float clearSun=visibleSun*daylight*(1.-weatherCover);
+      stormLake+=vec3(1.51,.69,.25)*clearSun*glint*(.37+frontChop+.56*windrow.g);
+      stormLake+=vec3(.27,.107,.044)*gap*(.22+.78*skim)*(.48+.52*squall);
+      stormLake*=1.+frontChop*(.58*windrow.r+.32*streak.y);
+      float brokenCrest=smoothstep(.11,.24,windrow.x+.46*streak.y);
+      stormLake+=vec3(.13,.17,.22)*brokenCrest*(.12+.80*downburst)*frontChop*
+                 (1.-smoothstep(2.,9.,footprint));
+      // Short trains travel into the lee of the squall. Only keep
+      // resolvable wave fronts, projected in lake metres.
+      vec2 packetUV=bandPos*vec2(.0062,.0016)+.20*windrow+.21*streak;
+      vec2 crestPair=textureGrad(normalSampler,packetUV,dFdx(bandPos)*vec2(.008,.0021),
+                            dFdy(bandPos)*vec2(.008,.0021)).gr-.498;
+      float stripe=dot(bandPos,vec2(.47,.076))+17.*streak.y+8.*windrow.y+6.*crestPair.r;
+      float train=sin(stripe)*(1.-smoothstep(.57,2.54,fwidth(stripe)));
+      float cap=smoothstep(.06,.24,crestPair.y+.36*windrow.x+.046*train);
+      float roughness=(.56+.44*frontChop)*(1.-smoothstep(3.,15.,footprint));
+      stormLake*=1.+roughness*(.29*train+1.16*crestPair.x);
+      stormLake+=roughness*cap*vec3(.152,.207,.244)*(.31+.69*squall);
+      float volcanicShoal=exp(-waterDepth*.11)*smoothstep(1.,17.,bank);
+      stormLake=mix(stormLake,vec3(.008,.135,.16)*(.51+.51*clearSun),volcanicShoal);
+      float reach=smoothstep(5.,85.,bank)*smoothstep(45.,295.,viewDistance);
+      radiance=mix(radiance,stormLake,reach*.94);
+      // Refraction picks out the submerged bench of dark volcanic stone.
+      float shallows=exp(-.046*bank)*smoothstep(.2,6.,bank);
+      radiance=mix(radiance,vec3(.007,.128,.124)*(.49+.68*clearSun+.76*windrow.y),
+                   shallows*.76*smoothstep(43.,135.,viewDistance));
       radiance=craterRays(craterCurtain(radiance,-v,viewDistance),-v,viewDistance);
       `+waterLine);
-    // Break the reflection where the gusts cross the lake. The long
-    // windrows stay visible after the sky and cliff reflections are mixed.
-    water.material.fragmentShader=water.material.fragmentShader.replace('#include <colorspace_fragment>',`
-      {
-        vec2 squallFetch=vec2(waveTravel,crossTravel);
-        // Derivatives of the unwarped lake keep the mip level stable
-        // when the camera banks over the moving foam.
-        vec2 gustDx=dFdx(squallFetch),gustDy=dFdy(squallFetch);
-        vec2 gustUV=squallFetch*vec2(.0018,.0041)+.21*streak+.3*bend;
-        vec2 windrow=textureGrad(normalSampler,gustUV,gustDx*vec2(.0025,.0054),gustDy*vec2(.0025,.0054)).rg-.5;
-        vec2 squallUV=squallFetch*vec2(.0081,.0016)+.32*windrow+.25*bend+.12*streak;
-        vec2 foamCurl=textureGrad(normalSampler,squallUV,gustDx*vec2(.012,.0041),gustDy*vec2(.012,.0041)).gr-.5;
-        float eddies=smoothstep(-.095,.14,windrow.g+.61*streak.x+.77*foamCurl.x);
-        float ridges=smoothstep(.072,.218,foamCurl.y+.57*windrow.x+.17*streak.y);
-        float fetchWeight=smoothstep(55.,326.,bank)*(1.-smoothstep(1500.,4900.,viewDistance));
-        vec3 squallGlancing=mix(vec3(.007,.038,.077),vec3(.072,.161,.24),eddies);
-        squallGlancing+=vec3(.92,.448,.159)*pathLight*(.54+1.13*eddies);
-        float whiteWater=ridges*(.18+.82*eddies)*(1.-smoothstep(3.8,13.,footprint));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,squallGlancing,fetchWeight*(.24+.23*frontChop));
-        gl_FragColor.rgb+=vec3(.235,.293,.364)*fetchWeight*whiteWater;
-      }
-      #include <colorspace_fragment>`);
   }
   // Raindrops occupy a moving volume in surveyed local air. Each droplet's
   // seed controls its fall speed and exposure length. Camera translation

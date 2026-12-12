@@ -246,7 +246,23 @@ window.craterRimShore = function(loop){
     const d=Math.min(east-x,x-west),edge=x-west<east-x?lo:hi;
     const f=Math.min(1,d/19);return [x,z+(edge.z-z)*(1-f)*(1-f)];
   }).reverse();
-  return [...loop.slice(0,hi.i+1),...local,...loop.slice(lo.i+1)];
+  // The parent raster is sampled every 19.7 m. Round its blocky
+  // corners inside half a cell. Keep the full Cleetwood survey and the
+  // two splice points intact. Water, contact and bank use this same loop.
+  const edge=[];
+  for(let i=0;i<loop.length;i++){
+    if(i===hi.i){edge.push(loop[i],...local);i=lo.i;continue;}
+    const [x,z]=loop[i],a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];
+    if(i===lo.i+1){edge.push(loop[i]);continue;}
+    const da=Math.hypot(a[0]-x,a[1]-z),db=Math.hypot(b[0]-x,b[1]-z);
+    const span=Math.min(17,.46*da,.46*db);
+    if(span<2){edge.push(loop[i]);continue;}
+    for(const t of [0,.25,.5,.75,1]){
+      const l=(1-t)**2*span/da,r=t*t*span/db;
+      edge.push([x+l*(a[0]-x)+r*(b[0]-x),z+l*(a[1]-z)+r*(b[1]-z)]);
+    }
+  }
+  return edge;
 };
 
 window.applyCleetwoodWater = function(T,water,texture){

@@ -426,6 +426,19 @@ window.aerieSceneryRelief=(()=>{
         float flash=exp(-.5*dot(nearSlope,nearSlope)/varianceLake);
         vec3 alpineBeam=sunColor*flash*lakeSun*(.43+.42*depthWindPatch);
         outgoingLight=mix(outgoingLight,underIce,.83*offshore)+offshore*alpineBeam*.47;
+        ${id==='alaska'?`
+        // The pale glacial flour carried out of the calving front is
+        // submerged. It scatters through the upper water column without
+        // painting over reflections at a shallow viewing angle.
+        float siltCore=smoothstep(.04,.64,flour+.12*(drift-.5)+.065*(current-.5));
+        float underReturn=1.-smoothstep(.07,.48,reflectance);
+        vec3 siltTint=mix(vec3(.004,.059,.084),vec3(.115,.294,.29),.17*suspended+.83*siltCore);
+        float leeLight=.58+.37*lakeSun+.17*depthWindPatch;
+        vec3 lakeBed=siltTint*leeLight;
+        float lakeFresnel=clamp(.045+.86*pow(1.-clamp(eyeDirection.y,.0,1.),5.6),.0,1.);
+        vec3 siltReturn=mix(lakeBed,mountain,lakeFresnel+.041*underReturn);
+        outgoingLight=mix(outgoingLight,siltReturn,.85*offshore*smoothstep(20.,205.,distance));
+        `:''}
         float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
         outgoingLight*=1.+offshore*(faceLight-.49)*.52;
         outgoingLight+=offshore*alpineBeam*pow(faceLight,4.)*1.17;
