@@ -494,7 +494,7 @@
       uniforms:{t:clock,bed:{value:pebbles},deposit:{value:deposit},bankViews:{value:viewMap},sky:{value:w.skyTexture},sun:{value:w.sunDirection},desert:{value:0}},
       vertexShader:`attribute float grade,bankStation;attribute vec4 section;varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform mat4 reflectProjection;
         void main(){fall=grade;station=bankStation;wp=position;flow=uv;channel=section;mirrorUv=reflectProjection*vec4(wp,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform float t,desert,reflectionWeight;uniform vec3 sun,reflectCentre;uniform sampler2D sky,bed,deposit,sceneReflection,bankViews;
+      fragmentShader:`varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform mat4 reflectProjection;uniform float t,desert,reflectionWeight;uniform vec3 sun,reflectCentre;uniform sampler2D sky,bed,deposit,sceneReflection,bankViews;
         ${valley?`
         vec4 surveyedBank(float index,vec3 direction){
           vec2 base=vec2(mod(index,${valley.columns}.),floor(index/${valley.columns}.))*vec2(${valley.tile[0]}.,${valley.tile[1]}.);
@@ -507,7 +507,13 @@
         }` : ''}
         float streamNoise(vec2 p){
           vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-          vec4 h=fract(sin(dot(i,vec2(37.7,61.3))+vec4(0.,37.7,61.3,99.))*5939.43);
+          // Hash each integer corner independently. Adding a decimal phase
+          // to a large station after multiplication gives different float
+          // roundoff on either side of a cell boundary in a long channel.
+          vec4 x=i.x+vec4(0.,1.,0.,1.),y=i.y+vec4(0.,0.,1.,1.);
+          vec4 h=fract(x*.1031+y*.11369);
+          h*=h+33.33;
+          h=fract(h*(h+h)+fract(y*.13787-x*.071));
           return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
         }
         void main(){
@@ -516,6 +522,12 @@
           float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz)));
           float coarse=streamNoise(wp.xz*.11),bar=streamNoise(wp.xz*.39+vec2(4.,12.));
           float wetLine=(.026+.17*bar+.054*sin(flow.y*.83-t*1.57+3.1*coarse))*min(1.,halfWidth*.66);
+          // Submerged gravel bars break up straight mapped banks. Pin the
+          // stones to the bed and keep the advancing lip inside the survey.
+          float macro=streamNoise(wp.xz*.19+11.);
+          float pebble=streamNoise(wp.xz*2.45);
+          float stoneBank=min(1.,halfWidth*.18);
+          wetLine+=stoneBank*(.52*macro*macro+.19*pebble);
           if(fromBank<wetLine)discard;
           float mainFlow=smoothstep(.12,min(4.3,halfWidth*.83),fromBank);
           float pool=.37+.63*streamNoise(vec2(flow.y*.058,flow.x*.68));
@@ -535,6 +547,10 @@
           float wave=sin(flow.y*1.38-t*1.74+2.7*bar+1.2*flow.x);
           vec2 slope=dir*((streak-.5)*.21+wave*(.022+.064*riffle))*quiet*(1.-smoothstep(.48,2.2,px));
           slope+=lateral*((wrinkle-.5)*.15*quiet+.041*eddy)*(1.-smoothstep(.12,.79,px));
+          // Overlapping moving parcels keep riffles attached to a bend.
+          float clarity=1.-smoothstep(.25,1.65,px);
+          float rills=mix(streamNoise(parcel*vec2(.73,1.36)),streamNoise(parcel2*vec2(.73,1.36)),blend);
+          slope+=clarity*(dir*((rills-.5)*.19)+lateral*((streak-.5)*.12))*(.37+.63*mainFlow);
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),v=normalize(cameraPosition-wp),ref=reflect(-v,n);
           vec3 skyLight=texture2D(sky,vec2(.5+atan(ref.z,ref.x)*.159155,.5+asin(clamp(ref.y,-1.,1.))*.31831)).rgb;
           ${valley?`if(station>=0.){
@@ -545,7 +561,10 @@
             vec4 a=surveyedBank(first,ref),b=surveyedBank(min(first+1.,${Object.values(valley.reaches).reduce((end,[start,count])=>Math.max(end,start+count-1),0)}.),ref);
             skyLight=mix(mix(skyLight,a.rgb,a.a),mix(skyLight,b.rgb,b.a),fract(station));
           }` : ''}
-          vec2 reflectedUv=mirrorUv.xy/max(.01,mirrorUv.w)+n.xz*.017;
+          vec2 reflectedUv=mirrorUv.xy/max(.01,mirrorUv.w);
+          vec4 deflection=reflectProjection*vec4(ref-vec3(-v.x,v.y,-v.z),0.);
+          vec2 shift=(deflection.xy-reflectedUv*deflection.w)*.22;
+          reflectedUv+=shift/(1.+abs(shift)*vec2(19.,11.));
           float border=min(min(reflectedUv.x,1.-reflectedUv.x),min(reflectedUv.y,1.-reflectedUv.y));
           float nearby=1.-smoothstep(35.,95.,distance(wp.xz,reflectCentre.xz));
           skyLight=mix(skyLight,texture2D(sceneReflection,clamp(reflectedUv,.002,.998)).rgb,
@@ -562,6 +581,17 @@
           vec3 waterTone=mix(vec3(.027,.105,.080),vec3(.14,.114,.061),desert);
           if(station>=0.)waterTone=mix(vec3(.012,.039,.032),vec3(.032,.075,.053),pool*.65+.25*bar);
           vec3 body=mix(waterTone,substrate*(.81+.47*caustic),exp(-depth*mix(1.25,2.25,desert)/max(.51,-ray.y)));
+          // The boulder line stays visible under thin water. Fade the mirror
+          // through the clear, flowing centre toward the still backwaters.
+          float margin=fromBank-wetLine;
+          float flats=(1.-smoothstep(.12,3.9,margin))*stoneBank;
+          float glade=smoothstep(.0,1.8,margin);
+          float vein=streamNoise(wp.xz*.046+vec2(bar*.18,coarse*.28));
+          vec3 deep=mix(vec3(.009,.067,.052),vec3(.025,.158,.127),vein);
+          vec3 bedLight=substrate*vec3(.96,1.06,.88)*(.77+.6*pebble+.38*caustic);
+          body=mix(body,mix(deep,bedLight,exp(-1.4*depth)),.54*mainFlow);
+          body=mix(body,bedLight,flats*.82);
+          body*=.68+.32*glade;
           float cosine=max(0.,dot(v,n));
           float transmittedAngle=sqrt(.4366+.5634*cosine*cosine);
           float rs=(cosine-1.333*transmittedAngle)/(cosine+1.333*transmittedAngle);
@@ -570,7 +600,11 @@
           float filaments=(1.-smoothstep(.025,.101,abs(wrinkle-.56)))*smoothstep(.32,.70,streak);
           float aeration=smoothstep(.43,.76,coarse)*(.28*riffle+.39*lee);
           float foam=filaments*aeration*(1.-smoothstep(.22,1.1,px));
-          vec3 c=mix(body,skyLight,fr)+vec3(.83,.61,.33)*pow(max(0.,dot(n,normalize(v+sun))),140.);
+          float spark=pow(max(0.,dot(n,normalize(v+sun))),210.);
+          vec3 c=mix(body,skyLight,fr*(.69+.31*glade))+vec3(.56,.44,.26)*spark;
+          float white=smoothstep(.68,.90,wrinkle+.21*(rills-.5));
+          float tumbling=smoothstep(.43,.81,bar+.42*riffle);
+          c+=vec3(.36,.44,.40)*clarity*white*tumbling*(.26+.74*mainFlow);
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>

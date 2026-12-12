@@ -158,6 +158,13 @@ window.addReadableWindWater=function(T,scene,world){
             base=mix(base,mix(current,sky,.15+.54*glancing),.64*core);
             float reach=1.-smoothstep(.4,2.4,max(foot.x,foot.y));
             base+=vec3(.17,.206,.186)*riffle*core*reach;
+            float small=1.-smoothstep(.06,.39,max(foot.x,foot.y));
+            float vein=noise(thread*vec2(1.76,4.3)+twist*2.7);
+            float laceFlow=noise(q*vec2(4.3,9.7)+windFrontPhase*.15);
+            float swash=smoothstep(.55,.87,vein)*smoothstep(.38,.81,braid)*smoothstep(.37,.80,laceFlow);
+            base=mix(base,current,.41*core*small);
+            base+=vec3(.18,.24,.21)*swash*small*core;
+            base*=1.+small*(.58*(vein-.5)+.42*(laceFlow-.5));
           }else if(kind>.5&&kind<4.5){
             // Through clear water the silica edge is more visible from
             // overhead. A broken rim catches skylight at oblique angles.
@@ -294,6 +301,15 @@ window.addReadableWindWater=function(T,scene,world){
           vec3 eddyLight=mix(loadColor,wallReturn,cliffShare);
           river=mix(river,eddyLight,.79*protection);
           river*=1.+.30*protection*(silk-.5)*(1.-smoothstep(3.,15.,waterFootprint));
+          float nearRun=(1.-smoothstep(38.,169.,dist))*smoothstep(.85,6.,bankMeters);
+          // Advected samples avoid a jump in phase when the bend changes heading.
+          float fleckRun=mix(channelNoise(p0*vec2(1.35,1.92)),channelNoise(p1*vec2(1.35,1.92)),weight);
+          float ripple=clamp(.5+1.5*a.r+.92*b.g+.31*(fleckRun-.5),0.,1.);
+          float lowSun=clamp(.35+.65*sunVisibility,0.,1.);
+          float rippling=nearRun*(1.-smoothstep(.16,.81,waterFootprint));
+          river=mix(river,loadColor*(.42+.33*silk),.35*rippling*(1.-fres));
+          river*=1.+rippling*(.59*(ripple-.5)+.6*(silk-.5));
+          river+=vec3(.104,.123,.115)*lowSun*smoothstep(.72,.97,ripple)*rippling;
           color=mix(color,river*(1.-.24*front),wet);`);
     }else if(mesh.name==='Ashuelot River below Surry Dam'){
       shader=shader.replace('vec3 N=normalize(vec3(slope.x,1.,slope.y));',`

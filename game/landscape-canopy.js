@@ -185,7 +185,33 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     sprays.count=0;sprays.frustumCulled=false;sprays.name='Surveyed hardwood leaf sprays';
     scene.add(sprays);
   }
+  // Use the same measured positions, dimensions and variant as the
+  // sectioned trees. Group only survey roots, never the native tree models.
+  const branchEye=new T.Vector3(Infinity,Infinity,Infinity);
+  const radius=touch?36:56;
+  function refreshBranches(eye){
+    const live=world.approachCanopy;
+    const ready=live?.branches&&live.group.visible;
+    const range=material.uniforms.branchRadius;
+    if(!ready){range.value=0;return;}
+    if(range.value&&branchEye.distanceToSquared(eye)<16)return;
+    const fresh=[],limit=radius+5;
+    for(let j=Math.floor((eye.z-limit)/span);j<=Math.floor((eye.z+limit)/span);j++)
+    for(let i=Math.floor((eye.x-limit)/span);i<=Math.floor((eye.x+limit)/span);i++){
+      const mesh=blocks.get(i+','+j);if(!mesh)continue;
+      const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
+      for(let k=0;k<a.length;k+=4){
+        if(b[k+3]<1.999)continue;
+        const x=a[k],y=a[k+1],z=a[k+2],h=b[k];
+        if((x-eye.x)**2+(z-eye.z)**2+(y+.57*h-eye.y)**2>limit*limit)continue;
+        fresh.push([x,y,z,h,b[k+1],b[k+2],a[k+3],b[k+3]-2]);
+      }
+    }
+    live.branches(fresh,radius);
+    range.value=radius;branchEye.copy(eye);
+  }
   function refreshSprays(eye){
+    refreshBranches(eye);
     if(!sprays||last.distanceToSquared(eye)<9)return;
     last.copy(eye);let n=0;
     for(let j=Math.floor((eye.z-56)/span);j<=Math.floor((eye.z+56)/span);j++)

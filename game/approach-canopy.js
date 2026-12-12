@@ -11,25 +11,32 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:baseUniforms,
     vertexShader:wind.flowGLSL+`
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
-      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec2 treeLight,groundGrade;
-      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;
+      attribute vec3 organ;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;
       void main(){
         float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
         vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
         p.y+=dot(p.xz-treeAnchor.xz,groundGrade);
         float dist=distance(cameraPosition,treeAnchor.xyz);
         float fade=1.-smoothstep(plantReach*.72,plantReach,dist);
+        // Survey branches overlap the sectioned crown until the needles
+        // have resolved. Fade every organ around the same tree centre.
+        if(treeLight.z>0.){
+          float r=distance(cameraPosition,treeAnchor.xyz+vec3(0.,.57*treeBody.y,0.));
+          fade=1.-smoothstep(.58,1.,r/treeLight.z);
+        }
         vec2 flow=localFront(treeAnchor.xz);
         float t=plantClock-dot(treeAnchor.xz,canopyDownwind)*.029+treeAnchor.w;
         float sway=(.17+.46*flow.x)*sin(1.75*t+position.y*2.)+.48*flow.x;
         p.xz+=canopyDownwind*organ.z*min(treeBody.y,14.)*sway*max(.07,position.y);
         vec2 n=rot*normal.xz;leafNormal=normalize(vec3(n.x,normal.y*min(1.7,treeBody.x/max(.15,treeBody.y)),n.y)+vec3(0.,.0001,0.));
         plantInfo=vec4(organ.x,organ.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
+        shoot=vec2(position.y,length(position.xz));
         plantWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
-      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;
+      varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;
       void main(){
         float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
         vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
@@ -55,10 +62,25 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         leafY+=(1.-step(1.5,id))*(.056+.026*sqrt(max(y,0.)));
         albedo=mix(albedo,leafY*mix(vec3(1.),chroma,.64),foliage);
         albedo*=vec3(1.+.085*pigment.x,1.+.023*pigment.x,1.-.08*pigment.x)*pigment.y;
+        // The needle atlas is a scan under warm light. Recover cooler
+        // undergrowth and reserve warm tones for sun through the upper tips.
+        float needles=1.-step(1.5,id);
+        float shell=clamp(.74*shoot.x+.41*shoot.y,0.,1.);
+        if(needles>.5){
+          float value=dot(albedo,vec3(.22,.65,.13));
+          vec3 cool=mix(vec3(.59,.90,.86),vec3(.85,1.02,.78),shell);
+          albedo=mix(albedo,value*cool,.83);
+        }
         float rawDot=dot(normalize(leafNormal),landscapeSun);
         float sun=mix(max(0.,rawDot),.20+.58*max(0.,rawDot)+.17*abs(rawDot),foliage);
         float facing=.5+.5*abs(leafNormal.y);
         vec3 light=landscapeSky*(.45+.48*facing)+landscapeBeam*(.09+1.27*sun)*plantInfo.w;
+        float shoots=1.-step(5.5,id);
+        float tips=smoothstep(.19,.92,shell);
+        vec3 indirect=landscapeSky*(.31+.46*tips+.23*facing);
+        vec3 direct=landscapeBeam*(.13+.95*sun)*plantInfo.w*(.28+.72*tips);
+        float back=max(0.,dot(normalize(plantWorld-cameraPosition),landscapeSun));
+        light=mix(light,indirect+direct*(1.+.34*back*back*tips),.83*shoots);
         gl_FragColor=vec4(pow(max(albedo,vec3(.001)),vec3(2.2))*light*plantInfo.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -163,7 +185,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     const all=original(i,j).filter(t=>t.height>=1.1&&Number.isFinite(t.y));
     all.sort((a,b)=>hash(a.x,a.z,111)-hash(b.x,b.z,111));
     const limit=touch?4:8,selected=all.slice(0,limit);
-    if(selected.length<limit&&survey){
+    if(selected.length<limit&&survey&&!world.landscape?.woodland){
       const surveyTrees=[];
       survey.addInBlock(x,z,x+cell,z+cell,(px,pz,r)=>all.some(t=>(t.x-px)**2+(t.z-pz)**2<r*r),
         (px,py,pz,h,w,needle)=>{if(h>=3)surveyTrees.push({x:px,y:py,z:pz,height:h,width:w,conifer:needle});});
@@ -228,28 +250,49 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     }
     for(const k of tiles.keys())if(!keep.has(k))tiles.delete(k);
     for(const row of landingItems)add(row);
-    for(const [k,batch] of forms)if(!byForm.has(k))batch.mesh.visible=false;
     total=0;treeCount=0;lowCount=0;
+    upload(byForm,forms,false);
+  }
+  const detailForms=new Map();
+  let detailCount=0;
+  function branches(roots,radius){
+    const byForm=new Map();
+    for(const [x,y,z,h,w,id,phase,lit] of roots){
+      const seed=phase-Math.floor(phase);
+      const form=id<4?'broad':id<6?'fir':'pine';
+      const item=instance(form,x,y,z,w*(form==='broad'?.46:.50),h,seed,lit,.85+.25*seed,phase*17.319*Math.PI*2);
+      item.detailReach=radius;
+      const key=form+item.variant;
+      let group=byForm.get(key);if(!group){group=[];byForm.set(key,group);}
+      group.push(item);
+    }
+    upload(byForm,detailForms,true);
+    detailCount=roots.length;
+  }
+  function upload(byForm,forms,detail){
+    for(const [k,batch] of forms)if(!byForm.has(k))batch.mesh.visible=false;
     for(const [id,items] of byForm){
       const first=items[0];let batch=forms.get(id);
       if(!batch){
         const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+' · approach';mesh.frustumCulled=false;world.receiveValleyWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveValleyWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
       }
       if(batch.cap<items.length){
         if(batch.cap)batch.geo.dispose();
         batch.cap=2**Math.ceil(Math.log2(Math.max(8,items.length)));
-        for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',2],['groundGrade',2]]){
+        for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',3],['groundGrade',2]]){
           const attr=new T.InstancedBufferAttribute(new Float32Array(batch.cap*n),n);attr.setUsage(T.DynamicDrawUsage);batch.geo.setAttribute(name,attr);
         }
       }
       const anchor=batch.geo.getAttribute('treeAnchor'),body=batch.geo.getAttribute('treeBody'),lighting=batch.geo.getAttribute('treeLight'),grade=batch.geo.getAttribute('groundGrade');
-      items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXY(k,o.light,o.gain);grade.setXY(k,o.gradeX||0,o.gradeZ||0);});
-      grade.needsUpdate=anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;total+=items.length;
+      items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXYZ(k,o.light,o.gain,o.detailReach||0);grade.setXY(k,o.gradeX||0,o.gradeZ||0);});
+      grade.needsUpdate=anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;
+      if(detail)continue;
+      total+=items.length;
       if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
     }
   }
-  return {group,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
+  return {group,branches,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
     update(position,seconds=clock.value,target=selectedSite){
       ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id;
       if(id!==selectedSite?.id){
@@ -266,7 +309,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       selectedSite=target;
       if(i!==centerI||j!==centerJ){centerI=i;centerJ=j;rebuild(i,j,target);}
     },
-    get counts(){return {stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},
-    dispose(){ledges?.dispose();scene.remove(group);for(const b of forms.values())b.geo.dispose();mat.dispose();texture.dispose();tiles.clear();forms.clear();}
+    get counts(){return {surveyBranches:detailCount,stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},
+    dispose(){ledges?.dispose();scene.remove(group);for(const b of [...forms.values(),...detailForms.values()])b.geo.dispose();mat.dispose();texture.dispose();tiles.clear();forms.clear();}
   };
 };

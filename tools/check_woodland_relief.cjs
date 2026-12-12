@@ -177,3 +177,43 @@ test('inferred conifers keep a leader above their skirt without narrowing survey
     forest.dispose();
   }
 });
+
+test('near branches follow survey roots across a tile boundary and fall back to the scan',()=>{
+  for(const touch of [false,true]){
+    const roots=[[319,120,100,15],[321,120,100,19]];
+    const scene=new T.Scene(), batches=[];
+    const world={region:'moosehead',height:()=>120,blockVegetationAt:()=>true,
+      approachCanopy:{group:{visible:true},branches:(rows,radius)=>batches.push({rows,radius})}};
+    const survey={closureAt:()=>.83,heightAt:()=>18,lightAt:()=>.85,
+      addInBlock(l,t,r,b,contains,add){
+        for(const [x,y,z,h] of roots)if(x>=l&&x<r&&z>=t&&z<b)
+          add(x,y,z,h,8,true,true,false,null,true);
+        // Native trees already have a close representation.
+        if(l===0&&t===0)add(310,120,98,16,7,true,false,true);
+      }};
+    const params={landscapeSun:{value:new T.Vector3(1,.25,0).normalize()},landscapeStation:{value:new T.Vector3()}};
+    const forest=makeLandscapeCanopy(T,scene,world,params,'',touch,[null,null],survey);
+    const move=x=>forest.update({position:new T.Vector3(x,130,100)});
+    move(318);
+    const first=batches[0];
+    assert.deepEqual(first.rows.map(row=>row.slice(0,4)),roots);
+    const uniforms=scene.getObjectByName('Photographed forest crowns').material.uniforms;
+    assert.equal(uniforms.branchRadius.value,first.radius);
+    assert.equal(first.radius,touch?36:56);
+    move(320);
+    assert.equal(batches.length,1);
+    move(326);
+    assert.deepEqual(batches.at(-1),first);
+    world.approachCanopy.group.visible=false;
+    move(326);
+    assert.equal(uniforms.branchRadius.value,0);
+    world.approachCanopy.group.visible=true;
+    move(326);
+    assert.equal(uniforms.branchRadius.value,first.radius);
+    move(600);
+    assert.deepEqual(batches.at(-1).rows,[]);
+    move(318);
+    assert.deepEqual(batches.at(-1),first);
+    forest.dispose();
+  }
+});

@@ -100,10 +100,10 @@ window.aerieWoodland=(()=>{
     const atlasSize=textures[0]?.image?.width??2304;
     const maxShadowMip=4.5+Math.log2(atlasSize/2304);
     return new T.ShaderMaterial({side:T.DoubleSide,
-      uniforms:{...params,woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
+      uniforms:{...params,branchRadius:{value:0},woodlandColour:{value:textures[0]},woodlandNormals:{value:textures[1]},
         standSun:{value:world.sunMask||null}},
       vertexShader:surveyGLSL+rangeGLSL+standGLSL+growthGLSL+`
-        uniform vec3 landscapeSun;uniform sampler2D standSun;
+        uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;
         attribute vec4 treeRoot,crownSize;attribute vec3 standExposure;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown;varying vec4 stand;varying float specimenId;
         varying vec2 sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
@@ -149,6 +149,12 @@ window.aerieWoodland=(()=>{
             visibility*=mix(1.,smoothstep(19.,46.,r),smoothstep(-.48,-.16,position.y));
           }`:''}
           range=length(look);look/=max(.001,range);
+          if(branchRadius>0.&&crownSize.w>=1.999){
+            // Leave the interior foliage under the curved branches until
+            // the solid limbs are in view. Avoid a screen-space discard.
+            float sectionFade=smoothstep(.32,.88,range/branchRadius);
+            visibility*=mix(.14,1.,sectionFade);
+          }
           stand=vec4(standExposure,max(0.,-dot(look,landscapeSun)));
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
@@ -238,7 +244,8 @@ window.aerieWoodland=(()=>{
           float tierY=specimenPoint.y*(3.6+1.9*incident.y)+1.22*reach+
                       dot(specimenPoint.xz,v.xz)*.54+incident.y*9.;
           float band=abs(2.*fract(tierY)-1.);
-          float sprays=(1.-smoothstep(.13,.62,fwidth(tierY)))*needle;
+          float farDetail=smoothstep(32.,104.,range);
+          float sprays=(1.-smoothstep(.13,.62,fwidth(tierY)))*needle*farDetail;
           float gapsAtTips=smoothstep(.18,.79,reach+.21*specimenPoint.y);
           float under=smoothstep(.37,.94,band)*sprays*gapsAtTips;
           // Crossed, irregular leaf sprays sampled in the local tree volume.
@@ -248,7 +255,7 @@ window.aerieWoodland=(()=>{
           vec3 branch=p*(12.+6.*incident.y)+incident.y*31.;
           vec3 twig=mat3(.36,.8,-.48,-.48,.6,.64,.8,0.,.6)*branch*2.21;
           float footprint=max(length(dFdx(branch)),length(dFdy(branch)));
-          float resolved=1.-smoothstep(.87,3.5,footprint);
+          float resolved=(1.-smoothstep(.87,3.5,footprint))*mix(.14,1.,farDetail);
           float fine=1.-smoothstep(.36,1.8,footprint);
           // Derivatives are defined above for the whole fragment quad.
           // Reject empty texels before evaluating the finer structure.

@@ -671,6 +671,18 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec3 skyTrace=mix(reflected,vec3(.30,.36,.42),.24+.23*drift);
         vec3 poolColor=mix(jade,skyTrace,clamp(.18+.69*fres+.17*sweep,.08,.88));
         river=mix(river,poolColor,wideRun*.77);
+        // A low view into the channel looks through suspended minerals
+        // and catches the warm wall reflected on the far faces of ripples.
+        // The high rim view and shallow gravel fans retain their own optics.
+        float lowReach=(1.-smoothstep(39.,165.,dist))*smoothstep(2.,13.,bankMeters);
+        float deepView=lowReach*mix(channel,smoothstep(.28,3.2,surveyDepth),surveyWeight);
+        float smallFacet=clamp(.5+1.64*b.g+1.09*a.r,0.,1.);
+        float furrow=mix(channelNoise(p0*.73),channelNoise(p1*.73),weight);
+        vec3 greenDepth=vec3(.018,.116,.104)*(.55+.35*openSky+.46*sunVisibility);
+        vec3 warmWall=reflected*vec3(1.38,1.07,.86)+plateau*.075;
+        vec3 lowWater=mix(greenDepth,warmWall,clamp(.12+.72*fres+.33*(smallFacet-.5),.02,.97));
+        lowWater*=.63+.52*smallFacet+.23*furrow;
+        river=mix(river,lowWater,deepView*.72);
         color=mix(color,river,wet);
       }
       /* landscape canyon */
