@@ -201,6 +201,35 @@
           if(stream>.5){
             float bar=edge+.28*(noise(p*.157)-.5)+.12*(noise(p*.55)-.5);
             vec3 gravelBed=mix(vec3(.065,.055,.031),vec3(.46,.33,.17),gravel);
+            // The Firehole cuts around the gravel fans. Anchor the
+            // standing crests to the bed and carry short waves through
+            // them with the stream. Leave the geothermal pools alone.
+            float shelf=noise(coord*vec2(.17,.31));
+            float knee=smoothstep(.42,.84,.47*shelf+.32*bend+.21*edge);
+            float ripple=noise(q*vec2(1.77,.94)+.63*shelf);
+            float resolving=1.-smoothstep(.10,.43,max(foot.x,foot.y));
+            float waveFace=clamp(.50+1.51*dot(view.xz,surface.xz)+.74*(ripple-.5)*resolving,0.,1.);
+            // Deeper tongues part around the standing riffle. Keep
+            // the gravel bars stationary and the foam moving.
+            vec2 riverbed=coord*vec2(.081,.18);
+            float branch=noise(riverbed+vec2(1.36*shelf,.72*bend));
+            float trough=smoothstep(.21,.72,branch+.29*(shelf-.5));
+            float path=(.21+1.63*trough)*(1.-.92*edge*edge);
+            float clarity=exp(-2.36*path/max(.66,view.y));
+            float floorLight=.35+.58*gravel+.37*caustic*resolving;
+            vec3 stones=gravelBed*vec3(1.06,.89,.61)*floorLight;
+            vec3 pool=mix(vec3(.003,.044,.040),stones,clarity);
+            pool*=.59+.64*waveFace+.18*visibility;
+            float turn=clamp(.41+2.67*dot(surface.xz,view.xz)+.45*(ripple-.5),0.,1.);
+            vec3 reflected=mix(pool,sky,.016+.097*turn+.58*fresnel);
+            float seams=noise(mat2(1.47,.92,-.86,1.88)*q+vec2(ripple*.87,branch*1.23));
+            float spray=smoothstep(.47,.86,.41*shelf+.35*knee+.24*(1.-trough));
+            float foam=smoothstep(.54,.79,.59*seams+.41*ripple)*(.19+.81*spray);
+            float crest=noise(q*vec2(4.6,3.7)+vec2(wave1,wave2)*.33);
+            float fine=1.-smoothstep(.046,.19,max(foot.x,foot.y));
+            vec3 broken=vec3(.35,.39,.36)*foam*resolving*(.61+fine*(crest-.33));
+            vec3 moving=reflected+glare+broken+.052*turn*resolving*smoothstep(.46,.86,seams);
+            surfaceRGB=mix(surfaceRGB,moving,.78*(1.-smoothstep(150.,430.,d)));
             surfaceRGB=mix(surfaceRGB,gravelBed,.62*smoothstep(.50,.94,bar)*(1.-fresnel));
             surfaceRGB=mix(surfaceRGB,gravelBed*.58+.016,.74*riffle.w*(1.-fresnel));
             surfaceRGB=mix(surfaceRGB,vec3(.81,.90,.86),min(.62,.68*riffle.z));

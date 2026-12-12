@@ -691,6 +691,32 @@
           vec3 riverbed=mix(vec3(.006,.060,.056),vec3(.047,.197,.151),shoulder);
           riverbed=mix(riverbed,bedLight*.79,exp(-depth*1.7));
           c=mix(c,riverbed*(.74+.55*streak),downRun*.53);
+          if(station>=0.){
+            // A clear pool reveals the gravel on the inside of a bend.
+            // The steep outer bank reflects the trees along that shore.
+            // Sample both parcels at the existing current speed so their
+            // ripples advect through the turn without a phase reset.
+            float eddies=mix(streamNoise(parcel*vec2(.31,.69)),
+                             streamNoise(parcel2*vec2(.31,.69)),blend);
+            float riffles=mix(streamNoise(parcel*vec2(2.7,1.1)+.63*eddies),
+                              streamNoise(parcel2*vec2(2.7,1.1)+.63*eddies),blend);
+            float resolved=1.-smoothstep(.08,.37,px);
+            float cut=smoothstep(.23,.82,.37*coarse+.37*bar+.26*pool);
+            float brokenFace=clamp(.5+2.6*dot(n.xz,v.xz)+.75*resolved*(riffles-.5),0.,1.);
+            float path=depth/max(.60,-ray.y);
+            vec3 bedReturn=bedLight*exp(-vec3(2.68,1.8,2.1)*path);
+            vec3 green=mix(vec3(.002,.020,.019),vec3(.014,.075,.059),cut);
+            vec3 transmission=green*(1.-exp(-2.5*path))+bedReturn;
+            float pines=smoothstep(.23,.89,abs(flow.x)+.33*(coarse-.5));
+            vec3 reflectedBank=skyLight*vec3(.68,.80,.91)*(.83-.53*pines);
+            float share=clamp(fr+(.022+.11*cut)*(.68+.72*brokenFace),0.,1.);
+            vec3 poolLight=mix(transmission,reflectedBank,share);
+            poolLight*=.48+.94*brokenFace+.51*(eddies-.5);
+            poolLight+=vec3(.083,.106,.117)*resolved*smoothstep(.5,.90,riffles)*cut;
+            float seam=smoothstep(.63,.90,.46*wrinkle+.54*riffles);
+            poolLight+=vec3(.22,.25,.23)*resolved*seam*(.15+.85*riffle);
+            c=mix(c,poolLight,.91*smoothstep(.12,1.04,margin)*(1.-smoothstep(80.,184.,length(wp-cameraPosition))));
+          }
           c=mix(c,deposits*vec3(.61,.76,.69)+.018,split.w*.84*(1.-fr));
           foam=max(foam,split.z*(.38+.61*shoal));
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));

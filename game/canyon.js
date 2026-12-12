@@ -253,6 +253,15 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       vec2 hitUv=vec2(hit.x,-hit.y)/6400.+.5;
       float mip=clamp(log2(1.+footprint*(1.+reach*.009))-.45,0.,4.);
       vec3 wall=textureLod(bankRadiance,hitUv,mip).rgb;
+      // A water pixel spans a fan of elevations. Average the return
+      // from higher rock only where the terrain rises beyond the hit.
+      // The shaded foot and the sunlit ledge have different radiance.
+      vec2 uphill=ray.xz*min(49.,reach*.21);
+      float rise=groundHeight(hit+uphill)-groundHeight(hit);
+      float upper=smoothstep(3.,42.,rise)*(1.-smoothstep(.15,.62,ray.y));
+      vec2 uv=hitUv+vec2(uphill.x,-uphill.y)/6400.;
+      vec3 ledge=textureLod(bankRadiance,clamp(uv,.001,.999),max(mip,2.2)).rgb;
+      wall=mix(wall,ledge,upper*.48);
       return mix(sky,wall,coverage*exp(-reach*.00012));
     }
     void main(){
@@ -738,6 +747,21 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float returnWeight=wet*leePool*(.48+.32*deepView)*(1.-.71*split.z);
         waveLight+=vec3(.067,.094,.096)*lightTurn+vec3(.17,.15,.11)*glints;
         color=mix(color,waveLight,returnWeight);
+        // A cool channel runs beneath the reflected sandstone. The
+        // loaded water hides cobbles first at the outside of the bend.
+        float depthTint=mix(bankMeters*.31,surveyDepth,surveyWeight);
+        float deepPool=smoothstep(.12,2.3,depthTint);
+        float nearReach=1.-smoothstep(235.,710.,dist);
+        float tilt=clamp(.5+.93*(lightTurn-.5)+1.4*dot(eye.xz,wn.xz),.0,1.);
+        vec3 shadedRun=mix(sandLight*vec3(.62,.74,.66),vec3(.033,.213,.187),deepPool);
+        shadedRun*=.52+.48*openSky+.46*sunVisibility;
+        vec3 returnCliff=warmWall*vec3(1.42,1.10,.98)+vec3(.064,.033,.016)*deepPool;
+        float angle=pow(1.-clamp(eye.y,0.,1.),3.);
+        vec3 bankLight=mix(shadedRun,returnCliff,clamp(.14+.27*tilt+.34*angle,0.,1.));
+        float facets=smallWave*(furrow-.5)+.39*(surge-.5);
+        bankLight*=clamp(.52+1.04*tilt+.44*facets,.44,1.68);
+        bankLight+=vec3(.14,.15,.14)*glints*(.44+openSky);
+        color=mix(color,bankLight,wet*nearReach*smoothstep(.32,2.6,bankMeters)*.91*(1.-split.w)*(1.-.78*split.z));
       }
       /* landscape canyon */
       // Resolve the colour of dry rock before adding the atmosphere. The

@@ -370,7 +370,7 @@ window.aerieSceneryRelief=(()=>{
     // Light returned from the two sides of a wave differs most when
     // looking along the surface. A steep near face shows cooler water
     // beneath the sky reflection. Only the sunward facets catch the sun.
-    vec3 facetLight(vec3 water,vec3 mirror,vec3 eye,vec3 body,vec3 sun,float light,
+    vec3 facetLight(vec3 water,vec3 mirror,float coverage,vec3 eye,vec3 body,vec3 sun,float light,
                     vec3 wave,float gust,float shore,float pixel,vec2 position,float t){
       float open=smoothstep(1.,12.,shore)*(1.-smoothstep(13.,61.,pixel));
       float slope=dot(wave.xy,eye.xz);
@@ -396,46 +396,45 @@ window.aerieSceneryRelief=(()=>{
       float path=exp(-.5*dot(halfRay.xz,halfRay.xz)/(cone*cone*max(.036,halfRay.y*halfRay.y)));
       facets+=hue*light*(flash*(.41+1.53*max(0.,crest))+.26*path);
       vec3 surface=mix(water,facets,open*${id==='acadia'?'.40':id==='crater'?'.66':'.93'});
-      ${['swiss','alaska','lofoten','crater'].includes(id)?`
-      // Small surface waves disappear at altitude, but patches of rough
-      // water remain visible. Bend the edge of each gust around slower
-      // eddies, keeping the drift and the crests in metres along the wind.
-      vec2 d=normalize(reachWind+vec2(.0001));
-      vec2 q=vec2(dot(position,d)-t*2.3,dot(position,vec2(-d.y,d.x)));
-      float broad=surfaceNoise(q*vec2(.0013,.0027));
-      float eddy=surfaceNoise(q*.0061+vec2(broad*1.46,3.9));
-      vec2 flow=q+vec2(146.,113.)*broad+vec2(-63.,52.)*eddy;
-      float gustEdge=surfaceNoise(flow*vec2(.0043,.013));
-      float strips=surfaceNoise(flow*vec2(.028,.036)+gustEdge*1.62);
-      float streak=(strips-.5)*(1.-smoothstep(5.,24.,pixel));
-      float front=surfaceNoise(flow*vec2(.0039,.0078)+vec2(3.8,6.1));
-      float pressure=.33*gustEdge+.34*front+.21*broad+.12*gust+.42*streak;
-      float rough=smoothstep(.33,.60,pressure);
-      float strength=smoothstep(.16,.82,pixel)*(1.-smoothstep(49.,201.,pixel))*smoothstep(4.,51.,shore);
-      float breakUp=clamp(rough*(.75-.26*glancing)+.21*glancing+.18,.0,1.);
-      vec3 column=${id==='lofoten'?'vec3(.006,.029,.048)':id==='crater'?'vec3(.006,.029,.094)':id==='alaska'?'vec3(.012,.092,.116)':'vec3(.011,.153,.148)'};
-      column*=.49+.76*light+.51*eddy;
-      vec3 silver=vec3(.144,.221,.290)*(.52+.68*light);
-      // Cross seas are shorter and run obliquely to the advancing gust.
-      vec2 crossUV=mat2(.74,.673,-.673,.74)*(q+vec2(6.2*eddy,14.8*gustEdge));
-      float crossWave=surfaceNoise(crossUV*vec2(.108,.064)-vec2(.092*t,0.));
-      float waveRoll=(crossWave-.5)*(1.-smoothstep(4.,14.,pixel));
-      float skyShare=clamp(.014+.26*glancing+.12*streak+.12*crest+.28*waveRoll,.0,.79);
-      vec3 roughPool=mix(column,silver,skyShare);
-      vec3 unbroken=surface*(1.06+.28*streak);
-      vec3 rippled=mix(roughPool,surface,.045+.41*shine);
-      vec3 field=mix(unbroken,rippled,breakUp);
-      field*=clamp(1.+.30*streak+.35*crest+.26*(eddy-.5)+.65*waveRoll,.59,1.52);
-      field+=hue*light*path*breakUp*(.47+1.73*max(.0,crest+waveRoll));
-      // Only the exposed crests catch white light. Let it disperse
-      // before a crest gets too small to resolve during a turn.
-      vec2 curlUV=crossUV*vec2(.19,.36)+vec2(.21*t,2.8*crossWave);
-      float ripple=surfaceNoise(curlUV)-.5;
-      float feather=(1.-smoothstep(.68,2.96,pixel))*ripple;
-      float cap=smoothstep(.32,.71,.84*waveRoll+.18*crest+.23*streak+.42*feather);
-      field+=vec3(.17,.22,.26)*rough*cap*(.48+.49*light)*(1.-smoothstep(3.,9.,pixel));
-      surface=mix(surface,field,strength);
-      `:''}
+      // The waterline keeps the detailed bed and foam. Away from it,
+      // the reflected sky and the transmitted column share one energy
+      // budget. Use the mirror alpha to retain the shadow of a headland.
+      vec2 along=normalize(reachWind+vec2(.0001)),across=vec2(-along.y,along.x);
+      vec2 metres=vec2(dot(position,along),dot(position,across));
+      vec2 advect=metres-vec2(1.67*t,0.);
+      float reach=surfaceNoise(advect*vec2(.0029,.0068));
+      float yaw=surfaceNoise(advect*vec2(.0071,.014)+reach*1.3);
+      vec2 flow=advect+vec2(58.*reach,24.*yaw);
+      float gustLine=surfaceNoise(flow*vec2(.009,.046));
+      float pressure=smoothstep(.18,.83,.48*reach+.29*gust+.23*gustLine);
+      vec2 bend=metres+vec2(6.*yaw+2.*gustLine,5.*reach);
+      vec3 rolling=waveBand(bend,t,vec4(.135,.207,.258,.372),
+                       vec4(-.042,.015,.163,-.159),vec4(3.8,1.3,2.7,5.3));
+      vec3 crossing=waveBand(bend.yx,t,vec4(.24,-.35,.51,-.92),
+                       vec4(.41,.56,.36,1.08),vec4(1.7,3.7,.6,5.6));
+      vec2 slopes=rolling.xy+.87*crossing.yx;
+      float load=.35+.65*pressure;
+      vec2 tilt=(along*slopes.x+across*slopes.y)*load*${id==='lofoten'||id==='acadia'?'.041':'.028'}+.35*wave.xy;
+      float steep=clamp(-dot(tilt,eye.xz),-.24,.24);
+      float up=clamp(eye.y-steep,.0,1.);
+      float fresnel=.021+.979*pow(1.-up,4.7);
+      float land=clamp(coverage,.0,1.);
+      float ridgeGleam=(1.-up)*(.12+.12*(1.-pressure));
+      float share=clamp(fresnel+ridgeGleam*(1.-fresnel),.018,.99);
+      vec3 column=${id==='lofoten'?'vec3(.004,.033,.049)':id==='crater'?'vec3(.003,.025,.077)':id==='alaska'?'vec3(.024,.098,.121)':id==='swiss'?'vec3(.005,.133,.135)':id==='acadia'?'vec3(.002,.012,.023)':'vec3(.009,.040,.043)'};
+      column*=.57+.54*light+.36*reach;
+      column=mix(column,body*vec3(.41,.61,.76),.15);
+      vec3 scattered=column*(1.-.51*land)+vec3(.013,.026,.039)*pressure*(1.-.78*land);
+      vec3 image=mirror*mix(vec3(.74,.84,.93),vec3(.64,.76,.86),land);
+      vec3 reachLight=mix(scattered,image,share);
+      float highlight=clamp((rolling.z+.48*crossing.z)*load*.49+crest*.23,-1.,1.);
+      reachLight*=clamp(1.+3.4*steep+.28*highlight,.48,1.72);
+      vec2 glintSlope=halfRay.xz/max(.10,halfRay.y)-tilt;
+      float variance=.003+.017*pressure;
+      float solar=exp(-.5*dot(glintSlope,glintSlope)/variance);
+      reachLight+=hue*light*(1.-land)*solar*(.56+1.2*max(0.,highlight));
+      float amount=smoothstep(.083,.68,pixel)*smoothstep(3.,25.,shore)*(1.-smoothstep(68.,241.,pixel));
+      surface=mix(surface,reachLight,amount*${id==='acadia'?'.42':'.92'});
       return surface;
     }`;
   function streetLight(scene,params){
@@ -677,7 +676,8 @@ window.aerieSceneryRelief=(()=>{
         // backs interrupts the mirror between docks and exposed rock.
         float localTurn=dot(surfacelets.xy,v.xz);
         radiance*=1.+cover*clamp(.16*surfacelets.z-2.5*localTurn+.42*(mirrorF-flatF),-.56,.62);
-        vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch).rgb;
+        vec4 tiltedReturn=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch);
+        vec3 tilting=tiltedReturn.rgb;
         radiance=mix(radiance,tilting,cover*clamp(.094+.55*mirrorF-.68*localTurn,.02,.73));
         ${id==='labrador'?`
         // The sheltered narrows have dark water between a thin gravel
@@ -691,7 +691,7 @@ window.aerieSceneryRelief=(()=>{
         radiance=mix(radiance,tea,.77*inletSight);
         radiance*=1.-.41*(1.-smoothstep(0.,1.8,bank))*inletSight;
         `:''}
-        radiance=facetLight(radiance,tilting,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
+        radiance=facetLight(radiance,tilting,tiltedReturn.a,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
                             waveFace,depthWindPatch,bank,footprint,p,time);
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
@@ -787,7 +787,7 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=mix(outgoingLight,basinHue,nearIce*.31*(1.-iceF)*(1.-bankClear));
         outgoingLight*=1.+nearIce*(.50*surfacelets.z+.58*(iceF-flatIce));
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
-        outgoingLight=facetLight(outgoingLight,mountain,eyeDirection,basinHue,sunDirection,lakeSun,
+        outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
                                  waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time);
         gl_FragColor = vec4( outgoingLight, alpha );`);
       m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;

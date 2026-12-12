@@ -47,7 +47,14 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     const glsl=mat.fragmentShader;
     // Each frequency band must filter itself before adding its tilt.
     assert.match(glsl,/sqrt\(9\.81\*k\)/);
-    assert.equal(glsl.match(/=waveBand\(/g)?.length,5);
+    assert.equal(glsl.match(/=waveBand\(/g)?.length,7);
+    // The long fetch and crossing sea use filtered wave bands too.
+    // Use the alpha coverage of the same mirror tap as the colour.
+    const tap=name==='atlas-worlds'?'tilting,tiltedReturn.a':'mountain,sceneReturn.a';
+    assert.ok(glsl.includes(','+tap+','));
+    assert.ok(glsl.includes('float land=clamp(coverage,.0,1.)'));
+    assert.match(glsl,/rolling=waveBand\(bend,t/);
+    assert.match(glsl,/crossing=waveBand\(bend.yx,t/);
     assert.equal(glsl.match(/=facetLight\(/g)?.length,1);
     assert.match(glsl,/textureGrad\(normals,windrow,/);
     assert.match(glsl,/textureGrad\(normals,crossRow,/);
