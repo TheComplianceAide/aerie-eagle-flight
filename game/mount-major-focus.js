@@ -204,6 +204,16 @@
         vec3 mountRange=texture2D(ranges,vec2(xz.x,-xz.y)/farSpan+.5).rgb;
         vec3 photo=mix(mountRange,texture2D(aerial,mountUv).rgb,localWeight);`)
       .replace('    vec3 regionalSoil', `
+    // Use the distance to the sample for the pixel footprint. A quad
+    // derivative across a mirrored seam can pick a different mip each
+    // time the camera moves by a pixel. Inset the coarsest taps too.
+    vec4 summitRock(sampler2D sheet,vec2 uv,float metres,float rate){
+      float mip=clamp(log2(max(1.,496.*rate*metres*.0024)),0.,5.);
+      vec2 phase=abs(mod(uv,2.)-1.);
+      float edge=max(.015625,exp2(mip)/768.);
+      vec2 tile=clamp(.015625+phase*.96875,vec2(edge),vec2(1.-edge));
+      return textureLod(sheet,(vec2(1.)+tile)*.25,mip);
+    }
     float regionMean(float bucket,bool rock){
       const float rockMeans[6]=float[6](0.3339,0.3735,0.4036,0.4301,0.4692,0.5315);
       const float woodland[6]=float[6](0.2467,0.2543,0.2608,0.266,0.2718,0.2839);
@@ -221,7 +231,7 @@
       float change=floor(6.*fieldGrain(floor(uv)+vec2(part*.381,part*.773)));
       float original=regionMean(part,rock),destination=regionMean(change,rock);
       float gain=clamp((destination+.1)/(original+.1),.77,1.22);
-      detail.rgb*=mix(gain,1.,smoothstep(.045,.24,length(fwidth(uv))));
+      detail.rgb*=mix(gain,1.,smoothstep(.012,.063,length(fwidth(uv))));
       return detail;
     }
 
@@ -247,7 +257,7 @@
           vec3 aMount=cross(dyMount,normal),bMount=cross(normal,dxMount);
           float detMount=dot(dxMount,aMount);
           vec3 gradient=(dFdx(detail.a)*aMount+dFdy(detail.a)*bMount)*sign(detMount)/max(abs(detMount),.00001);
-          vec3 tilted=normalize(normal-gradient*mix(.046,.118,mixRock));
+          vec3 tilted=normalize(normal-gradient*mix(.046,.118,mixRock)*(1.-smoothstep(.035,.18,pixelSize)));
           localColor*=clamp(1.+1.18*(dot(tilted,sun)-dot(normal,sun)),.60,1.37);
           c=mix(c,localColor,locality*.93);
         }
@@ -256,20 +266,22 @@
         // the Rock063 displacement to the same axis as the geometry above.
         float shelf=1.-smoothstep(59.,104.,length(xz-vec2(991.,7483.)));
         float pale=smoothstep(.23,.48,lum(photo))*(1.-smoothstep(.035,.11,photo.g-photo.r));
+        vec2 majorShoulder=(xz-vec2(1057.,7415.))/vec2(96.,49.);
+        float exposedShelf=pale*(1.-smoothstep(.56,1.04,length(majorShoulder)));
         float ledgeWeight=localWeight*(1.-smoothstep(110.,325.,d))*
-          (1.-smoothstep(.36,1.36,pixelSize))*smoothstep(.016,.29,max(summit.x,shelf*.34*pale));
+          (1.-smoothstep(.36,1.36,pixelSize))*smoothstep(.016,.29,max(summit.x,max(shelf*.34*pale,.58*exposedShelf)));
         if(ledgeWeight>.003){
           mat2 strike=mat2(.887,.461,-.461,.887);
           vec2 bed=strike*xz;
           vec2 slabUV=bed*.148-.31;
-          vec4 slab=soilCapture(sod,slabUV,5.);
+          vec4 slab=summitRock(sod,slabUV,d,.148);
           // Break repeated seams with a second, oblique set of broad joints.
           vec2 seamUV=vec2(.88*bed.x+.47*bed.y,-.47*bed.x+.88*bed.y)*vec2(.045,.093);
-          vec4 joints=soilCapture(sod,seamUV,5.);
-          vec4 grit=soilCapture(sod,bed*.84+.225,5.);
+          vec4 joints=summitRock(sod,seamUV,d,.073);
+          vec4 grit=summitRock(sod,bed*.84+.225,d,.84);
           float fine=1.-smoothstep(.05,.26,pixelSize);
           float lip=.60*slab.a+.40*joints.a;
-          float facing=soilCapture(sod,slabUV+.046*strike*sun.xz,5.).a;
+          float facing=summitRock(sod,slabUV+.046*strike*sun.xz,d,.148).a;
           float exposed=smoothstep(-.12,.13,slab.a-facing+.08*dot(normal,sun));
           float crack=1.-smoothstep(.47,.74,lip);
           float fleck=.58*lum(slab.rgb)+.42*lum(joints.rgb);
@@ -282,7 +294,27 @@
           vec3 glow=vec3(1.55,.84,.36)*summit.y*(.24+.76*exposed)*raking;
           vec3 fill=vec3(.40,.50,.65)*(.48+.52*skyView);
           vec3 granite=stone*(fill+glow)*mix(.85,1.26,dry)*(1.-.58*crack);
-          c=mix(c,granite,.88*ledgeWeight);
+          // Broad joints and bleached mineral planes follow the photographed
+          // outcrop. Keep the reflected sky in depressions and take only the
+          // directional light from the surveyed summit horizon.
+          vec4 plane=summitRock(sod,bed*vec2(.025,.047)+.17,d,.037);
+          float split=1.-smoothstep(.36,.71,.58*joints.a+.42*plane.a);
+          float patina=smoothstep(.23,.72,.49*lum(plane.rgb)+.51*lum(photo));
+          vec3 feldspar=mix(vec3(.71,.76,.79),vec3(1.32,1.18,1.02),patina);
+          vec3 bounce=vec3(.72,.61,.52)*(.46+.54*skyView);
+          float ridge=clamp(.51+1.32*(plane.a-.61)+.83*(lip-.64),.12,1.);
+          granite=granite*feldspar+stone*bounce*ridge;
+          granite*=mix(vec3(1.12,1.03,.94),vec3(.24,.29,.36),max(split,.82*crack));
+          // A low bank of cloud reflects the warm horizon onto open stone.
+          // Modulate the broad light with the same elongated displacement
+          // used for the joints so that the lips separate at flight speed.
+          float fold=clamp(1.85*(plane.a-.52)+1.43*(joints.a-.59),-.46,.87);
+          float lowBeam=1.-smoothstep(.12,.45,sun.y);
+          float windowLight=smoothstep(-.39,.44,fold+.75*dot(normal,sun));
+          vec3 warmSky=vec3(1.57,.78,.26)*lowBeam*(.39+.61*summit.y);
+          granite+=stone*warmSky*windowLight*(.63+.74*dry)*(1.-.82*crack);
+          granite*=mix(vec3(.68,.72,.80),vec3(1.39,1.23,1.09),windowLight);
+          c=mix(c,granite,.93*ledgeWeight);
         }`);
   }
 })();

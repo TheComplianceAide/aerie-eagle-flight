@@ -155,10 +155,10 @@
       float confidence=support*face*(1.-smoothstep(14.,52.,abs(front-depth)))*smoothstep(.002,.065,min(edge.x,edge.y));
       if(confidence<=.002)return ground;
       vec4 survey=aerieTerrainField(p.xz);
-      float sky=.19+.30*clamp((survey.a-.52)/.48,0.,1.);
+      float sky=.48+.44*clamp((survey.a-.52)/.48,0.,1.);
       vec3 illumination=landscapeSky*sky+landscapeBeam*survey.b*max(0.,dot(n,sun));
       vec3 rhyolite=pow(max(source.rgb,vec3(.002)),vec3(2.2))*illumination;
-      return mix(ground,rhyolite,confidence*.93);
+      return mix(ground,rhyolite*vec3(1.86,1.42,.86),smoothstep(.02,.66,confidence)*.88);
     }`;
   const surface = `
     float landscapeLuma(vec3 rgb) {return dot(rgb,vec3(.24,.61,.15));}
@@ -405,9 +405,6 @@
       ground+=coverage*protection*landscapeSky*vec3(.010,.013,.017)*shelter*(.32+.68*cliff);
       #ifdef LANDSCAPE_FIELD_PHOTO
       ground=fieldStone(ground,p,light,coverage*protection*(.83+.15*cliff));
-      #endif
-      #ifdef LANDSCAPE_KINEO
-      ground=kineoWall(ground,p,n,sun);
       #endif
       // Shade distant surfaces in world space before the region applies aerial perspective.
       ground=localSurface(ground,p,n,closure,cliff,woody,protection,d);

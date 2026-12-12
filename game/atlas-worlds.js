@@ -831,6 +831,25 @@ class Water extends Mesh {
         c*=1.-(1.-(1. /* direct terrain visibility */))*min(sunShare,vec3(.59,.54,.46));`:''}
         /* lake bank surface */
         /* canopy transmission */
+        ${(newEngland&&!acadia)||region==='labrador'?`
+        {
+          // Survey occlusion only removes sunlight. A shaded surface still
+          // sees the lake, sky and neighbouring stands. Resolve this before
+          // adding the light scattered between the observer and the land.
+          float solarVisibility=1. /* direct terrain visibility */;
+          vec3 beamShare=direct/max(vec3(.001),direct+ambient);
+          c*=1.-(1.-solarVisibility)*min(beamShare,vec3(.63,.57,.48));
+          float shelter=1.-solarVisibility*sunlit;
+          float openSky=clamp(.35+.65*skyView,.18,1.);
+          float skyWindow=.46+.54*max(.0,normal.y);
+          float lake=1.-smoothstep(18.,257.,wp.y-shoreLevel);
+          float wall=1.-smoothstep(.20,.78,normal.y);
+          vec3 diffuse=vec3(.49,.57,.68)*skyWindow*openSky;
+          vec3 waterFill=vec3(.28,.46,.67)*wall*lake;
+          float reserve=1.-smoothstep(.058,.32,lum(c));
+          c+=c*(diffuse+waterFill)*reserve*(.31+1.51*shelter);
+        }
+        `:''}
         float dep=1.-exp(-d*(.000032-.000007*temperate));
         // A long path facing the low sun warms exposed slopes. Shaded
         // ridges receive mainly blue skylight even on the same bearing.
@@ -1321,6 +1340,35 @@ class Water extends Mesh {
         rockAmbient+=brokenFace*vec3(.065,.062,.055);
         vec3 rockDirect=vec3(1.22,.982,.70)*(.08+1.19*wallIncidence)*wallLight;
         vec3 rockLit=pow(baseRhyolite,vec3(2.2))*(rockAmbient+rockDirect);
+        {
+          // The overhead image cannot describe the ribs of the shaded wall.
+          // Resolve the face in the strike of the rock. Long wet joints collect
+          // below the lip and the sky lights the broken horizontal shelves.
+          vec2 outcropUv=vec2(rockRun+.18*wp.y,wp.y+localDip);
+          vec4 shelves=texture2D(localRhyolite,outcropUv/vec2(181.,38.));
+          vec4 joints=texture2D(localRhyolite,vec2(rockRun+.073*wp.y,wp.y-.13*rockRun)/vec2(93.,327.));
+          float lamina=clamp(2.36*(shelves.r-.41)+.74*(shelves.a-.74),-.85,.85);
+          float dampJoint=1.-smoothstep(.19,.52,joints.r*.78+.22*fractureSurvey.r);
+          float skyLip=clamp(.5+1.44*(shelves.b-.5)+1.32*(joints.g-.5),0.,1.);
+          float litShelf=smoothstep(.25,.82,skyLip+.43*lamina);
+          vec3 chalk=mix(vec3(.68,.76,.89),vec3(1.24,1.17,1.04),litShelf);
+          float distanceWeight=smoothstep(60.,490.,d);
+          float shape=clamp(lamina+.68*skyLip-1.74*dampJoint,-1.5,1.);
+          // Upturned breaks catch the warm sky across the water. Limit
+          // the blue wash on granite that already carries skylight.
+          vec3 stoneTint=mix(vec3(1.15,1.01,.86),vec3(1.92,1.48,1.01),litShelf);
+          vec3 plate=rockLit*chalk*stoneTint*exp2(shape);
+          rockLit=mix(rockLit,plate,.34+.57*distanceWeight);
+          #ifdef LANDSCAPE_KINEO
+            // Resolve the registered field photograph after applying geology.
+            rockLit=kineoWall(rockLit,wp,rockGeom,sun);
+            // Fade in the broad stone planes across the exposed headwall.
+            float skyFacing=clamp(.53+.82*rockGeom.y+.23*shape,0.,1.);
+            float breaks=smoothstep(-.53,.81,shape+.48*lamina);
+            vec3 rim=mix(vec3(.63,.67,.79),vec3(2.03,1.59,1.19),skyFacing);
+            rockLit*=rim*mix(.68,1.46,breaks);
+          #endif
+        }
         c=mix(c,rockLit,escarpment*.95);
         /* canopy transmission */`)
       .replace('float dep=1.-exp(-d*(.000032-.000007*temperate));','float dep=1.-exp(-d*mix(.000025,.000016,smoothstep(4200.,7000.,d)));');
@@ -1957,8 +2005,88 @@ class Water extends Mesh {
     if(!surry)return y<(settings.water??-1000)+margin;
     return (y<settings.water+margin&&inLake(x,z))||Number.isFinite(dam.riverHeight(x,z));
   }
+  // The outline and bearing follow the Mount Major orthophoto. The broken
+  // courses are an interpretation of Phippen's shelter, including the east
+  // entrance, low south opening and bench described by Dave Roberts.
+  // https://belknaprangetrails.org/wp-content/uploads/2014/04/Phippens.Hut-REV1.pdf
+  function phippenHut(){
+    const x=1079.7,z=7405.1,angle=-.398,c=Math.cos(angle),s=Math.sin(angle);
+    const point=(u,v,h)=>[x+c*u-s*v,h,z+s*u+c*v];
+    const apron=(u,v)=>{const [px,,pz]=point(u,v,0);return elevation(px,pz);};
+    const base=apron(0,0),positions=[],colors=[],tops=[];
+    let seed=1925;
+    const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+    function stone(u,v,w,d,y,h,tone){
+      const top=h+.018+.056*random(),lip=Math.min(.068,.16*w,.14*d);
+      const ring=(r,at)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
+        point(u+a*(w*.5-r-.035*random()),v+b*(d*.5-r-.035*random()),at-.025*random()));
+      const lo=ring(.012,y-.039),hi=ring(0,top-lip),cap=ring(lip,top);
+      function tri(a,b,c,gain){
+        positions.push(...a,...b,...c);
+        const l=tone*gain;
+        for(let j=0;j<3;j++)colors.push(l*1.37,l*1.09,l*.72);
+      }
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        tri(lo[i],hi[i],hi[j],.76);tri(lo[i],hi[j],lo[j],.73);
+        tri(hi[i],cap[i],cap[j],1.06);tri(hi[i],cap[j],hi[j],.98);
+      }
+      tri(cap[0],cap[2],cap[1],1.17);tri(cap[0],cap[3],cap[2],1.14);
+      tops.push([u,v,w/2,d/2,top]);
+    }
+    function course(alongX,fixed,a,b,row){
+      const count=Math.max(1,Math.round((b-a)/(.57+.27*random())));
+      let start=a;
+      for(let i=0;i<count;i++){
+        const end=i===count-1?b:a+(b-a)*(i+.81+.38*random())/count;
+        const mid=(start+end)/2,span=end-start+.03,depth=.47+.082*random();
+        const u=alongX?mid:fixed,v=alongX?fixed:mid;
+        const y=base+.28*row;
+        stone(u,v,alongX?span:depth,alongX?depth:span,row?y:Math.min(y,apron(u,v))-.66,
+          y+.28,.24+.27*random());
+        start=end;
+      }
+    }
+    for(let row=0;row<7;row++){
+      course(true,-2.48,-2.22,row<6?2.22:1.21,row);
+      course(false,-1.97,-2.24,row<4?2.24:row<6?1.28:-.83,row);
+      if(row<6)course(false,1.97,-2.24,-.55,row);
+      if(row<3)course(false,1.97,.64,2.24,row);
+      if(row<2)course(true,2.48,-2.22,2.22,row);
+      else if(row<4){
+        course(true,2.48,-2.22,-.67,row);
+        course(true,2.48,.77,2.22,row);
+      }
+    }
+    course(true,-1.94,-1.64,1.04,0);
+    for(const [u,v] of [[-2.49,1.83],[-2.79,2.47],[1.54,2.93],[1.07,3.12],
+      [.62,2.92],[-1.52,2.96],[2.48,1.9],[2.67,1.31],[1.29,1.9]]){
+      const y=apron(u,v);
+      stone(u,v,.45+.24*random(),.33+.15*random(),y-.37,y+.15+.17*random(),.22+.21*random());
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geometry.computeVertexNormals();
+    const hut=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96}));
+    hut.name='Mount Major · Phippen’s Hut';
+    hut.userData.builtScenery=true;
+    hut.userData.terrainCaster=true;
+    scene.add(hut);
+    return {
+      contains:(px,pz)=>Math.abs(px-x)<4.5&&Math.abs(pz-z)<4.5,
+      clearance(px,pz){
+        if(Math.abs(px-x)>5||Math.abs(pz-z)>5)return -Infinity;
+        const u=(px-x)*c+(pz-z)*s,v=(pz-z)*c-(px-x)*s;
+        let y=-Infinity;
+        for(const [a,b,w,d,top] of tops)if(Math.abs(u-a)<=w&&Math.abs(v-b)<=d)y=Math.max(y,top);
+        return y;
+      }
+    };
+  }
+  const hut=region==='winnipesaukee'?phippenHut():null;
   function plant(tree,isFir,measuredBank=false){
-    if(window.parkBuildingAt?.(region,tree.x,tree.z))return;
+    if(hut?.contains(tree.x,tree.z)||window.parkBuildingAt?.(region,tree.x,tree.z))return;
     if(craterStructures&&window.rimVillagePaving?.(tree.x,tree.z))return;
     if(lucknow?.noTree(tree.x,tree.z))return;
     if(footbridge?.contains(tree.x,tree.z)&&!tree.observedCreek)return;
@@ -2139,7 +2267,7 @@ class Water extends Mesh {
     ground:(x,z)=>Math.max(shoreFloor?.ground(x,z)??elevation(x,z),shoreFloor?.(x,z)??-Infinity),
     waterLevel:settings.water+.16,growth,roof:roofHeight,nearTrees:(x,z)=>cells.get(cell(x,z))||[],sun,sunMask,span:2*h,texture,clock}):null;
   function clearance(x,z,altitude){
-    let y=Math.max(height(x,z),lucknow?.clearance(x,z)??-Infinity,footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);const ix=Math.floor(x/50),iz=Math.floor(z/50);
+    let y=Math.max(height(x,z),hut?.clearance(x,z)??-Infinity,lucknow?.clearance(x,z)??-Infinity,footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);const ix=Math.floor(x/50),iz=Math.floor(z/50);
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
       const id=(ix+dx+500)*cellStride+iz+dz+500,group=cells.get(id);
       if(group)for(const t of group){const d=Math.hypot(x-t.x,z-t.z)/(t.width*.5);if(d<1)y=Math.max(y,t.y+t.height*(1-d*d*.68));}
@@ -2211,7 +2339,7 @@ class Water extends Mesh {
     landmarks.push({name:'Rainbow overlook',x:rainbow[0],z:rainbow[1],approach:rainbow});
   }
   function blockVegetationAt(x,z,y=elevation(x,z)){
-    if(window.parkBuildingAt?.(region,x,z))return true;
+    if(hut?.contains(x,z)||window.parkBuildingAt?.(region,x,z))return true;
     if(lucknow?.noTree(x,z))return true;
     if(footbridge?.ownsFlow(x,z)&&(footbridge.rockTop(x,z)>=y-.035||Number.isFinite(footbridge.waterAt(x,z))||Number.isFinite(footbridge.bridgeAt(x,z))))return true;
     if(craterStructures?.managed(x,z))return true;
@@ -2319,7 +2447,7 @@ class Water extends Mesh {
   }
   if(tableHeight)buildTable();
   if(region==='labrador')window.lightBerteNarrows(THREE,scene,world.berteCanopyAir);
-  if(lucknow)world.blocksLooseStone=lucknow.openLawn;
+  if(hut||lucknow)world.blocksLooseStone=(x,z)=>hut?.contains(x,z)||lucknow?.openLawn(x,z);
   return world;
 };
 
