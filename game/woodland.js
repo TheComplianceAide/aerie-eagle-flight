@@ -793,15 +793,36 @@ window.aerieWoodland=(()=>{
             vec3 foliageHue=mix(hardwood,fir,needle);
             float value=dot(color,vec3(.24,.61,.15));
             float detail=clamp((.016+value)/(.042+dot(groveField,vec3(.24,.61,.15))),.35,1.95);
-            float gap=mix(1.,.54+.83*planeLight,fineBranch);
-            vec3 skylight=landscapeSky*vec3(.046,.071,.090)*(.22+.78*crownTop);
-            vec3 sunward=beam*catchSun*(.031+.169*ridge)*(.27+.73*transmission);
-            vec3 leaf=foliageHue*(skylight+sunward)*gap*(.45+.73*detail);
-            leaf+=landscapeSky*vec3(.004,.010,.014)*(.43+.57*skyAccess);
+            // Distance to the top of the crown at this branch, in units
+            // of half its height. A fir narrows more quickly than a maple.
+            // The skyline above neighbouring trees closes the remaining sky.
+            float lateral=clamp(length(specimenPoint.xz),0.,1.);
+            float roof=mix(sqrt(max(0.,1.-lateral*lateral)),1.-1.29*lateral,needle);
+            float overhead=max(0.,roof-specimenPoint.y);
+            float skyFraction=exp2(-1.56*overhead)*(.35+.65*skyAccess);
+            float vault=mix(.18,1.,skyFraction)*(.40+.60*crownTop);
+            float shootFactor=mix(1.,.42+1.09*planeLight,fineBranch);
+            // The scan already measures transmission towards the sun. Keep
+            // that path independent from light entering the top of a tree.
+            float directPath=catchSun*(.13+.87*transmission);
+            float reflectivity=clamp(.33+.84*reflectance,.33,.86);
+            vec3 ageHue=mix(vec3(.87,.99,.88),vec3(1.,1.,.91),surfaceAge);
+            // Evergreen shoots remain green in angled sunlight. Both
+            // species lose saturation where the sky dominates the beam.
+            vec3 tissue=foliageHue*ageHue;
+            float lumaLeaf=dot(tissue,vec3(.24,.61,.15));
+            tissue=mix(tissue,vec3(lumaLeaf),.26*(1.-directPath));
+            vec3 sky=landscapeSky*vec3(.051,.058,.068)*vault;
+            vec3 solar=beam*directPath*(.035+.117*ridge)*mix(vec3(1.),vec3(.81,.96,1.08),needle);
+            vec3 leaf=tissue*(sky+solar)*shootFactor*(.58+.56*detail)*(.75+.55*reflectivity);
+            // Light reflected from the forest floor reaches the underside
+            // of the foliage, including the interior below the leader.
+            leaf+=groveField*vec3(.14,.18,.16)*(.87-.59*skyFraction);
+            leaf+=landscapeSky*vec3(.0047,.0065,.0079)*(.30+.70*skyAccess);
             float captured=dot(leaf,vec3(.24,.61,.15));
-            leaf/=1.+1.8*max(0.,captured-.17);
+            leaf/=1.+2.3*max(0.,captured-.13);
             float canopyMix=smoothstep(18.,74.,range)*(1.-smoothstep(850.,1860.,range));
-            color=mix(color,leaf,.81*canopyMix);
+            color=mix(color,leaf,.91*canopyMix);
           }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
