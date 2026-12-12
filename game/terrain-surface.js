@@ -713,6 +713,39 @@
         vec3 bladesSun=strawBed*(fieldSky+fieldSun*.76);
         surface=mix(surface,bladesSun,gaps*.36*(1.-moon));
         `:''}
+        ${nightRock?`
+        // Low ledges collect shallow salt pools between fractures. The
+        // free surface is level even when the surrounding stone tilts.
+        float terraceWet=(1.-smoothstep(.94,4.85,rimHeight))*broad*mask.y*(1.-mask.z);
+        float pondBase=.54*joint.a+.24*primary.a+.22*chip.a;
+        float pond=smoothstep(.51,.60,1.-pondBase+.11*(.5-chips.a))*smoothstep(.88,.991,smoothN.y);
+        float sill=4.*pond*(1.-pond);
+        vec3 waterRay=reflect(-eyeDir,vec3(0.,1.,0.));
+        vec2 waterUV=vec2(.5+atan(waterRay.z,waterRay.x)*.15915494,.5+asin(clamp(waterRay.y,0.,1.))*.31830989);
+        vec3 northern=pow(textureLod(tideSky,waterUV,3.4).rgb,vec3(.4545));
+        vec3 wetRock=mix(surface*vec3(.49,.53,.67),surface*vec3(1.37,1.14,1.09),smoothstep(.35,.67,pondBase));
+        float grazing=pow(1.-clamp(eyeDir.y,0.,1.),3.);
+        vec3 tidePool=wetRock*.39+northern*vec3(.93,1.51,1.44)*(.68+1.64*grazing);
+        // A thin wet rim catches the low light around the puddle.
+        vec3 filmEdge=northern*vec3(.38,.57,.61)*sill*(.18+.82*grazing);
+        surface=mix(surface,mix(wetRock,tidePool,pond)+filmEdge,terraceWet);
+        `:''}
+        ${region!=='canyon'&&region!=='acadia'?`
+        // The matted needle bed follows breaks in the canopy. Damp,
+        // sheltered hollows carry moss while dry rises expose last year's litter.
+        float leafZone=forestBed*broad;
+        float hollowBed=.46*forest.a+.21*meadow.a+.33*pasture.a;
+        float shaded=1.-localLight;
+        float mossLine=smoothstep(.341,.53,hollowBed+.06*shaded+.09*(growth-.51));
+        float tufts=clamp(.64+1.26*(closeCover.a-.4)+.56*(blade.a-.46),.24,1.32);
+        vec3 lichens=mix(vec3(.23,.25,.123),vec3(.59,.65,.246),tufts*.72);
+        vec3 mat=mix(vec3(.28,.17,.087),vec3(.75,.54,.24),smoothstep(.17,.56,forest.a));
+        vec3 coverBed=mix(mat,lichens,mossLine);
+        coverBed*=clamp(.58+.36*leafHeight+.98*(lum(forest.rgb)-.23)+.42*tufts,.34,1.41);
+        vec3 skyFill=vec3(.54,.66,.75)*sky*mix(.66,1.,localLight);
+        vec3 woodSun=vec3(1.39,1.03,.61)*lightInfo.x*direct*localLight*grassLight;
+        surface=mix(surface,coverBed*(skyFill+woodSun),.68*leafZone);
+        `:''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
@@ -828,7 +861,8 @@
           float size=foot.w*grow;
           vec2 q=mat2(spin.x,spin.y,-spin.y,spin.x)*position.xz;
           // Grass and ferns have separate blade profiles.
-          float meadow=rootLight.z;
+          bool young=rootLight.z<0.;
+          float meadow=max(rootLight.z,0.);
           q*=size*(.85+.57*abs(grade.w));
           if(meadow>.5){
             // Vary the spread at the root separately from the lean
@@ -841,8 +875,9 @@
           float gust=sin(dot(foot.xz,vec2(-.047,.081))-tuftClock*.97);
           float flutter=sin(grade.z+position.x*2.1+tuftClock*3.8);
           float lean=.34+.18*breeze+.17*gust+.04*flutter;
+          if(young)h=clamp(position.y,0.,1.);
           q+=size*h*h*vec2(.86,.43)*lean*(1.-.6*shrub);
-          vec3 p=foot.xyz+vec3(q.x,position.y*size*(1.+.23*meadow)+dot(grade.xy,q)-.027,q.y);
+          vec3 p=foot.xyz+vec3(q.x,position.y*size*(1.+.23*meadow)+dot(grade.xy,q)*(young?1.-smoothstep(.0,.34,h):1.)-.027,q.y);
           float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
           vec3 normal=normalize(vec3(-grade.x,1.,-grade.y));
           vec3 face=normalize(vec3(q.x,foot.w*.38,q.y));
@@ -859,6 +894,13 @@
           // The pigment channel separates forest (<0), low heath (0–1)
           // and grass (2–3) without another fragment interpolator.
           tint=vec4(light,grade.w+2.*meadow,h,grow);
+          // Negative atlas codes below the fern range distinguish the
+          // solid leader from sunlit birch leaves or spruce needles.
+          if(young){
+            float cell=uv.y<0.?12.:rootLight.z<-1.5?3.:step(.55,-grade.w);
+            tint.y=-2.-cell;
+            tint.x*=.39+.93*h+.61*sunlit*raking;
+          }
           leafUV=uv;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
@@ -873,7 +915,8 @@
           // Both cells hold photographed clumps. Green sedges have
           // long folded blades, dry tufts spread around a stiffer core.
           if(tint.y>1.)id=tint.y<2.38?10.:7.;
-          vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-leafUV.y)))*.25;
+          if(tint.y<-1.)id=-2.-tint.y;
+          vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-max(.0,leafUV.y))))*.25;
           vec4 spray=texture2D(plants,st);
           if(tint.y>1.){
             // Keep the filtered outline and the fine light and dark lines
@@ -888,6 +931,17 @@
             vec3 stalk=mix(grass,straw,tip*.74);
             stalk*=tint.x*(.62+.74*tip)*clamp(.29+1.27*glint,.48,1.32);
             gl_FragColor=vec4(stalk*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
+            return;
+          }
+          if(tint.y<-1.){
+            if(id<11.&&spray.a*tint.w<.27)discard;
+            vec3 photo=spray.rgb/max(.08,spray.a);
+            float value=dot(photo,vec3(.23,.65,.12));
+            vec3 hue=id>1.5?vec3(.46,.54,.21):mix(vec3(.12,.235,.175),vec3(.43,.49,.22),smoothstep(.44,.94,tint.z));
+            vec3 shoot=mix(hue,photo,.21)*clamp(.46+1.32*value,.46,1.39);
+            shoot*=mix(vec3(.35,.48,.55),vec3(1.51,1.36,.92),smoothstep(.07,1.,leafUV.y));
+            if(id>11.)shoot=vec3(.21,.135,.083);
+            gl_FragColor=vec4(shoot*tint.x*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
             return;
           }
           if(spray.a*tint.w<.26)discard;
@@ -910,6 +964,73 @@
     for(const m of [material,tuft]){
       if(!m)continue;
       m.userData.groundWeather=true;
+    }
+    // Regeneration shares the mapped, supported fern roots. Space young
+    // crowns in irregular groups with clearings between them, without
+    // consuming the placement random sequence or changing flight clearance.
+    function regrowth(patch,feet,grade,exposure){
+      if(region==='canyon')return;
+      const young=[],bearing=[],light=[];
+      const heath=region==='lofoten';
+      const deciduous=heath||['dixville','surry','winnipesaukee'].includes(region);
+      for(let i=0,j=0;i<feet.length;i+=4,j+=3){
+        if(grade[i+3]>=0)continue;
+        const x=feet[i],z=feet[i+2],band=exposure[j+1];
+        const pocket=.50+.27*Math.sin(.32*x+.19*z)+.23*Math.sin(.11*x-.47*z);
+        const seed=grade[i+2]/6.283;
+        if(seed>.35*ramp(.38,.79,pocket)*(.54+.79*band))continue;
+        // Keep the tallest shoots within the height of the existing
+        // flexible approach saplings. The tree grid owns solid trunks.
+        const h=Math.min(2.02,.18+feet[i+3]*.61+1.03*pocket+.36*Math.sin(17*seed))*(heath?.54:1);
+        if(world.openRoadAt?.(x,z,.68*h))continue;
+        young.push(x,feet[i+1],z,h);
+        bearing.push(grade[i],grade[i+1],(grade[i+2]*9.71)%6.283,grade[i+3]);
+        light.push(exposure[j],band,deciduous?-2:-1);
+      }
+      if(!young.length)return;
+      const shape=new T.InstancedBufferGeometry(),v=[],uv=[],faces=[];
+      // A tapered leader and overlapping whorls. The inner branch has
+      // a shallow droop, the outer shoot turns up into the light.
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI*2/3,x=Math.sin(a),z=Math.cos(a);
+        v.push(x*.021,-.06,z*.021,x*.005,.98,z*.005);
+        uv.push(0,-1,1,-1);
+        const k=2*i;
+        if(i<3)faces.push(k,k+1,k+2,k+1,k+3,k+2);
+      }
+      const tiers=onPhone?4:5;
+      for(let i=0;i<tiers;i++){
+        const t=i/(tiers-1),base=.17+.67*t;
+        const arms=i===tiers-1?3:5;
+        for(let j=0;j<arms;j++){
+          const a=2.4*i+j*6.283/arms,x=Math.cos(a),z=Math.sin(a);
+          const spread=(deciduous?.42+.14*Math.sin(3.3*t):.52-.37*t)*(.92+.13*Math.sin(a*3.43));
+          const first=v.length/3;
+          for(const u of [0,.47,1]){
+            const y=base+u*(.05+.14*t)+.21*u*(u-.94)+.045*u*Math.cos(4.72*a);
+            const w=(.064+.197*Math.sin(u*2.7))*(1.-.53*t);
+            for(const sign of [-1,1]){
+              v.push(spread*u*x-sign*w*z,y,spread*u*z+sign*w*x);
+              uv.push((1+sign)*.5,u);
+            }
+          }
+          for(const k of [first,first+2])faces.push(k,k+1,k+2,k+2,k+1,k+3);
+        }
+      }
+      shape.setIndex(faces);
+      shape.setAttribute('position',new T.Float32BufferAttribute(v,3));
+      shape.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      shape.setAttribute('foot',new T.InstancedBufferAttribute(new Float32Array(young),4));
+      shape.setAttribute('grade',new T.InstancedBufferAttribute(new Float32Array(bearing),4));
+      shape.setAttribute('rootLight',new T.InstancedBufferAttribute(new Float32Array(light),3));
+      shape.instanceCount=young.length/4;
+      shape.boundingSphere=patch.geometry.boundingSphere.clone();
+      const mesh=new T.Mesh(shape,tuft);
+      mesh.name='Woodland regeneration';
+      mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+        shape.drawRange.count=shape.boundingSphere.distanceToPoint(camera.position)>90?0:Infinity;
+      };
+      patch.add(mesh);
     }
     function understory(tile,ox,oz) {
       const {pos,mask}=tile;
@@ -1001,6 +1122,7 @@
       patch.onBeforeRender=(_renderer,_scene,camera)=>{
         g.drawRange.count=g.boundingSphere.distanceToPoint(camera.position)>(onPhone?83:91)?0:Infinity;
       };
+      regrowth(patch,feet,grade,exposure);
       world.receiveWeather?.(patch);
       group.add(patch);return patch;
     }
@@ -1229,6 +1351,7 @@
       g.setIndex(new T.BufferAttribute(joined,1));g.computeBoundingSphere();
     }
     function clearTile(v){
+      for(const child of v.herbs?.children||[])child.geometry.dispose();
       for(const mesh of [v.mesh,v.herbs,v.fragments])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
     }
     let lx=Infinity,lz=Infinity;

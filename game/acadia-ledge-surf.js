@@ -113,10 +113,10 @@
     m.defaultAttributeValues.surfGrid=[0,0,0,0];
     m.uniforms.coveGain={value:0};
     m.uniforms.ledgeActive={value:0};
-    m.vertexShader='uniform float coveGain; attribute vec4 surfGrid; varying vec3 ledgeSea;\n'+waves+shoaling+m.vertexShader
+    m.vertexShader='uniform float coveGain; attribute vec4 surfGrid; varying vec3 ledgeSea; varying vec2 ledgeFront;\n'+waves+shoaling+m.vertexShader
       .replace('mirrorCoord = modelMatrix * vec4( position, 1.0 );',`
         vec3 wavePoint=position;
-        ledgeSea=vec3(0.);
+        ledgeSea=vec3(0.);ledgeFront=vec2(0.);
         if(surfGrid.w>.5){
           vec3 wave=sandSwell(vec2(position.x,-position.y),time/.65);
           if(surfGrid.x>=.0001)wavePoint.z+=sandHeight(wave)*surfGrid.x*coveGain;
@@ -129,11 +129,12 @@
           float height=(.34+.27*shore)*setSize*(crest+.26*(crest*crest-.5))+
                        .094*sin(dot(p,vec2(.080,.145))+1.31*t);
           wavePoint.z+=height*strength*smoothstep(-6.,-.7,bank);
+          ledgeFront=vec2(cos(phase),bank);
           ledgeSea=vec3(strength,crest,setSize*(.72+.28*(1.-smoothstep(.3,4.,depth))));
         }
         mirrorCoord = modelMatrix * vec4( wavePoint, 1.0 );`)
       .replace('modelViewMatrix * vec4( position, 1.0 )','modelViewMatrix * vec4( wavePoint, 1.0 )');
-    m.fragmentShader='uniform float ledgeActive; varying vec3 ledgeSea;\n'+shoaling+m.fragmentShader
+    m.fragmentShader='uniform float ledgeActive; varying vec3 ledgeSea; varying vec2 ledgeFront;\n'+shoaling+m.fragmentShader
       .replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         if(ledgeActive>.5){
           vec3 geometric=cross(dFdx(worldPosition.xyz),dFdy(worldPosition.xyz));
@@ -204,6 +205,44 @@
           coveSurf=cove*vec3(waterfall,crestLight*(.91+.63*film),max(groove,undercut*.83));
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
+      .replace('gl_FragColor=vec4(radiance,alpha);',`
+        // At the islands the bathymetric grid carries a pair of quadrature
+        // samples. Follow that crest over the shelf, even at the phase wrap.
+        vec2 tideDx=dFdx(p),tideDy=dFdy(p);
+        float reach=smoothstep(.002,.29,ledgeSea.x)*(1.-smoothstep(3.,13.,footprint));
+        if(reach>.001){
+          float seconds=time/.65;
+          vec2 offshore=away*inversesqrt(max(.001,dot(away,away)));
+          // Do not integrate a spatially varying current forever. The
+          // uniform drift can travel indefinitely, the eddy stays local.
+          vec2 flow=p+vec2(.71,.88)*seconds+offshore*(1.34*sin(seconds*.64));
+          vec2 trail=textureGrad(normalSampler,flow*.038,tideDx*.038,tideDy*.038).rg-.5;
+          vec2 stream=flow+2.88*trail+vec2(.91,.63)*sin(dot(p,vec2(.17,.33))+.37*seconds);
+          float cells=textureGrad(foamCells,stream*.086,tideDx*.123,tideDy*.123).r;
+          float streak=textureGrad(foamCells,stream*.031,tideDx*.047,tideDy*.047).r;
+          float shift=1.8*trail.x+.52*trail.y+.26*sin(.48*p.x-.38*p.y+.41*seconds);
+          vec2 waveTurn=vec2(ledgeSea.y,ledgeFront.x);
+          float rim=dot(waveTurn,vec2(cos(shift),sin(shift)));
+          float wake=dot(waveTurn,vec2(cos(shift-.98),sin(shift-.98)));
+          float shelf=1.-smoothstep(6.,35.,ledgeFront.y);
+          float run=1.-smoothstep(.85,9.,abs(ledgeFront.y-1.+3.*trail.y));
+          float force=smoothstep(.27,.83,ledgeSea.z+.41*trail.y+.34*(streak-.5));
+          float spilling=smoothstep(.63,.97,rim)*(.28+.72*force);
+          float frothing=smoothstep(.22,.79,.50*cells+.36*streak+.38*trail.y+.21*force);
+          float lace=spilling*(.49+.61*frothing)+smoothstep(.05,.98,wake)*(.08+.79*frothing);
+          // Secondary wind waves steepen on the face of the incoming swell.
+          float runnel=.43*ledgeFront.y+dot(p,vec2(-.14,.096))+1.36*seconds+shift;
+          float spill=cos(runnel)*(1.-smoothstep(2.1,7.,footprint));
+          float spume=smoothstep(.42,.98,spill)*(.50+.50*rim);
+          float sheet=max(shelf*lace,run*(.31+1.8*frothing));
+          sheet+=spume*(.25+1.28*frothing)*(.47+.53*force);
+          float wall=smoothstep(.1,1.,ledgeFront.x)*shelf;
+          vec3 sea=radiance*mix(vec3(.025,.07,.112),vec3(.37,.56,.59),smoothstep(-.31,.83,rim+.81*spill));
+          sea+=vec3(.003,.164,.105)*wall*(.32+.68*force);
+          vec3 milk=vec3(.53,.69,.78)*(.54+.83*cells+.19*streak);
+          radiance=mix(radiance,mix(sea,milk,min(.96,smoothstep(.09,.62,sheet))),reach);
+        }
+        gl_FragColor=vec4(radiance,alpha);`)
       .replace('float surfLine=outerBar*','float surfLine=outerBar*(1.-.92*cove)*')
       // Foam sits above the reflected sky. Composite in linear light after
       // the landscape and shore passes have adjusted the water's radiance.

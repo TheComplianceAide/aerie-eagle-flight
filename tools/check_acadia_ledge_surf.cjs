@@ -18,12 +18,16 @@ async function check(){
   const height=(x,z)=>{const tile=sites.find(({rect:[l,t,r,b]})=>x>=l&&x<=r&&z>=t&&z<=b);return tile?tile.sample(x,z):-11;};
   const scene=new T.Scene();
   const mat=new T.ShaderMaterial({vertexShader:'mirrorCoord = modelMatrix * vec4( position, 1.0 );\n modelViewMatrix * vec4( position, 1.0 )',
-    fragmentShader:'vec3 n=normalize(vec3(slope.x,1.,slope.y));\nfloat white=oceanSurf*(1.-gorge)*(1.-.92*soundings)*shoaling*(breaker*aerated+backwash);'});
+    fragmentShader:'vec3 n=normalize(vec3(slope.x,1.,slope.y));\nfloat white=oceanSurf*(1.-gorge)*(1.-.92*soundings)*shoaling*(breaker*aerated+backwash);gl_FragColor=vec4(radiance,alpha);'});
   const original=new T.PlaneGeometry(38400,38400,64,64),water=new T.Mesh(original,mat);
   const surf=window.makeAcadiaLedgeSurf(T,scene,water,height);
   surf.lightWater();
   assert.ok(mat.vertexShader.includes('wavePoint.z+=')&&!mat.vertexShader.includes('vec4( position, 1.0 )'));
   assert.ok(mat.fragmentShader.includes('float localFoam=')&&mat.fragmentShader.includes('geometric.xz/geometric.y'));
+  assert.match(mat.vertexShader,/ledgeFront=vec2\(cos\(phase\),bank\)/);
+  assert.match(mat.fragmentShader,/vec2 waveTurn=vec2\(ledgeSea.y,ledgeFront.x\)/);
+  assert.match(mat.fragmentShader,/textureGrad\(foamCells,/);
+  assert.equal(mat.fragmentShader.split('gl_FragColor=vec4(radiance,alpha);').length,2);
   const tris=[];
   for(const [x,z] of [[4012,-3850],[-474,9213],[600,-834]]){
     surf.update(1,{x,y:2,z});const current=water.geometry;assert.notEqual(current,original);

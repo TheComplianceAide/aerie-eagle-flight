@@ -215,6 +215,33 @@ test('ferns stay rooted when forest tiles stream and leave protected ground clea
     const plants=()=>terrain.group.children.filter(m=>m.material===terrain.tuftMaterial&&m.visible);
     terrain.update({x:0,z:0});
     const first=plants().map(m=>Array.from(m.geometry.attributes.foot.array));
+    const seedlings=()=>plants().flatMap(m=>m.children.filter(c=>c.name==='Woodland regeneration'));
+    const saplings=()=>seedlings().map(m=>Array.from(m.geometry.attributes.foot.array));
+    const firstTrees=saplings();
+    assert.ok(firstTrees.length>0,region);
+    let retired=0;
+    for(const mesh of seedlings()){
+      const {geometry:g,parent}=mesh;
+      g.addEventListener('dispose',()=>retired++);
+      assert.equal(mesh.material,terrain.tuftMaterial);
+      const {foot,grade,rootLight,position}=g.attributes;
+      assert.equal(foot.count,g.instanceCount);
+      assert.equal(foot.count,rootLight.count);
+      assert.equal(grade.count,foot.count);
+      assert.ok(position.count>24&&g.index.array.every(i=>i<position.count));
+      const fern=parent.geometry.attributes.foot;
+      const roots=new Set(Array.from({length:fern.count},(_,i)=>[fern.getX(i),fern.getY(i),fern.getZ(i)].join()));
+      for(let i=0;i<foot.count;i++){
+        const x=foot.getX(i),y=foot.getY(i),z=foot.getZ(i);
+        assert.ok(roots.has([x,y,z].join()));
+        assert.ok(Math.abs(terrain.clearance(x,z)-y)<.001);
+        assert.ok(foot.getW(i)>0&&foot.getW(i)<=2.021&&rootLight.getZ(i)===-1);
+      }
+      mesh.onBeforeRender(null,null,{position:new T.Vector3(0,900,0)});
+      assert.equal(g.drawRange.count,0);
+      mesh.onBeforeRender(null,null,{position:g.boundingSphere.center});
+      assert.equal(g.drawRange.count,Infinity);
+    }
     assert.ok(first.length>0);
     for(const mesh of plants()){
       const {foot,grade}=mesh.geometry.attributes;
@@ -227,8 +254,10 @@ test('ferns stay rooted when forest tiles stream and leave protected ground clea
     }
     terrain.update({x:850,z:0});
     assert.equal(plants().length,0);
+    assert.equal(retired,firstTrees.length);
     terrain.update({x:0,z:0});
     assert.deepEqual(plants().map(m=>Array.from(m.geometry.attributes.foot.array)),first);
+    assert.deepEqual(saplings(),firstTrees);
     terrain.dispose();leafSheet.dispose();
   }
 });
@@ -299,6 +328,7 @@ test('ground cover follows supported terrain in all 13 profiles and respects mis
       assert.equal(rootLight.count,foot.count);
       assert.equal(rootLight.itemSize,3);
       assert.equal(position.count,24);
+      assert.equal(mesh.children.length,0,'No saplings on open meadow or unclassified land');
       for(let i=0;i<foot.count;i++){
         const x=foot.getX(i),z=foot.getZ(i);
         assert.ok(x>=-23&&x<=24&&Math.abs(x)>=2&&z>=-36&&z<=14);
