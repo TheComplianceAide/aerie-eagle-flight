@@ -210,6 +210,60 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
   return update;
 };
 
+// Sample the same heights used in flight once per world. Carry the
+// shelter of a valley across trees, exposed rock, buildings and water.
+window.makeRidgeLight=function makeRidgeLight(T,world,small){
+  const box=world.bounds,ground=world.elevation||world.height;
+  if(!ground||!box)return null;
+  const {minX,minZ,maxX,maxZ}=box;
+  const width=maxX-minX,length=maxZ-minZ;
+  if(!(width>0&&length>0&&Number.isFinite(width+length)))return null;
+  const size=small?160:288;
+  const dx=width/size,dz=length/size,n=size*size;
+  const water=Number.isFinite(world.waterLevel)?world.waterLevel:-Infinity;
+  const y=new Float32Array(n),rgba=new Uint8Array(4*n);
+  for(let j=0,k=0;j<size;j++)for(let i=0;i<size;i++,k++){
+    const h=ground(minX+dx*(i+.5),minZ+dz*(j+.5));
+    if(!Number.isFinite(h))return null;
+    y[k]=Math.max(water,h);
+  }
+  const dirs=[];
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(a||b)
+    dirs.push([a,b,1/Math.hypot(a*dx,b*dz)]);
+  const limit=v=>Math.min(size-1,Math.max(0,v));
+  const byte=v=>Math.round(Math.min(1,Math.max(0,v))*255);
+  for(let j=0,k=0;j<size;j++)for(let i=0;i<size;i++,k++){
+    let blocked=0,prominence=0;
+    for(let m=0;m<8;m++){
+      const [a,b,scale]=dirs[m];
+      let rise=0,mean=0;
+      // The sine of the largest angle in each sector gives the fraction
+      // of the upper hemisphere below that sector's skyline.
+      for(let r=1;r<=32;r*=2){
+        const u=limit(i+a*r),v=limit(j+b*r);
+        const slope=(y[u+v*size]-y[k])*scale/r;
+        rise=Math.max(rise,slope);
+        mean+=slope/(1+Math.abs(slope));
+      }
+      blocked+=rise/Math.sqrt(1+rise*rise);
+      prominence-=mean;
+    }
+    const row=j*size;
+    const x=(y[row+limit(i-1)]-y[row+limit(i+1)])/(2*dx);
+    const z=(y[i+size*limit(j-1)]-y[i+size*limit(j+1)])/(2*dz);
+    const inv=.5/Math.sqrt(.44+x*x+z*z);
+    rgba[4*k]=byte(.5+x*inv);
+    rgba[4*k+1]=byte(.5+z*inv);
+    rgba[4*k+2]=byte(blocked/8);
+    rgba[4*k+3]=byte(.5+prominence/16);
+  }
+  const tex=new T.DataTexture(rgba,size,size,T.RGBAFormat);
+  tex.magFilter=T.LinearFilter;
+  tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;
+  return {tex,uniforms:{ridgeSurvey:{value:tex},ridgeArea:{value:new T.Vector4(minX,minZ,1/width,1/length)}}};
+};
+
 // Shade recesses that lie below the resolution of the mountain shadow map.
 // Only the player's view needs this pass. The lake and shadow cameras render
 // into their original targets and never sample their own depth attachments.
@@ -227,6 +281,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const lens={value:new T.Vector4()},depth={value:null},image={value:null};
   const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
   const air=world.flightAir;
+  const ridges=air&&window.makeRidgeLight(T,world,air.mobile);
   // Elevation, half-depth and horizontal scale in metres, then optical
   // density. The inversion stays in the basin when the eagle climbs out.
   const inversion=({
@@ -303,7 +358,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       uniform sampler2D image;
@@ -315,6 +370,66 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       uniform mat3 viewToWorld;
       uniform vec3 origin;
       ${driftLayer}
+      ${ridges?`      uniform sampler2D ridgeSurvey;
+      uniform vec4 ridgeArea;
+      vec3 ridgeExposure(vec3 color,vec3 ray,float path,float sunlit,float late,vec2 eddy){
+        vec2 uv=(origin.xz-ridgeArea.xy+path*ray.xz)*ridgeArea.zw;
+        vec2 border=min(uv,1.-uv);
+        float region=smoothstep(.001,.043,min(border.x,border.y));
+        float sampleWidth=float(textureSize(ridgeSurvey,0).x)*max(ridgeArea.z,ridgeArea.w);
+        // A step of the resolved 24-bit depth can span a hillside in
+        // shoulder view. Filter across several steps before they show.
+        float precisionWidth=path*path*(1.+abs(ray.y))/(lens.x*16777216.);
+        float lod=log2(max(1.,sampleWidth*(5.*precisionWidth+1.5*path*lens.z)));
+        float influence=region*smoothstep(18.,110.,path)*(1.-smoothstep(1.7,4.2,lod));
+        if(influence<=0.)return color;
+        vec4 land=textureLod(ridgeSurvey,uv,lod);
+        vec2 tilt=(land.xy-128./255.)*2.;
+        float basin=smoothstep(.025,.40,land.z);
+        float crest=clamp(2.*(land.w-128./255.),-1.,1.);
+        float facing=dot(tilt,valleySun.xz);
+        // Grazing light separates the two flanks of a spur. Soften
+        // its effect on cliffs which already have strong local shadows.
+        float side=clamp(2.2*facing+.62*crest,-1.,1.);
+        float back=smoothstep(.02,.77,-side);
+        float front=smoothstep(.0,.85,side);
+        float level=dot(color,vec3(.24,.64,.12));
+        float mid=smoothstep(.033,.17,level)*(1.-smoothstep(.67,.95,level));
+        vec3 skyColor=vec3(.79,.94,1.14);
+        vec3 result;
+        ${air.night?`
+        // Preserve the warm lamps and take the diffuse green-blue light
+        // of the aurora on the exposed upper surfaces.
+        float cool=1.-smoothstep(.025,.115,color.r-color.b);
+        float opening=smoothstep(.18,.82,sunlit);
+        vec3 north=vec3(.74,1.04,1.18)+skyColor*(crest*.34+.29*side-.24*basin+.11*opening);
+        result=color*mix(vec3(.98),north,cool);
+        `:`
+        // Broken light through the thinner outside edge of the cloud
+        // deck. Match the wind, scale and penumbra of the close shadow.
+        vec2 coord=mat2(.78,.626,-.626,.78)*eddy;
+        float penumbra=log2(max(1.,(precisionWidth*5.+path*lens.z)*64./437.5));
+        float margin=textureLod(valleyVapour,vec3(4.*coord,.386),.66+penumbra).r;
+        float opening=smoothstep(.28,.71,.22+.55*sunlit+.76*(.5-margin));
+        float gentle=1.-smoothstep(.02,.43,length(tilt));
+        float warmth=.36+.64*late;
+        vec3 sun=mix(vec3(1.,.94,.79),vec3(1.,.71,.33),warmth);
+        vec3 shade=vec3(.97,.81,.54);
+        vec3 shelter=(.19*basin+.17*back)*shade;
+        vec3 direct=sun*(.195+.40*opening)*front;
+        vec3 light=mix(vec3(-.24,-.13,.015),.33*sun,opening);
+        vec3 energy=direct-shelter+light*(.38+.62*gentle)+.10*crest*skyColor;
+        // Retain detail on chalk, sandy canyon rims and sunlit talus.
+        float peak=max(color.r,max(color.g,color.b));
+        energy-=max(energy,vec3(0.))*.85*smoothstep(.41,.94,peak);
+        // Keep cool recesses open even when cloud and terrain shade coincide.
+        energy=max(energy,vec3(-.34,-.26,-.16));
+        result=color+color*energy;
+        `}
+        vec3 extra=max(vec3(0.),result-.73);
+        return mix(color,result-extra*extra/(extra+.34),influence*mid);
+      }
+`:''}
       // Estimate the sunlit fraction of the air column inside the scene.
       // All samples use the same deck, shear and drift as the visible clouds.
       // Resolve broad penumbrae when far depth has only a few useful bits.
@@ -401,6 +516,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 diffuse=vec3(.133,.226,.374);
         vec3 beam=mix(vec3(.76,.82,.89),vec3(1.,.59,.27),evening);
         vec3 source=mix(diffuse,beam*(.47+.88*forward),aperture);
+        ${ridges?'surface=ridgeExposure(surface,ray,path,sunlit,lowSun,eddy);':''}
         vec3 color=surface*surface;
         float strengthAir=column*${air.night?'.036':'.27'};
         color=color*(1.-strengthAir)+source*source*strengthAir;
@@ -560,5 +676,5 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       renderer.info.autoReset=reset;renderer.autoClear=clear;
     }
   }
-  return {render,dispose(){release();quad.dispose();material.dispose();}};
+  return {render,dispose(){ridges?.tex.dispose();release();quad.dispose();material.dispose();}};
 };
