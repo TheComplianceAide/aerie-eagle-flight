@@ -371,7 +371,7 @@ window.aerieSceneryRelief=(()=>{
     // looking along the surface. A steep near face shows cooler water
     // beneath the sky reflection. Only the sunward facets catch the sun.
     vec3 facetLight(vec3 water,vec3 mirror,vec3 eye,vec3 body,vec3 sun,float light,
-                    vec3 wave,float gust,float shore,float pixel){
+                    vec3 wave,float gust,float shore,float pixel,vec2 position,float t){
       float open=smoothstep(1.,12.,shore)*(1.-smoothstep(13.,61.,pixel));
       float slope=dot(wave.xy,eye.xz);
       float crest=clamp(wave.z*4.,-1.,1.);
@@ -395,7 +395,48 @@ window.aerieSceneryRelief=(()=>{
       vec3 hue=mix(vec3(1.,.53,.23),vec3(1.,.89,.70),smoothstep(.05,.48,sun.y));
       float path=exp(-.5*dot(halfRay.xz,halfRay.xz)/(cone*cone*max(.036,halfRay.y*halfRay.y)));
       facets+=hue*light*(flash*(.41+1.53*max(0.,crest))+.26*path);
-      return mix(water,facets,open*${id==='acadia'?'.40':id==='crater'?'.66':'.93'});
+      vec3 surface=mix(water,facets,open*${id==='acadia'?'.40':id==='crater'?'.66':'.93'});
+      ${['swiss','alaska','lofoten','crater'].includes(id)?`
+      // Small surface waves disappear at altitude, but patches of rough
+      // water remain visible. Bend the edge of each gust around slower
+      // eddies, keeping the drift and the crests in metres along the wind.
+      vec2 d=normalize(reachWind+vec2(.0001));
+      vec2 q=vec2(dot(position,d)-t*2.3,dot(position,vec2(-d.y,d.x)));
+      float broad=surfaceNoise(q*vec2(.0013,.0027));
+      float eddy=surfaceNoise(q*.0061+vec2(broad*1.46,3.9));
+      vec2 flow=q+vec2(146.,113.)*broad+vec2(-63.,52.)*eddy;
+      float gustEdge=surfaceNoise(flow*vec2(.0043,.013));
+      float strips=surfaceNoise(flow*vec2(.028,.036)+gustEdge*1.62);
+      float streak=(strips-.5)*(1.-smoothstep(5.,24.,pixel));
+      float front=surfaceNoise(flow*vec2(.0039,.0078)+vec2(3.8,6.1));
+      float pressure=.33*gustEdge+.34*front+.21*broad+.12*gust+.42*streak;
+      float rough=smoothstep(.33,.60,pressure);
+      float strength=smoothstep(.16,.82,pixel)*(1.-smoothstep(49.,201.,pixel))*smoothstep(4.,51.,shore);
+      float breakUp=clamp(rough*(.75-.26*glancing)+.21*glancing+.18,.0,1.);
+      vec3 column=${id==='lofoten'?'vec3(.006,.029,.048)':id==='crater'?'vec3(.006,.029,.094)':id==='alaska'?'vec3(.012,.092,.116)':'vec3(.011,.153,.148)'};
+      column*=.49+.76*light+.51*eddy;
+      vec3 silver=vec3(.144,.221,.290)*(.52+.68*light);
+      // Cross seas are shorter and run obliquely to the advancing gust.
+      vec2 crossUV=mat2(.74,.673,-.673,.74)*(q+vec2(6.2*eddy,14.8*gustEdge));
+      float crossWave=surfaceNoise(crossUV*vec2(.108,.064)-vec2(.092*t,0.));
+      float waveRoll=(crossWave-.5)*(1.-smoothstep(4.,14.,pixel));
+      float skyShare=clamp(.014+.26*glancing+.12*streak+.12*crest+.28*waveRoll,.0,.79);
+      vec3 roughPool=mix(column,silver,skyShare);
+      vec3 unbroken=surface*(1.06+.28*streak);
+      vec3 rippled=mix(roughPool,surface,.045+.41*shine);
+      vec3 field=mix(unbroken,rippled,breakUp);
+      field*=clamp(1.+.30*streak+.35*crest+.26*(eddy-.5)+.65*waveRoll,.59,1.52);
+      field+=hue*light*path*breakUp*(.47+1.73*max(.0,crest+waveRoll));
+      // Only the exposed crests catch white light. Let it disperse
+      // before a crest gets too small to resolve during a turn.
+      vec2 curlUV=crossUV*vec2(.19,.36)+vec2(.21*t,2.8*crossWave);
+      float ripple=surfaceNoise(curlUV)-.5;
+      float feather=(1.-smoothstep(.68,2.96,pixel))*ripple;
+      float cap=smoothstep(.32,.71,.84*waveRoll+.18*crest+.23*streak+.42*feather);
+      field+=vec3(.17,.22,.26)*rough*cap*(.48+.49*light)*(1.-smoothstep(3.,9.,pixel));
+      surface=mix(surface,field,strength);
+      `:''}
+      return surface;
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];
@@ -651,7 +692,7 @@ window.aerieSceneryRelief=(()=>{
         radiance*=1.-.41*(1.-smoothstep(0.,1.8,bank))*inletSight;
         `:''}
         radiance=facetLight(radiance,tilting,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
-                            waveFace,depthWindPatch,bank,footprint);
+                            waveFace,depthWindPatch,bank,footprint,p,time);
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain
@@ -747,7 +788,7 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight*=1.+nearIce*(.50*surfacelets.z+.58*(iceF-flatIce));
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
         outgoingLight=facetLight(outgoingLight,mountain,eyeDirection,basinHue,sunDirection,lakeSun,
-                                 waveFace,depthWindPatch,edgeDistance,pixel);
+                                 waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time);
         gl_FragColor = vec4( outgoingLight, alpha );`);
       m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;
     });

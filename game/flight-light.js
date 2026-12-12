@@ -545,8 +545,28 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy),sz=textureSize(depth,0);
         vec4 pixel=texelFetch(image,p,0);
-        gl_FragColor=pixel;
         float eye=rangeAt(p);
+        // A distant needle or bright gap can occupy a single sample in a
+        // resolved crown. Only soften isolated extrema along the axis on
+        // which both neighbours agree. Leave continuous edges and the
+        // near silhouette of the eagle alone.
+        if(eye>55.&&eye<7800.&&all(greaterThan(p,ivec2(0)))&&all(lessThan(p,sz-1))){
+          vec3 a=texelFetch(image,p+ivec2(-1,0),0).rgb;
+          vec3 b=texelFetch(image,p+ivec2(1,0),0).rgb;
+          vec3 c=texelFetch(image,p+ivec2(0,-1),0).rgb;
+          vec3 d=texelFetch(image,p+ivec2(0,1),0).rgb;
+          vec3 lum=vec3(.23,.68,.09);
+          vec2 x=vec2(dot(pixel.rgb-a,lum),dot(pixel.rgb-b,lum));
+          vec2 y=vec2(dot(pixel.rgb-c,lum),dot(pixel.rgb-d,lum));
+          vec2 error=vec2(min(abs(x.x),abs(x.y)),min(abs(y.x),abs(y.y)));
+          error*=step(vec2(0.),vec2(x.x*x.y,y.x*y.y));
+          vec2 weight=smoothstep(vec2(.021),vec2(.112),error);
+          float isolated=max(weight.x,weight.y);
+          vec3 across=(weight.x*(a+b)+weight.y*(c+d))*.5/max(.001,weight.x+weight.y);
+          float amount=smoothstep(55.,164.,eye)*(1.-smoothstep(5100.,7800.,eye));
+          pixel.rgb=mix(pixel.rgb,across,(.24+.29*min(weight.x,weight.y))*amount*isolated);
+        }
+        gl_FragColor=pixel;
         ${air?`
         if(eye>12.&&eye<30000.){
           vec3 columnRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
