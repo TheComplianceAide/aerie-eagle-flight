@@ -732,6 +732,23 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           relief+=edge*flank*(1.-smoothstep(.29,.78,span));
           return normalize(n+relief*smoothstep(.05,.38,axis.y)*step(.0,n.y));
         }`:''}
+        // Trace the broad reflection against the neighbourhood height
+        // field. Test progressively wider cones so a post up close and
+        // a roof across the street interrupt the view of the same sky.
+        float streetHorizon(vec3 p,vec3 n,vec3 r){
+          float reach=1.-smoothstep(35.,62.,distance(p,builtStation));
+          if(reach<=0.||r.y>.93)return 0.;
+          vec3 start=(builtSky*vec4(p+.22*n,1.)).xyz*.5+.5;
+          vec3 stepRay=(builtSky*vec4(r,0.)).xyz*.5;
+          float shade=0.;
+          for(int i=0;i<4;i++){
+            float t=1.8*exp2(float(i)*1.24);
+            vec3 q=start+stepRay*t;
+            float mask=coverAt(q,vec2(.5,0.),1.3+.32*t,.18+.09*t);
+            shade=max(shade,mask*(1.-.013*t));
+          }
+          return reach*shade;
+        }
         vec3 architecturalLight(vec3 p,vec3 n,vec3 base,vec3 diffuse,float sunlight){
           vec3 v=normalize(cameraPosition-p);
           ${roof&&!stone&&!glazing&&detail?'n=pitchNormal(p,n,builtPlane);':''}
@@ -749,6 +766,9 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494,.5+asin(clamp(r.y,-1.,1.))*.31830989);
           vec3 sky=texture2D(builtHorizon,uv).rgb;
           sky*=mix(vec3(.12,.17,.14),vec3(1.),smoothstep(-.11,.12,r.y));
+          float skyline=streetHorizon(p,n,r);
+          vec3 opposite=mix(vec3(.018,.026,.035),vec3(.169,.104,.062),smoothstep(-.16,.89,dot(r,builtLight)));
+          sky=mix(sky,opposite,.9*skyline);
           float reflection=mix(${metal?'.15':'.31'},.84,fresnel);
           response=mix(base,sky,reflection);`:`
           // Rough paint sees a broad part of the local sky. The shallow
@@ -798,7 +818,35 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float band=smoothstep(.03,.41,r.y)*(1.-smoothstep(.66,.97,r.y));
           float litEdge=smoothstep(.14,.74,r.y)*pow(1.-rolled,2.);
           vec3 reflectedSky=mix(vec3(.065,.076,.098),skyTint*.29,band);
-          float panelGlow=(.14+.77*litEdge+.24*band)*smoothstep(.16,.61,n.y);
+          // The underside of a neighbouring eave still catches diffuse
+          // skylight. Exposed metal returns a much narrower sky image
+          // along the standing seam than asphalt or split cedar.
+          float visibleSky=1.-streetHorizon(p,n,r);
+          float panelGlow=(.14+.77*litEdge+.24*band)*smoothstep(.16,.61,n.y)*visibleSky;
+          float faceSun=smoothstep(.06,.69,sunSide)*clamp(sunlight,.0,1.);
+          float grazing=pow(1.-rolled,2.);
+          float reflectCove=smoothstep(.03,.32,r.y)*visibleSky;
+          vec3 highSky=mix(vec3(.038,.057,.091),reflected,reflectCove);
+          float sheenWidth=${raised?'.83':deck?'.13':'.26'};
+          float weight=roof*sheenWidth*(.19+.54*grazing+.21*faceSun);
+          float nearPitch=1.-smoothstep(68.,178.,distance(p,cameraPosition));
+          vec3 coated=response*mix(vec3(.49,.54,.59),vec3(1.38,1.19,1.02),faceSun);
+          coated+=highSky*weight*(.24+.76*polish);
+          ${deck?`
+          // A membrane darkens where rain collects between raised seams.
+          // Long shallow patches return the cloud colour. Ribs, repairs
+          // and the dry margins keep the original roof photograph.
+          vec2 plan=vec2(.999*p.x+.044*p.z,.999*p.z-.044*p.x);
+          float swell=deposit(plan*vec2(.15,.24));
+          float wear=deposit(plan*vec2(.44,.63)+vec2(.41,1.4)*swell);
+          float edge=abs(fract(plan.x/3.7+.5)-.5);
+          float foot=max(fwidth(plan.x),fwidth(plan.y));
+          float puddle=smoothstep(.42,.62,.63*swell+.37*wear)*
+                       smoothstep(.016,.091+foot*.16,edge)*(1.-smoothstep(.28,1.28,foot));
+          float skyWeight=visibleSky*(.22+.56*pow(1.-rolled,1.7));
+          vec3 pool=coated*vec3(.41,.46,.55)+skyWeight*highSky;
+          coated=mix(coated,pool,puddle);`:''}
+          response=mix(response,coated,nearPitch*roof*builtStrength);
           response+=reflectedSky*panelGlow*builtStrength*${raised?'1.1':'.43'};`:''}
           // The sky comparison directly above a wall includes its own
           // roof. Look out beyond the eave to find the actual daylight
@@ -816,6 +864,22 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
             vec3 returned=diffuse*mix(vec3(.11,.17,.31),vec3(.99,.55,.21),sideSun);
             response+=nearWall*(.15+.65*windowSky)*returned*builtStrength;
             response*=1.+nearWall*(.38*windowSky-.17*ledge);
+            // Measure daylight at each jamb. A gap between houses admits
+            // warm low light through one end, leaving a cool recess under
+            // projecting trim. Sample in wall space so the break stays put.
+            vec3 lateral=vec3(across.z,0.,-across.x);
+            vec3 reach=(builtSky*vec4(lateral*2.8,0.)).xyz*.5;
+            float west=coverAt(street+reach,vec2(.5,0.),4.2,1.57);
+            float east=coverAt(street-reach,vec2(.5,0.),4.2,1.57);
+            float openingSky=(1.-closed)*(.97-.37*(west+east));
+            float slant=(east-west)*dot(lateral,builtLight);
+            float groundReturn=(.18+.91*openingSky+.30*slant)*(1.-.78*ledge);
+            vec3 warm=mix(vec3(.32,.43,.58),vec3(1.36,.85,.48),smoothstep(-.33,.51,sunSide+.39*slant));
+            // Keep the reflectance of the original brick and timber.
+            float albedo=max(.084,dot(diffuse,vec3(.24,.68,.08)));
+            vec3 bounce=diffuse*warm*max(.0,groundReturn)*(.15+.22*inversesqrt(albedo));
+            response+=nearWall*builtStrength*bounce;
+            response*=1.+nearWall*(.29*openingSky-.25*ledge-.13*closed);
           }`:''}
           // Keep directional detail in pale siding in afternoon light.
           vec3 excess=max(vec3(0.),response-.55);
@@ -878,6 +942,19 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           ${opening==='sash'?`
           float rail=1.-smoothstep(.007,.026+footprint.y*.45,abs(st.y-.49));
           room=mix(room,vec3(.40,.37,.30),rail*min(1.,.05/footprint.y));`:''}
+          ${!shine||world.region==='acadia'?'':`
+          // A second image sits on the front pane even with the curtains
+          // drawn. Keep it outside the room projection and off the trim.
+          vec3 rayOut=reflect(-viewRay,n);
+          vec2 reflectedUV=vec2(.5+atan(rayOut.z,rayOut.x)*.15915494,
+                              .5+asin(clamp(rayOut.y,-.999,.999))*.31830989);
+          vec3 mirror=texture2D(builtHorizon,reflectedUV,1.2).rgb;
+          float lane=1.-streetHorizon(builtPoint,n,rayOut);
+          float field=smoothstep(-.24,.09,rayOut.y);
+          vec3 garden=vec3(.035,.046,.031)*(.59+.61*seed);
+          mirror=mix(garden,mirror,field*lane);
+          float coat=(.20+.53*pow(1.-facing,3.))*(.74+.43*seed);
+          room=mix(room,mirror,trim*coat);`}
           return mix(outside,room,.84*visible);
         }
       `:'';

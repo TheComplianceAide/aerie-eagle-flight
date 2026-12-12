@@ -592,24 +592,40 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // screen-space noise pattern on feathers and foliage.
         float radius=clamp(eye*.23,.48,13.);
         float occlusion=0.;
+        // The visible horizon closes in different directions under a
+        // lintel and above a roof. Accumulate daylight and reflected
+        // light separately, using the same depth reads as the contact pass.
+        float vault=0.;
+        float footing=0.;
+        float sunCover=0.;
+        vec3 bounce=vec3(0.);
         vec3 returned=vec3(0.);
         for(int i=0;i<8;i++){
           float a=float(i)*.7853981634;
           vec2 axis=vec2(cos(a),sin(a));
           float peak=0.;
           ivec2 hit=p;
+          vec3 blocker=vec3(0.);
           for(int j=0;j<4;j++){
             float stride=exp2(float(j)*1.38)*1.53*lens.w;
             ivec2 stepPx=ivec2(round(axis*stride));
             ivec2 at=clamp(p+stepPx,ivec2(0),sz-1);
-            float angle=horizon(deltaAt(p,at-p,ray,eye),n,radius);
-            if(angle>peak){peak=angle;hit=at;}
+            vec3 local=deltaAt(p,at-p,ray,eye);
+            float angle=horizon(local,n,radius);
+            if(angle>peak){peak=angle;hit=at;blocker=local;}
           }
           occlusion+=peak;
           // Gather the neighbour subtending the largest angle in each
           // sector. Approximate linear intensity before exchanging diffuse light.
           vec3 reflected=texelFetch(image,hit,0).rgb;
           returned+=peak*reflected*reflected*.125;
+          vec3 direction=blocker*inversesqrt(max(.00001,dot(blocker,blocker)));
+          float slope=dot(direction,zenith);
+          sunCover+=peak*smoothstep(.42,.98,dot(direction,sunward))*.25;
+          float sky=smoothstep(-.32,.77,slope);
+          vault+=peak*sky*.125;
+          footing+=peak*(1.-sky)*.125;
+          bounce+=reflected*reflected*peak*(1.-sky)*.125;
         }
         float cover=occlusion*.125;
         float light=dot(pixel.rgb,vec3(.22,.68,.10));
@@ -637,7 +653,22 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 diffuseSky=mix(vec3(.76,.81,.89),vec3(1.035,1.17,1.24),openSky*access);
         transfer=mix(diffuseSky,vec3(.86+.17*access),amber);
         transfer+=returned*vec3(1.12,.85,.69);`:''}
+        float nearScene=smoothstep(3.,9.,eye)*(1.-smoothstep(86.,207.,eye));
         vec3 rgb=gl_FragColor.rgb;
+        // Vertical planes see the sky over the street and light from
+        // paving below. Preserve the colour of the wall in open shade.
+        float upright=1.-smoothstep(.22,.84,abs(top));
+        float skyLight=1.-smoothstep(.02,.43,vault);
+        float daylightAtWall=upright*skyLight*(1.-smoothstep(.20,.75,light));
+        float ambient=clamp(1.-2.46*vault-1.68*footing,.0,1.);
+        vec3 localLight=transfer*mix(vec3(.53,.59,.68),vec3(1.),ambient);
+        localLight+=daylightAtWall*vec3(.29,.32,.35)+bounce*vec3(2.3,1.84,1.37);
+        // A blocker above the face towards the sun screens more of the
+        // direct beam than one at its foot. Keep the fill on the dark side.
+        float shadeSun=smoothstep(.041,.31,sunCover)*smoothstep(.06,.56,facing)*smoothstep(.01,.12,elevation);
+        localLight*=mix(vec3(1.),vec3(.52,.62,.81),shadeSun);
+        transfer=mix(transfer,localLight,nearScene);
+        exposure=mix(exposure,smoothstep(.018,.146,light)*(1.-smoothstep(.74,.97,light)),nearScene);
         vec3 target=rgb*transfer;
         vec3 over=max(vec3(0.),target-.72);
         target-=over*over/(over+.38);
