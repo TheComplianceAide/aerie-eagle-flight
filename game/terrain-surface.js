@@ -63,8 +63,10 @@
     const group=new T.Group();group.name='Photographic ground relief';scene.add(group);
     const player=new T.Vector2(1e6,1e6);
     const shade=window.makeFlightGroundShade(T,world);
-    const uniforms={shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
+    const nightRock=region==='acadia'&&world.skyTexture?.isTexture;
+    const uniforms={waterline:{value:Number.isFinite(level)?level:-10000},shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
       grassTone:{value:new T.Vector3(...plantColor)},moon:{value:region==='acadia'?1:0},angle:{value:new T.Vector2(co,si)}};
+    if(nightRock)uniforms.tideSky={value:world.skyTexture};
     const [rockM,grassM,bankM,leafM]=tiles.map(i=>widths[i]);
     function texCoords(x,z) {return [co*x-si*z,si*x+co*z];}
     function sample(tile,u,v) {
@@ -128,7 +130,8 @@
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:`attribute vec4 landMask;attribute vec2 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
         void main(){wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon;
+      fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
+      ${nightRock?'uniform sampler2D tideSky;':''}
       varying vec3 wp,smoothN;varying vec4 mask;varying vec2 lightInfo;
       ${ledges}
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
@@ -424,6 +427,56 @@
         float resolved=1.-smoothstep(.08,.58,length(fwidth(fineField)));
         float influence=resolved*(1.-mask.y)*(.68-.24*mask.z);
         surface*=mix(vec3(1.),reliefColor,influence);
+        // On the open banks small stones collect in the depressions of
+        // the terrace. Under canopy those pockets fill with roots and duff.
+        // Follow the local height scan, including the upper shore, in metres.
+        vec2 barUV=mat2(.92,.392,-.392,.92)*field;
+        vec4 chips=texture2D(shingleMap,barUV/3.72+vec2(.3,.4));
+        vec4 mulch=texture2D(litterMap,leafUV*.64+vec2(.24,.68));
+        float fines=smoothstep(.24,.68,.49*gravel.a+.41*chips.a+.18*(.5-pasture.a));
+        float grains=clamp(.33+.67*lum(chips.rgb)/.42+.62*(chips.a-.47),.42,1.57);
+        float crumbs=clamp(.20+.83*lum(mulch.rgb)/${means[litter]}+.64*(mulch.a-.49),.37,1.65);
+        float cushion=smoothstep(.25,.68,.53*pasture.a+.39*meadow.a+.38*(mulch.a-.44));
+        vec3 fern=mix(vec3(.31,.209,.114),grassTone*vec3(1.13,1.16,.84),cushion);
+        vec3 dirt=fern*crumbs*mix(.61,1.28,leafHeight);
+        vec3 drift=sandTone*mix(vec3(.53,.64,.73),vec3(1.08,1.01,.87),fines)*grains;
+        // Silt darkens toward the wet edge. A grazing view picks up a
+        // small sky reflection off the highest damp stones.
+        float wetEdge=1.-smoothstep(.5,3.2,wp.y-waterline+.24*(gravel.a-.46));
+        float reflected=pow(1.-clamp(dot(n,normalize(cameraPosition-wp)),0.,1.),3.);
+        drift=mix(drift,drift*.64+vec3(.19,.27,.34)*reflected*chips.a,wetEdge);
+        float forestBed=mask.z*(1.-mask.y)*(1.-embedded);
+        float terrace=mask.y*(1.-.78*embedded);
+        vec3 mantle=mix(dirt,drift,terrace);
+        float diffuseSky=(.66+.29*n.y)*(.72+.28*localLight);
+        vec3 bounced=vec3(.74,.84,.97)*diffuseSky;
+        vec3 sunbeam=vec3(1.23,.98,.66)*direct*lightInfo.x*localLight;
+        vec3 irradiance=mix(bounced+sunbeam,vec3(.18,.32,.47)*diffuseSky+sunbeam*.23,moon);
+        vec3 flood=mantle*irradiance;
+        float broad=1.-smoothstep(.30,1.67,length(fwidth(field)));
+        float bed=clamp(forestBed+.83*terrace,0.,1.)*broad;
+        surface=mix(surface,flood,.83*bed);
+        ${nightRock?`
+        // Pools on the spray-wet granite reflect the same
+        // panorama as the water. Sample blurred mip levels so individual
+        // stars and the horizon seam cannot flash across a moving facet.
+        vec3 eyeDir=normalize(cameraPosition-wp);
+        vec3 stoneN=normalize(mix(normalize(smoothN),n,.66));
+        vec3 skyRay=reflect(-eyeDir,stoneN);
+        vec2 skyUV=vec2(.5+atan(skyRay.z,skyRay.x)*.15915494,
+                        .5+asin(clamp(skyRay.y,0.,1.))*.31830989);
+        float hollow=1.-smoothstep(.19,.67,.37*bedPhoto.a+.46*rock.a+.17*joint.a);
+        float brine=1.-smoothstep(1.4,10.4,wp.y-waterline-1.8*hollow);
+        float pool=smoothstep(.32,.71,.64*hollow+.36*(1.-chip.a)+.23*(.54-chips.a));
+        float film=brine*(.07+.93*pool)*(1.-forestBed)*broad;
+        vec3 reflectedSky=pow(textureLod(tideSky,skyUV,6.4-1.7*film).rgb,vec3(.4545));
+        float skim=1.-max(0.,dot(stoneN,eyeDir));
+        float silver=pow(clamp(dot(skyRay,sun),0.,1.),51.)*lightInfo.x;
+        vec3 glimmer=reflectedSky*(.58+.51*skim*skim)+vec3(.31,.39,.49)*silver;
+        vec3 blueRock=rockTone*vec3(.29,.40,.55)*rockDetail*(.34+.83*fissures);
+        float flecks=clamp(.17+1.09*lum(chip.rgb)/${means[stone]}+.79*(chip.a-.57),.39,1.66);
+        surface=mix(surface,blueRock,.42*embedded*broad)*mix(1.,flecks,.58*broad);
+        surface=mix(surface,surface*.63+glimmer,film*localLight*smoothstep(-.02,.20,skyRay.y));` : ''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
