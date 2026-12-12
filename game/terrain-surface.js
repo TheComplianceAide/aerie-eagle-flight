@@ -554,6 +554,50 @@
         vec3 ledgeLight=irradiated*ridges*pits*abrasion;
         surface=mix(surface,ledgeLight,broad*(1.-mask.y)*(1.-.74*mask.z)*.83);
         `:''}
+        // At the water's edge gravel dries on the high bars first.
+        // Follow elevation, with broken runnels in the scanned depressions.
+        float rimHeight=wp.y-waterline;
+        vec2 gravelRun=barUV+vec2(.23,-.17)*pasture.a;
+        vec2 barDx=dFdx(gravelRun)/5.2,barDy=dFdy(gravelRun)/5.2;
+        // The reach of the wash fades out before the branch. Use explicit
+        // gradients so the last lit fragments retain the same mip level.
+        if(rimHeight<14. && broad>0. && mask.z<1.){
+          vec4 stones=textureGrad(shingleMap,gravelRun/5.2,barDx,barDy);
+          float hollows=.51*(1.-bedPhoto.a)+.24*(1.-pasture.a)+.25*(1.-gravel.a);
+          float edgeLine=rimHeight+3.7*(.51-hollows)+.49*(stones.a-.5);
+          float drainage=smoothstep(.34,.65,hollows+.14*(.5-rock.a));
+          float closeBank=(1.-smoothstep(3.7,14.,rimHeight))*broad*(1.-mask.z);
+          float damp=1.-smoothstep(.93,4.76,edgeLine);
+          float dryBank=smoothstep(.28,.61,stones.a);
+          float bankLight=clamp(.42+lum(stones.rgb)*1.18+.48*(dryBank-.5),.26,1.6);
+          float sortedStone=smoothstep(.28,.71,.42*pasture.a+.43*gravel.a+.31*(1.-rock.a));
+          vec3 pebble=mix(rockTone*vec3(.65,.68,.72),sandTone*vec3(1.27,1.18,1.02),sortedStone);
+          vec3 washed=pebble*bankLight*mix(.67,1.17,fines)*irradiance;
+          float bankExtent=closeBank*(1.-.76*embedded);
+          surface=mix(surface,washed,bankExtent*(.26+.54*sortedStone)*(1.-moon)*mask.y);
+          vec3 toEye=normalize(cameraPosition-wp);
+          vec3 polish=normalize(mix(n,vec3(0.,1.,0.),.72*drainage));
+          vec3 bouncedRay=reflect(-toEye,polish);
+          float bankSheen=.16+.84*pow(1.-clamp(dot(polish,toEye),0.,1.),3.);
+          float gleam=pow(clamp(dot(bouncedRay,sun),0.,1.),32.)*lightInfo.x;
+          vec3 bankSky=mix(vec3(.49,.67,.86),vec3(.98,.89,.75),1.-smoothstep(.0,.46,bouncedRay.y));
+          ${nightRock?`bankSky=reflectedSky*vec3(.93,1.36,1.58);`:''}
+          float moisture=clamp(.18+.94*drainage+.38*damp-.22*dryBank,0.,1.);
+          float bankWet=closeBank*moisture*smoothstep(.28,.79,polish.y);
+          vec3 mirrorGlaze=(bankSky*bankSheen+vec3(.61,.54,.43)*gleam*(1.-.85*moon))*smoothstep(-.07,.17,bouncedRay.y);
+          vec3 wetStone=surface*vec3(.44,.49,.57)+mirrorGlaze*(.30+.52*drainage)*localLight;
+          surface=mix(surface,wetStone,bankWet*(.35+.61*damp));
+          alpha+=alpha*(1.-alpha)*closeBank*.62;
+          ${nightRock?`
+          // Only level depressions return the brightest colour of the night sky.
+          vec3 flatRay=reflect(-toEye,normalize(mix(n,vec3(0.,1.,0.),.86)));
+          vec2 poolUV=vec2(.5+atan(flatRay.z,flatRay.x)*.15915494,.5+asin(clamp(flatRay.y,0.,1.))*.31830989);
+          vec3 skyPool=pow(textureLod(tideSky,poolUV,4.5).rgb,vec3(.4545));
+          float mirrorPool=smoothstep(.39,.59,hollows+.19*(.5-chip.a))*smoothstep(.64,.94,smoothN.y);
+          vec3 mineralFace=surface*mix(.51,1.36,fissures)*mix(.64,1.15,bankLight);
+          vec3 wetFace=mineralFace*.38+skyPool*vec3(.78,1.14,1.33)*(.52+.59*skim)*(.55+.45*localLight);
+          surface=mix(surface,mix(mineralFace,wetFace,mirrorPool),closeBank*.91);`:''}
+        }
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;

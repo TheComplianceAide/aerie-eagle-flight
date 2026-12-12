@@ -307,3 +307,30 @@ test('ground cover follows supported terrain in all 13 profiles and respects mis
     assert.equal(scene.children.length,0);
   }
 });
+
+test('the night shore borrows the sky map without changing collision or owning its lifetime',async()=>{
+  const ground=loadTerrain(),scene=new T.Scene(),skyTexture=new T.Texture();
+  let skyDisposals=0;
+  skyTexture.addEventListener('dispose',()=>skyDisposals++);
+  class Loader{async loadAsync(){return new T.Texture();}}
+  const world={region:'acadia',height:(x,z)=>4+.08*x,waterLevel:1};
+  let reference;
+  for(const sky of [undefined,skyTexture]){
+    const terrain=await ground({...T,TextureLoader:Loader},scene,{...world,skyTexture:sky});
+    terrain.update({x:0,z:0});
+    const mat=terrain.groundMaterial;
+    assert.equal(mat.uniforms.waterline.value,1);
+    assert.equal(mat.uniforms.tideSky?.value,sky);
+    assert.equal(mat.fragmentShader.includes('textureLod(tideSky'),!!sky);
+    assert.equal(mat.depthWrite,false);
+    const heights=[0,7,23,42].map(x=>terrain.clearance(x,1.25));
+    assert.ok(heights.every(Number.isFinite));
+    if(reference)assert.deepEqual(heights,reference);
+    reference=heights;
+    terrain.dispose();
+    assert.equal(skyDisposals,0);
+    assert.equal(scene.children.length,0);
+  }
+  skyTexture.dispose();
+  assert.equal(skyDisposals,1);
+});
