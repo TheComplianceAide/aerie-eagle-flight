@@ -19,7 +19,17 @@ test('only the two central upright sections get a separate stem segment',()=>{
     assert.ok(Math.abs(uv.getY(j)-(.5-.5*row))<1e-6);
   }
   assert.equal(slices.size,18);
-  for(const [id,n] of slices)assert.equal(n,id>=12?4:[2,3,8,9].includes(id)?10:8);
+  for(const [id,n] of slices)assert.equal(n,id>=15?5:id>=12?4:[2,3,8,9].includes(id)?10:8);
+  // Each upper horizontal section has a centre vertex at the leader.
+  for(let slice=3;slice<6;slice++){
+    const centre=[];
+    for(let j=0;j<position.count;j++)if(section.getX(j)===2&&section.getY(j)===slice&&
+      position.getX(j)===0&&position.getZ(j)===0)centre.push(j);
+    assert.equal(centre.length,1);
+    assert.equal(uv.getX(centre[0]),.5);
+    assert.equal(uv.getY(centre[0]),.5);
+    assert.equal([...g.index.array].filter(k=>k===centre[0]).length,4);
+  }
   for(let j=0;j<g.index.count;j+=3){
     const [a,b,c]=[0,1,2].map(i=>new T.Vector3().fromBufferAttribute(position,g.index.getX(j+i)));
     assert.ok(new T.Triangle(a,b,c).getArea()>0);
@@ -91,4 +101,37 @@ test('short spruce vary by root and keep the same scan when daylight changes',()
     scans.add(root[4]);
   }
   assert.deepEqual([...scans].sort(),[4,5,6]);
+});
+
+test('inferred forest groups follow terrain across block edges and keep measured peaks fixed',()=>{
+  const measured=[[319,120,100,16],[321,120,100,19]];
+  function collect(offset,side){
+    const scene=new T.Scene();
+    const survey={closureAt:()=>.89,heightAt:()=>17,lightAt:()=>.85,
+      addInBlock(l,t,r,b,contains,append){
+        for(const [x,y,z,h] of measured)if(x>=l&&x<r&&z>=t&&z<b)
+          append(x,y,z,h,9,true,true,false,null,true);
+        for(let x=6;x<640;x+=12)if(x>=l&&x<r&&t===0)
+          append(x,120,132,18,10,false,true,false,null,false);
+      }};
+    // Suppress additional infill outside the synthetic transect.
+    const world={region:'moosehead',height:()=>120,blockVegetationAt:()=>true};
+    const params={landscapeSun:{value:new T.Vector3(side,.25,0).normalize()},
+      landscapeStation:{value:new T.Vector3()}};
+    const canopy=makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],survey);
+    const move=x=>canopy.update({position:new T.Vector3(x,155,160)});
+    move(offset);move(3000);move(320);
+    const trees=[];
+    canopy.visit(0,0,640,320,(...tree)=>trees.push(tree));
+    canopy.dispose();
+    return trees.sort((a,b)=>a[0]-b[0]);
+  }
+  const rows=collect(3,1);
+  assert.deepEqual(collect(632,-1),rows);
+  assert.deepEqual(rows.filter(r=>r[2]===100).map(t=>t.slice(0,4)),measured);
+  const fill=rows.filter(t=>t[2]===132);
+  assert.equal(fill.length,53);
+  assert.ok(fill.every(([x,y,z,h,w])=>y===120&&h>12&&h<22&&w>0));
+  assert.ok(fill.some(t=>t[5]<4)&&fill.some(t=>t[5]>=4));
+  assert.ok(new Set(fill.map(t=>Math.round(t[3]))).size>=4);
 });

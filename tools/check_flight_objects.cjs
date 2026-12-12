@@ -12,17 +12,24 @@ test('photographed crowns have six textured depth layers along each of three axe
   const g=aerieWoodland.geometry(T);
   const p=g.getAttribute('position'),section=g.getAttribute('section');
   // Twelve uprights each have two shaping rows. Four also have a stem.
-  assert.equal(p.count,3*6*4+12*4+4*2);
+  // The three upper cross sections also meet at the raised central leader.
+  assert.equal(p.count,3*6*4+12*4+4*2+3);
   let start=0,faceStart=0;
   for(let axis=0;axis<3;axis++)for(let layer=0;layer<6;layer++){
     const coord=[2,0,1][axis];
     const segments=axis===2?1:(layer===2||layer===3)?4:3;
-    const vertices=2*(segments+1);
+    const leader=axis===2&&layer>=3;
+    const vertices=2*(segments+1)+(leader?1:0);
     for(let i=start;i<start+vertices;i++){
       assert.equal(section.getX(i),axis);assert.equal(section.getY(i),layer);
       assert.ok(Math.abs(p.array[i*3+coord]-((layer+.5)/3-1))<1e-6);
     }
-    for(let k=0;k<segments;k++){
+    if(leader){
+      for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]]){
+        assert.deepEqual([...g.index.array.subarray(faceStart,faceStart+3)],[start+a,start+b,start+4]);
+        faceStart+=3;
+      }
+    }else for(let k=0;k<segments;k++){
       const a=start+2*k;
       const corners=new Set(g.index.array.subarray(faceStart,faceStart+6));
       assert.deepEqual(corners,new Set([a,a+1,a+2,a+3]));
@@ -30,6 +37,7 @@ test('photographed crowns have six textured depth layers along each of three axe
     }
     start+=vertices;
   }
+  assert.equal(start,p.count);
   assert.equal(faceStart,g.index.count);
   g.dispose();
 });

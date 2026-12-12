@@ -21,6 +21,15 @@ window.refineLakeBays=function(region,survey){
       ring.splice(0,end);
     }
   }
-  if(region==='moosehead')window.fitRockwoodLanding(survey);
+  if(region==='moosehead'){
+    window.fitRockwoodLanding(survey);
+    // The quadrilateral off Kineo is open water in both aerial surveys.
+    // Even its highest sample is below the lake plane. Finish all numbered
+    // shoreline edits before removing it from the contact and water meshes.
+    const submerged=[[1277,-650],[1283,-628],[1252,-631],[1260,-649]];
+    survey.chartIslands=survey.shoreHoles;
+    survey.shoreHoles=survey.chartIslands.filter(ring=>
+      ring.length!==4||!submerged.every(point=>ring.some(p=>same(p,point))));
+  }
   survey.baysMapped=true;
 };

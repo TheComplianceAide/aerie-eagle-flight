@@ -47,7 +47,8 @@ read('lake-bay-contours.js');
 for(const [region,runs] of Object.entries(context.window.aerieLakeBankRuns)){
   const survey=context.window.ATLAS_SURVEYS[region];
   if(region==='moosehead')context.window.refineMooseheadShore(survey);
-  const ringFor=r=>r.ring?survey.shoreHoles[r.ring-1]:survey.shore;
+  const indexedIslands=survey.shoreHoles;
+  const ringFor=r=>r.ring?indexedIslands[r.ring-1]:survey.shore;
   const contains=(ring,point)=>ring.some(p=>p[0]===point[0]&&p[1]===point[1]);
   // The outer lake and each island can rotate their cyclic starting index.
   // Locate fits by chart endpoints even after other local corrections run.
@@ -56,7 +57,15 @@ for(const [region,runs] of Object.entries(context.window.aerieLakeBankRuns)){
     assert.ok(contains(ringFor(run),run.end),region+' missing survey end');
   }
   context.window.refineLakeBays(region,survey);
+  if(region==='moosehead'){
+    const lake=index(survey.shore,survey.shoreHoles);
+    assert.equal(survey.chartIslands,indexedIslands);
+    assert.equal(survey.shoreHoles.length,indexedIslands.length-1);
+    assert.ok(indexedIslands.every((ring,i)=>survey.shoreHoles.includes(ring)===(i!==153)));
+    for(const x of [1261,1267,1274])for(const z of [-646,-640,-635])assert.ok(lake(x,z));
+  }
   for(const run of runs){
+    if(run.ring)assert.ok(survey.shoreHoles.includes(ringFor(run)));
     const k=2*Math.floor(run.points.length/4);
     if(run.points.length)assert.ok(contains(ringFor(run),[run.points[k]/5,run.points[k+1]/5]),region+' missing fitted bank');
   }

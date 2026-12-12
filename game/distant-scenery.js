@@ -14,7 +14,11 @@
     vec3 woodedSlope(vec3 land,vec3 p,vec3 n,vec3 sun,float cover,float d){
       float w=cover*smoothstep(510.,1390.,d)*(1.-smoothstep(5700.,11400.,d));
       if(distantCrownRect.z<=0.)return land;
-      vec2 uv=p.xz/320.;
+      // Follow the shoulders of each stand instead of laying the same
+      // 320 m crown patch along a grid. Both layers stay anchored on land.
+      float grove=standGrowth(p);
+      float wet=colony(p.xz/73.+grove*.52);
+      vec2 uv=(p.xz+vec2(grove,wet)*24.)/258.;
       // Offset a second, coarser stand in a different orientation, so the
       // sunlit sides of both sets of crowns point up the same valley.
       mat2 spin=mat2(.6,.8,-.8,.6);
@@ -45,6 +49,8 @@
       relief=relief*(.53+.72*open)+(ambient+tips)*exposure;
       vec3 standTint=canopyPigment(standGrowth(p));
       relief*=mix(vec3(1.),standTint,.8*(1.-smoothstep(2400.,5800.,d)));
+      float moist=smoothstep(.25,.77,wet*.70+.30*(1.-grove));
+      relief*=mix(vec3(1.18,1.1,.93),vec3(.38,.56,.81),moist);
       return mix(land,relief,w);
     }
   `;

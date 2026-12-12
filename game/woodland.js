@@ -74,6 +74,13 @@ window.aerieWoodland=(()=>{
         else positions.push(x,depth,y);
         uvs.push(.5+.5*x,.5-.5*y);sections.push(axis,slice);
       }
+      if(axis===2&&slice>=3){
+        // A leader and four descending branches replace the flat upper layer.
+        // The centre has the same UV as the original section at the stem.
+        positions.push(0,depth,0);uvs.push(.5,.5);sections.push(axis,slice);
+        for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]])faces.push(first+a,first+b,first+4);
+        continue;
+      }
       for(let j=0;j<rows.length-1;j++){
         const a=first+j*2;
         faces.push(a,a+1,a+3,a,a+3,a+2);
@@ -120,6 +127,13 @@ window.aerieWoodland=(()=>{
           float spread=dot(position.xz,habit.xy-.5);
           float shoulder=1.-position.y*position.y;
           float asymmetry=.23*spread*shoulder*(1.-needle);
+          // The taper follows each specimen, so leaning crowns retain the
+          // same silhouette when the camera crosses their horizontal layers.
+          if(section.x>1.5&&section.y>=3.){
+            float radius=.5*dot(position.xz,position.xz);
+            float fall=mix(.16,.36,habit.z)*mix(1.,.54,needle);
+            asymmetry+=.096*(1.-radius)-fall*radius;
+          }
           float root=(section.x<1.5&&abs(section.y-2.5)<1.)?1.-smoothstep(-1.,-.58,position.y):0.;
           foot*=1.-.95*root;
           vec3 p=treeRoot.xyz+vec3(foot.x,(.5+.5*(position.y+asymmetry))*h-.26*root,foot.y);
@@ -157,6 +171,12 @@ window.aerieWoodland=(()=>{
           leafTint=mix(leafTint,vec3(.75,1.01,.83),smoothstep(.77,1.,leafAge));
           pigment*=mix(leafTint,vec3(1.),needle);`:''}
           pigment*=sqrt(mix(canopyPigment(leafAge),vec3(.91,1.02,1.12),.26*needle));
+          // Denser groups absorb light in their lower branches. Estimate
+          // the local moisture from two spatial scales, using root coordinates.
+          float hollow=colony(treeRoot.xz/73.+grove*.52);
+          float humid=smoothstep(.25,.77,hollow*.70+.30*(1.-grove));
+          vec3 shadowTint=mix(vec3(1.02,.98,.91),vec3(.65,.80,.93),humid);
+          pigment*=mix(vec3(1.),shadowTint,.83*stand.y);
           reflectance=clamp(.111+.47*l,.166,.345)*(.88+.21*fract(phase*9.81))*(1.-.13*needle);
           float terrainSun=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'clamp((field.a-.4)/.59,0.,1.)'};
           incident=vec3(terrainSun*fract(crownSize.w),phase,clamp((field.a-.4)/.59,0.,1.));
@@ -200,7 +220,16 @@ window.aerieWoodland=(()=>{
           // Keep the leaf edge attached to its photographed section. Filtered alpha
           // retains smaller branches in the more distant mip levels.
           float leafCut=mix(.215,.097,smoothstep(180.,950.,range));
-          if(alpha<leafCut)discard;
+          // Thin the outside of the upper sprays in specimen space.
+          // The edge follows the branches through a bank. A wide footprint
+          // gradually returns to the coverage encoded by the mip chain.
+          vec3 branchPattern=specimenPoint*vec3(3.3,4.6,3.3)+incident.y*13.;
+          vec3 v=abs(2.*fract(.5*branchPattern+.19*specimenId)-1.)-.5;
+          float detail=1.-smoothstep(2.1,4.8,mip);
+          float crownEdge=smoothstep(.36,.91,length(specimenPoint.xz));
+          float hollow=smoothstep(-.24,.44,v.x+.76*v.z+.40*v.y);
+          float gaps=crownEdge*detail*hollow*smoothstep(-.23,.59,specimenPoint.y);
+          if(alpha<leafCut+.41*gaps)discard;
           vec3 n=observedNormal.rgb/max(.002,observedNormal.a)*2.-1.;
           vec2 horizontal=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*n.xz;
           n=normalize(vec3(horizontal.x,n.y,horizontal.y)+vec3(0.,.0001,0.));
@@ -286,6 +315,35 @@ window.aerieWoodland=(()=>{
           // Moon-facing tips catch cold skylight through the maritime canopy.
           float fringe=(.16+.84*cap)*(.25+.75*flank)*(.37+.63*opening);
           color+=landscapeSky*vec3(.056,.123,.145)*fringe*(.56+.44*relative);`:''}
+          // A branch cluster, unlike a single leaf, has a distinct sunward
+          // face. Use the atlas coordinates of this slice to locate the
+          // same clusters from every view, and filter with their footprint.
+          vec3 mass=normalize(lobe+1.14*v*detail+vec3(.0,.14,.0));
+          float slope=dot(mass,sunInCrown);
+          float light=smoothstep(-.32,.85,slope+.19*cap)*(.22+.78*opening);
+          float shell=.65*cap+.35*outer;
+          vec3 crownLight=mix(vec3(.35,.47,.69),vec3(1.24,1.08,.87),light);
+          float pale=smoothstep(.054,.32,dot(color,vec3(.21,.69,.10)));
+          color*=mix(vec3(1.),crownLight,availableLight*(.36+.56*pale));
+          color*=mix(1.,.61+.39*shell,availableLight*stand.y);
+          float glint=pow(light,3.)*transmission*incident.x*shell;
+          color+=vec3(.056,.064,.026)*glint*availableLight;
+          // Low-angle sunlight illuminates the leading tips first. Leaf
+          // undersides transmit warmer light than evergreen sprays.
+          float litShoot=smoothstep(.24,.97,light)*smoothstep(.31,.93,height);
+          vec3 pine=mix(vec3(.43,.61,.69),vec3(.95,1.03,.81),litShoot);
+          vec3 leafTone=mix(vec3(.65,.74,.84),vec3(1.07,1.04,.96),litShoot);
+          color*=mix(vec3(1.),mix(leafTone,pine,needle),availableLight);
+          // Steeper leaf angles absorb more light. Limit the yellow-green
+          // highlight where overlapping sun and sky wash out the pigment.
+          float energy=dot(color,vec3(.23,.62,.15));
+          float daylight=availableLight*${world.region==='dixville'?'.25':'1.'};
+          float highSun=smoothstep(.055,.44,energy);
+          vec3 shade=mix(vec3(.78,.92,1.06),vec3(.99,.94,.83),light);
+          vec3 natural=mix(color,vec3(energy)*shade,.32+.29*highSun);
+          natural*=1./(1.+.89*max(.0,energy-.09));
+          natural+=vec3(.009,.014,.017)*(.46+.54*cap)*(1.-highSun);
+          color=mix(color,natural,daylight);
           color=mix(color,landscapeAir,.60*(1.-exp(-range*.000085)));
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>

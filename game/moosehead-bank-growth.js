@@ -99,7 +99,7 @@ window.makeMooseheadBankGrowth=function(T,scene,{survey,ground,waterLevel,growth
     return {positions,normals,uv,branch,stem,index};
   });
   seed=placementSeed;
-  const rings=[survey.rockwoodGrowthGuide||survey.shore,...(survey.shoreHoles||[])];
+  const rings=[survey.rockwoodGrowthGuide||survey.shore,...(survey.chartIslands||survey.shoreHoles||[])];
   for(const easternBay of [false,true])for(const [ringIndex,ring] of rings.entries()){
     if(!ring?.length)continue;
     let area=0,distance=0,next=3.7;

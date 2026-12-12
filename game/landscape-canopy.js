@@ -43,6 +43,21 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     if(name.includes('aspen')||name.includes('poplar'))return 3;
     return Math.min(3,Math.floor(phase*4));
   }
+  // The survey identifies the tree line and the height of the stand, but
+  // individual species in the gaps are inferred. Vary them in rooted groups,
+  // following contours and soil patches, not independent coin flips.
+  const evergreen={surry:.46,winnipesaukee:.50,moosehead:.69,acadia:.76,dixville:.27,
+    lofoten:.15,labrador:.91,swiss:.87,alaska:.90,yosemite:.94,crater:.97,yellowstone:.96}[world.region];
+  function patch(x,z){
+    const i=Math.floor(x),j=Math.floor(z),a=x-i,b=z-j;
+    const u=a*a*(3-2*a),v=b*b*(3-2*b);
+    function node(i,j){
+      let n=Math.imul(i,0x46d98bd)^Math.imul(j,0x6c8e9cf5);
+      n=Math.imul(n^(n>>>16),0x45d9f3b);
+      return ((n^(n>>>16))>>>0)/4294967296;
+    }
+    return (1-v)*((1-u)*node(i,j)+u*node(i+1,j))+v*((1-u)*node(i,j+1)+u*node(i+1,j+1));
+  }
   // Relative exposures of the eight scans, measured on non-empty atlas samples.
   // Do not let the camera exposure of one pine look like a permanently lit tree.
   const gray=[.194,.230,.246,.251,.143,.154,.294,.260];
@@ -68,6 +83,23 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
       if(fromSurvey&&(world.buildings?.clearance(x,z)??-Infinity)>y+.4)return;
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
+      if(fromSurvey&&evergreen!==undefined){
+        const belt=patch((.82*x+.57*z+.34*y)/117,(.82*z-.57*x-.56*y)/117);
+        const group=patch(x/38+belt,z/38-.62*belt);
+        const stand=.63*belt+.37*group;
+        const local=evergreen+(stand-.5)*3.3*Math.min(1.,(1.-evergreen)*4.,evergreen*4.);
+        const spruce=phase-Math.floor(phase)<Math.min(.99,Math.max(.04,local));
+        // Keep the width and height of measured peaks. For inferred crowns
+        // convert the spread to the new species and leave gaps at the margins.
+        if(!measured){
+          if(needle!==spruce)width*=spruce?.66:1.35;
+          const age=patch((x+.3*z)/23,(z-.3*x)/23);
+          const growth=.74+.40*age+.13*(group-.5);
+          width*=growth*(spruce?1.17:.90);
+          height*=growth;
+        }
+        needle=spruce;
+      }
       roots.push(x,y,z,phase-Math.floor(phase));
       const closure=survey?.closureAt(x,z)||0;
       const closed=T.MathUtils.smoothstep(closure,.17,.78);
