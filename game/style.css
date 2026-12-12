@@ -170,3 +170,24 @@ main:not([data-mode=flight]) #gameVision,main.clearView #gameVision,main:has(.mo
 
 /* Narrow portrait phones: keep the wildlife list clear of the heading and landmark lines. */
 @media(max-width:620px) and (orientation:portrait){.gameReadout{top:calc(20% + 52px)}}
+
+/* Keep the flight button and title clear of the footer and the world picker
+   on landscape phones, including longer two-line place names. */
+@media(orientation:landscape) and (max-height:440px) and (min-width:540px){
+  main[data-mode=title] .intro{
+    top:calc(50% - 22px);left:5%;width:49%;max-width:none;transform:translateY(-50%)
+  }
+  main[data-mode=title] h1{font-size:min(6.8vw,12.5vh);margin:8px 0}
+  main[data-mode=title] .intro p{font-size:14px;line-height:1.28;margin:9px 0;max-width:40ch}
+  main[data-mode=title] .departure{margin:0 0 9px}
+  main[data-mode=title] .worlds{left:auto;right:5%;top:32%;width:36%}
+  main[data-mode=title] #worldPicker,main[data-mode=title] #launchPoint{width:100%;max-width:100%}
+}
+@media(orientation:landscape) and (max-height:600px) and (min-width:540px){
+  main[data-mode=title] .aerie-pass-link{display:inline-flex;margin:0 0 0 14px;vertical-align:middle}
+  main[data-mode=title] #fly{vertical-align:middle}
+}
+@media(orientation:landscape) and (max-height:365px) and (min-width:540px){
+  main[data-mode=title] .intro p{font-size:13px;line-height:1.2;margin:6px 0}
+  main[data-mode=title] h1{margin:6px 0}
+}
