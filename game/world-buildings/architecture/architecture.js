@@ -275,7 +275,11 @@ models.crater=({T,scene,face,photo,beam,box,tag,elevation,originals,tex})=>{
    if(A[0]<-1387||A[0]>-1306||A[2]<3996||A[2]>4065)continue;
    if(roof){
     const tri=[A,B,C].map(q=>add(q,[0,.044,0]));
-    face('shake',0xbdb4a5,tri,tri.map(([x,,z])=>[(x*axis[0]+z*axis[2])/2.8,(x*across[0]+z*across[2])/2.35]));
+    // Use a deeper shingle tone on the steep pitches.
+    // Keep the plane and the UVs fixed to the registered roof.
+    const normal=nrm(cross(sub(B,A),sub(C,A)));
+    const steep=Math.abs(normal[1])<.97;
+    face('shake',steep?0x82766b:0x9c9286,tri,tri.map(([x,,z])=>[(x*axis[0]+z*axis[2])/2.8,(x*across[0]+z*across[2])/2.35]));
     tag('lodge shingle facets');
    }else{
     // Each existing dormer roof half starts with its low front corner,
@@ -656,7 +660,8 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
     const [a,b]=[sections[j-1],sections[j]];
     const A=plane(.027,a[0],a[1]),B=plane(half,a[0],a[1]),C=plane(half,b[0],b[1]),D=plane(.027,b[0],b[1]);
     const ua=(a[0]-rb)/(rf-rb),ub=(b[0]-rb)/(rf-rb);
-    face('campZinc',j===3?0xd6d9cf:0xf4f4e8,[A,B,C,D],[[ua,1],[ua,0],[ub,0],[ub,1]]);
+    const sheet=[0xd4cdb8,0xacaea9,0xaab1b1,0xc2beb2,0x969b9e,0xd0cfc8,0xb2b6b1];
+    face('campZinc',j===3?0x625f55:sheet[(i+(side>0?2:0))%sheet.length],[A,B,C,D],[[ua,1],[ua,0],[ub,0],[ub,1]]);
    }
    // Roofers fold adjacent sheets over one another and close the rake at the ends.
    const z1=Math.min(end,rf);
@@ -836,6 +841,66 @@ models.labrador=({T,scene,face,photo,beam,box,tag,originals,tex,group})=>{
  for(const x of [L+.012,R-.012])beam(p(x,Y0,Z+.014),p(x,Y1,Z+.014),.027,.027,0x938d79);
  for(const y of [.40,1.18,Y1-.028])beam(p(L,y,Z+.018),p(R,y,Z+.018),.037,.028,0x888573);
  tag('recessed woven screen door');
+
+ // A lamp behind the split sash. Both pieces of original glass use
+ // the same local position so the reflection and the lower pane survive.
+ for(const name of ['Cabin glass','Cabin glassLight']){
+  const pane=house.getObjectByName(name);if(!pane)continue;
+  const old=pane.material,lit=old.clone(),key=old.customProgramCacheKey();
+  lit.onBeforeCompile=function(shader,renderer){
+   old.onBeforeCompile.call(this,shader,renderer);
+   shader.vertexShader='varying vec2 campPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     campPane=position.xy-vec2(.06,.91);`);
+   shader.fragmentShader='varying vec2 campPane;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+     #include <emissivemap_fragment>
+     float border=min(campPane.x,1.18-campPane.x);
+     float fold=.68+.18*cos(39.*campPane.x)*(1.-smoothstep(.025,.13,fwidth(campPane.x)));
+     float fabric=mix(fold,1.,smoothstep(.07,.27,border));
+     float glow=exp(-3.8*length((campPane-vec2(.79,.44))*vec2(1.,1.35)));
+     totalEmissiveRadiance+=vec3(.89,.405,.124)*fabric*(.26+1.33*glow);`);
+  };
+  lit.customProgramCacheKey=()=>key+'-south-camp-sash';
+  originals.push({apply:on=>pane.material=on?lit:old,dispose:()=>lit.dispose()});
+ }
+ // Painted storm shutters lie flat against the wall, clear of the jambs.
+ for(const x of [-.194,1.59]){
+  for(let i=-1;i<=1;i++)box(p,x+i*.104,1.388,.89,2.045,.099,.052,0x37574d);
+  for(const y of [1.035,1.866])box(p,x,1.428,y,y+.077,.35,.044,0x283e36);
+ }
+ box(p,.65,1.293,.948,1.997,.041,.065,0xb9b297);
+ // Two fan-back camp chairs face the water. Keep the screen door and
+ // the approach from the log steps open. Legs rest on the board tops.
+ for(const [x,yaw,coat] of [[.24,.15,0x994536],[1.39,-.19,0x98402f]]){
+  const c=Math.cos(yaw),s=Math.sin(yaw),at=(u,y,v)=>p(x+u*c+v*s,y,2.025+v*c-u*s);
+  for(const sign of [-1,1]){
+   const u=sign*.277;
+   box(at,u,.248,.013,.577,.077,.083,coat);
+   beam(at(u,.016,-.288),at(u,.358,.315),.072,.079,0x754133);
+   beam(at(u,.181,-.041),at(u,.558,-.271),.07,.077,coat);
+   beam(at(sign*.236,.204,-.218),at(sign*.236,.315,.307),.081,.068,0x774334);
+   box(at,u,-.016,.555,.61,.125,.681,coat);
+  }
+  for(let i=0;i<5;i++)box(at,0,-.145+i*.101,.245+i*.024,.292+i*.024,.518,.091,coat);
+  for(const [v,y] of [[-.22,.366],[-.41,.872]])beam(at(-.30,y,v),at(.30,y,v),.074,.067,0x6b372d);
+  for(let i=-2;i<=2;i++){
+   const top=1.109-.032*i*i;
+   const plank=(d,k)=>at((i+d)*(.091+.029*k),.295+(top-.295)*k,-.154-(top-.295)*k*.385);
+   face('paint',i%2?0xb14b36:coat,[plank(-.46,0),plank(.46,0),plank(.46,1),plank(-.46,1)]);
+  }
+ }
+ tag('slatted camp chairs',2);
+ // Store the canoe paddles horizontally above the native fishing rods.
+ for(const [row,sign] of [[0,1],[1,-1]]){
+  const y=1.607+row*.322,at=(u,v=0)=>p(-2.163,y+v,-.80+u*sign);
+  beam(at(-1.13),at(.58),.045,.043,0xc99764,'wood');
+  beam(at(-1.13,-.085),at(-1.13,.085),.058,.053,0xb28453);
+  const outline=[[.40,0],[.65,-.087],[1.091,-.122],[1.23,-.084],[1.265,0],[1.23,.084],[1.091,.122],[.65,.087]];
+  for(let j=0;j<outline.length;j++)
+   face('paint',j>=2&&j<=5?0x9e402b:0xdcb071,[at(.83),at(...outline[j]),at(...outline[(j+1)%outline.length])]);
+  for(const u of [-.73,.26])beam(at(u),p(-2.064,y,-.80+u*sign),.039,.05,0x6f6150);
+ }
+ tag('canoe paddles',2);
 
  // Native narrow fascia, jambs and casings are painted wood. Replace the striped native trim swatch with pale painted grain on those existing meshes.
  const casings=house.getObjectByName('Cabin siding');

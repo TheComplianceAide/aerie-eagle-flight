@@ -221,6 +221,7 @@ window.makeCraterRimSites = function(T,scene,texture,sky,ground){
     return top;
   }
   function managed(x,z,r=0){
+    if(window.rimVillagePaving?.(x,z,r))return true;
     const u=.8311*(x+3942.83)-.5561*(z-379.27),v=.5561*(x+3942.83)+.8311*(z-379.27);
     return (u> -5-r&&u<10+r&&v> -8.5-r&&v<9+r)||(x>2849-r&&x<2896+r&&z>-3441-r&&z<-3397+r);
   }

@@ -229,6 +229,7 @@ window.aerieSceneryRelief=(()=>{
       m.userData.standWater=true;receivers++;
       m.uniforms.reachWind=window.getCanopyWind(T,scene).uniforms.canopyDownwind;
       let s=m.fragmentShader;
+      const rainCell=atlas&&m.uniforms.stormTime&&s.includes('float showers=dropsNow(rainPass(p))');
       if(atlas)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         float depthWindPatch;vec2 lakeBreaks=windBreaks(p,time,footprint,depthWindPatch);
         slope=slope*mix(.48,1.24,depthWindPatch)+lakeBreaks*depthWindPatch*${ocean?'1.15':'.87'};
@@ -374,6 +375,26 @@ window.aerieSceneryRelief=(()=>{
         radiance*=1.+cover*(.48*surfacelets.z+.55*(mirrorF-flatF));
         vec3 tilting=surfaceMirror(mirrorSampler,mirrorUV,v,slope+surfacelets.xy*.37,bank,footprint,depthWindPatch);
         radiance=mix(radiance,tilting,cover*(.13+.41*mirrorF));
+        ${rainCell?`
+        // Wind carries a rough patch past the shore, then fine ripples
+        // persist in its lee as each impact dies away. Use the local rain
+        // history shared by the airborne drops and wet ground.
+        float drenched=waterHeld(rainPass(p),28.);
+        float squall=max(showers,drenched*.84)*(1.-smoothstep(54.,175.,viewDistance));
+        vec2 crossing=vec2(-stormDir.y,stormDir.x);
+        vec2 run=vec2(dot(p,stormDir)-1.24*stormTime,dot(p,crossing));
+        vec2 eddies=texture2D(normalSampler,run*vec2(.003,.009)).rg-.5;
+        float scud=texture2D(normalSampler,run*vec2(.012,.039)+eddies*.12).r;
+        float breaking=smoothstep(.30,.66,scud+eddies.g*.29);
+        float choppy=clamp(.48+.5*surfacelets.z+.82*dot(slope,stormDir),0.,1.);
+        vec3 stormBed=vec3(.019,.055,.069)*(.51+.54*daylight);
+        vec3 silver=clamp(skyVeil,vec3(.085),vec3(.58))*vec3(.77,.94,1.);
+        vec3 runLight=mix(stormBed,silver,.66*breaking*choppy);
+        vec3 roughened=mix(runLight,tilting,.11+.63*mirrorF);
+        radiance=mix(radiance,roughened,squall*.82*(1.-.42*bankClear));
+        // Let the sharp rings dissolve first in the roughest water.
+        radiance+=rainDetail*(1.-.73*breaking)*clamp(ringSheen,-.19,.57)*vec3(.095,.124,.143);
+        `:''}
         gl_FragColor=vec4(radiance,alpha);`);
       if(classic)s=s.replace('vec3 surfaceNormal=normalize',`
         float depthWindPatch;vec2 lakeBreaks=windBreaks(surface,time,pixel,depthWindPatch);

@@ -1931,6 +1931,7 @@ class Water extends Mesh {
   }
   function plant(tree,isFir,measuredBank=false){
     if(window.parkBuildingAt?.(region,tree.x,tree.z))return;
+    if(craterStructures&&window.rimVillagePaving?.(tree.x,tree.z))return;
     if(lucknow?.noTree(tree.x,tree.z))return;
     if(footbridge?.contains(tree.x,tree.z)&&!tree.observedCreek)return;
     if((reineTerrain?.edge(tree.x,tree.z)>.2||reineWall?.edge(tree.x,tree.z)>.2)&&!tree.measuredReine)return;
@@ -2206,7 +2207,7 @@ class Water extends Mesh {
   if(dam?.park&&waterfalls)waterfalls.impacts.push(dam.park.impact);
   if(reinevatnet){world.channelWater=reinevatnet.at;world.reinevatnet=reinevatnet;}
   if(reineTerrain){world.reineVillage=reineVillage;world.reineVessel=reineVessel;world.blocksInfillTree=(x,z)=>reineTerrain.edge(x,z)>.2||reineWall?.edge(x,z)>.2;}
-  if(craterStructures){world.craterRim=craterStructures;world.hydrography=survey;world.blocksInfillTree=(x,z)=>{const area=craterAreaAt(x,z);return area!==castleArea&&area?.edge(x,z)>.40;};}
+  if(craterStructures){world.craterRim=craterStructures;world.hydrography=survey;world.blocksInfillTree=(x,z)=>{const area=craterAreaAt(x,z);return window.rimVillagePaving?.(x,z)||area!==castleArea&&area?.edge(x,z)>.40;};}
   const openRoad=craterStructures?.blocksLooseClutter||reineVillage?.blocks||resort?.openRoadAt||bankHabitat?.managedGround||dam?.park?.managedGround;
   if(openRoad)world.openRoadAt=openRoad;
   if(waterfront||bankHabitat||resort||cityPark)world.blocksInfillTree=(x,z)=>

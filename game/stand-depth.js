@@ -211,6 +211,10 @@ window.makeStandLightField=function(T,renderer,world,params,survey,stands,touch)
     region.set(x0,z0,1/extent,1);data.needsUpdate=true;
     const width=host.image.width;pos.set(Math.floor(width*.5)+3,Math.floor(width*.5)+3);
     packed.set(pos.x/width,pos.y/width,resolution/width,1);
+    // Three can skip a redundant bind when the atlas is already on unit 0.
+    // Its subimage upload still writes to the active unit, which can be a
+    // depth map after the previous draw. Select the atlas unit explicitly.
+    renderer.state.activeTexture(renderer.getContext().TEXTURE0);
     renderer.copyTextureToTexture(pos,data,host);
   }
   function restored(){ix=Infinity;}

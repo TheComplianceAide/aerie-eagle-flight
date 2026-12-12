@@ -359,7 +359,11 @@ window.aerieWoodland=(()=>{
           float wet=tip*(.31+.69*drip*drip);
           vec3 bounce=vec3(.040,.057,.041)*(.27+.73*tier)*(.36+.64*opening);
           vec3 rim=vec3(.26,.23,.098)*wet*(.38+.62*incident.x);
-          color+=needle*landscapeSky*(bounce+rim)*(.45+.55*relative);
+          // Pool overcast light on exposed branch whorls and keep wet lower boughs dark.
+          float whorl=clamp(.15+.85*tier,0.,1.)*(.20+.80*cap);
+          color*=mix(vec3(.48,.60,.68),vec3(1.18,1.19,1.03),whorl);
+          vec3 silver=vec3(.10,.18,.18)*whorl*(.22+.78*opening);
+          color+=needle*landscapeSky*(bounce+rim+silver)*(.52+.48*relative);
           color*=mix(vec3(.78,.84,.85),vec3(1.19,1.13,.92),smoothstep(.19,.77,incident.y));`:''}
           ${world.region==='acadia'?`
           // Moon-facing tips catch cold skylight through the maritime canopy.

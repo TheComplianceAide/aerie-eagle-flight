@@ -199,6 +199,27 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
     [boatCenter[0]+direction.dx*4.70,boatCenter[2]+direction.dz*4.70]);
   register(transit,1.28,()=>boat.position.y+2.65);
 
+  // The east row follows the measured hardstand. The west side leaves
+  // longer diagonal bays for the trailers. Paint and tyre wear are inferred
+  // from the row directions and remain on the photographed ground.
+  const paintPoint=(x,z,h=.087)=>[x,groundAt(x,z)+h,z];
+  function stripe(x,z,bearing,start,end,wide,tint){
+    const c=Math.cos(bearing),s=Math.sin(bearing);
+    const at=(u,v)=>paintPoint(x+u*c-v*s,z+u*s+v*c);
+    const count=Math.ceil((end-start)/1.25);
+    for(let k=0;k<count;k++){
+      const a=start+(end-start)*k/count,b=start+(end-start)*(k+1)/count;
+      face('stripe',tint,[at(a,-wide),at(a,wide),at(b,wide),at(b,-wide)]);
+    }
+  }
+  for(let j=0;j<=17;j++){
+    const z=1625.7+j*3;
+    stripe(-287.96-.013*(z-1626),z,.036,-2.68,2.72,.058,j%4?0xd1caaf:0xbdb69f);
+  }
+  for(let j=0;j<=18;j++){
+    const z=1629.5+4.8*j;
+    stripe(-308.65-.026*(z-1632),z,.942,-8.5,3.12,.068,j%3?0xd2c8a6:0xc1b898);
+  }
   const emit=window.makeSurveyCarEmitter(T,(kind,tint,points)=>face(kind,tint,points));
   // The spring 2022 public-lot rows show a mixture of trucks, vans and cars.
   // A sparse set leaves the pull-through spaces clear for trailer maneuvers.
@@ -208,6 +229,15 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
   for(const [x,z,heading,model,coat] of cars){
     const a=heading*Math.PI/180,f=frame([x,z],[x+Math.cos(a),z+Math.sin(a)]),base=groundAt(x,z)+.062;
     const {len,w,roofH}=emit((u,v,h)=>f.at(u,v,base+h),model,coat,1);
+    // Project a short contact shadow around each chassis down onto the grade.
+    const shadow=(u,v)=>{
+      const [x,,z]=f.at(u,v,0);return paintPoint(x,z,.096);
+    };
+    const half=len*.51;
+    for(const sign of [-1,1]){
+      const a=sign*half;
+      face('underbody',0x11171a,[shadow(0,-w),shadow(a,-w),shadow(a,w),shadow(0,w)]);
+    }
     const r=frame([x-f.dx*len/2,z-f.dz*len/2],[x+f.dx*len/2,z+f.dz*len/2]);register(r,w,()=>base+roofH);
     if(model==='pickup'){
       const trailerTint=0x969c94;
@@ -224,9 +254,18 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
   const materials={};
   function material(kind){
     if(materials[kind])return materials[kind];
+    if(kind==='underbody'||kind==='stripe'){
+      const mark=kind==='stripe';
+      return materials[kind]=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,
+        opacity:mark?.52:.49,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    }
     const file={aggregate:'rockwood-wharf-aggregate.webp',timber:'rockwood-dock-timber.webp',concrete:'keene-concrete.webp',hullPanel:'rockwood-shuttle-panel.webp',canvas:'rockwood-shuttle-canopy.webp'}[kind];
     const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
       roughness:({metal:.46,carPaint:.38,autoGlass:.31,canvas:.95})[kind]??.85,metalness:kind==='metal'?.30:0});
+    if(kind==='carPaint'||kind==='autoGlass'){
+      m.userData.plainFinish=true;
+      scene.userData.buildingLight?.glaze?.(m,kind==='autoGlass'?1.05:.26);
+    }
     if(file){
       const tex=new T.TextureLoader().load(file);tex.colorSpace=T.SRGBColorSpace;if(kind==='timber'||kind==='concrete'||kind==='aggregate')tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=8;m.map=tex;
       if(kind==='timber')Object.assign(m,{bumpMap:tex,bumpScale:.016});
@@ -239,6 +278,7 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
       g.setAttribute(key,new T.Float32BufferAttribute(arr,dim));
     g.computeVertexNormals();g.computeBoundingSphere();
     const mesh=new T.Mesh(g,material(bin.material));mesh.name=(bin.target===boat?'Mount Kineo pontoon shuttle':'Rockwood public landing')+' · '+bin.material;
+    if(bin.material==='stripe'||bin.material==='underbody')mesh.renderOrder=bin.material==='stripe'?2:3;
     bin.target.add(mesh);
   }
   function supportHeight(x,z){

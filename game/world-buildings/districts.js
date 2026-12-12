@@ -402,6 +402,88 @@
     for(const [u,v,rad] of [[-7.62,-2.47,1.20],[-7.78,.22,1.18],[-7.66,2.78,1.17],[-10.73,-1.57,1.23],[-10.63,1.67,1.23]])table(u,v,rad);
   }
 
+  const drives=[
+    [11,[[535,194],[600,223],[645,255],[733,323],[746,328],[787,334],[826,336],[842,342],[856,358],[869,387],[865,405],[855,427]]],
+    [8,[[718,320],[742,343],[767,371],[794,389],[815,399],[841,403],[867,394],[888,379],[914,369],[943,377]]],
+    [6,[[645,255],[616,289],[579,332],[541,365]]],
+    [6,[[735,342],[744,382],[766,422]]]
+  ];
+  // Use the same surveyed image frame for vegetation and paving. Only
+  // reject roots on the road or within the painted parking rows.
+  window.rimVillagePaving=(x,z,r=0)=>{
+    if(x< -1554-r||x> -1284+r||z<3930-r||z>4086+r)return false;
+    const dx=x+1461,dz=z-3980;
+    const u=(.793*dx+.609*dz)/.99973,v=(.793*dz-.609*dx)/.99973;
+    if(u>=-12-r&&u<=60+r&&v>=-3-r&&v<=12+r)return true;
+    const site=surveys.get('crater')?.sites.find(site=>site.name==='Rim Village');
+    if(!site)return false;
+    const [west,north,east,south]=site.bounds;
+    const i=(x-west)*937/(east-west),j=(z-north)*424/(south-north);
+    for(const [width,pts] of drives){
+      const rad=width*.5+r*937/(east-west);
+      for(let k=1;k<pts.length;k++){
+        const [ax,ay]=pts[k-1],[bx,by]=pts[k];
+        const a=bx-ax,b=by-ay,t=Math.max(0,Math.min(1,((i-ax)*a+(j-ay)*b)/(a*a+b*b)));
+        if((i-ax-a*t)**2+(j-ay-b*t)**2<=rad*rad)return true;
+      }
+    }
+    return false;
+  };
+
+  // Trace the drive and footpaths in the existing Rim Village orthophoto.
+  // The control points refer to its native 937 by 424 pixels. Widths are
+  // reconstructed. The feathered mask is shared by every terrain triangle.
+  function rimApproach(T,ground,world,bounds,surface){
+    const canvas=document.createElement('canvas');
+    canvas.width=1874;canvas.height=848;
+    const ctx=canvas.getContext('2d');
+    ctx.scale(2,2);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.fillStyle='black';ctx.fillRect(0,0,937,424);
+    const walks=[
+      [2.4,[[729,320],[757,315],[781,324],[821,326],[839,331],[861,354],[871,371]]],
+      [2.4,[[772,322],[763,304],[765,286],[798,269],[825,269],[848,283],[891,324],[921,358],[941,371]]],
+      [1.8,[[765,284],[736,277],[702,279],[681,289]]],
+      [1.8,[[769,281],[748,246],[723,205]]]
+    ];
+    function draw([width,pts],extra,col){
+      ctx.beginPath();
+      for(const [x,y] of pts)ctx.lineTo(x,y);
+      ctx.lineWidth=width+extra;ctx.strokeStyle=col;ctx.stroke();
+    }
+    for(const path of walks)draw(path,0,'#474747');
+    for(const [spread,tint] of [[2,'#424242'],[.9,'#888888'],[0,'#ffffff']])
+      for(const path of drives)draw(path,spread,tint);
+    const material=ground.material;
+    // Retain soil around the roots next to the paths.
+    const [west,north,east,south]=bounds;
+    world.landscape?.woodland?.visit(west,north,east,south,(x,y,z,h,w)=>{
+      if(h<1.5)return;
+      const i=(x-west)*937/(east-west),j=(z-north)*424/(south-north);
+      const r=Math.min(4.1,1.7+.45*w);
+      ctx.beginPath();ctx.arc(i,j,r,0,Math.PI*2);
+      ctx.fillStyle='black';ctx.fill();
+    });
+    const mask=new T.CanvasTexture(canvas);
+    mask.anisotropy=4;
+    material.userData.plainFinish=true;
+    material.emissiveMap=mask;
+    material.customProgramCacheKey=()=> 'rim-lodge-drives-v1';
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.pavingGrain={value:surface};
+      shader.fragmentShader='uniform sampler2D pavingGrain;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        float drive=texture2D(emissiveMap,vEmissiveMapUv).r;
+        float grain=clamp(dot(diffuseColor.rgb,vec3(.26,.63,.11)),.04,.5);
+        float edge=max(.1,.55*fwidth(drive));
+        vec3 pavement=mix(vec3(.194,.16,.126),vec3(.105,.111,.118),smoothstep(.65-edge,.65+edge,drive));
+        vec3 aggregate=texture2D(pavingGrain,vEmissiveMapUv*vec2(106.,48.)).rgb;
+        diffuseColor.rgb=pavement*(.56+.67*grain+2.9*aggregate);
+        diffuseColor.a*=smoothstep(.018,.33,drive);
+      `);
+    };
+    ground.renderOrder=2;
+  }
+
   // Project the occupied ground-floor windows onto the same photograph as
   // the pavement. The light travels away from its own wall, with a narrow
   // sill shadow, a soft jamb shadow and a small pool of reflected light.
@@ -579,6 +661,19 @@
     paneMap.colorSpace=T.SRGBColorSpace;paneMap.anisotropy=4;
     solid.window=new T.MeshStandardMaterial({map:paneMap,vertexColors:true,roughness:.45,side:T.DoubleSide});
     solid.contact=new T.MeshBasicMaterial({color:0x382f25,transparent:true,opacity:.25,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-2});
+    if(reg==='crater'){
+      for(const [kind,roughness,metalness] of [['autoGlass',.19,.14],['carPaint',.52,.16],['smooth',.78,.04],['asphalt',.91,0]]){
+        solid[kind]=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness,metalness});
+        solid[kind].userData.plainFinish=true;
+      }
+      const surface=await new T.TextureLoader().loadAsync(window.aerieAssetURL?.('keene-asphalt.webp')||'keene-asphalt.webp');
+      surface.colorSpace=T.SRGBColorSpace;surface.wrapS=surface.wrapT=T.RepeatWrapping;
+      surface.anisotropy=4;solid.asphalt.map=surface;
+      solid.warm=solid.window.clone();
+      solid.warm.emissiveMap=paneMap;
+      solid.warm.emissive.setHex(0xffad54);
+      solid.warm.emissiveIntensity=1.23;
+    }
     if(reg==='acadia'){
       // The emission atlas shares the daylight atlas’s sash and mullion outlines.
       // Only glass transmits light. Wood trim continues to receive the night lighting.
@@ -596,7 +691,7 @@
       // The terrain photograph carries streets, building aprons, paths and local
       // vegetation. Feather its edge into the existing world terrain.
       const groundPositions=[],groundUv=[],groundColors=[],groundIndex=[];
-      const step=reg==='swiss'?10:8,cols=Math.ceil((r-l)/step)+1,rows=Math.ceil((b-t)/step)+1;
+      const step=site.name==='Rim Village'?2:reg==='swiss'?10:8,cols=Math.ceil((r-l)/step)+1,rows=Math.ceil((b-t)/step)+1;
       for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
         const u=i/(cols-1),v=j/(rows-1),x=l+(r-l)*u,z=t+(b-t)*v;
         const fade=Math.max(0,Math.min(1,Math.min(x-l,r-x,z-t,b-z)/20));
@@ -609,7 +704,9 @@
       const ground=new T.Mesh(groundGeo,new T.MeshLambertMaterial({map:ortho,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
       ground.name=site.name+' · mapped streets and building grounds';// The near-ground grass layer draws at order 1. Keep the recorded
       // streets above it, while retaining the survey depth test.
-      ground.renderOrder=reg==='acadia'?2:-1;root.add(ground);
+      ground.renderOrder=reg==='acadia'?2:-1;
+      if(site.name==='Rim Village')rimApproach(T,ground,world,site.bounds,solid.asphalt.map);
+      root.add(ground);
       const cells=new Map();
       function bucket(cx,cz,mat){const k=Math.floor(cx/130)+','+Math.floor(cz/130)+','+mat;if(!cells.has(k))cells.set(k,{mat,p:[],c:[],u:[]});return cells.get(k);}
       // Interpolate on the same diagonal as the photographed ground above.
@@ -673,37 +770,70 @@
         if(isLodge&&site.name==='Rim Village'){
           // Trace the two visible rows on the existing aerial photograph.
           // Vehicle dimensions, paint and occupancy are illustrative.
-          const palette=[0xe2ddd1,0x485863,0xbbad99,0x87382e,0x293d51,0xc0c4be,0x494c43];
+          // Both asphalt and wheel contact follow the two triangles of
+          // each graded parking bay. Keep empty spaces and the centre aisle.
           const lot=(a,b,h=0)=>{
             const x=-1461+.793*a-.609*b,z=3980+.609*a+.793*b;
             return [x,world.elevation(x,z)+.55+h,z];
           };
+          const vehicleFace=(kind,tint,points)=>{
+            const dest=bucket(cx,cz,kind);
+            for(let i=1;i+1<points.length;i++){
+              for(const j of [0,i,i+1]){
+                const c=Array.isArray(tint)?tint[j]:tint;
+                dest.p.push(...points[j]);dest.c.push(c.r,c.g,c.b);dest.u.push(0,0);
+              }
+              // Use the projected triangles of the actual body, including
+              // the sloped windscreens. Vertical faces have no projected area.
+              indexCover([points[0],points[i],points[i+1]]);
+            }
+          };
+          const emit=window.makeSurveyCarEmitter(T,vehicleFace);
           for(let i=-4;i<20;i++){
             const a=i*3;
-            for(let b=-3;b<12;b+=3){
-              const slab=[lot(a,b),lot(a+3,b),lot(a+3,b+3),lot(a,b+3)];
-              face('paint',slab,0x545659);
+            for(const [l,r] of [[-3,2],[2,7],[7,12]]){
+              const aisle=l===2,occupied=!aisle&&i>=0&&i<(l<0?19:15)&&(i+(l<0?0:3))%7!==0;
+              const mid=(l+r)*.5,side=l<0?-1:1;
+              const slab=[lot(a,l),lot(a+3,l),lot(a+3,r),lot(a,r)];
+              const [A,B,C,D]=slab.map(p=>p[1]);
+              const pt=(u,v,h=0)=>{
+                const s=u/3,t=(v-l)/(r-l);
+                const y=s>=t?A+(B-A)*s+(C-B)*t:A+(C-D)*s+(D-A)*t;
+                return [-1461+.793*(a+u)-.609*v,y+h,3980+.609*(a+u)+.793*v];
+              };
+              // Four interpolated contact bands shade the asphalt around
+              // each parked vehicle without a coplanar overlay.
+              const shade=occupied?0x666963:aisle?0xc1c0bb:0xd0cdc4;
+              const band=(u,v)=>[pt(1.5-u,mid-v),pt(1.5+u,mid-v),pt(1.5+u,mid+v),pt(1.5-u,mid+v)];
+              const inner=band(.83,1.93);
+              face('asphalt',inner,shade,(x,z)=>[x/5.7,z/5.7]);
+              for(let k=0;k<4;k++){
+                const next=(k+1)%4;
+                const dest=bucket(cx,cz,'asphalt');
+                const points=[inner[k],slab[k],slab[next],inner[next]];
+                for(const j of [0,1,2,0,2,3]){
+                  color.setHex(j===0||j===3?shade:0xdcd8d1);
+                  dest.p.push(...points[j]);dest.c.push(color.r,color.g,color.b);dest.u.push(points[j][0]/5.7,points[j][2]/5.7);
+                }
+              }
               indexCover([slab[0],slab[1],slab[2]]);
               indexCover([slab[0],slab[2],slab[3]]);
-            }
-            for(const [l,r] of [[-3,2],[7,12]]){
-              face('paint',[lot(a,l,.045),lot(a+.11,l,.045),lot(a+.11,r,.045),lot(a,r,.045)],0xddd8be);
-              if(i<0||i>=(l<0?19:15)||(i+(l<0?0:3))%7===0)continue;
-              const mid=(l+r)*.5,wide=.87+.04*(i%3),station=(i+2*l)%3!==0;
-              const height=station?1.72:1.42,tone=palette[(i*5+r)%palette.length];
-              const ring=(h,w,s,t)=>[[-w,s],[w,s],[w,t],[-w,t]].map(([x,z])=>lot(a+1.5+x,mid+z,h));
-              const body=(lower,upper,mat,col)=>{
-                for(let j=0;j<4;j++){
-                  const k=(j+1)%4;
-                  face(mat,[lower[j],lower[k],upper[k],upper[j]],col);
-                }
-                face('paint',upper,tone);
-                indexCover([upper[0],upper[1],upper[2]]);
-                indexCover([upper[0],upper[2],upper[3]]);
-              };
-              body(ring(.01,wide-.11,-2,2),ring(.37,wide,-2.16,2.16),'paint',0x2e2d2a);
-              body(ring(.37,wide,-2.16,2.16),ring(.91,wide,-2.15,2.15),'paint',tone);
-              body(ring(.91,wide-.04,-1.84,1.34),ring(height,wide-.15,station?-1.64:-1.05,.68),'glass',0x25353e);
+              if(aisle)continue;
+              // Each outer lip includes a vertical edge down to the terrain.
+              const rim=side<0?l:r;
+              const edge=[pt(0,rim,-.84),pt(3,rim,-.84),pt(3,rim,.05),pt(0,rim,.05)];
+              face('smooth',edge,0x626263);
+              const curb=[pt(0,rim,.05),pt(3,rim,.05),pt(3,rim-side*.23,.05),pt(0,rim-side*.23,.05)];
+              face('smooth',curb,i%4?0xa8a394:0xa09a90);
+              indexCover([curb[0],curb[1],curb[2]]);
+              indexCover([curb[0],curb[2],curb[3]]);
+              face('paint',[pt(0,l,.024),pt(.11,l,.024),pt(.11,r,.024),pt(0,r,.024)],0xdfd9be);
+              if(!occupied)continue;
+              const id=i*5+(l<0?4:10),direction=id%4?side:-side;
+              const model=['suv','sedan','pickup','sedan','suv','van','suv'][id%7];
+              const offset=1.5+.105*Math.sin(37*id);
+              emit((u,v,h)=>pt(offset-direction*v,mid+direction*u,h),model,id,.963+.034*Math.cos(id));
+              stats.parkedCars=(stats.parkedCars||0)+1;
             }
           }
         }
@@ -773,6 +903,22 @@
           }else if(va*vb<0){const u=span*va/(va-vb);face('board',[P(0,eave),P(u,eave),P(u,eave+rise),P(0,ha)],wallColor);face('board',[P(u,eave),P(span,eave),P(span,hb),P(u,eave+rise)],wallColor);}
           else face('board',[P(0,eave),P(span,eave),P(span,hb),P(0,ha)],wallColor);
           panel('paint',trim,0,eave-.19,span,eave+.03,.09);
+          if(isLodge&&reg==='crater'&&!edge&&span>8){
+            // Fit attic sashes to the height at BOTH jambs on each
+            // returning wing, including the short face above the drive.
+            for(let j=1;j<=Math.floor(span/3.3);j++){
+              const u=j*span/(1+Math.floor(span/3.3)),a=P(u-.78,0),b=P(u+.78,0);
+              const clear=Math.min(profile(a[0],a[2]),profile(b[0],b[2]))-eave;
+              if(clear<2.3)continue;
+              panel('paint',0x503c2a,u-.74,eave+.32,u+.74,eave+2.02,.067);
+              const x=(j+i)%4,y=(j+2*i)%4;
+              const points=[P(u-.60,eave+.46,.091),P(u+.60,eave+.46,.091),P(u+.60,eave+1.88,.091),P(u-.60,eave+1.88,.091)];
+              face(j%3?'window':'warm',points,0xf3e1ce,(_x,_z,_y,n)=>[(x+((n===1||n===2) ? .96 : .04))*.25,(y+(n>=2 ? .96 : .04))*.25]);
+              panel('paint',0x473322,u-.042,eave+.40,u+.042,eave+1.94,.118);
+              panel('paint',0xae8960,u-.80,eave+.28,u+.80,eave+.41,.14);
+              stats.windows++;
+            }
+          }
           if(tent){
             if(span<2)continue;
             if(tentFrame){
@@ -835,8 +981,9 @@
                 stats.entryRoofs++;
               }
             }else{
-              const warm=reg==='acadia'&&(id+row*3+k*7)%11<3;
-              if(warm&&row===0)spill(P(u,bot,.11),ex,ez,half,storefront);
+              const warm=(reg==='acadia'&&(id+row*3+k*7)%11<3)||
+                      (isLodge&&reg==='crater'&&(id+row*3+k*7+i)%11<4);
+              if(warm&&spill&&row===0)spill(P(u,bot,.11),ex,ez,half,storefront);
               const light=(id+k*3+row*5+i)%16,c=light%4,r=Math.floor(light/4);
               const pu=(u0,v0)=>[(c+.035+.93*u0)/4,1-(r+.035+.93*(1-v0))/4];
               const frame=[P(u-half,bot,.11),P(u+half,bot,.11),P(u+half,top,.11),P(u-half,top,.11)];
@@ -914,7 +1061,13 @@
             if(!inside(ring,foot[0],foot[2]))continue;
             const y=profile(foot[0],foot[2]),P=(uu,yy,vv)=>frame(u+uu,yy,v+vv*vSide);
             face('board',[P(-1,y-.33,.6),P(1,y-.33,.6),P(1,y+1.54,.6),P(-1,y+1.54,.6)],wallColor);
-            face('glass',[P(-.68,y+.12,.64),P(.68,y+.12,.64),P(.68,y+1.32,.64),P(-.68,y+1.32,.64)],0x53696a);
+            const pane=(material,w,h,H,d,c,uv)=>face(material,[P(-w,y+h,d),P(w,y+h,d),P(w,y+H,d),P(-w,y+H,d)],c,uv);
+            pane('paint',.78,.02,1.44,.63,0xc8b699);
+            const cell=i+(vSide<0?3:0);
+            pane(solid.warm&&i%3?'warm':'window',.675,.115,1.34,.655,0xf1ece1,(_x,_z,_y,j)=>
+              [(cell%4+((j===1||j===2) ? .96 : .04))*.25,(Math.floor(cell/4)+(j>=2 ? .96 : .04))*.25]);
+            pane('paint',.032,.11,1.34,.67,0x483931);
+            pane('paint',.79,.005,.095,.75,0x604e41);
             for(const side of [-1,1]){
               const panel=[P(side*1.15,y+1.57,.85),P(0,y+2.38,.85),P(0,y+2.38,-2.2),P(side*1.15,y+1.57,-2.2)];
               slab('board',panel,0x685a4d);indexCover(panel);

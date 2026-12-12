@@ -25,7 +25,11 @@ test('cast shade follows the sun and roofing while shoreline coordinates stay on
     buildings:{clearance:(x,z)=>x>55&&x<85?30:-Infinity},habitat:{wet:()=>false}};
   const canvas=new EventTarget(),host={image:{width:1024}},controls={
     standFieldBounds:{value:new T.Vector4()},standFieldUV:{value:new T.Vector4()},approachGround:{value:host}};
-  let copy=0,data;const renderer={domElement:canvas,copyTextureToTexture(pos,src,dst){
+  let copy=0,data,unit=33985;
+  const renderer={domElement:canvas,getContext:()=>({TEXTURE0:33984}),
+    state:{activeTexture:value=>{unit=value;}},copyTextureToTexture(pos,src,dst){
+    assert.equal(unit,33984,'atlas uploads must target unit zero even after a depth pass');
+    unit=33985;
     assert.equal(dst,host);assert.ok(pos.x>=512&&pos.y>=512);copy++;data=src.image.data.slice();}};
   const light=makeStandLightField(T,renderer,world,controls,null,null,false);
   const eye={x:100,z:0};light.update(eye);
@@ -52,7 +56,8 @@ for(const touch of [false,true])test('a spruce shadow follows the sun across atl
   const controls={standFieldBounds:{value:new T.Vector4()},standFieldUV:{value:new T.Vector4()},
     approachGround:{value:{image:{width}}}};
   let data;
-  const renderer={domElement:new EventTarget(),copyTextureToTexture(pos,src){
+  const renderer={domElement:new EventTarget(),getContext:()=>({TEXTURE0:33984}),
+    state:{activeTexture:value=>assert.equal(value,33984)},copyTextureToTexture(pos,src){
     assert.equal(src.image.width,n);assert.equal(src.image.height,n);
     for(const v of [pos.x,pos.y])assert.ok(v>width/2&&v+n<width);
     data=src.image.data.slice();

@@ -2,12 +2,17 @@
 // Positions and long axes come from the game's OSM footprint table.
 window.makeEliassenCabins=function makeEliassenCabins(T,group,ground){
   const ids=[99,100,101,14,30,27];
-  const inputs=new Map(),decks=[],batches=[[],[],[],[]];
+  const inputs=new Map(),decks=[],batches=[[],[],[],[],[]];
+  const lightOffsets=[];let porch=null;
   const color=new T.Color();
   function polygon(m,pts,colorHex,uv){
     color.setHex(colorHex);
     const data=batches[m],j=pts.length===3?[0,1,2]:[0,1,2,0,2,3];
     for(const k of j)data.push(...pts[k],...(uv?.[k]||[0,0]),color.r,color.g,color.b);
+    if(m===1)for(const k of j){
+      const p=pts[k];
+      lightOffsets.push(p[0]-porch[0],p[1]-porch[1],p[2]-porch[2]);
+    }
   }
   const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
   const point=(p,q,t)=>p.map((x,i)=>x+(q[i]-x)*t);
@@ -41,6 +46,18 @@ window.makeEliassenCabins=function makeEliassenCabins(T,group,ground){
       101:[[.53,'small']],14:[[-.52,'wide'],[.48,'door']],
       30:[[-.50,'door'],[.48,'wide']],27:[[-.57,'wide'],[.55,'wide']]
     };
+    // Inferred fittings on the existing decks. The lamp and its pool on the
+    // painted boards share a world-space origin, even on rotated gables.
+    const hook=i===101?.39*w:0;
+    porch=P(l+.19,2.09,hook);
+    if(i!==27){
+      beam(l,2.26,hook,l+.24,2.26,hook,.065,.07,0x31363a);
+      for(let n=0;n<10;n++){
+        const arc=(k,y,r)=>P(l+.19+r*Math.cos(k*Math.PI/5),y,hook+r*Math.sin(k*Math.PI/5));
+        polygon(0,[arc(n,2.26,.05),arc(n+1,2.26,.05),arc(n+1,2.17,.18),arc(n,2.17,.18)],0x273133);
+        polygon(4,[arc(n,2.17,.081),arc(n+1,2.17,.081),arc(n+1,2.01,.064),arc(n,2.01,.064)],0xffedb6);
+      }
+    }else porch=[x,base+100,z];
     const front=facades[i].map(([pos,type])=>{
       const half=type==='wide'?.68:type==='door'?.49:.48,center=-pos*w;
       return {type,left:center-half,right:center+half,low:type==='door'?.07:.78,top:type==='door'?2.03:1.92};
@@ -77,7 +94,8 @@ window.makeEliassenCabins=function makeEliassenCabins(T,group,ground){
         }
         if(type==='door'){rect(face,A,B,y,Y,-.122,0xd3cec3);rect(face,A+.16,B-.16,y+.61,Y-.13,-.115,0x536373,3);postAt(B-.11,.92,B-.11,1.00,-.075,.036,0x4f453e);}
         else {
-          polygon(3,[face(A,y,-.12),face(B,y,-.12),face(B,Y,-.12),face(A,Y,-.12)],0xffffff,[[0,0],[1,0],[1,1],[0,1]]);
+          const lit=i!==27&&(type==='wide'||(i===101&&b===w)||(i===99&&A<0));
+          polygon(lit?4:3,[face(A,y,-.12),face(B,y,-.12),face(B,Y,-.12),face(A,Y,-.12)],lit?(i%2?0xffc590:0xffdba7):0xffffff,[[0,0],[1,0],[1,1],[0,1]]);
           postAt((A+B)/2,y,(A+B)/2,Y,-.084,.065,ivory);
           postAt(A,y+(Y-y)*.49,B,y+(Y-y)*.49,-.085,.044,ivory);
           if(type==='wide')postAt(A,y+(Y-y)*.74,B,y+(Y-y)*.74,-.085,.036,ivory);
@@ -145,20 +163,75 @@ window.makeEliassenCabins=function makeEliassenCabins(T,group,ground){
     for(const c of all.filter(k=>k.id!==27)){
       const u=c.l+.80, start=c.P(u,.016,-c.w),end=c.P(u,.016,c.w);
       decking(start,end,'outer',[14,30].includes(c.id));
+      if([99,101,14].includes(c.id)){
+        // A striped flotation ring hung just outside the existing rail.
+        const rim=(n,k)=>{
+          const a=n*Math.PI/16,b=k*Math.PI/3,r=.334+.079*Math.sin(b);
+          return c.P(u+.96+.079*Math.cos(b),.47+r*Math.sin(a),c.w*.45+r*Math.cos(a));
+        };
+        for(let n=0;n<32;n++)for(let k=0;k<6;k++)
+          polygon(0,[rim(n,k),rim(n+1,k),rim(n+1,k+1),rim(n,k+1)],n%8<2?0xfff3dc:0xff4e19);
+      }
+    }
+    // A short inferred timber walk on the landward slope. Fit each landing
+    // to the terrain and reuse the same deck segments for flight clearance.
+    const walk=[99,100,101].map(id=>{
+      const cabin=inputs.get(id),rear=cabin.P(-cabin.l,.025,0);
+      const p=cabin.P(-cabin.l-2.65,0,0);
+      p[1]=ground(p[0],p[2])+.18;
+      decking(rear,p,false,false);
+      return p;
+    });
+    for(let j=1;j<walk.length;j++){
+      const a=walk[j-1],b=walk[j],steps=Math.ceil(dist(a,b)/2);
+      let last=a;
+      for(let n=1;n<=steps;n++){
+        const p=point(a,b,n/steps);
+        p[1]=ground(p[0],p[2])+.18;
+        decking(last,p,'outer',false);
+        last=p;
+      }
     }
     // The photo shows a single continuous red-railed span between the
     // two center cabins. The first three have separate weathered balconies.
     const c=inputs.get(14),d=inputs.get(30);decking(c.P(c.l+.80,.016,-c.w),d.P(d.l+.80,.016,d.w),true,true);
     for(const idx of [14,30]){const c=inputs.get(idx);decking(c.P(-c.l-1,.015,-c.w-.82),c.P(c.l+.83,.015,-c.w-.82),false,false);}
     const far=inputs.get(27);decking(d.P(-d.l+1,.01,-d.w),far.P(-far.l+.3,.01,far.w),true,true);
-    for(let k=0;k<4;k++){
+    for(let k=0;k<batches.length;k++){
       const data=batches[k],g=new T.BufferGeometry(),pos=[],uv=[],col=[];
       for(let j=0;j<data.length;j+=8){pos.push(...data.slice(j,j+3));uv.push(...data.slice(j+3,j+5));col.push(...data.slice(j+5,j+8));}
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();g.computeBoundingSphere();
       const material=k===3?new T.MeshStandardMaterial({vertexColors:true,roughness:.27,metalness:.16,side:T.DoubleSide}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
       if(k===1||k===2){const map=new T.TextureLoader().load(k===1?'world-buildings/hamnoy/eliassen-painted-timber.webp':'world-buildings/hamnoy/eliassen-roof.webp');map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;map.wrapS=map.wrapT=T.RepeatWrapping;material.map=map;}
       if(k===3){const win=new T.TextureLoader().load('world-buildings/hamnoy/eliassen-window.webp');win.colorSpace=T.SRGBColorSpace;material.map=win;material.envMapIntensity=.65;}
-      const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;mesh.name='Eliassen cabin '+['timber framing and decks','board siding','corrugated roofs','recessed glass'][k];group.add(mesh);
+      if(k===1){
+        g.setAttribute('lampOffset',new T.Float32BufferAttribute(lightOffsets,3));
+        material.onBeforeCompile=shader=>{
+          shader.vertexShader='attribute vec3 lampOffset; varying vec3 toLamp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n toLamp=lampOffset;');
+          shader.fragmentShader='varying vec3 toLamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+            float dist2=dot(toLamp,toLamp);
+            float shade=1.-smoothstep(-.24,.17,toLamp.y);
+            outgoingLight+=diffuseColor.rgb*(vec3(.23,.127,.094)+vec3(2.4,1.17,.48)*shade/(.23+dist2*.94));
+            #include <opaque_fragment>`);
+        };
+      }
+      if(k===3)group.userData.buildingLight?.glaze(material,.92);
+      if(k===4){
+        // Curtains live in each recessed pane's UVs. The lamp lenses have
+        // no UV span, so they use the bright center without the fabric.
+        material.onBeforeCompile=shader=>{
+          shader.vertexShader='varying vec2 roomUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n roomUV=uv;');
+          shader.fragmentShader='varying vec2 roomUV;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`
+            vec2 q=roomUV;
+            float edge=abs(q.x-.5);
+            float pleat=.42+.25*sin(57.*q.x+q.y*.8);
+            float linen=mix(1.,pleat,smoothstep(.27,.32,edge-.07*q.y));
+            float glow=.22+.76*exp(-5.*dot(q-vec2(.37,.42),q-vec2(.37,.42)));
+            gl_FragColor.rgb+=diffuseColor.rgb*(all(equal(q,vec2(0.)))?2.4:glow*linen);
+            #include <tonemapping_fragment>`);
+        };
+      }
+      const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;mesh.name='Eliassen cabin '+['timber framing and decks','board siding','corrugated roofs','recessed glass','lamplit rooms'][k];group.add(mesh);
     }
   }
   function deckTop(x,z){

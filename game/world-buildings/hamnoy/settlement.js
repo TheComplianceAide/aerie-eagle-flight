@@ -287,7 +287,7 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
             const A=u-w/2,B=u+w/2,project=.095;
             const pts=[at(A,lo,project),at(B,lo,project),at(B,hi,project),at(A,hi,project)];
             polygon('details',pts,null,0x47423c);
-            const selected=!utility&&k%3!==2&&hash(id+ri*.3,k+lev*17)>.91;
+            const selected=!utility&&k%3!==2&&hash(id+ri*.3,k+lev*17)>.69;
             if(door){
               polygon('siding',[at(A+.07,lo,project+.008),at(B-.07,lo,project+.008),at(B-.07,hi-.07,project+.008),at(A+.07,hi-.07,project+.008)],[[0,0],[w/2,0],[w/2,1.6],[0,1.6]],0x88756d);
             }else{
@@ -376,7 +376,7 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
     metal:{map:shared('world-buildings/hamnoy/eliassen-roof.webp',true),roughness:.60,metalness:.23},
     slate:{map:shared('world-buildings/hamnoy/hamnoy-eliassen-slate.webp',true),roughness:.93},
     glass:{map:shared('world-buildings/hamnoy/eliassen-window.webp',false),metalness:.20,roughness:.31},
-    warm:{emissive:0x79502b,emissiveIntensity:.82,metalness:.03,roughness:.4},
+    warm:{emissive:0xffae69,emissiveIntensity:.46,metalness:.03,roughness:.4},
     facades:{map:shared('world-buildings/hamnoy/hamnoy-port-walls.webp',false),roughness:.86},
     deck:{map:shared('building-boards.webp',true),roughness:.91},
     plinth:{map:shared('building-fieldstone.webp',true),roughness:.98},
@@ -386,6 +386,7 @@ window.makeHamnoyDistrict = function makeHamnoyDistrict(T, scene, ground, water)
   for(const [k,g] of Object.entries(surfaces)){
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(g.p,3));geo.setAttribute('color',new T.Float32BufferAttribute(g.c,3));geo.setAttribute('uv',new T.Float32BufferAttribute(g.u,2));geo.computeVertexNormals();geo.computeBoundingSphere();
     const mat=new T.MeshStandardMaterial({...options[k],side:T.DoubleSide,vertexColors:true});
+    if(k==='glass')scene.userData.buildingLight?.glaze(mat,.84);
     if(k==='metal'||k==='siding'){mat.bumpMap=mat.map;mat.bumpScale=k==='metal'?.021:.011;}
     const mesh=new T.Mesh(geo,mat);mesh.name='Hamnøy district · '+k;mesh.receiveShadow=true;group.add(mesh);meshes.push(mesh);
   }

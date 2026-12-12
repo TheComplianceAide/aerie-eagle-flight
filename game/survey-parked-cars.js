@@ -110,6 +110,6 @@ window.makeSurveyCarEmitter=function(T,face){
       const rear=-len*.46;
       face('smooth',rubber,[p(rear,-w*.75,belt+.009),p(-.65,-w*.75,belt+.009),p(-.65,w*.75,belt+.009),p(rear,w*.75,belt+.009)]);
     }
-    return {shoulder,roofH};
+    return {shoulder,roofH:roofH+.024,len,w};
   };
 };

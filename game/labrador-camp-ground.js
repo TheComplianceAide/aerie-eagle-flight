@@ -98,7 +98,7 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
       diffuseColor*=vec4(mix(photograph.rgb,wetFloor,.79),photograph.a);
     `);
   };
-  add(floorMesh,litter,'Moss and needle litter under the spruce');
+  add(floorMesh,litter,'Moss and needle litter under the spruce').renderOrder=2;
   // Bank stones and pebble clusters share one instanced draw. Submerged stones
   // sit in the shallows while irregular heather and sedges stop at the waterline.
   const chunks=[],plants=[];
@@ -157,7 +157,7 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
   for(let i=0;i<123;i++){
     const cx=(rand()-.5)*57,cz=(rand()-.5)*56;
     if(Math.hypot(cx,cz)<6.7||cz>0&&Math.abs(cx)<3.6)continue;
-    const height=.19+.24*rand(),kind=rand()>.36?0:1;
+    const height=.21+.29*rand(),kind=rand()>.36?0:1;
     for(let k=0;k<9;k++){
       const rad=rand()*2.05,a=rand()*Math.PI*2;
       const x=cx+Math.cos(a)*rad,z=cz+Math.sin(a)*rad;
@@ -176,6 +176,6 @@ window.addBerteCampGround=function addBerteCampGround(T,scene,root,{site,floor,g
     }
   }
   const leaves=new T.BufferGeometry();leaves.setAttribute('position',new T.Float32BufferAttribute(pos,3));leaves.setAttribute('uv',new T.Float32BufferAttribute(tex,2));leaves.setIndex(idx);leaves.computeVertexNormals();
-  add(leaves,new T.MeshStandardMaterial({map:texture('understory-stands.webp'),side:T.DoubleSide,roughness:.94,alphaTest:.27,color:0xd2cfb7}),'Sedge, grass and low shrubs at the clearing edge');
+  add(leaves,new T.MeshStandardMaterial({map:texture('understory-stands.webp'),side:T.DoubleSide,roughness:.94,alphaTest:.27,color:0xd8dfac}),'Sedge, grass and low shrubs at the clearing edge');
   return campTrees;
 };
