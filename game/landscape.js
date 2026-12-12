@@ -725,6 +725,33 @@
         float weight=nearBed*(.36+.37*cliff)*(1.-.64*max(closure,woody));
         ground=mix(ground/(1.+weight*max(0.,landscapeLuma(ground)-.20)*4.),diffuse,weight);
       }
+      #ifdef EXPOSED_HEADWALL
+        // Separate the photographed vertical ribs from the grass and snow
+        // above them. Use a more oblique strike than the main erosion field.
+        float faceWeight=coverage*protection*(1.-shore)*smoothstep(.068,.31,1.-n.y)*
+          (1.-.75*woody)*(1.-smoothstep(1150.,3400.,d));
+        if(faceWeight>.01&&groundScanRect.z>0.){
+          vec2 a=vec2(p.z,-p.y+.11*p.x),b=vec2(-p.x,-p.y-.08*p.z);
+          float side=smoothstep(.29,.72,abs(n.x)/(abs(n.x)+abs(n.z)+.001));
+          vec3 slab,relief,teeth,groove;
+          aerieReadScan(a/vec2(87.,136.),0.,slab,relief);
+          aerieReadScan(b/vec2(93.,147.),0.,teeth,groove);
+          float grain=clamp(landscapeLuma(mix(teeth,slab,side)),.33,1.72);
+          vec3 tangent=mix(vec3(-groove.x,-groove.y,-.08*groove.y),vec3(.11*relief.y,-relief.y,relief.x),side);
+          vec3 cleft=normalize(n+1.64*(tangent-n*dot(n,tangent)));
+          float face=clamp(dot(sun,cleft-n)*exposed*2.6+(cleft.y-n.y)*1.39,-1.5,.94);
+          float slot=1.-smoothstep(.48,.93,mix(groove.z,relief.z,side));
+          float fold=clamp(.86*face-1.48*slot+2.07*(grain-.93),-2.4,1.09);
+          vec3 plate=ground*exp2(fold)*mix(vec3(.57,.68,.85),vec3(.95,.95,.94),smoothstep(-1.2,.91,fold));
+          // Pale sky on the granite, with warm light on the outer ribs.
+          float facing=smoothstep(-.28,.51,dot(cleft,sun))*exposed;
+          vec3 stoneLight=mix(vec3(.61,.73,.87),vec3(1.05,.96,.83),facing);
+          plate=mix(plate,landscapeLuma(plate)*stoneLight,.61);
+          plate*=mix(.67,1.22,facing);
+          plate/=1.+max(.0,landscapeLuma(plate)-.42);
+          ground=mix(ground,plate,faceWeight*.92);
+        }
+      #endif
       return ground;
     }
   `;

@@ -682,6 +682,63 @@
           surface=mix(surface,crust,.94*coverFace);
           alpha+=alpha*(1.-alpha)*coverFace*.92;
         }
+        // Resolve the height scan on upward-facing rock. The flank of a
+        // ledge keeps the vertical projection from the cliff pass.
+        {
+          float outcrop=${region==='canyon'?'1.-.77*mask.y':nightRock?'.68+.32*embedded':'smoothstep(.21,.75,embedded)*(1.-.80*mask.y)'};
+          vec2 bedding=field+vec2(.079,-.11)*wp.y+.38*fold;
+          vec2 stoneUVLocal=bedding/vec2(${region==='canyon'?'14.,10.5':nightRock?'20.,13.':'31.,22.'});
+          vec2 tx=dFdx(stoneUVLocal),ty=dFdy(stoneUVLocal);
+          float width=max(length(tx),length(ty));
+          float slabWeight=outcrop*smoothstep(.58,.93,smoothN.y)*(1.-.85*mask.z)*(1.-smoothstep(.016,.072,width));
+          if(slabWeight>.004){
+            vec2 axis=normalize(lamp+vec2(.001));
+            vec2 reach=axis*max(.008,width*.69);
+            vec4 sampleRock=textureGrad(rockMap,stoneUVLocal,tx,ty);
+            vec4 upper=textureGrad(rockMap,stoneUVLocal+reach,tx,ty);
+            vec4 lower=textureGrad(rockMap,stoneUVLocal-reach,tx,ty);
+            vec4 head=textureGrad(rockMap,stoneUVLocal+3.4*reach,tx,ty);
+            float exposure=clamp(.48+2.6*(lower.a-upper.a),.03,.97);
+            float gap=max(upper.a-.024,head.a-.096)-sampleRock.a;
+            float flank=clamp(.47+2.5*(sampleRock.a-.5*(lower.a+upper.a)),.0,1.);
+            float bounce=smoothstep(.03,.67,sampleRock.a);
+            float directSky=1.-smoothstep(.015,.22,gap);
+            float ratio=clamp(lum(sampleRock.rgb)/${means[stone]},.21,1.75);
+            vec3 pigment=rockTone*ratio;
+            vec3 soft=vec3(.48,.61,.73)*(.54+.55*sky)*(.49+.54*bounce);
+            vec3 hot=vec3(1.18,.94,.72)*max(.0,dot(smoothN,sun))*lightInfo.x*directSky;
+            vec3 mineralLight=(soft+hot*(.21+1.41*exposure))*mix(.56,1.,localLight);
+            ${region==='canyon'?`
+            pigment=mix(vec3(.52,.189,.096),vec3(.95,.584,.36),bounce)*ratio;
+            mineralLight+=vec3(.49,.26,.105)*sky*(.34+.66*directSky);
+            mineralLight*=vec3(1.38,.98,.72)*(.71+.66*rust+.24*rib+.095*lamina);`:''}
+            ${nightRock?`
+            pigment=mix(vec3(.29,.33,.42),vec3(.62,.61,.58),bounce)*ratio;
+            mineralLight=vec3(.21,.33,.47)*(.47+1.08*exposure)*(.35+.96*directSky);
+            mineralLight+=reflectedSky*vec3(.48,.71,.90)*(.12+1.18*flank);`:''}
+            vec3 stoneFace=pigment*mineralLight*(.56+.82*flank);
+            ${region==='canyon'?`
+            // Bands of loose sand gather beside the windward lips. Let
+            // the cracks in the colour photograph darken the recesses.
+            float patina=clamp(2.09*ratio-1.08,.13,1.);
+            float sand=clamp(.22+.62*bounce+.21*grains,.0,1.);
+            vec3 iron=mix(vec3(.65,.29,.17),vec3(.96,.69,.44),sand);
+            stoneFace*=mix(vec3(.48,.57,.71),vec3(1.33,1.19,1.13),patina);
+            stoneFace+=iron*directSky*sky*(.08+.21*flank)*patina;
+            float ridgeTint=smoothstep(.18,.62,rock.a);
+            stoneFace*=mix(vec3(.69,.74,.81),vec3(1.29,1.21,1.04),ridgeTint);
+            stoneFace*=clamp(.63+.39*grains+.37*(primary.a-.47),.61,1.29);`:''}
+            ${nightRock?`
+            // Cool grazing light on the edge of a damp slab.
+            float rim=smoothstep(.53,.82,flank)*directSky;
+            vec3 silica=reflectedSky*vec3(.37,.83,.94)*(.13+.87*skim);
+            vec3 seal=surface*mix(vec3(.54,.62,.69),vec3(1.29,1.21,1.16),bounce);
+            stoneFace=mix(seal,stoneFace,.30)+rim*silica;
+            stoneFace*=clamp(.40+.54*ratio+.27*flank,.44,1.37);`:''}
+            stoneFace/=1.+max(.0,lum(stoneFace)-.51)*1.21;
+            surface=mix(surface,stoneFace,slabWeight*${nightRock?'.81':region==='canyon'?'.68':'.64'});
+          }
+        }
         // The wet margin runs down into small connected hollows. Exposed
         // bars are lighter, while the coarser stones sit on pockets of sand.
         vec2 shingleUV=barUV/vec2(5.70,4.65)+fold*.20;
