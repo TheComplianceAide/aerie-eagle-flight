@@ -142,6 +142,242 @@
     }
     return {beds,clearance,group,floor};
   }
+  // Interpretive roof metalwork. Derive each run from the installed mesh,
+  // including the site's rotation and grade. The windows limit mixed-material
+  // meshes to the neighbourhoods where the upper surfaces were checked.
+  function roofDetails(T,scene,region){
+    const site=({
+      surry:[1980,4553,/surry · membrane$|^Keene (roofing|shingle)$/],
+      acadia:[-1374,-7408,/^Bar Harbor waterfront · (roof|siteShakes)$/],
+      moosehead:[-500,1724,/^Lakeside roof(Shingle|Metal)?$/],
+      dixville:[-204,-507,/^Dixville · (slate|clay) roof$/],
+      winnipesaukee:[-12458,-3518,/^(Lakeside|Weirs historic pier ·) roof(Shingle)?$/],
+      lofoten:[3023,3526,/^Western building detail$/],
+      yellowstone:[-572,22,/^Old Faithful · cedar shingle roof$/],
+      crater:[-1343,4030,/^Rim Village · shake$/],
+      swiss:[-855,398,/^Oeschinensee · measured hotel roofs/],
+      labrador:[-28,1752,/^Cabin roof$/],
+      yosemite:[4509,-1338,/^(The )?Ahwahnee · roof$/],
+      canyon:[706,166,/^Horseshoe Bend trail buildings · (darkMetal|roof|redRoof)$/],
+      alaska:[15,1752,/^Visitor center roof · Juneau laser survey$/]
+    })[region];
+    if(!site)return;
+    const [x0,z0,pattern]=site;
+    const scan=region==='alaska';
+    const edges=new Map(),planes=[],positions=[],colors=[],indices=[];
+    const stats={eaves:0,ridges:0,returns:0,vents:0,guards:0,brackets:0,members:0};
+    const key=v=>[v.x,v.y,v.z].map(x=>Math.round(x*100)).join(',');
+    scene.updateMatrixWorld(true);
+    scene.traverseVisible(o=>{
+      if(!o.isMesh||o.isInstancedMesh||!pattern.test(o.name)||o.material?.transparent)return;
+      const g=o.geometry,attr=g?.attributes?.position,ix=g?.index;
+      if(!attr)return;
+      const count=ix?ix.count:attr.count;
+      const a=new T.Vector3(),b=a.clone(),c=a.clone(),n=a.clone(),v=a.clone();
+      const read=(p,j)=>p.fromBufferAttribute(attr,ix?ix.getX(j):j).applyMatrix4(o.matrixWorld);
+      for(let j=0;j+2<count;j+=3){
+        read(a,j);
+        if(Math.abs(a.x-x0)>125||Math.abs(a.z-z0)>125)continue;
+        read(b,j+1);read(c,j+2);
+        n.subVectors(b,a).cross(v.subVectors(c,a));
+        const area=n.length()/2;
+        if(!(area>(scan ? .00001 : .12)&&area<1800&&Math.abs(n.y)>area*(scan ? .005 : .88)))continue;
+        const pitch=Math.hypot(n.x,n.z)/Math.abs(n.y);
+        if((region==='lofoten'||region==='swiss')&&pitch<.14)continue;
+        const face=[a.clone(),b.clone(),c.clone()];
+        // Streamed receiver meshes may unload as the eagle flies away.
+        // Fit only to persistent buildings and leave photographed equipment
+        // and the existing Rockwood rafter and gutter model in place.
+        if(area>15&&!o.name.endsWith('membrane'))planes.push({face,area,pitch});
+        if(region==='moosehead'&&o.name==='Lakeside roof'&&Math.hypot(a.x-x0,a.z-z0)<110)continue;
+        const ids=face.map(key);
+        for(let i=0;i<3;i++){
+          const k=(i+1)%3,id=[ids[i],ids[k]].sort().join('|');
+          const entry=edges.get(id);
+          if(entry){
+            entry.adjacent++;
+            entry.opposite=face[(k+1)%3];
+            continue;
+          }
+          edges.set(id,{a:face[i],b:face[k],c:face[(k+1)%3],pitch,area,adjacent:0});
+        }
+      }
+    });
+    // Use the same oriented footprint and interpolated top for lighting,
+    // drawing and flight clearance. A sloping bargeboard is never a flat wall.
+    const bins=new Map(),cell=(x,z)=>x*65536+z;
+    const tint=new T.Color();
+    function beam(a,b,width,bottom,top,colour){
+      const len=Math.hypot(b.x-a.x,b.z-a.z);
+      if(len<.01)return;
+      const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len,r=width/2;
+      const run={a,b,len,dx,dz,r,top};
+      stats.members++;
+      for(let x=Math.floor((Math.min(a.x,b.x)-r)/8);x<=Math.floor((Math.max(a.x,b.x)+r)/8);x++)
+        for(let z=Math.floor((Math.min(a.z,b.z)-r)/8);z<=Math.floor((Math.max(a.z,b.z)+r)/8);z++){
+          const k=cell(x,z);
+          if(!bins.has(k))bins.set(k,[]);
+          bins.get(k).push(run);
+        }
+      // Local X follows the run, local Z points across it. Duplicate the
+      // four corners per side to retain the break in the surface normals.
+      const pts=[];
+      for(const h of [bottom,top])for(const s of [-r,r])for(const p of [a,b])
+        pts.push([p.x-dz*s,p.y+h,p.z+dx*s]);
+      tint.setHex(colour);
+      for(const side of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
+        const first=positions.length/3;
+        for(const v of side){positions.push(...pts[v]);colors.push(tint.r,tint.g,tint.b);}
+        indices.push(first,first+1,first+2,first,first+2,first+3);
+      }
+    }
+    const alpine=['crater','swiss','yellowstone'].includes(region);
+    const light=['lofoten','acadia','moosehead','labrador'].includes(region);
+    const trim=light?0xd1c7ae:alpine?0x704c34:0x857a69;
+    const zinc=light?0x9aa3a5:alpine?0x786859:0x7e8586;
+    const offset=(a,dx,dz,s,t)=>new T.Vector3(a.x+s*dx-t*dz,a.y,a.z+s*dz+t*dx);
+    const candidates=[...edges.values()].sort((a,b)=>b.area-a.area);
+    for(const {a,b,c,pitch,area,adjacent,opposite} of candidates){
+      const len=Math.hypot(b.x-a.x,b.z-a.z);
+      if(scan){
+        if(!adjacent&&len>.12&&Math.abs(a.y-b.y)<.6*len){
+          beam(a,b,.28,-.075,.17,0x5b5249);
+          beam(a,b,.39,.16,.24,0xbcb4a2);
+          stats.eaves++;
+        }
+        continue;
+      }
+      if(area<1.1||len<3.4||len>62||stats.members>1450)continue;
+      const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len;
+      const cross=dx*(c.z-a.z)-dz*(c.x-a.x);
+      const rim=region==='crater'&&Math.abs(cross)<.57;
+      if(Math.abs(cross)<(rim ? .37 : 1.25))continue;
+      const slope=Math.abs(a.y-b.y)/len;
+      const apron=adjacent&&region==='crater'&&slope<.007&&pitch>.18&&area>28&&
+         c.y>a.y+.75&&opposite.y<a.y-.2;
+        // A separate shallow apron extends the lower edge at Rim Village.
+        // The main plane still carries the rail, inside the apron.
+      if(adjacent&&!apron){
+        // Only a level crest shared by two pitches gets a ridge cap.
+        if(slope<.007&&pitch>.15&&Math.min(a.y,b.y)-Math.max(c.y,opposite.y)>.52){
+          beam(a,b,.32,-.14,.065,zinc);
+          beam(a,b,.12,.06,.128,0xaca597);
+          stats.ridges++;
+        }
+        continue;
+      }
+      if(slope>.1){
+        if(slope>1.35||pitch<.16||slope<pitch*.91)continue;
+        beam(a,b,.14,-.245,.038,trim);
+        beam(a,b,.21,.034,.086,zinc);
+        stats.returns++;
+        continue;
+      }
+      if(slope>.05||c.y<Math.min(a.y,b.y)-.38)continue;
+      const side=-Math.sign(cross),at=(p,t)=>offset(p,dx,dz,0,t*side);
+      const flat=pitch<.085;
+      if(flat&&region==='surry'){
+        beam(a,b,.305,-.14,.37,0x795e50);
+        beam(a,b,.415,.36,.45,0xa59e8c);
+      }else if(!apron){
+        // Project the soffit out over the wall. Leave
+        // the apron of a dormer unobstructed on the higher pitches.
+        const over=flat ? .18 : rim ? .11 : alpine ? .43 : .33;
+        const edge=(p,t)=>at(p,t).setY(p.y-t*Math.min(.45,pitch));
+        beam(edge(a,over*.5),edge(b,over*.5),over+.06,-.165,.012,alpine?0x533f2b:0x5a5651);
+        beam(edge(a,over),edge(b,over),.145,-.315,.043,trim);
+        beam(edge(a,over+.14),edge(b,over+.14),.17,-.15,.018,0x404348);
+        beam(edge(a,over+.213),edge(b,over+.213),.055,-.135,.054,zinc);
+        if(!flat&&area>10&&len<50&&stats.brackets<320){
+          const count=Math.ceil(len/(alpine?1.23:1.6));
+          for(let j=0;j<count;j++){
+            const p=a.clone().lerp(b,(j+.5)/count);
+            beam(at(p,-.14),edge(p,over+.07),.135,-.39,-.20,alpine?0x573827:0x766854);
+            const end=edge(p,over);end.y-=.33;
+            beam(at(p,-.08).setY(p.y-.84),end,
+              .119,-.08,.08,alpine?0x805f45:0x9a8e76);
+            stats.brackets++;
+          }
+        }
+      }
+      if(!adjacent)stats.eaves++;
+      // Snow stops sit on the pitch, tied down by dark steel shoes.
+      // Leave the ends of hips open and keep away from the dormers.
+      if(alpine&&pitch>.18&&pitch<1.32&&len>7&&area>20&&slope<.005){
+        const along=(c.x-a.x)*dx+(c.z-a.z)*dz;
+        const t=.78/Math.abs(cross);
+        const start=Math.max(.48,along*t+.12),end=Math.min(len-.48,len+(along-len)*t-.12);
+        if(end-start<3)continue;
+        const seat=s=>offset(a,dx,dz,s,-.78*side).setY(a.y+(c.y-a.y)*t+(b.y-a.y)*(s-along*t)/len);
+        beam(seat(start),seat(end),.105,.14,.25,0x574537);
+        const count=Math.ceil((end-start)/1.65);
+        for(let j=0;j<=count;j++){
+          const p=seat(start+(end-start)*j/count);
+          beam(p,at(p,.13),.094,-.13,.19,zinc);
+        }
+        stats.guards++;
+      }
+    }
+    // Set ventilators inside broad roof faces only. The triangle's incenter
+    // keeps the flashing clear of every edge, including diagonal hips.
+    const stacks=[];
+    if(['surry','moosehead','dixville','lofoten','acadia','winnipesaukee'].includes(region)){
+      for(const {face:[a,b,c],area,pitch} of planes.sort((a,b)=>b.area-a.area)){
+        if(stacks.length>=28||pitch>.78||area<17)continue;
+        const broad=pitch<.11;
+        if(broad&&area<60)continue;
+        const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+        const ab=span(a,b),bc=span(b,c),ca=span(c,a),perimeter=ab+bc+ca;
+        if(2*area/Math.hypot(1,pitch)/perimeter<(broad?1.5:.68))continue;
+        const p=a.clone().multiplyScalar(bc).addScaledVector(b,ca).addScaledVector(c,ab).divideScalar(perimeter);
+        if(stacks.some(q=>span(p,q)<(broad?20:13)))continue;
+        const [l,r]=[[a,b],[b,c],[c,a]].sort(([a,b],[c,d])=>
+          Math.abs(a.y-b.y)/span(a,b)-Math.abs(c.y-d.y)/span(c,d))[0];
+        const dx=(r.x-l.x)/span(l,r),dz=(r.z-l.z)/span(l,r);
+        const box=(w,d,lo,hi,col,s=0,t=0)=>beam(offset(p,dx,dz,s-w/2,t),offset(p,dx,dz,s+w/2,t),d,lo,hi,col);
+        if(broad){
+          box(2.12,1.54,-.21,.24,0x474742);
+          box(1.96,1.39,.23,.97,0x767c79);
+          for(const t of [-.70,.70]){
+            box(1.17,.042,.35,.86,0x282d31,-.26,t);
+            for(let i=0;i<4;i++)box(1.17,.098,.36+.13*i,.405+.13*i,0x98a198,-.26,t);
+          }
+          box(2.09,1.52,.955,1.04,0xadb1aa);
+        }else{
+          const h=.99+.49*Math.abs(Math.sin(p.x+p.z));
+          box(.80,.66,-.45,h,region==='lofoten'?0x6d6159:0x884e37);
+          box(.93,.78,h-.21,h-.10,0x623c2e);
+          box(1.00,.84,h,h+.115,0xb0a894);
+          for(const side of [-1,1]){
+            box(.264,.29,h+.11,h+.38,0x59443a,side*.19);
+            box(.186,.21,h+.375,h+.391,0x272624,side*.19);
+          }
+        }
+        stats.vents++;stacks.push(p);
+      }
+    }
+    if(stats.members){
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
+      const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.76}));
+      mesh.name='Fitted eaves and flashing · '+region;
+      mesh.userData.structureCaster=true;
+      scene.add(mesh);
+    }
+    function clearance(x,z){
+      const bin=bins.get(cell(Math.floor(x/8),Math.floor(z/8)));
+      let y=-Infinity;
+      if(bin)for(const {a,b,dx,dz,len,r,top} of bin){
+        const along=(x-a.x)*dx+(z-a.z)*dz;
+        if(along>=0&&along<=len&&Math.abs((z-a.z)*dx-(x-a.x)*dz)<=r)
+          y=Math.max(y,a.y+(b.y-a.y)*along/len+top);
+      }
+      return y;
+    }
+    return {stats,clearance};
+  }
   window.installWorldBuildings=async (T,scene,world,renderer)=>{
     const region=world.region, parts={};
     const original=new Map();
@@ -179,6 +415,7 @@
     }
     await Promise.all(Object.values(parts).map(p=>p?.ready));
     parts.grounds=courtEdges(T,scene,world,parts);
+    parts.rooflines=roofDetails(T,scene,region);
     // Remember the geometry installed by each regional builder, including
     // extensions to existing groups. Reuse those meshes for local shadows.
     scene.traverse(o=>{

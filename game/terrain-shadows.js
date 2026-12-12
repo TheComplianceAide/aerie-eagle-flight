@@ -847,7 +847,30 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec3 pool=coated*vec3(.41,.46,.55)+skyWeight*highSky;
           coated=mix(coated,pool,puddle);`:''}
           response=mix(response,coated,nearPitch*roof*builtStrength);
-          response+=reflectedSky*panelGlow*builtStrength*${raised?'1.1':'.43'};`:''}
+          response+=reflectedSky*panelGlow*builtStrength*${raised?'1.1':'.43'};
+          ${!deck&&!raised&&detail?`
+          // Overlapping shakes catch moisture on their lower bevels. Let
+          // pale weathering follow the grain and group it into courses,
+          // with deeper staining in the lee of a pitch. Apply it after
+          // the sky return so wet wood retains the seams at grazing angles.
+          vec3 upPlane=builtPlane.y<0.?-builtPlane:builtPlane;
+          float incline=length(upPlane.xz);
+          vec2 courseAxis=vec2(upPlane.z,-upPlane.x)/max(.02,incline);
+          vec2 board=vec2(dot(p.xz,courseAxis)/.32,p.y/(.26*max(.29,incline)));
+          float pixel=max(fwidth(board.x),fwidth(board.y));
+          float resolve=1.-smoothstep(.14,.73,pixel);
+          vec2 timber=board+vec2(.5*mod(floor(board.y),2.),.0);
+          float lot=ageing(floor(timber));
+          float bevel=1.-smoothstep(.025,.17+.35*pixel,fract(timber.y));
+          float exposure=deposit(board*vec2(.047,.029));
+          float patina=deposit(board*vec2(.29,.096)+vec2(.34,.73)*exposure);
+          float damp=smoothstep(.36,.81,.59*exposure+.41*patina+.16*resolve*(lot-.5));
+          float bleaching=1.-smoothstep(.21,.49,.68*patina+.32*exposure);
+          float joint=mix(1.,.78+.53*lot-.39*bevel,resolve);
+          vec3 timberLight=response*joint*mix(vec3(1.04,.96,.86),vec3(.25,.31,.29),damp);
+          timberLight+=bleaching*response.b*vec3(.33,.33,.32);
+          float pitched=smoothstep(.11,.26,incline)*smoothstep(.21,.48,upPlane.y);
+          response=mix(response,timberLight,pitched*nearPitch*builtStrength);`:''}`:''}
           // The sky comparison directly above a wall includes its own
           // roof. Look out beyond the eave to find the actual daylight
           // aperture. The narrow sample still locates balconies and bays.

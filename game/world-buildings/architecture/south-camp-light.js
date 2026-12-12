@@ -44,6 +44,7 @@ window.installSouthCampLight=function(T,scene,world,architecture,originals){
     }
   `;
   for(const material of materials){
+    const zinc=architecture.children.some(o=>o.material===material&&o.name.endsWith(' · campZinc'));
     const original=material.onBeforeCompile,key=material.customProgramCacheKey;
     const previousKey=key.call(material);
     material.onBeforeCompile=function(shader,renderer){
@@ -52,6 +53,26 @@ window.installSouthCampLight=function(T,scene,world,architecture,originals){
       shader.vertexShader='uniform mat4 campLightFrame;varying vec3 campLightPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         campLightPoint=(campLightFrame*modelMatrix*vec4(transformed,1.)).xyz;`);
+      if(zinc){
+        // Sample the thirteen physical sheet widths in cabin space. The
+        // ridge folds overlap the long seams, so keep their finish clean.
+        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          float sheet=(campLightPoint.z+2.98)*(13./5.97);
+          float coverage=fwidth(sheet);
+          float distanceToFold=min(fract(sheet),1.-fract(sheet));
+          float fold=1.-smoothstep(.035,.13+.32*coverage,distanceToFold);
+          float panel=floor(sheet);
+          float stock=fract(sin(7.1*panel+2.5)*317.14);
+          float grain=sin(9.3*sheet+.51*campLightPoint.x+6.*stock);
+          float wear=smoothstep(.32,2.32,abs(campLightPoint.x)+.22*grain);
+          float film=.21+.32*stock+.26*wear+.21*fold;
+          float face=smoothstep(.12,.18,abs(campLightPoint.x));
+          float close=face*(1.-smoothstep(.17,.65,coverage))*campLightEnabled;
+          vec3 finish=mix(vec3(.67,.76,.82),vec3(.28,.19,.12),film*wear);
+          diffuseColor.rgb*=mix(vec3(1.),finish*(1.16-.52*film),close);
+        `);
+      }
       shader.fragmentShader=shade+shader.fragmentShader.replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         if(campLightEnabled>.5&&abs(campLightPoint.x)<2.55&&campLightPoint.z>.90&&campLightPoint.z<3.85&&campLightPoint.y<3.05){
@@ -63,7 +84,7 @@ window.installSouthCampLight=function(T,scene,world,architecture,originals){
           reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.52,.57,.62),shelter);
         }`);
     };
-    material.customProgramCacheKey=()=>previousKey+'-south-camp-canopy';
+    material.customProgramCacheKey=()=>previousKey+(zinc?'-south-camp-zinc':'-south-camp-canopy');
     material.needsUpdate=true;
     restores.push(()=>{material.onBeforeCompile=original;material.customProgramCacheKey=key;material.needsUpdate=true;});
   }
