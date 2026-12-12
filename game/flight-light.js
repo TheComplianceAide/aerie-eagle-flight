@@ -64,7 +64,65 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.105,.119,.131)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
     reflectedLight.directDiffuse*=mix(.83,1.,vanePigment);
-    reflectedLight.indirectDiffuse*=mix(.89,1.,vanePigment);`;
+    reflectedLight.indirectDiffuse*=mix(.89,1.,vanePigment);
+    ${world.skyTexture?.isTexture?`
+    // A vane has a broad reflective side and an overlapping, shadowed
+    // edge. Follow its photographic resting coordinates through skinning.
+    // Fade the shaft profile before its spacing drops below two pixels.
+    float spanM=abs(featherRest.x);
+    float chordM=featherRest.z;
+    float row=chordM/.838+.44;
+    float flightBlade=(spanM-(.061+.24*spanM)*(row-.38))/.044;
+    float interval=fwidth(flightBlade);
+    float overlap=.5+.5*cos(6.2831853*(flightBlade-.07));
+    float wingArea=smoothstep(.095,.265,spanM);
+    float freeEdge=smoothstep(-.076,.116,chordM+.31*max(0.,spanM-.53));
+    float clearVane=wingArea*freeEdge*(1.-smoothstep(.31,.74,interval));
+    float outerWeb=smoothstep(.64,.96,spanM);
+    float fan=smoothstep(.176,.324,chordM)*(1.-smoothstep(.09,.235,spanM));
+    vec3 toEye=inverseTransformDirection(geometryViewDir,viewMatrix);
+    float againstSun=pow(max(0.,dot(-toEye,plumageSun)),3.);
+    float oblique=dot(facing,plumageSun);
+    float daylight=smoothstep(.02,.29,plumageSun.y)*birdSunVisibility;
+    float raking=pow(clamp(dot(reflectedRay,plumageSun),0.,1.),6.);
+    float gloss=raking*(.12+.88*graze)*mix(.61,.19+.81*overlap,clearVane);
+    float amber=1.-smoothstep(.08,.43,plumageSun.y);
+    vec3 solar=mix(vec3(1.,.92,.77),vec3(1.,.52,.19),amber);
+    float lobe=mix(.76,1.28,overlap);
+    float ink=mix(1.,lobe,clearVane);
+    vec2 panorama=vec2(.5+atan(reflectedRay.z,reflectedRay.x)*.15915494,
+                       .5+asin(clamp(reflectedRay.y,-.999,.999))*.31830989);
+    vec3 horizon=texture2D(plumageSky,panorama,3.6).rgb;
+    float vaultLight=smoothstep(-.13,.52,reflectedRay.y);
+    vec3 dome=mix(bounceTint*.44,horizon,vaultLight);
+    float facingSky=smoothstep(-.38,.84,facing.y);
+    // The down-going wing reflects the valley, while the raised wing
+    // opens to the local sky. Keep dark primaries out of the white lobe.
+    vec3 skyReturn=mix(vec3(.55,.61,.69),vec3(.71,.74,.78)+.96*dome,facingSky);
+    ${world.region==='acadia'?'skyReturn=mix(skyReturn,vec3(.83,1.04,1.11),.68);':''}
+    float wrap=smoothstep(-.35,.75,oblique);
+    vec3 direct=mix(vec3(.79,.88,1.),solar*1.53,.16+.84*wrap);
+    ${world.region==='acadia'?'direct=vec3(.87,1.07,1.12);':''}
+    float shingle=1.-clearVane*(.12+.23*(1.-overlap));
+    float flank=1.-.22*wingArea*(1.-wrap);
+    reflectedLight.indirectDiffuse*=skyReturn*shingle*flank;
+    reflectedLight.indirectSpecular*=skyReturn*shingle;
+    reflectedLight.directDiffuse*=direct*ink;
+    reflectedLight.directSpecular*=direct;
+    float tips=outerWeb*.68+freeEdge*.32;
+    float trans=againstSun*(.22+.78*(1.-smoothstep(.0,.81,oblique)));
+    float sunEdge=${world.region==='acadia'?'.08':'(.34+.66*daylight)'}*birdSunVisibility;
+    float scatter=trans*(.18+.82*tips)*wingArea*ink;
+    vec3 through=solar*vec3(1.,.66,.37)*scatter*(.026+.087*relief);
+    vec3 gleam=solar*gloss*(.014+.095*relief)*wingArea;
+    vec3 enamel=dome*celestial*ink*(.002+.018*graze)*wingArea;
+    reflectedLight.indirectSpecular+=(enamel+sunEdge*(through+gleam))*vanePigment;
+    // The shadow of the rump falls across the root of the white fan.
+    float shelter=fan*(1.-smoothstep(.28,.44,chordM));
+    reflectedLight.indirectDiffuse*=1.-.33*shelter;
+    reflectedLight.directDiffuse*=1.-.47*shelter;
+    reflectedLight.indirectDiffuse+=fan*solar*trans*plumage*sunEdge*.26;
+    `:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
@@ -83,12 +141,19 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
       m.onBeforeCompile=function(shader,renderer){
         before.call(this,shader,renderer);
         shader.uniforms.birdSunVisibility=directVisibility;
+        if(plumage&&world.skyTexture?.isTexture){
+          shader.uniforms.plumageSky={value:world.skyTexture};
+          shader.uniforms.plumageSun={value:sun};
+          shader.vertexShader='varying vec3 featherRest;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\nfeatherRest=position;');
+          shader.fragmentShader='varying vec3 featherRest; uniform sampler2D plumageSky; uniform vec3 plumageSun;\n'+shader.fragmentShader;
+        }
         shader.uniforms.terrainBounce={value:probe.value};shader.uniforms.terrainCover={value:probe.blocked};
         shader.fragmentShader='uniform float birdSunVisibility;uniform vec3 terrainBounce[6];uniform float terrainCover[6];\n'+shader.fragmentShader
           .replace('#include <lights_fragment_begin>',lightChunk)
           .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+terrainLighting+(plumage?vaneLighting:''));
       };
-      m.customProgramCacheKey=()=>cacheKey+(plumage?':vane-light':':sun-occlusion');
+      m.customProgramCacheKey=()=>cacheKey+(plumage?(world.skyTexture?.isTexture?':vane-sky':':vane-light'):':sun-occlusion');
     }
   });
   for(const obj of scene.children){
@@ -261,7 +326,22 @@ window.makeRidgeLight=function makeRidgeLight(T,world,small){
   tex.magFilter=T.LinearFilter;
   tex.minFilter=T.LinearMipmapLinearFilter;
   tex.generateMipmaps=true;tex.needsUpdate=true;
-  return {tex,uniforms:{ridgeSurvey:{value:tex},ridgeArea:{value:new T.Vector4(minX,minZ,1/width,1/length)}}};
+  // Reuse the samples just taken for slope and horizon. Store elevation
+  // as a pair of normalized bytes so linear filtering works on WebGL 2
+  // without float texture extensions, including across byte boundaries.
+  let lo=Infinity,hi=-Infinity;
+  for(const h of y){lo=Math.min(lo,h);hi=Math.max(hi,h);}
+  const span=Math.max(1,hi-lo),packed=new Uint8Array(n*2);
+  for(let k=0;k<n;k++){
+    const code=Math.round(65535*(y[k]-lo)/span);
+    packed[2*k]=code>>8;packed[2*k+1]=code&255;
+  }
+  const floor=new T.DataTexture(packed,size,size,T.RGFormat);
+  floor.magFilter=floor.minFilter=T.LinearFilter;
+  floor.generateMipmaps=false;floor.needsUpdate=true;
+  const uniforms={basinHeight:{value:floor},basinRange:{value:new T.Vector2(lo,span)},
+    ridgeSurvey:{value:tex},ridgeArea:{value:new T.Vector4(minX,minZ,1/width,1/length)}};
+  return {tex,uniforms,dispose(){tex.dispose();floor.dispose();}};
 };
 
 // Shade recesses that lie below the resolution of the mountain shadow map.
@@ -293,64 +373,82 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
     winnipesaukee:[315,110,845,.54],yellowstone:[139,38,210,.4],
     yosemite:[1324,117,470,.54]
   })[world.region];
-  const driftLayer=air&&inversion?`
-      // Integrate only the visible part of this low altitude band. World
-      // space noise travels with the wind, with faster air along the top.
+  const shadow=world.ridgeAir;
+  const driftLayer=air&&ridges&&inversion?`
+      // The inversion top is approximately horizontal over water. Cool
+      // air drains into low ground and thins on a shoulder above the basin.
+      // Integrate only between the camera and the visible surface.
+      uniform sampler2D basinHeight;
+      uniform vec2 basinRange;
       vec3 driftLayer(vec3 color,vec3 ray,float path,float forward,float evening){
         const vec4 layer=vec4(${inversion.map(n=>n.toFixed(3)).join(',')});
-        float y0=origin.y-layer.x;
-        float slope=abs(ray.y)<.00001 ? .00001 : ray.y;
-        vec2 crossings=(vec2(-layer.y,layer.y)-y0)/slope;
-        float start=max(24.,min(crossings.x,crossings.y));
-        float reach=layer.z*4.3;
-        float end=min(min(path,reach),max(crossings.x,crossings.y));
-        if(end<=start)return color;
-        // Fixed radial shells. The old end-dependent spacing swept every
-        // sample across the valley as soon as the ray touched the cloud top.
-        // Only the weights of boundary shells depend on terrain depth.
-        const int count=${air.mobile?'9':'15'};
-        float sum=0.,lit=0.;
-        vec2 crosswind=vec2(-valleyWind.y,valleyWind.x);
-        vec3 rate=vec3(.29*dot(ray.xz,valleyWind)/layer.z,
-                       .54*dot(ray.xz,crosswind)/layer.z,.186*ray.y/layer.y);
-        float footprint=max(.0001,64.*length(rate));
-        float left=24.;
+        float reach=clamp(6.*layer.z,1450.,4400.);
+        float end=min(path,reach);
+        float left=112.;
+        if(end<=left)return color;
+        float height=clamp(.63*layer.y,13.,90.);
+        float ceiling=layer.x+1.16*layer.y;
+        if(min(origin.y,origin.y+ray.y*end)>ceiling+height)return color;
+        const int count=${air.mobile?'9':'16'};
+        vec2 wind=valleyWind,crosswind=vec2(-wind.y,wind.x);
+        vec2 shear=valleySun.xz/max(.11,valleySun.y);
+        float density=0.,exposed=0.;
+        // Fixed shells preserve the same sample locations on either side
+        // of a needle or roof edge. Fade long slant paths into the horizon.
         for(int i=0;i<count;i++){
           float f=float(i+1)/float(count);
-          float right=24.+(reach-24.)*f*(.32+.68*f);
-          float dist=.5*(left+right);
-          float stride=right-left;
-          float covered=min(end,right)-max(start,left);
+          float right=112.+(reach-112.)*f*(.29+.71*f);
+          float dist=.5*(left+right),stride=right-left;
+          float covered=min(right,end)-left;
           left=right;
-          if(covered<=0.)continue;
-          // The volume is 64 texels per period. Filter each octave at its
-          // own wavelength and retain the coarse humidity field at range.
-          float lod=log2(max(1.,footprint*stride*.285));
-          vec3 p=origin+ray*dist;
-          float h=(p.y-layer.x)/layer.y;
-          vec2 flow=vec2(dot(p.xz,valleyWind)-valleyDrift*(.18+.027*h),dot(p.xz,crosswind))/layer.z;
-          vec3 coord=vec3(flow*vec2(.29,.54),.32+.186*h);
-          vec2 cell=textureLod(valleyVapour,coord,lod).rg-.5;
-          vec3 eddy=coord*2.71+vec3(cell.g*.21,cell.r*.24,.13*cell.r);
-          vec2 billow=textureLod(valleyVapour,eddy,lod+1.44).rg-.5;
-          float fold=textureLod(valleyVapour,eddy*2.17+.21*billow.g,lod+2.56).r-.5;
-          float humid=cell.r+.42*cell.g+.57*billow.r+.33*billow.g+.45*fold;
-          // Eddies raise and lower the condensation boundary locally.
-          // The outer envelope still vanishes at both clipping planes.
-          float core=h+.49*cell.g-.32*billow.r;
-          float shape=smoothstep(.133,.428,humid-.52*core*core);
-          float ragged=smoothstep(-.19,.19,billow.r+fold*.81+.34*cell.g);
-          float edge=(1.-smoothstep(.50,1.,abs(h)))*(1.-smoothstep(.6,1.,dist/reach));
-          float mass=covered*shape*edge*(.40+.94*ragged)*smoothstep(24.,118.,dist);
-          sum+=mass;
-          lit+=mass*clamp(.55+.51*h+.71*billow.g+.47*fold-.30*cell.r,.05,1.);
+          if(covered<=0.)break;
+          vec3 p=origin+dist*ray;
+          if(p.y>ceiling+height)continue;
+          vec2 uv=(p.xz-ridgeArea.xy)*ridgeArea.zw;
+          vec2 border=min(uv,1.-uv);
+          float region=smoothstep(.0,.028,min(border.x,border.y));
+          if(region<=0.)continue;
+          vec2 packedHeight=textureLod(basinHeight,uv,0.).rg;
+          float floorY=basinRange.x+basinRange.y*dot(packedHeight,vec2(256.,1.)/257.);
+          float clearance=p.y-floorY;
+          float relief=clamp((ceiling-floorY)/height,0.,4.);
+          float depth=min(height*1.6,.49*max(0.,ceiling-floorY));
+          if(clearance>depth+height||clearance< -height||relief<=0.)continue;
+          // Pooling follows the surveyed floor. At the top, wind pulls
+          // the bank into streamers along the valley, clear of the lens.
+          float level=clearance/height;
+          vec2 flow=vec2(dot(p.xz,wind)-valleyDrift*(.29+.042*level),dot(p.xz,crosswind));
+          vec3 q=vec3(flow*vec2(.080,.195)/layer.z,.21+.039*level);
+          float mip=clamp(log2(max(1.,stride*2.6/layer.z)),0.,3.);
+          vec2 eddy=textureLod(valleyVapour,q,mip).rg-.5;
+          vec2 curl=textureLod(valleyVapour,q*2.92+vec3(eddy.yx*.082,.06*eddy.x),mip+1.06).rg-.5;
+          float moisture=eddy.x+.45*eddy.y+.68*curl.x+.32*curl.y;
+          float boundary=depth+height*(1.6*moisture-.26);
+          float pool=1.-smoothstep(-.38,.35,(clearance-boundary)/height);
+          float clumps=smoothstep(-.09,.29,moisture);
+          float envelope=smoothstep(-.27,.12,level)*(1.-smoothstep(.70,1.,dist/reach));
+          float mass=covered*region*envelope*smoothstep(172.,448.,dist)*smoothstep(.05,1.,relief)
+                     *pool*(.10+.90*clumps);
+          if(mass<=0.)continue;
+          // Use the same fixed regional depth tile as the rock faces.
+          // Looking up the shaft at its actual elevation lets a ridge
+          // eclipse its foot while the windblown upper edge stays lit.
+          // Average over the height of a wind-sheared parcel to avoid
+          // drawing a sharp stripe at the boundary of a shadow.
+          vec3 rise=vec3(0.,.31*height,0.);
+          float openSun=.5*sunInAir(p)+.25*(sunInAir(p-rise)+sunInAir(p+rise));
+          vec2 projected=p.xz+shear*(valleyBase+150.-p.y);
+          float cloud=textureLod(valleyVapour,bankUV(projected,.36),.95).r+humidityBias;
+          float beam=openSun*(1.-smoothstep(.36,.67,cloud));
+          density+=mass;
+          exposed+=mass*beam*(.43+.57*smoothstep(-.39,.56,(clearance-boundary)/height));
         }
-        float top=lit/max(.001,sum);
-        vec3 shade=${air.night?'vec3(.018,.039,.062)':'vec3(.18,.26,.39)'};
-        vec3 sun=${air.night?'vec3(.105,.25,.27)':'mix(vec3(.92,.91,.90),vec3(1.,.52,.26),evening)'};
-        vec3 light=mix(shade,sun*(.83+.52*forward),top);
-        float opacity=1.-exp(-.61*layer.w*sum/layer.y);
-        return mix(color,light,opacity*.54);
+        float sun=exposed/max(.001,density);
+        vec3 shade=${air.night?'vec3(.009,.028,.049)':'vec3(.063,.102,.164)'};
+        vec3 scatter=${air.night?'vec3(.036,.20,.23)':'mix(vec3(.52,.62,.74),vec3(.63,.45,.33),evening)'};
+        vec3 light=mix(shade,scatter*(.71+.91*forward),min(1.,sun*1.22));
+        float opacity=1.-exp(-layer.w*density/(164.+2.3*height));
+        return mix(color,light,.42*opacity);
       }
   `:'';
 
@@ -358,7 +456,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       uniform sampler2D image;
@@ -369,9 +467,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       ${air?air.densitySource+`
       uniform mat3 viewToWorld;
       uniform vec3 origin;
-      ${driftLayer}
       ${ridges?`      uniform sampler2D ridgeSurvey;
       uniform vec4 ridgeArea;
+      ${shadow?.source||'float sunInAir(vec3 p){return 1.;}'}
+      ${driftLayer}
       vec3 ridgeExposure(vec3 color,vec3 ray,float path,float sunlit,float late,vec2 eddy){
         vec2 uv=(origin.xz-ridgeArea.xy+path*ray.xz)*ridgeArea.zw;
         vec2 border=min(uv,1.-uv);
@@ -409,8 +508,15 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // deck. Match the wind, scale and penumbra of the close shadow.
         vec2 coord=mat2(.78,.626,-.626,.78)*eddy;
         float penumbra=log2(max(1.,(precisionWidth*5.+path*lens.z)*64./437.5));
-        float margin=textureLod(valleyVapour,vec3(4.*coord,.386),.66+penumbra).r;
+        // Across a steep face with a low sun, the footprint is stretched
+        // by the ratio of terrain gradient to solar elevation. Integrate
+        // across that footprint before the smaller openings reach rock.
+        float tiltWidth=length(tilt)/max(.11,valleySun.y);
+        float oblique=smoothstep(.35,2.5,tiltWidth);
+        float blur=log2(1.+tiltWidth);
+        float margin=textureLod(valleyVapour,vec3(4.*coord,.386),.66+penumbra+blur).r;
         float opening=smoothstep(.28,.71,.22+.55*sunlit+.76*(.5-margin));
+        opening=mix(opening,.48,.80*oblique);
         float gentle=1.-smoothstep(.02,.43,length(tilt));
         float warmth=.36+.64*late;
         vec3 sun=mix(vec3(1.,.94,.79),vec3(1.,.71,.33),warmth);
@@ -425,6 +531,30 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // Keep cool recesses open even when cloud and terrain shade coincide.
         energy=max(energy,vec3(-.34,-.26,-.16));
         result=color+color*energy;
+        // Use the same cloud projection along the last leg down to
+        // the terrain. Smaller breaks illuminate a patch of hillside,
+        // with a penumbra set by the distance to the cloud and depth
+        // resolution. Let the water keep its reflected light.
+        float y=origin.y+path*ray.y;
+        vec2 hiLo=textureLod(basinHeight,uv,0.).rg;
+        float floorY=basinRange.x+basinRange.y*dot(hiLo,vec2(256.,1.)/257.);
+        float bank=clamp((y-floorY)/72.,-.4,1.);
+        float pool=textureLod(valleyVapour,vec3(1.8*coord,.376),.48+penumbra+.91*blur).r;
+        float gap=smoothstep(.29,.68,1.-(.27*margin+.43*pool+.30*(1.-sunlit)));
+        float distanceFade=smoothstep(82.,294.,path)*(1.-smoothstep(3100.,7600.,path));
+        float groundTone=smoothstep(-.014,.082,color.g-color.b+.084*color.r);
+        float cover=clamp(.37+groundTone*.5+.39*max(0.,bank)+length(tilt),.0,1.);
+        float visible=.83*distanceFade*cover*(1.-.96*oblique)*(1.-smoothstep(.15,1.33,penumbra));
+        float dryLight=smoothstep(.09,.88,gap+.15*front-.19*basin);
+        vec3 diffuseSky=vec3(.71,.842,.988);
+        vec3 openSun=vec3(1.21,1.154,1.051)+late*vec3(.131,.012,-.141);
+        vec3 lightPool=mix(diffuseSky,openSun,dryLight);
+        // Cool shade retains the camera's local contrast. Roll off
+        // sunlit limestone and snow as the last channel approaches white.
+        vec3 bounded=lightPool-1.;
+        bounded-=max(bounded,vec3(.0))*smoothstep(.46,.84,peak);
+        result*=1.+bounded*visible;
+
         `}
         vec3 extra=max(vec3(0.),result-.73);
         return mix(color,result-extra*extra/(extra+.34),influence*mid);
@@ -472,6 +602,15 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec2 eddy=(ground-valleyWind*valleyDrift)/1750.;
         float turret=textureLod(valleyVapour,vec3(mat2(.78,.626,-.626,.78)*eddy,.386),.82+2.4*spread).r;
         float sunlit=1.-smoothstep(.34,.68,.62*shadow+.38*turret);
+        // The slant path through a deep deck crosses several cells at
+        // sunset. Average the broad shadow over the near and far edges.
+        if(valleySun.y<.25){
+          vec2 reach=axis*142.;
+          float nearBank=textureLod(valleyVapour,bankUV(ground-reach,.17),1.4+spread).r;
+          float farBank=textureLod(valleyVapour,bankUV(ground+reach,.65),1.4+spread).r;
+          float sunGap=1.-smoothstep(.31,.68,(nearBank+farBank)*.5+humidityBias);
+          sunlit=mix(sunlit,sunGap,.78*(1.-smoothstep(.09,.25,valleySun.y)));
+        }
         float luma=dot(rgb,vec3(.24,.62,.14));
         float support=smoothstep(.01,.22,luma)*(1.-smoothstep(.63,.98,luma));
         vec3 sunbeam=mix(vec3(1.13,1.095,1.02),vec3(1.24,1.105,.925),lowSun);
@@ -520,7 +659,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 color=surface*surface;
         float strengthAir=column*${air.night?'.036':'.27'};
         color=color*(1.-strengthAir)+source*source*strengthAir;
-        ${inversion?'color=driftLayer(color,ray,path,forward,evening);':''}
+        ${driftLayer?'color=driftLayer(color,ray,path,forward,evening);':''}
         return sqrt(max(vec3(0.),color));
       }
 `:''}
@@ -727,5 +866,5 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       renderer.info.autoReset=reset;renderer.autoClear=clear;
     }
   }
-  return {render,dispose(){ridges?.tex.dispose();release();quad.dispose();material.dispose();}};
+  return {render,dispose(){ridges?.dispose();release();quad.dispose();material.dispose();}};
 };

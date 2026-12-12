@@ -50,3 +50,34 @@ test('missing and non-finite survey data preserve the direct path',()=>{
   for(const world of [{},{bounds},{bounds,elevation:()=>NaN},{bounds:{...bounds,maxX:-1600},height:()=>1}])
     assert.equal(build(T,world,true),null);
 });
+
+test('mist samples the survey floor to a fraction of a metre, including flooded valleys',()=>{
+  for(const small of [false,true]){
+    const world={bounds,waterLevel:10,elevation:(x,z)=>x*.24+.54*z+170};
+    const map=build(T,world,small);
+    const tex=map.uniforms.basinHeight.value;
+    const {data,width:n,height}=tex.image;
+    assert.equal(tex.format,T.RGFormat);
+    assert.equal(n,height);
+    assert.equal(n,small?160:288);
+    assert.equal(tex.minFilter,T.LinearFilter);
+    assert(!tex.generateMipmaps);
+    const [min,span]=map.uniforms.basinRange.value.toArray();
+    const decode=k=>min+span*(data[k]*256+data[k+1])/65535;
+    for(let j=0;j<n;j+=5)for(let i=0;i<n;i+=3){
+      const x=-1600+3200*(i+.5)/n,z=-800+1600*(j+.5)/n;
+      const ground=Math.max(world.waterLevel,world.elevation(x,z));
+      assert.ok(Math.abs(decode(2*(j*n+i))-ground)<.011);
+    }
+    let disposed=0;
+    for(const t of [tex,map.tex])t.addEventListener('dispose',()=>disposed++);
+    map.dispose();
+    assert.equal(disposed,2);
+  }
+});
+test('an elevated plateau retains its absolute altitude with zero relief',()=>{
+  const map=build(T,{bounds,height:()=>1814.5},true);
+  assert.deepEqual(map.uniforms.basinRange.value.toArray(),[1814.5,1]);
+  assert(map.uniforms.basinHeight.value.image.data.every(x=>x===0));
+  map.dispose();
+});

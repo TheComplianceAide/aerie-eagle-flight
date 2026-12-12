@@ -677,7 +677,6 @@
       updateLight=window.makeFlightLight(THREE,renderer,scene,world,eagle);
       if(region==="surry")window.lightKeeneStreet(THREE,renderer,scene,world,eagle.object);
       updateWeather=await window.makeMovingWeather(THREE,scene,world,advancedMaterials);
-      flightView=window.makeFlightView(THREE,renderer,world);
       updateOptics=window.addAtmosphericOptics(THREE,scene,world);
       if(region==='acadia')window.lightAcadiaNight(THREE,scene,world);
       window.prepareTerrainTextures(THREE,renderer,scene,region);
@@ -690,6 +689,8 @@
         catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
       }
       terrainShadows=window.makeTerrainShadows(THREE,renderer,scene,world);
+      // The air column shares the stable regional shadow tile.
+      flightView=window.makeFlightView(THREE,renderer,world);
       if(yosemiteGranite)await yosemiteGranite.prime(world.launches[departure]||world.spawn);
       window.addShoreContact?.(THREE,renderer,scene,world,camera);
       window.skipUnseenDraws?.(THREE,renderer,scene,world,eagle.object);
