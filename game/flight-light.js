@@ -1315,6 +1315,58 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         return (1.-exp(-1.18*opacity))*smoothstep(.1,.32,scale)*smoothstep(.035,.24,facing)
           *smoothstep(2.,9.,span);
       }
+      // Reciprocal depth is affine across a plane. Opposite samples
+      // separate slope from curvature, even on a pitched or banked view.
+      vec4 reliefRing(ivec2 p,ivec2 sz,float eye,float radius){
+        vec4 fit=vec4(0.);
+        vec2 axis=vec2(1.,0.);
+        for(int i=0;i<4;++i){
+          ivec2 offsetPx=ivec2(round(axis*radius*lens.w));
+          axis=vec2(axis.x-axis.y,axis.x+axis.y)*.70710678;
+          ivec2 margin=min(p,sz-1-p)-abs(offsetPx);
+          if(any(lessThan(margin,ivec2(0))))continue;
+          vec2 depths=vec2(rangeAt(p+offsetPx),rangeAt(p-offsetPx));
+          vec2 error=abs(depths-eye);
+          float w=1.-smoothstep(.07,.24,max(error.x,error.y)/eye);
+          float span=length(vec2(offsetPx));
+          w*=smoothstep(0.,span,float(min(margin.x,margin.y)));
+          vec2 slope=(1.-eye/depths)/(lens.z*span);
+          vec2 arc=slope*inversesqrt(1.+slope*slope);
+          fit+=w*vec4(vec2(offsetPx)/span*clamp(slope.x-slope.y,-14.,14.),.5*(arc.x+arc.y),1.);
+        }
+        return vec4(fit.xyz/max(1.,fit.w),smoothstep(1.,3.75,fit.w));
+      }
+      float landLight(ivec2 p,ivec2 sz,float eye,float level){
+        if(eye<=16.||eye>=9800.)return 0.;
+        // As the depth step approaches the sample spacing, favour
+        // the wider baseline. Keep radii fixed through camera motion.
+        vec4 innerFit=reliefRing(p,sz,eye,5.);
+        vec4 outerFit=reliefRing(p,sz,eye,14.);
+        vec3 ray=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+        vec3 a=normalize(vec3(innerFit.xy,1.+dot(innerFit.xy,ray.xy)));
+        vec3 b=normalize(vec3(outerFit.xy,1.+dot(outerFit.xy,ray.xy)));
+        float faces=dot(mix(a,b,.64),sunward)-dot(zenith,sunward);
+        // A canopy or an isolated branch can have opposite normals
+        // at different scales. Avoid painting a strong rim on each leaf.
+        float precisionRatio=eye/(lens.x*16777216.*lens.z*lens.w);
+        float agreement=smoothstep(.23,.99,dot(a,b));
+        float reliability=1.-.68*smoothstep(.12,1.06,precisionRatio);
+        float stable=agreement*innerFit.w*outerFit.w;
+        float curve=mix(outerFit.z*outerFit.w,innerFit.z*innerFit.w,.45*reliability);
+        float rangeMix=smoothstep(16.,49.,eye)*(1.-smoothstep(4000.,9800.,eye));
+        float rough=smoothstep(.14,.67,abs(curve));
+        float shape=1.28*curve*(1.-.63*rough)*(.54+.46*agreement);
+        float light=1.04*faces*stable*(1.-.76*rough)+shape;
+        // Close faces already receive direct light and contact shadow.
+        // Let the larger plane catch diffuse sky between those shadows.
+        float wall=1.-max(0.,dot(b,zenith));
+        float fill=wall*(.49+.21*dot(a,zenith))*stable;
+        // Avoid washing out the difference between direct sunlight
+        // and cloud cover on bright walls.
+        float shade=1.-smoothstep(.16,.32,level);
+        float nearLight=shade*(.62*max(faces,0.)*stable+fill)+1.15*shape;
+        return rangeMix*reliability*clamp(mix(nearLight,light,smoothstep(56.,168.,eye)),-.91,.64);
+      }
       // Combine the wide light field with a much narrower meter at the
       // surface. Do not amplify a lone bright leaf or dark gap between
       // roof tiles. Reject sky and foreground at changes in depth.
@@ -1357,7 +1409,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         `}
         float detail=(1.-smoothstep(360.,1400.,eye));
         vec3 result=max(vec3(0.),color-vec3(.058*residual*detail));
-        result*=mix(vec3(1.),ambient,shade)*exp2(stops*dark);
+        float terrainEV=landLight(p,sz,eye,level);
+        // Lift the skylight fraction in shade and retain a hint of
+        // warm direct light on faces turned towards a low sun.
+        vec3 tint=mix(vec3(1.04,1.,.83),vec3(1.07,1.,.92),step(0.,terrainEV));
+        result*=mix(vec3(1.),ambient,shade)*exp2((vec3(stops)+terrainEV*tint)*dark);
         float spread=peak-min(color.r,min(color.g,color.b));
         result=mix(result,vec3(dot(result,filmY)),.18*smoothstep(.11,.49,spread));
         ${world.region==='acadia'?`

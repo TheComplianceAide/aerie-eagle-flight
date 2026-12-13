@@ -298,6 +298,34 @@
       }
       check('Distant light stays on the slope during a pan',peak<2);
       eye.clearViewOffset();
+      // A painted plane, a vertical crest and a gully share a centre
+      // point and material. Only the depth of the flanks changes.
+      const fold=new T.Mesh(new T.PlaneGeometry(640,500,2,1),block.material);
+      fold.position.set(0,1,-850);
+      scene.add(fold);
+      block.visible=false;
+      function folded(height,angle=0){
+        const points=fold.geometry.attributes.position;
+        for(let i=0;i<points.count;i++)points.setZ(i,Math.abs(points.getX(i))*height);
+        points.needsUpdate=true;
+        fold.rotation.y=angle;
+        return sample(view);
+      }
+      const plainFace=folded(0),hollow=folded(.56),crest=folded(-.56);
+      check('A distant crest receives more light than a flat face',
+        crest[centrePixel]>plainFace[centrePixel]+5);
+      check('A recessed gully receives less light than a flat face',
+        hollow[centrePixel]<plainFace[centrePixel]-5);
+      const toward=folded(0,.52),away=folded(0,-.52);
+      check('Opposite slopes respond to the solar bearing',toward[centrePixel]>away[centrePixel]+16);
+      check('The new terrain horizon leaves the sky clear',toward[0]===away[0]&&hollow[0]===crest[0]);
+      eye.setViewOffset(512,320,1,0,512,320);
+      const shiftedCrest=folded(-.56);
+      eye.clearViewOffset();
+      check('Crest lighting follows a one pixel pan',
+        Math.abs(shiftedCrest[centrePixel-4]-crest[centrePixel])<=2);
+      scene.remove(fold);fold.geometry.dispose();
+      block.visible=true;
       // Compare the same distant face with and without a ridge blocking
       // direct light. Keep the lens, sky, weather and survey identical.
       const regions=['acadia','alaska','canyon','crater','dixville','labrador','lofoten',
