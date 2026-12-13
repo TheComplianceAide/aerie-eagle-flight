@@ -46,6 +46,23 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     // open water only after classifying the reflected shoreline. The
     // nighttime coast keeps its separate aurora reflection.
     const glsl=mat.fragmentShader;
+    // Reuse the planar reflection on the visible face of each crest.
+    // Differentiate before any distance branch, including during a roll.
+    const start=glsl.indexOf('vec3 windCrests(');
+    const finish=glsl.indexOf('return mix(base,crest,',start);
+    assert.ok(start>=0&&finish>start);
+    const crest=glsl.slice(start,finish);
+    assert.equal(glsl.match(/=windCrests\(/g)?.length,1);
+    assert.ok(glsl.indexOf('=windCrests(')>glsl.indexOf('=facetLight('));
+    assert.match(crest,/dFdx\(phase\).*dFdy\(phase\)/);
+    assert.ok(crest.indexOf('dFdy(phase)')<crest.indexOf('if(reach'));
+    assert.match(crest,/smoothstep\(1\.,13\.,shore\)/);
+    assert.match(crest,/textureMatrix\*vec4\(mix\(flatRay,ray,/);
+    assert.equal(crest.match(/textureLod\(image,/g)?.length,1);
+    assert.doesNotMatch(crest,/gl_FragCoord|texture2D\(|sampler2DShadow/);
+    const invoke=glsl.slice(glsl.indexOf('=windCrests(')).split(';')[0];
+    assert.ok(invoke.includes('mirrorSampler'));
+    assert.equal(invoke.includes('sunDirection,0.'),region==='acadia');
     const openWater=region!=='acadia';
     // Each frequency band must filter itself before adding its tilt.
     assert.match(glsl,/sqrt\(9\.81\*k\)/);

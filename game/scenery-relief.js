@@ -595,6 +595,78 @@ window.aerieSceneryRelief=(()=>{
       wrinkled*=clamp(1.+run*(.16*riffle.z+.81*patchSlope-2.9*dot(eye.xz,crinkle)),.46,1.63);
       margin=mix(margin,wrinkled,nearField);
       return mix(margin,basinLight,reachMask*leeWater*${hasGlacialSilt(id)?'.86':'.94'});`:`return mix(surface,broken,breeze);`}
+    }
+    // A sloping wave reflects a strip of sky well above the flat mirror.
+    // Fold the surface into steeper crests and broad troughs, then project
+    // the visible face into the same mirror as the undisturbed water.
+    vec3 windCrests(vec3 base,sampler2D image,vec2 p,float t,float pixel,
+                    float shore,vec3 eye,vec3 swell,vec3 packet,vec3 small,float gust,vec3 sun,float light){
+      vec2 wind=normalize(reachWind+vec2(.0001));
+      vec2 side=vec2(-wind.y,wind.x);
+      vec2 q=vec2(dot(p,wind),dot(p,side));
+      // The two wave groups have different speeds. Advect their envelopes
+      // with the group, so a long crest ends before the next one forms.
+      vec2 moving=q-vec2(1.03*t,0.);
+      float crossSea=surfaceNoise(moving*vec2(.128,.305));
+      float train=surfaceNoise(q.yx*vec2(.48,.29)-vec2(.061,.19)*t);
+      vec2 drift=vec2(crossSea,train)-.5;
+      float wake=surfaceNoise(moving*vec2(.48,.24)+drift);
+      vec4 shear=vec4(6.7,-5.2,7.3,4.8)*drift.x+vec4(-3.4,6.5,4.4,-6.8)*drift.y;
+      q+=vec2(.47,-.23)*(wake-.5);
+      vec4 x=vec4(2.86,4.15,6.32,9.51),y=vec4(-.62,1.33,-2.08,.91);
+      vec4 k=sqrt(x*x+y*y);
+      vec4 phase=x*q.x+y*q.y+shear-sqrt(9.81*k)*t;
+      vec4 dx=dFdx(phase),dy=dFdy(phase);
+      vec4 pass=1.-smoothstep(vec4(.51),vec4(2.15),sqrt(dx*dx+dy*dy));
+      float reach=smoothstep(1.,13.,shore)*(1.-smoothstep(.52,2.4,pixel));
+      if(reach<.001)return base;
+      // Transport the short waves across the moving shoulder of the swell.
+      float rise=clamp(3.8*swell.z+.48*packet.z,-1.,1.);
+      phase+=vec4(.23,.52,.79,1.08)*rise+vec4(.31,1.73,5.2,2.2);
+      vec4 weight=mix(vec4(1.21,.19,.76,.62),vec4(.14,1.19,.51,1.04),smoothstep(.15,.82,crossSea));
+      vec4 height=sin(phase)*pass;
+      vec4 slope=cos(phase)*pass*weight/(k*(1.-.39*height));
+      vec2 tip=wind*dot(x,slope)+side*dot(y,slope);
+      float windward=clamp(.52+.37*gust+.21*rise,.0,1.);
+      float strength=windward*(.43+.46*train+.58*wake);
+      vec2 tilt=tip*.087*strength+.55*swell.xy+.42*packet.xy+.83*small.xy;
+      vec3 facet=normalize(vec3(tilt.x,1.,tilt.y));
+      vec3 ray=reflect(-eye,facet);
+      vec3 flatRay=vec3(-eye.x,eye.y,-eye.z);
+      vec4 clip=textureMatrix*vec4(mix(flatRay,ray,.74),0.);
+      vec2 at=clip.xy/max(.03,clip.w);
+      float room=min(min(at.x,1.-at.x),min(at.y,1.-at.y));
+      float valid=smoothstep(.001,.071,room)*smoothstep(.03,.19,clip.w);
+      vec2 tap=clamp(at,.003,.997);
+      float level=1.18+1.06*gust+1.88*smoothstep(.11,.71,pixel);
+      vec4 scene=textureLod(image,tap,level);
+      float visible=smoothstep(-.035,.115,ray.y);
+      float incident=clamp(dot(eye,facet),.0,1.);
+      float reflected=.0204+.9796*pow(1.-incident,5.);
+      float cap=clamp(.49+.15*dot(height,vec4(1.))+.15*rise,.0,1.);
+      vec3 under=base*vec3(.34,.49,.61)*(.42+.87*cap);
+      vec3 daylight=scene.rgb*vec3(.81,.91,.97);
+      ${hasGlacialSilt(id)?`
+      // Blue-green light scattered back by suspended sediment survives
+      // between successive reflections of the bright ice.
+      under=mix(under,base,.42);`:''}
+      float sky=clamp(.098+1.26*reflected+.21*cap,0.,1.);
+      vec3 crest=mix(under,daylight,sky*visible);
+      crest*=.71+.54*cap;
+      crest=mix(base*(.69+.49*cap),crest,valid);
+      vec3 halfRay=normalize(sun+eye);
+      vec2 difference=halfRay.xz/max(.085,halfRay.y)-tilt;
+      float variance=.0015+.0028*gust+.0047*smoothstep(.09,.65,pixel);
+      float flash=exp(-.5*dot(difference,difference)/variance);
+      vec3 sunlight=mix(vec3(1.,.51,.19),vec3(1.,.94,.83),smoothstep(.07,.47,sun.y));
+      // Integrate unresolved facets into the existing sun path. Let only
+      // the resolved crest return a second, narrower specular highlight.
+      float energy=flash*(.001+.008*cap)/variance;
+      float highlight=energy/(1.+.93*energy);
+      crest+=sunlight*light*highlight*(1.-scene.a)*valid*visible;
+      float path=smoothstep(.18,.69,dot(base,vec3(.23,.68,.09)));
+      reach*=1.-.56*path;
+      return mix(base,crest,reach*(.58+.28*strength));
     }`;
   function streetLight(scene,params){
     const seen=new Set(),previous=[];
@@ -852,6 +924,8 @@ window.aerieSceneryRelief=(()=>{
         `:''}
         radiance=facetLight(radiance,tilting,tiltedReturn.a,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
                             waveFace,depthWindPatch,bank,footprint,p,time,normalSampler);
+        radiance=windCrests(radiance,mirrorSampler,p,time,footprint,bank,v,
+                            waveFace,packet,surfacelets,depthWindPatch,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'});
         // A close reflected wall moves a smaller distance than a mountain
         // for the same change in slope. Resolve the undistorted contact at
         // the quay, stretching the image along the water farther out.
@@ -984,6 +1058,8 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
         outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
                                  waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time,normalSampler);
+        outgoingLight=windCrests(outgoingLight,mirrorSampler,worldPosition.xz,time,pixel,
+                                 edgeDistance,eyeDirection,waveFace,packet,surfacelets,depthWindPatch,sunDirection,lakeSun);
         // Keep the wet margin legible after the wide reflection pass.
         // The fine sediment stays on the bed while a moving lens refracts it.
         {
