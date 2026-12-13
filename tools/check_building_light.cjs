@@ -164,6 +164,36 @@ test('standing ribs retain one profile and glazing stays separate from the roof'
   lighting.dispose();
 });
 
+test('paving keeps the terrain scan while fitted roof coverings use their own materials',()=>{
+  const {world,scene,start}=town();
+  const stone=new T.Texture();
+  world.approachMaterial={approachGround:{value:stone}};
+  const geometry=new T.PlaneGeometry(5,5);
+  const add=name=>{
+    const o=new T.Mesh(geometry,new T.MeshStandardMaterial({roughness:.83}));
+    o.name=name;o.userData.builtScenery=true;scene.add(o);
+    return o.material;
+  };
+  const pavement=add('Lodge forecourt paving');
+  const roofs=['Old Faithful · cedar shingle roof','Keene roofPhoto','Lake survey · metal'].map(add);
+  const light=start();
+  function compile(material){
+    const s={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    material.onBeforeCompile(s);
+    return s;
+  }
+  assert.equal(compile(pavement).uniforms.finishScan.value,stone);
+  for(const roof of roofs){
+    const s=compile(roof);
+    assert.equal(s.uniforms.finishScan,undefined);
+    assert.equal(s.uniforms.builtHorizon.value,world.skyTexture);
+    assert.ok(s.uniforms.builtDepth);
+  }
+  light.dispose();
+  geometry.dispose();stone.dispose();
+  for(const material of [pavement,...roofs])material.dispose();
+});
+
 test('Sakrisøy roofs sharing the wall atlas use only their own covering',()=>{
   const {scene,world,start}=town();
   world.region='lofoten';

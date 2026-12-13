@@ -314,6 +314,21 @@
         check('Projecting eaves shade the wall below them',porch+8<flush);
         check('More daylight reaches the wall beneath a higher canopy',porch+6<high);
         check('Sliding the roof back restores the wall',flush===overhang(.44,3));
+        // Compare the same siding samples under the porch and in the
+        // open. A black opening should stay dark, while painted timber
+        // under deep cover must still separate into distinct tones.
+        const siding=depth=>[0,24,40,56,72,100,130,180,230].map(level=>{
+          block.material.color.setHex(level*0x010101);
+          return overhang(depth,3);
+        });
+        const inside=siding(2.1),outside=siding(.44);
+        for(const row of [inside,outside]){
+          check('Siding retains its tonal order ('+row.join(',')+')',
+            row[0]===0&&row.every((v,i)=>i===0||v>row[i-1]));
+        }
+        check('The porch shades pale and dark siding alike',
+          inside.slice(2).every((v,i)=>v+8<outside[i+2]));
+        block.material.color.copy(originalTint);
         shelter.dispose();neutral.dispose();
       }
       // The centre of a broad roof has no nearby drop. Its plane

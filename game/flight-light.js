@@ -778,7 +778,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         return color*patina*exp2(worn-.23*foot);
       }
       `:''}
-      vec3 streetReturn(vec3 color,vec3 p,float eye,vec3 plane,float reliability,vec2 dx,vec2 dy){
+      vec3 streetReturn(vec3 color,vec3 p,float eye,vec3 plane,float reliability,vec2 dx,vec2 dy,out vec4 exterior){
+        exterior=vec4(0.);
         float range=distance(p,builtStation);
         if(eye<5.||range>223.)return color;
         vec4 field=vec4(0.);
@@ -841,6 +842,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // Compare the actual surface with the overhead height. Reject
         // overhangs, open water and views through the trees.
         float deck=topSurface*surface*reliability*smoothstep(.24,.75,plane.y);
+        // Keep the local sky and facade information for the final
+        // irradiance estimate. A shaded wall should not lose the same
+        // beam again when the visible depth finds its cornice.
+        float masonry=max(solid,smoothstep(.0,.41,field.x));
+        float site=max(masonry,.87*court);
+        float sheltered=clamp(.72*canopy+.29*(1.-openSky),.0,1.);
+        exterior=vec4(site*surface*reach,solid,sheltered,shadow);
         vec3 solar=viewToWorld*sunward;
         float beam=max(0.,dot(plane,solar))*(1.-shadow);
         vec3 reflectedSky=vec3(.28,.39,.56);
@@ -854,16 +862,19 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec4 grain=yardSample(p.xz/5.,2.,dx/5.,dy/5.,fine);
           float grainValue=dot(grain.rgb,vec3(.46,1.36,.18));
           float pooling=clamp((stain.a-.52)*2.8+(grainValue-1.)*.81,.0,1.);
-          float damp=clamp(.11+.49*shadow+.69*(1.-openSky)+pooling,0.,1.);
+          // Keep ground roughness on level decks. Steep pitches
+          // already resolve the courses in the building material.
+          float paving=smoothstep(.85,.996,plane.y);
+          float damp=clamp(.11+.49*shadow+.69*(1.-openSky)+pooling,0.,1.)*paving;
           // Patches of different roughness break up the sky return.
           // Use the same filtered slopes for the diffuse and glossy lobes.
-          vec2 relief=.28*coarse.xy+.17*fine.xy;
+          vec2 relief=(.28*coarse.xy+.17*fine.xy)*paving;
           vec3 micro=normalize(plane+vec3(relief.x,0.,relief.y));
           float rake=dot(micro-plane,solar);
           float spot=clamp(.91*(grain.a-.54)+1.19*(grainValue-.98)+.84*rake*beam,-.83,.63);
           float exposure=clamp(.94+spot-.59*damp+.16*beam,.29,1.32);
           vec3 tint=mix(vec3(1.07,1.02,.94),vec3(.78,.87,.94),damp);
-          color*=mix(vec3(1.),tint*exposure,deck*reach*response*.81);
+          color*=mix(vec3(1.),tint*exposure,deck*reach*response*paving*.81);
           `:''}
           vec3 look=normalize(p-origin);
           vec3 bounce=reflect(look,${apron?'micro':'plane'});
@@ -947,8 +958,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float peak=max(gain.r,max(gain.g,gain.b));
         shaded-=gain*(peak/(peak+1.6*headroom));
         // A lawn beyond the street receives surface detail only.
-        if(dot(field,vec4(1.))<=0.)return color;
-        return mix(color,shaded,reach*response*surface);
+        float streetWeight=smoothstep(.0,.018,dot(field,vec4(1.)));
+        return mix(color,shaded,reach*response*surface*streetWeight);
       }
   `:'';
 
@@ -1975,12 +1986,14 @@ ${driftLayer?`
         float width=eye*lens.z;
         float stable=1.-smoothstep(2.5,9.,max(abs(dx.z),abs(dy.z))/width);
         vec3 n=normalize(cross(dx,dy));
-        ${street?`if(eye<290.){
+        ${street?`
+        vec4 exterior=vec4(0.);
+        if(eye<290.){
           vec3 streetPoint=origin+viewToWorld*ray*eye;
           vec3 plane=viewToWorld*n;
           float discontinuity=max(abs(right.z+left.z),abs(up.z+down.z))/width;
           float reliability=stable*(1.-smoothstep(.39,3.7,discontinuity));
-          gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye,plane,reliability,(viewToWorld*dx).xz,(viewToWorld*dy).xz);
+          gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye,plane,reliability,(viewToWorld*dx).xz,(viewToWorld*dy).xz,exterior);
         }`:''}
         if(stable<.001)return;
         // A single resolved MSAA depth can belong to a narrow needle or
@@ -2126,6 +2139,56 @@ ${driftLayer?`
         vec3 over=max(vec3(0.),target-.72);
         target-=over*over/(over+.38);
         gl_FragColor.rgb=mix(rgb,target,visible*exposure);
+        ${street?`
+        if(exterior.x>.001){
+          // Track light in the same resolved pixels that provided the
+          // occluders. Keep material colour and intensity separate.
+          vec3 weights=vec3(.23,.68,.09);
+          vec3 original=pixel.rgb;
+          float raw=dot(original,weights);
+          float shelter=exterior.z;
+          float key=(1.-exterior.w)*smoothstep(-.21,.65,facing);
+          float height=smoothstep(.11,.56,elevation);
+          float wall=1.-smoothstep(.08,.66,abs(top));
+          float overhang=clamp(shelter+1.5*vault+.53*footing,.0,1.);
+          vec3 lit=gl_FragColor.rgb;
+          float resolved=dot(lit,weights);
+          float ratio=clamp(resolved/max(.035,raw),.0,1.);
+          // Integrate light from the hemisphere still visible past the
+          // roof. The crest sees open sky while a porch sees the ground.
+          vec3 sky=mix(vec3(.57,.72,.93),vec3(.77,.88,1.02),height);
+          vec3 sun=mix(vec3(1.23,.89,.53),vec3(1.06,.99,.90),height);
+          vec3 irradiance=sky*(.74+.24*openSky)*(1.-.56*overhang)
+                         +sun*key*(.48+.19*late);
+          vec3 floorGlow=returned*vec3(.83,.76,.69)+bounce*.74;
+          vec3 albedo=mix(original,vec3(raw),.22);
+          vec3 exchange=sqrt(max(vec3(0.),albedo*albedo*irradiance*irradiance+
+                             albedo*(.66+.61*wall)*floorGlow));
+          // Scale the return by the original pigment. Never key the
+          // blend on how pale the paint is. That inverts the brightness
+          // order of light panels under a deep eave.
+          float envelope=exterior.y*(.72+.28*wall);
+          float share=.26+.39*envelope;
+          float residual=1.-ratio;
+          // Compress the ratio, not the pigment. On a shaded
+          // white wall the bounce must not recreate direct sunlight.
+          float excess=max(0.,dot(exchange,weights)-resolved);
+          float limit=.106+.22*resolved;
+          vec3 body=mix(lit,exchange,share*limit/(limit+excess));
+          vec3 cool=mix(vec3(.68,.81,.99),vec3(.94,.95,.97),height);
+          float fill=(.38+.62*wall)*(1.-.81*overhang);
+          float foot=(.22+.39*residual)*fill/(1.+1.83*raw);
+          body+=albedo*foot*mix(vec3(.77),cool,1.-key);
+          body+=albedo*vec3(.069,.087,.109)*overhang;
+          // Compress highlights together to keep the paint hue.
+          float highlight=max(body.r,max(body.g,body.b));
+          float peak=max(0.,highlight-.72);
+          body*=1.-peak*peak/((.29+peak)*max(highlight,.72));
+          ${world.region==='acadia'?`
+          body=mix(body*vec3(.79,.86,1.02),lit,amber);
+          `:''}
+          gl_FragColor.rgb=mix(lit,body,exterior.x);
+        }`:''}
       }`
   });
   const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);

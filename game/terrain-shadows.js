@@ -505,7 +505,6 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const lit=m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial;
     const shine=lit&&!customGlass&&!sash&&world.skyTexture?.isTexture;
     const mineral=world.approachMaterial?.approachGround?.value;
-    const texture=!!mineral&&!m.userData.plainFinish&&!glazing&&!sash&&!customGlass;
     const skin=mesh.name+' '+(m.map?.image?.currentSrc||m.map?.image?.src||'');
     const boards=/clapboard|siding|timber|boards|weatherboard|quayPlanks/i.test(skin);
     const brick=/brick|masonry|facestone/i.test(skin);
@@ -520,13 +519,17 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const deck=/membrane|Keene (streetPhoto|roofPhoto)|flat roof/i.test(skin);
     const roof=island||deck||raised||/roof|streetPhoto|shingle|shakes|asphalt|slate| · shake\b/i.test(skin);
     const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
+    // The ground scan does not describe roof coverings. Keep the
+    // local image on paving and let the fitted surface carry its grain.
+    const texture=!!mineral&&!m.userData.plainFinish&&!glazing&&!sash&&!customGlass&&!(detail&&roof);
+    const slate=detail==='slate'&&roof&&(island||/slate|asphalt/i.test(skin));
     const dormer=world.region==='yellowstone'&&opening==='mapped'&&/inn-sash/.test(skin);
     const evening=world.region==='acadia';
     const spill=evening&&(m.userData.occupiedHotel||!!m.emissiveMap&&m.userData.aerieOpening==='mapped');
     const lowHorizon=shine&&!stone&&!glazing&&world.sunDirection.y<.36;
     const weathered=shine&&!stone&&!glazing&&!!detail;
     const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
-    const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(slate?'cool-slate|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -582,7 +585,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec4 broad=textureGrad(finishScan,.008+.484*fract(b),.484*dFdx(b),.484*dFdy(b));
           float seam=clamp((close.g-.44)*1.95+(broad.g-.44)*1.48+
                            (close.a-.5)*.85+(broad.a-.5)*.82,-.65,.85);
-          return 1.+seam*${pavement?'.33':outcrop?'.51':stone?'.77':roof?'.58':'.39'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
+          return 1.+seam*${pavement?'.33':outcrop?'.51':stone?'.77':'.39'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
         }
       `:'';
       const cloud=s.architecturalSun&&s.fragmentShader.includes('#define AERIE_CLOUD_SHADE');
@@ -960,6 +963,60 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float dewSky=visibleSky*(.35+.65*smoothstep(.1,.8,r.y));
           covering+=dewSky*vec3(.017,.041,.058)*(.27+.73*deposit(metres*vec2(.23,.39)));
           `:''}
+          // The orientation of the roof sets the broad sky reflection.
+          // Use the undisturbed plane to sample a filtered band of sky.
+          // A grazing view sees farther along a sheet than across it.
+          vec3 reflectedRay=reflect(-v,top);
+          vec2 skyUV=vec2(.5+atan(reflectedRay.z,reflectedRay.x+.000001)*.15915494,
+                          .5+asin(clamp(reflectedRay.y,-.999,.999))*.31830989);
+          vec3 vault=textureLod(builtHorizon,skyUV,4.1).rgb;
+          float viewDome=visibleSky*smoothstep(-.06,.33,reflectedRay.y);
+          vec3 vaultTint=mix(vec3(.036,.053,.074),vault,viewDome);
+          float exposureTop=smoothstep(-.07,.64,dot(top,builtLight))*clamp(sunlight,.0,1.);
+          float skyAngle=clamp(dot(v,top),0.,1.);
+          float fresnelTop=.052+.948*pow(1.-skyAngle,4.);
+          ${raised?`
+          // A rolled sheet bends between the two folds. Integrate the
+          // bright shoulder along the rib. Lose individual edges first.
+          ${ribbed?`
+          // Profiled roofs already turn the normal along each real rib.
+          float rollReturn=clamp(.46+dot(n-top,sideAxis)*.78+.28*(chalk-.5),.0,1.);
+          float sheetTint=chalk-.5;
+          `:`
+          float segment=metres.x/.54;
+          float wave=sin(6.2831853*segment)*fine;
+          float sheetTint=(ageing(vec2(floor(segment),29.))-.5)*fine;
+          float opening=dot(v,sideAxis);
+          float rollReturn=clamp(.46+.47*wave*opening+.47*sheetTint,.0,1.);
+          `}
+          float flare=smoothstep(.25,.91,rollReturn);
+          vec3 zincSky=vaultTint*vec3(.87,.94,1.)*(.16+.62*flare+.42*fresnelTop);
+          float gleam=.13+.63*max(0.,dot(top,builtLight))*clamp(sunlight,0.,1.);
+          vec3 sheet=covering*(.64+.28*rollReturn)+zincSky*gleam;
+          sheet+=diffuse*(.27+.97*exposureTop)*(.75+.31*sheetTint);
+          covering=mix(covering,sheet,.91);
+          `:deck?`
+          // Rough mineral felt still returns the cloud behind a break
+          // in the water film. Keep the raised laps and equipment dark.
+          float reflectFilm=.028+.22*puddle+.17*fresnelTop;
+          covering=covering*(.74+.29*exposureTop)+vaultTint*reflectFilm*(1.-.77*seam);
+          `:`
+          // Each course has a brighter exposed butt and a darker covered
+          // head. Integrate the edge when the footprint crosses a course.
+          float grainWeight=1.-smoothstep(.045,.28,fieldWidth.x);
+          float head=smoothstep(.36,1.,rise)*resolved;
+          float sunBleach=smoothstep(.17,.78,.58*grainBand+.42*split);
+          ${slate?`
+          vec3 exposed=mix(vec3(.41,.47,.52),vec3(.75,.82,.85),sunBleach);
+          `:`
+          vec3 exposed=mix(vec3(.48,.47,.45),vec3(.97,.78,.54),sunBleach);
+          `}
+          float across=1.+grainWeight*.44*lengthVariation;
+          vec3 panel=diffuse*exposed*across*(.30+1.02*exposureTop);
+          vec3 horizon=vaultTint*(.056+.22*fresnelTop)*(.72+.36*dry);
+          vec3 boards=(covering*.79+panel+horizon)*(.93-.38*head+.48*lip*resolved);
+          covering=mix(covering,boards,incline);
+          `}
           response=mix(response,covering,roofReach*${evening?'.67':'builtStrength'});
           `:''}
           // The sky comparison directly above a wall includes its own
