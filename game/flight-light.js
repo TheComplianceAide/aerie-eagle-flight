@@ -944,6 +944,30 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
             vec3 floorLight=underTrees(soil,p.xz,dx,dy,1.-shadow);
             soil=mix(soil,floorLight,court*(1.-solid));
           }`:''}
+          // Resolve mineral and organic fragments smaller than the
+          // ortho pixels. Use the regional relief twice, at different
+          // bearings and scales, to avoid a mirrored pattern on lawns.
+          mat2 turn=mat2(.96,-.28,.28,.96);
+          vec3 pebble,ridge;
+          vec4 fine=yardSample(turn*p.xz/7.9,0.,turn*dx/7.9,turn*dy/7.9,pebble);
+          vec4 bed=yardSample(p.xz/31.,2.,dx/31.,dy/31.,ridge);
+          vec2 tilt=(pebble.xy*turn)*1.44+ridge.xy*.74;
+          vec3 facet=normalize(plane+vec3(tilt.x,0.,tilt.y));
+          float incidence=dot(facet-plane,solar);
+          float rise=dot(fine.rgb,vec3(.46,1.36,.18))-1.;
+          float occlusion=pebble.z*.64+ridge.z*.36;
+          float stops=clamp(2.6*rise+1.67*incidence*(1.-shadow)+1.37*(fine.a-.6)+1.1*(occlusion-.84),-1.52,.93);
+          // Protect neutral paving in town. Let the original photograph
+          // choose between dry straw and cooler shaded cover.
+          float green=smoothstep(.0,.28,(color.g-dot(color.rb,vec2(.56,.44)))/max(.075,energy));
+          float natural=clamp(1.-solid-dot(edgeBand,vec3(1.7,.53,.35)),.0,1.);
+          float mixture=smoothstep(.46,.84,bed.a+.92*(fine.a-.61)+.18*green);
+          vec3 tint=mix(vec3(1.24,1.15,.78),vec3(.68,.87,.50),mixture);
+          ${['canyon','yellowstone'].includes(world.region)?'tint=mix(vec3(1.28,1.14,.87),vec3(.80,.82,.53),mixture);':''}
+          float strength=natural*court*${['surry','acadia','winnipesaukee','moosehead'].includes(world.region)?'(.08+.69*green)':'(.43+.28*green)'};
+          float value=dot(soil,vec3(.23,.68,.09));
+          vec3 fresh=mix(soil,tint*(1.04*value+.028),strength);
+          soil=fresh*exp2(stops*(.53+.53*strength));
           color=mix(color,soil*fill,wear);
           light=mix(light,vec3(.89,.94,1.03),wear*shadow*.68);
         }

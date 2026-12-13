@@ -418,6 +418,11 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   // The site plan owns each bed. Distribute its roots once, then load them
   // with the terrain tile instead of moving a group with the camera.
   const gardens=new Map();
+  function addPlant(plant){
+    const id=key(Math.floor(plant.x/cell),Math.floor(plant.z/cell));
+    if(!gardens.has(id))gardens.set(id,[]);
+    gardens.get(id).push(plant);
+  }
   const grounds=world.buildings?.parts?.grounds;
   for(const [style,x,z] of grounds?.beds||[]){
     const clipped=style==='hedge',dry=style==='desert',meadow=style==='meadow';
@@ -434,9 +439,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const size=clipped?1.18:dry?1.53:meadow?.88:style==='heath'?1.04:1.95;
       const h=size*(.65+.47*seed)*(i===0?1.16:1);
       const plant=instance(form,px,y-(region==='alaska'?.18:.06),pz,h*(meadow?1.67:1.15),h,seed,sun,1.32+.22*seed);
-      const id=key(Math.floor(px/cell),Math.floor(pz/cell));
-      if(!gardens.has(id))gardens.set(id,[]);
-      gardens.get(id).push(plant);
+      addPlant(plant);
     }
   }
   // Low, decorative planting on the land around the buildings. Ellipses
@@ -484,16 +487,21 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       }
     }
     const visitor=world.buildings.parts.visitor,grade=grounds.floor;
-    function clear(x,z,r){
+    function clear(x,z,r,understory=false){
       const y=grade(x,z);
-      if(Number.isFinite(world.waterLevel)&&y<=world.waterLevel+.27)return null;
+      // The reservoir surface is above Keene. Use the local wet mask
+      // there. Dixville reserves the entire estate as managed ground.
+      const downstream=understory&&region==='surry';
+      const parkTree=understory&&region==='dixville';
+      const obstruction=downstream||parkTree?(world.structureHeightAt||world.clearance):world.clearance;
+      if(!downstream&&Number.isFinite(world.waterLevel)&&y<=world.waterLevel+.27)return null;
       if(!Number.isFinite(y)||water.wet(x,z,y)||visitor?.onTrail?.(x,z))return null;
-      if(world.buildings.clearance(x,z)>y+.13||(world.clearance?.(x,z)??-Infinity)>y+.35)return null;
+      if(world.buildings.clearance(x,z)>y+.13||(obstruction?.(x,z)??-Infinity)>y+.35)return null;
       if(origin){
         const dx=x-origin.x,dz=z-origin.z,cs=csInn,sn=snInn;
         const u=dx*cs+dz*sn,v=dz*cs-dx*sn;
         if(Math.abs(u)<1.52+r||Math.hypot(u/(24-r),(v+26)/(17-r))>=1)return null;
-      }else if(world.openRoadAt?.(x,z,r))return null;
+      }else if(!parkTree&&world.openRoadAt?.(x,z,r))return null;
       return y;
     }
     for(const [kind,x,z,a,b,bearing] of beds){
@@ -524,9 +532,82 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         const light=survey?.lightAt(px,pz)??.82;
         const plant=instance(form,px,y-(region==='alaska'?.18:.06),pz,r,h,seed,light,1.07+.38*shape);
         plant.gradeX=gx;plant.gradeZ=gz;
-        const id=key(Math.floor(px/cell),Math.floor(pz/cell));
-        if(!gardens.has(id))gardens.set(id,[]);
-        gardens.get(id).push(plant);
+        addPlant(plant);
+      }
+    }
+    // Soft growth along the margins of clearings. Coordinates and widths
+    // are in metres. The patches are illustrative, not additional trunks,
+    // perches or obstacles. Leave the centre of each clearing open.
+    const margins={
+      moosehead:[[-238,1676,-207,1705,9],[-246,1690,-238,1720,7],[-214,1716,-202,1743,6],[-205,1690,-182,1710,8]],
+      acadia:[[-1410,-7404,-1361,-7391,2.3],[-1377,-7409,-1337,-7426,2.4],[-1396,-7447,-1357,-7459,2.8]],
+      winnipesaukee:[[-12527,-3546,-12489,-3518,4],[-12523,-3518,-12502,-3488,5],[-12506,-3540,-12479,-3567,5]],
+      swiss:[[-894,421,-873,452,7],[-854,389,-811,379,4],[-850,420,-815,455,5],[-901,369,-860,370,7]],
+      crater:[[-1421,4012,-1366,4054,11],[-1399,3992,-1346,4002,8],[-1372,4067,-1325,4045,8]],
+      yosemite:[[4451,-1358,4488,-1312,10],[4474,-1290,4553,-1317,9],[4498,-1372,4563,-1367,11]],
+      lofoten:[[3070,3503,3040,3523,7],[3058,3539,3035,3577,6],[3027,3551,3000,3577,5],[2992,3502,3036,3498,6]],
+      alaska:[[-28,1720,15,1735,9],[-24,1755,16,1774,7],[23,1728,70,1752,7],[32,1770,62,1782,9]],
+      canyon:[[753,158,721,132,11],[728,207,692,177,9],[676,150,711,118,9],[753,199,760,169,8]],
+      labrador:[[-64,1740,-28,1772,7],[-45,1735,15,1714,8],[-24,1782,22,1766,8]]
+    }[region]||[];
+    // Keene and the Balsams already own their tree positions. Restrict
+    // planting to those roots, including the managed park at Dixville.
+    const estate=region==='dixville',city=region==='surry';
+    if(estate||city){
+      const sources=estate?[window.dixvilleResortPark?.crowns]:[window.KEENE_CITY?.trees,window.keeneCurbTrees];
+      for(const roots of sources)for(const [x,z,h,w] of roots||[]){
+        if(!(w>0&&h>=5)||Math.hypot(x-(estate?-155:1980),z-(estate?-309:4553))>108)continue;
+        margins.push([x,z,x,z,Math.min(city?1.43:4.7,w*.38)]);
+      }
+    }
+    if(origin){
+      for(const side of [-1,1]){
+        const a=inn.point(6*side,0,-38),b=inn.point(14*side,0,-17);
+        margins.push([a.x,a.z,b.x,b.z,6]);
+      }
+    }
+    const dryBank=region==='canyon'||region==='yellowstone';
+    const salt=region==='lofoten'||region==='labrador';
+    const street=region==='acadia'||region==='surry'||region==='winnipesaukee';
+    const northern=region==='dixville'||region==='moosehead'||street;
+    const height=dryBank||salt?2.06:street?1.85:3.06;
+    function atRoot(x,z,r){
+      return clear(x,z,r,true);
+    }
+    for(const [x,z,endX,endZ,width] of margins){
+      const dx=endX-x,dz=endZ-z,len=Math.hypot(dx,dz);
+      const count=Math.max(1,Math.ceil(len/2.45));
+      for(let i=0;i<count;i++){
+        const along=(i+.2+.6*hash(x,z,812+i))/count;
+        const across=width*(hash(x,z,612+i)-.5)*1.37;
+        const cx=len?x+along*dx-across*dz/len:x,cz=len?z+along*dz+across*dx/len:z;
+        const size=hash(cx,cz,92);
+        if(size<.15)continue;
+        // One central shrub, younger shoots around it, then a broken
+        // fringe of low foliage. Mobile retains the same inner roots.
+        const n=touch?6:11;
+        for(let j=0;j<n;j++){
+          const angle=j*2.39996+size*6.28;
+          const span=Math.min(width,4.8)*Math.sqrt(j/10)*(.67+.49*hash(cx,cz,308+j));
+          const px=cx+Math.cos(angle)*span,pz=cz+Math.sin(angle)*span;
+          const seed=hash(px,pz,227),formSeed=hash(px,pz,318);
+          const core=j<3,young=!street&&!salt&&!dryBank&&j===0&&formSeed<.53;
+          const shrub=northern?'coppice':dryBank||salt?'heath':formSeed<.6?'coppice':'willow';
+          const form=young?'sapling':core?shrub:dryBank?'drymeadow':salt?'heathbed':formSeed<.48?'fern':'meadow';
+          const h=Math.min(3.10,height*(.58+.51*size)*(.78+.4*seed)*(j===0?1:core?.74:.36));
+          const r=Math.min(city?1.04:2.85,h*(young?.61:core?1.01:1.8));
+          const y=atRoot(px,pz,r);
+          if(y===null)continue;
+          const w=atRoot(px-r,pz,.1),e=atRoot(px+r,pz,.1);
+          const a=atRoot(px,pz-r,.1),b=atRoot(px,pz+r,.1);
+          if(w===null||e===null||a===null||b===null)continue;
+          const gx=(e-w)/(2*r),gz=(b-a)/(2*r);
+          if(Math.hypot(gx,gz)>.85||Math.max(Math.abs(w+e-2*y),Math.abs(a+b-2*y))>.37)continue;
+          const light=survey?.lightAt(px,pz)??.82;
+          const plant=instance(form,px,y-(region==='alaska'?.18:.08),pz,r,h,seed,light,.94+.47*size);
+          plant.gradeX=gx;plant.gradeZ=gz;
+          addPlant(plant);
+        }
       }
     }
   }
