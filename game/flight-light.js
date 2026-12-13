@@ -926,7 +926,6 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float gentle=1.-smoothstep(.02,.43,length(tilt));
         // Direct and diffuse terms share one solar aperture. A shaft
         // cannot illuminate a slope which lies behind another ridge.
-        float peak=max(color.r,max(color.g,color.b));
         vec3 point=origin+ray*path;
         float extent=clamp(.013*path,8.,54.);
         float skyAccess=.5*sunInAir(point+vec3(0.,extent,0.))
@@ -958,10 +957,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float wall=smoothstep(.06,.47,length(tilt));
         vec3 indirect=vec3(.23,.165,.092)*wall*(1.-beam)*(.54+.46*late);
         vec3 flux=vault+indirect+sun*(1.54*beam);
-        // The source already has a display transfer. Apply relative
-        // irradiance in linear light, with a shoulder for sunlit snow.
+        // Both the near survey and the wider ridge estimate sunlight.
+        // Combine their irradiance before applying a display response.
         vec3 gain=sqrt(max(flux,vec3(.22)));
-        gain-=max(gain-1.,vec3(0.))*smoothstep(.46,.96,peak);
         result=color*gain;
         `}
         // Beyond a stand of trees the lit edge runs along a whole spur.
@@ -1020,16 +1018,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec3 key=mix(vec3(1.58,1.48,1.23),vec3(2.14,1.43,.72),late);
           vec3 radiation=diffuse+key*(1.59*lit);
           radiation+=vec3(.32,.31,.29)*brim*(.4+.60*exposure);
-          // The source photograph already includes direct light. Keep
-          // its fine modulation across sunlit faces and roll back the
-          // extra exposure on bright soil before highlights saturate.
-          float glare=smoothstep(.22,.71,peak);
-          float bleached=smoothstep(.20,.58,level)*plain;
           vec3 scale=sqrt(max(vec3(.16),radiation));
-          scale-=max(vec3(.0),scale-1.)*glare;
-          scale*=1.-.33*bleached;
           scale*=mix(vec3(1.),vec3(.76,.81,.87),plain*(1.-openingLight));
-          result*=mix(vec3(1.),scale,rangeLight);
+          // The two maps describe the same sun. A double application
+          // and two independent highlight limits can invert the value
+          // of pale soil relative to the forest on the same slope.
+          vec3 combined=mix(gain,scale,.64*rangeLight);
+          result=color*combined;
           ${(world.region==='moosehead'||world.region==='crater')&&Number.isFinite(world.waterLevel)?`
           // Dark rhyolite above Moosehead and the inner wall of the
           // caldera receive a second, low return from the lake. A high
@@ -1052,6 +1047,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           `:''}
           `}
         }
+        ${air.night?'':`
+        // A single shoulder with positive slope for every input level.
+        // For a fixed hue and gain the response is x*g/(1+k*x).
+        // Dark tree gaps stay legible even under a full break in cloud.
+        vec3 extraLight=max(vec3(0.),result-color);
+        float excess=dot(extraLight,vec3(.24,.64,.12));
+        result/=1.+1.23*excess;`}
         ${skyGradient?`
         // At long range the mapped slope is more reliable than the
         // normal of a single pixel on a branch. Use the same sky basis

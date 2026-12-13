@@ -327,6 +327,25 @@
         eye.clearViewOffset();
         pass.dispose();
       }
+      // One sun above a flat, unobstructed forest. Nearby tones on the
+      // same slope must stay ordered as the source gets brighter. Stacking
+      // two independent highlight limits used to erase those differences.
+      const priorTint=block.material.color.clone();
+      horizon.value=1;
+      for(const region of ['yellowstone','surry']){
+        const plain=makeFlightView(T,r,{...world,region,ridgeAir,bounds,elevation:()=>0,
+          flightAir:{...world.flightAir,mobile:true}});
+        const values=[];
+        for(const tone of [52,68,84,100,116,132,148,164]){
+          block.material.color.setHex(tone*0x010101);
+          const pixels=sample(plain);
+          values.push(pixels[centrePixel+1]);
+        }
+        check(region+' preserves bright forest tones ('+values.join(',')+')',
+          values.slice(1).every((v,i)=>v>values[i]));
+        plain.dispose();
+      }
+      block.material.color.copy(priorTint);
       // At a distance the slope comes from the height survey, not a
       // neighbouring pixel. Exchange the same two halves of the sky over
       // the same shaded face. Reversing the slope must reverse the return.
