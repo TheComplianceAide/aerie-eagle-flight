@@ -139,7 +139,95 @@
       ${nightRock?'uniform sampler2D tideSky;':''}
       ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
-      ${ledges}
+      // Project the view onto the tangent of the surveyed hillside.
+      // A view normal to the face leaves the height scan in registration.
+      // Clamp grazing incidence to keep the trace inside the sample patch.
+      vec2 rockRay(vec3 v,vec3 n,vec3 u,vec3 w){
+        float side=dot(v,n);
+        vec3 tangent=(v-side*n)*inversesqrt(side*side+.115);
+        return vec2(dot(u,tangent),dot(w,tangent));
+      }
+      vec3 rockProfile(sampler2D scan,float meanTone,vec3 p,vec3 n,vec3 u,vec3 w,vec3 sight,float rise,float daylight,vec3 dpdx,vec3 dpdy){
+        vec2 uv=vec2(dot(p,u),dot(p,w));
+        vec2 dx=vec2(dot(dpdx,u),dot(dpdx,w)),dy=vec2(dot(dpdy,u),dot(dpdy,w));
+        float width=max(length(dx),length(dy));
+        float resolve=1.-smoothstep(.011,.064,width);
+        vec2 march=rise*resolve*rockRay(sight,n,u,w);
+        // Combine the projected pixel and the spacing between ray
+        // samples in one footprint. Narrow cracks at grazing incidence
+        // otherwise come in and out of the trace on successive frames.
+        vec2 stepRay=march/7.;
+        vec2 cx=vec2(dx.x,dy.x),cy=vec2(dx.y,dy.y);
+        float xx=dot(cx,cx)+stepRay.x*stepRay.x;
+        float xy=dot(cx,cy)+stepRay.x*stepRay.y;
+        float yy=dot(cy,cy)+stepRay.y*stepRay.y;
+        // Square root of the footprint covariance. Unlike an axis
+        // switch this rotates continuously through a banked turn.
+        float det=sqrt(max(.0,xx*yy-xy*xy));
+        float unit=1.21*inversesqrt(max(1.e-10,xx+yy+2.*det));
+        dx=vec2(xx+det,xy)*unit;
+        dy=vec2(xy,yy+det)*unit;
+        // Trace down to the first crossing, interpolating over the
+        // final two heights instead of snapping to the closer sample.
+        float upper=1.,lower=0.;
+        float gap=1.-textureGrad(scan,uv+.5*march,dx,dy).a;
+        float overlap=0.;
+        for(int i=1;i<=7;i++){
+          lower=1.-float(i)/7.;
+          overlap=textureGrad(scan,uv+march*(lower-.5),dx,dy).a-lower;
+          if(overlap>=0.)break;
+          gap=-overlap;
+          upper=lower;
+        }
+        float h=mix(upper,lower,gap/max(.0001,gap+overlap));
+        vec2 hit=uv+march*(h-.5);
+        vec4 sampleBed=textureGrad(scan,hit,dx,dy);
+        // Centre the facet normal on the hit. Offsets grow with the
+        // footprint to remove subpixel glints during a steep bank.
+        float stepUV=max(.005,.88*width);
+        vec2 span=vec2(stepUV,0.);
+        float e=textureGrad(scan,hit+span,dx,dy).a;
+        float west=textureGrad(scan,hit-span,dx,dy).a;
+        float a=textureGrad(scan,hit+span.yx,dx,dy).a;
+        float b=textureGrad(scan,hit-span.yx,dx,dy).a;
+        vec3 incline=(u*(e-west)+w*(a-b))*(rise/(2.*stepUV));
+        vec3 face=normalize(n-(incline-n*dot(n,incline))*resolve);
+        float light=clamp(.45+.64*face.y+.73*(face.y-n.y),.06,1.);
+        float beam=dot(sun,n);
+        vec2 probe=rise*rockRay(sun,n,u,w);
+        float blocker=0.;
+        for(int i=1;i<=3;i++){
+          float distance=.059*float(i*i);
+          float obstacle=textureGrad(scan,hit+distance*probe,dx,dy).a;
+          blocker=max(blocker,(obstacle-sampleBed.a-.012)/distance);
+        }
+        float openSun=(1.-smoothstep(.55,1.46,blocker))*smoothstep(-.21,.22,beam);
+        float cavity=clamp(.25*(e+west+a+b)-sampleBed.a,-.14,.18);
+        float window=clamp(.89+1.3*(sampleBed.a-.46)-2.3*cavity,.34,1.18);
+        vec3 sky=mix(vec3(.72,.78,.87),vec3(.27,.66,1.12),moon)*(.31+.89*light);
+        vec3 key=mix(vec3(1.27,1.,.73),vec3(.31,.65,.94),moon)*daylight;
+        vec3 irradiance=sky*window+key*openSun*max(0.,dot(face,sun));
+        float grain=clamp(dot(sampleBed.rgb,vec3(.24,.64,.12))/meanTone,.28,1.84);
+        vec3 pigment=rockTone*grain;
+        return pigment*sqrt(irradiance)*exp2(clamp(1.74*(sampleBed.a-.45)-3.1*cavity,-1.79,.82));
+      }
+
+      float jointReturn(vec2 uv,vec2 toward){
+        vec2 dx=1.31*dFdx(uv),dy=1.31*dFdy(uv);
+        float stepUV=max(.006,max(length(dx),length(dy)));
+        vec2 slit=toward*stepUV;
+        vec4 middle=textureGrad(rockMap,uv,dx,dy);
+        vec4 high=textureGrad(rockMap,uv+slit,dx,dy);
+        vec4 low=textureGrad(rockMap,uv-slit,dx,dy);
+        // Include the colour of the fissure itself. A vertical fall
+        // often has little corresponding signal in the height field.
+        float value=dot(middle.rgb,vec3(.24,.64,.12))/${means[stone]};
+        float lip=low.a-high.a;
+        float split=middle.a-.5*(high.a+low.a);
+        float cut=clamp(1.37*(value-1.)+1.2*(middle.a-.45)+3.41*lip+1.69*split,-1.42,1.04);
+        float attenuate=1.-smoothstep(.013,.069,stepUV);
+        return cut*attenuate;
+      }
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
       vec3 dyed(vec4 photo,vec3 tint,float mean,float nativeColor){
         float y=lum(photo.rgb);vec3 pigment=photo.rgb/max(.065,y);
@@ -305,15 +393,6 @@
           float detail=1.-smoothstep(.14,.63,length(fwidth(turf)));
           base=mix(base,soil*(.95+fissure),.74*bank*detail);
           shade*=mix(1.,.62+.64*forest.a+.49*fissure,bank*detail);
-        }
-        // At low altitude, separate breaks in the exposed beds from the
-        // scree in their hollows. The underlying survey keeps its colour.
-        float mass=mask.x*(1.-smoothstep(81.,151.,distanceToEagle));
-        if(mass>.005){
-          vec3 slab=brokenSlab(rockMap,wp,normalize(smoothN),sun,lightInfo.x);
-          float gravelTongue=smoothstep(.27,.65,gravel.a+.43*(pasture.a-.46));
-          float debris=clamp(.48+.55*lum(gravel.rgb)/${means[deposit]},.56,1.47);
-          base*=mix(vec3(1.),mix(slab,vec3(debris),.24*gravelTongue),.81*mass);
         }
         // Moss-filled hollows and drier seed heads on the light-facing
         // slope. Keep the coarse and fine surveys registered as the camera
@@ -1121,6 +1200,99 @@
             surface=mix(surface,minerals,fanBed*closeBar*buried);
           }
         }`:''}
+        {
+          // Read the height field in the most face-on world projections.
+          // Blend over a narrow overlap as the measured slope turns.
+          vec3 axisU=vec3(angle.x,0.,-angle.y),axisV=vec3(angle.y,0.,angle.x);
+          vec3 normalBed=normalize(smoothN);
+          vec3 weights=abs(vec3(dot(normalBed,axisV),dot(normalBed,axisU),normalBed.y));
+          weights*=weights;weights*=weights;weights*=weights;
+          weights=max(vec3(0.),weights-.003);
+          weights/=dot(weights,vec3(1.));
+          vec3 eyeRay=normalize(cameraPosition-wp);
+          vec3 dx=dFdx(wp),dy=dFdy(wp);
+          // A single fissure may cross several facets. Read the broader
+          // face of the scan at a fixed dip through the slope. Retain
+          // the terrain projection on flatter ground and filter each
+          // projection before blending, including at the edge of a tile.
+
+          vec3 vertical=vec3(0.,1.,0.);
+          vec3 fault=vec3(dot(wp,axisU),dot(wp,axisV),wp.y);
+          vec2 bedding=fault.xy/vec2(31.,24.);
+          vec2 south=vec2(fault.x+.34*fault.y,fault.z+.18*fault.x)/vec2(37.,15.);
+          vec2 west=vec2(fault.y+.21*fault.x,fault.z-.15*fault.y)/vec2(27.,18.);
+          float plates=weights.x*jointReturn(south,vec2(dot(axisU,sun),.81+sun.y))
+                     +weights.y*jointReturn(west,vec2(dot(axisV,sun),.81+sun.y))
+                     +weights.z*jointReturn(bedding,vec2(dot(axisU,sun),dot(axisV,sun)));
+          float pixelSize=max(length(dx),length(dy));
+          float tilt=smoothstep(.12,.58,1.-normalBed.y);
+          float bare=max(tilt,smoothstep(.12,.7,embedded));
+          float solid=max(tilt,smoothstep(.26,.64,mask.x));
+          float dry=1.-smoothstep(.07,.81,mask.y)*(1.-solid);
+          float support=catchLight*dry*bare*(1.-mask.z*.84*(1.-tilt));
+          support*=1.-smoothstep(.53,1.84,pixelSize);
+          if(support>.003){
+            float daylight=lightInfo.x*(.18+.82*localLight);
+            float rise=${amplitude.toFixed(2)}*(.33+.42*tilt);
+            vec3 relief=vec3(0.);
+            if(weights.x>0.)relief+=weights.x*rockProfile(rockMap,${means[stone]},wp,normalBed,axisU/27.,(vertical+.17*axisU)/13.,eyeRay,rise,daylight,dx,dy);
+            if(weights.y>0.)relief+=weights.y*rockProfile(rockMap,${means[stone]},wp,normalBed,axisV/19.,(vertical-.23*axisV)/16.,eyeRay,rise,daylight,dx,dy);
+            if(weights.z>0.)relief+=weights.z*rockProfile(rockMap,${means[stone]},wp,normalBed,axisU/22.,axisV/17.,eyeRay,rise,daylight,dx,dy);
+            float localShade=clamp(lum(surface)/(.04+lum(rockTone)),.21,1.42);
+            // Keep the surveyed hue. On the vertical face of a shadowed
+            // headland use the mineral pigment for the reflected light.
+            vec3 baseHue=surface/max(.042,lum(surface));
+            vec3 mine=rockTone/lum(rockTone);
+            vec3 tint=mix(baseHue,mine,${region==='moosehead'?'.74':region==='canyon'?'.13':'.27'});
+            float illumination=mix(lum(surface),lum(rockTone),${region==='moosehead'?'.17*tilt+.06':'.16'});
+            // Keep direct and reflected light from bleaching the
+            // photograph at exposed edges or in the moonlit shallows.
+            float factor=lum(relief)/lum(rockTone);
+            float hot=max(0.,factor-.78);
+            factor-=hot*hot/(hot+.95);
+            vec3 outcrop=factor*illumination*tint;
+            outcrop+=.012*rockTone*tilt*(1.-localShade*.64);
+            ${region==='moosehead'?`
+            // Cool skylight dominates the sheltered wall. Warm secondary
+            // light from the inlet reaches the upward-facing ledges.
+            vec3 lakeBounce=vec3(.087,.062,.037)*factor*tilt;
+            outcrop+=lakeBounce*(1.-smoothstep(.06,.38,lum(surface)));
+            `:''}
+            alpha+=alpha*(1.-alpha)*support*.93;
+            surface=mix(surface,outcrop,support*(.66+.12*tilt));
+            float lamina=plates*(.40+.44*tilt);
+            float warm=smoothstep(-.71,.80,lamina);
+            vec3 stain=mix(vec3(.83,.92,1.04),vec3(1.18,1.09,.88),warm);
+            surface*=mix(vec3(1.),stain*exp2(lamina),support);
+          }
+          // The same height trace follows loose material in beach fans.
+          float fans=catchLight*mask.y*(1.-solid)*(1.-mask.z)*smoothstep(.43,.94,normalBed.y);
+          fans*=1.-smoothstep(.08,.42,pixelSize);
+          if(fans>.006){
+            vec3 bar=rockProfile(shoreMap,${means[deposit]},wp,normalBed,axisU/5.7,axisV/4.9,eyeRay,.24,lightInfo.x*localLight,dx,dy);
+            float shape=clamp(lum(bar)/lum(rockTone),.41,1.57);
+            surface*=mix(vec3(1.),mix(vec3(.67,.82,1.),vec3(1.17,1.12,1.),smoothstep(.32,1.43,shape))*shape,fans*.81);
+          }
+          // On soil the rise is much shallower. Keep the response
+          // subdued on the litter between trees.
+          float turf=catchLight*(1.-bare)*(1.-mask.y)*(1.-.69*mask.z);
+          turf*=1.-smoothstep(.08,.43,pixelSize);
+          if(turf>.006){
+            vec3 soil=rockProfile(openMap,${means[grass]},wp,normalBed,axisU/9.3,axisV/7.1,eyeRay,.36,lightInfo.x*localLight,dx,dy);
+            float felt=clamp(lum(soil)/lum(rockTone),.29,1.57);
+            vec3 tips=mix(vec3(.56,.66,.76),vec3(1.15,1.14,.96),smoothstep(.26,1.34,felt));
+            surface*=mix(vec3(1.),tips*(.35+.73*felt)*exp2(1.48*(pasture.a-.47)),turf*.93);
+          }
+        }
+
+        ${region==='swiss'?`
+        // Extend the wet fan to the first dry gravel. The mapped shore
+        // height remains the collision surface on both sides of the wash.
+        float waterEdge=wp.y-waterline+.72*(gravel.a+bedPhoto.a-.96);
+        float washWeight=(1.-smoothstep(.3,3.7,waterEdge))*smoothstep(.1,.65,mask.y);
+        vec3 edgeHue=vec3(.274,.307,.308)*clamp(lum(gravel.rgb)/${means[deposit]},.45,1.41);
+        surface=mix(surface,edgeHue,washWeight*.84);
+        `:''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;

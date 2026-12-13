@@ -339,6 +339,36 @@
       #else
         weight*=max(coast,.26+.74*cliff);
       #endif
+      // Where the wall is too steep to support the ground mesh, resolve
+      // the close rock survey on the vertical face. Keep the normal map
+      // in the same frame as each photograph. Use both projections on
+      // rounded shoulders so turning a corner never swaps a rock face.
+      float nearWall=protect*smoothstep(.21,.70,1.-n.y)*(1.-smoothstep(115.,412.,d));
+      nearWall*=smoothstep(.31,3.7,altitude)*(1.-trees);
+      if(groundScanRect.z>0.&&nearWall>.002){
+        vec2 strike=vec2(.857,.515),across=vec2(-.515,.857);
+        vec2 faceXZ=vec2(dot(p.xz,strike),dot(p.xz,across));
+        float side=dot(n.xz,strike);
+        float ratio=side*side/max(.01,dot(n.xz,n.xz));
+        vec2 lift=p.y+vec2(-.19,.28)*faceXZ;
+        vec2 metres=vec2(29.,46.);
+        #ifdef LANDSCAPE_SANDSTONE
+          metres=vec2(64.,16.);
+        #endif
+        vec3 toneA,tiltA,toneB,tiltB;
+        aerieReadScan(vec2(faceXZ.x+.08*p.y,-lift.x)/metres,0.,toneA,tiltA);
+        aerieReadScan(vec2(faceXZ.y-.12*p.y,-lift.y)/metres.yx+.28,0.,toneB,tiltB);
+        vec2 tangent=mix(strike*tiltA.x,across*tiltB.x,ratio);
+        vec3 slope=vec3(tangent.x,-mix(tiltA.y,tiltB.y,ratio),tangent.y);
+        vec3 facet=normalize(n+2.1*(slope-n*dot(slope,n)));
+        float window=mix(tiltA.z,tiltB.z,ratio);
+        float albedo=landscapeLuma(mix(toneA,toneB,ratio));
+        float shaft=exposed*(max(0.,dot(sun,facet))-max(0.,dot(sun,n)));
+        float edge=facet.y-n.y;
+        float ledge=clamp(3.97*(albedo-.94)+2.63*shaft+2.19*edge-2.34*max(0.,.84-window),-2.1,1.41);
+        vec3 fill=mix(vec3(.71,.84,1.06),vec3(1.14,1.06,.89),smoothstep(-.39,.55,edge));
+        ground*=mix(vec3(1.),fill*exp2(ledge),nearWall);
+      }
       if(groundScanRect.z<=0.||weight<.005)return ground;
       vec2 a=vec2(.857,.515),b=vec2(-.515,.857);
       vec2 axis=vec2(dot(p.xz,a),dot(p.xz,b));

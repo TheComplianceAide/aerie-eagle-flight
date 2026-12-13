@@ -1262,6 +1262,12 @@ window.aerieSceneryRelief=(()=>{
             float gleam=1.-smoothstep(.0,1.58,-washLine);
             vec3 wetRim=shingle*(.52+.64*strand)+mountain*(.014+.092*gleam)*(.42+.58*bar);
             vec3 wet=mix(wetRim,skim,submerged);
+            ${id==='swiss'?`// Wet limestone continues beyond the moving wash to the
+            // edge of the lake polygon. Use the local pebble scan to soften this boundary.
+            float rim=1.-smoothstep(.18,2.86,washLine+.81*strand-.28);
+            vec3 gravelEdge=vec3(.043,.062,.054)*(.37+.98*bar+.32*crownLight)
+                         *(.46+1.3*dot(cobbles,vec3(.26,.62,.12)));
+            wet=mix(wet,gravelEdge,.97*rim);`:''}
             outgoingLight=mix(outgoingLight,wet,shallows*mix(.985,.55-.2*iceF,smoothstep(.0,5.1,washLine)));
           }
         }
