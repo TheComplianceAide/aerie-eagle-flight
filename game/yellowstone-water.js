@@ -339,24 +339,21 @@
             if(px<.57)amber=riverGravel(stonePoint*1.42,px*1.42,sun,stones,.89);
             vec3 lake=mix(vec3(.006,.078,.066),vec3(.004,.023,.017),trough);
             vec3 waterBed=mix(lake,amber*vec3(.88,.94,.79),exp(-2.08*distanceInWater));
-            vec3 canopy=sky*vec3(.46,.61,.66)*(.39+.63*waveFace);
-            float shareSky=clamp(.06+.91*returning+.13*fold.z,.01,.90);
+            // At grazing incidence the far bank returns a continuous
+            // image. Across a gravel fan the moving lens reveals stone.
+            float slopeLight=clamp(3.7*dot(view.xz,surface.xz)+.51*(fold.z-.5),-.57,.57);
+            float shareSky=returning+(1.-returning)*(.087-.081*slopeLight);
+            vec3 canopy=sky*vec3(.58,.71,.73);
             vec3 channelLight=mix(waterBed,canopy,shareSky*sight);
-            channelLight*=.49+.74*fold.z+.48*turn;
+            channelLight*=clamp(.81-.86*slopeLight+.49*(thread-.5),.32,1.41);
             channelLight+=glare*.64;
-            // Fast water rolls over fixed shelves and draws a cool,
-            // broken reflection from the unobstructed side of the sky.
-            float openFace=smoothstep(.04,.42,bounce.y);
-            vec3 blue=sky*vec3(.46,.57,.62)*(.53+.66*openFace);
-            float glancing=clamp(.092+1.21*returning+.21*waveFace,.03,.92);
-            channelLight=mix(channelLight,blue,glancing*sight);
             float resolve=1.-smoothstep(68.,157.,d);
-            surfaceRGB=mix(surfaceRGB,channelLight,resolve*(.73-.24*riffle.z));
+            surfaceRGB=mix(surfaceRGB,channelLight,resolve*(.94-.24*riffle.z));
             float rim=smoothstep(.67,.87,bar+.057*(shelf-.5));
             vec3 wetRock=amber*vec3(.71,.59,.46)*(.47+.64*gravel);
             surfaceRGB=mix(surfaceRGB,wetRock,rim*resolve*(.92-.38*returning));
             float poolMask=(1.-rim)*trough*(1.-.67*returning);
-            surfaceRGB=mix(surfaceRGB,vec3(.002,.026,.024),poolMask*resolve*.53);
+            surfaceRGB=mix(surfaceRGB,vec3(.002,.026,.024),poolMask*resolve*.24);
             surfaceRGB+=vec3(.37,.46,.44)*quick*resolve;
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;

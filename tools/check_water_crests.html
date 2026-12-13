@@ -105,10 +105,21 @@ function probe(region){
   const sampleAgain=sample(.08,39,0,.4);
   check(lee.every((v,i)=>v===sampleAgain[i]),region+' keeps wind patches fixed at the same instant');
   check(neutral(sample(5,39,0)),region+' fades close ripples as the footprint widens');
+  // Change the bank image alone. A reflection must still respond in
+  // sheltered water when the sun is blocked and the bed is unchanged.
+  const rgba=mirror.image.data,original=rgba.slice();
+  rgba.set([8,13,15,255]);mirror.needsUpdate=true;
+  const trees=sample(.08,39,0,.4);
+  rgba.set([187,172,139,255]);mirror.needsUpdate=true;
+  const cliff=sample(.08,39,0,.4);
+  let response=0;
+  for(let i=0;i<trees.length;i+=4)response+=cliff[i]-trees[i];
+  check(response/(size*size)>32,region+' distinguishes dark trees from sunlit rock');
+  rgba.set(original);mirror.needsUpdate=true;
   scene.remove(mesh);shader.dispose();source.dispose();slopes.dispose();
 }
 try{
-  for(const region of ['winnipesaukee','lofoten','swiss'])probe(region);
+  for(const region of ['winnipesaukee','lofoten','swiss','labrador'])probe(region);
   check(renderer.getContext().getError()===0,'Clean WebGL state');
   output.dataset.result='pass';
 }finally{

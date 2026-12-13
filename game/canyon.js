@@ -857,7 +857,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float shoulder=clamp(.52+.40*(fold.z-.5)+.38*dot(eye.xz,wn.xz)+.87*driftEdge,.0,1.);
         float softFresnel=.022+.978*pow(1.-clamp(eye.y+.18*driftEdge+.023*dot(eye.xz,fold.xy),0.,1.),5.);
         float exposed=clamp(.089+.57*softFresnel+.41*shoulder+.12*driftEdge,0.,.88);
-        vec3 wallBack=reflected*vec3(1.18,.88,.73)*(.66+.75*shoulder);
+        vec3 wallBack=reflected*vec3(1.04,.94,.83)*(.76+.46*shoulder);
         vec3 run=mix(currentLight,wallBack,exposed);
         run*=.57+.53*shoulder+.31*fold.z+.24*driftEdge;
         run+=vec3(.046,.071,.079)*glimmer*openSky;
@@ -867,17 +867,25 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float runDepth=smoothstep(.46,4.2,depthTint);
         vec3 teal=mix(vec3(.024,.127,.119),vec3(.006,.058,.076),runDepth);
         float slipLight=clamp(.45+1.26*driftEdge+.35*(sweep-.5),0.,1.);
-        vec3 tint=mix(teal,wallBack,.14+.53*slipLight+.19*softFresnel);
+        // A thin sheet of suspended sediment cools the deep reach.
+        // Keep the warm cliff in the faces angled towards the rim.
+        float faceRoll=clamp(.5-3.1*dot(eye.xz,wn.xz)+.39*(fold.z-.5),.0,1.);
+        float turnF=pow(1.-clamp(eye.y+.22*driftEdge+.022*dot(eye.xz,fold.xy),0.,1.),5.);
+        float warm=smoothstep(.012,.205,reflected.r-reflected.b);
+        float wallF=turnF+(1.-turnF)*(.023+.23*slipLight+.16*faceRoll+.14*warm);
+        vec3 suspended=mix(vec3(.012,.157,.163),vec3(.031,.292,.241),sweep);
+        vec3 tint=mix(suspended,wallBack*vec3(1.37,1.17,1.08),wallF);
+        tint*=.68+.75*faceRoll;
         float shadeLine=smoothstep(.36,.86,.45*drift+.55*surge);
-        run=mix(run,tint,deepPool*(.49+.21*shadeLine));
+        run=mix(run,tint,deepPool*(.80+.14*shadeLine));
         run=mix(run,gravelColor*(.46+.58*slipLight),.65*gravelFan*(1.-softFresnel));
         // Return the broken edge of the cliff to the short wavelets.
         // Attenuate the fine band on either side of the parcel wrap.
         float shortWave=clamp(.54*(fold.z-.5)+.67*(flake-.5)+.46*(furrow-.5),-.51,.51);
         float edgeTurn=clamp(.49+shortWave+.07*dot(eye.xz,fold.xy),0.,1.);
-        vec3 detailLight=mix(teal,wallBack,.13+.73*edgeTurn);
+        vec3 detailLight=mix(teal,wallBack,.08+.65*edgeTurn);
         detailLight*=.63+.85*edgeTurn;
-        run=mix(run,detailLight,resolved*deepPool*.46);
+        run=mix(run,detailLight,resolved*deepPool*.22);
         color=mix(color,run,.84*access);
         // At the overlook a pixel spans multiple current lines. Retain
         // the filtered wall reflection over the cool, deep channel.

@@ -822,12 +822,16 @@
           }` : ''}
           vec2 reflectedUv=mirrorUv.xy/max(.01,mirrorUv.w);
           vec4 deflection=reflectProjection*vec4(ref-vec3(-v.x,v.y,-v.z),0.);
-          vec2 shift=(deflection.xy-reflectedUv*deflection.w)*.22;
+          // A small tilt can throw the image of a distant peak very far
+          // across a pool. Trees rooted at its lip move much less. Filter
+          // the projection separately from the light on the short ripples.
+          float throwScale=mix(.012,.082,smoothstep(.25,9.,fromBank))*(.59+.46*mainFlow);
+          vec2 shift=(deflection.xy-reflectedUv*deflection.w)*throwScale;
           reflectedUv+=shift/(1.+abs(shift)*vec2(19.,11.));
           float border=min(min(reflectedUv.x,1.-reflectedUv.x),min(reflectedUv.y,1.-reflectedUv.y));
           float nearby=1.-smoothstep(35.,95.,distance(wp.xz,reflectCentre.xz));
-          skyLight=mix(skyLight,texture2D(sceneReflection,clamp(reflectedUv,.002,.998)).rgb,
-            nearby*reflectionWeight*smoothstep(0.,.04,border)*step(.01,mirrorUv.w));
+          float bankView=nearby*reflectionWeight*smoothstep(0.,.04,border)*step(.01,mirrorUv.w);
+          skyLight=mix(skyLight,texture2D(sceneReflection,clamp(reflectedUv,.002,.998)).rgb,bankView);
           float thalweg=clamp(flow.x+channel.w*.32,-1.,1.);
           float depth=.045+mix(min(1.65,halfWidth*.16),min(.56,halfWidth*.19),desert)*(1.-thalweg*thalweg)*(.61+.75*pool);
           vec3 ray=refract(-v,n,.7502);
@@ -982,18 +986,22 @@
             vec3 emerald=mix(vec3(.004,.028,.025),vec3(.007,.086,.069),vein);
             vec3 gravel=mix(emerald,floorColor*vec3(.72,.92,.82),openBed);
             float tilt=clamp(.48+dot(n.xz,v.xz)*2.87+.41*(fold.z-.5),0.,1.);
-            vec3 canopy=skyLight*vec3(.41,.57,.66)*(.42+1.12*tilt);
-            float share=clamp(.052+1.21*fr+.29*tilt,.01,.94);
+            // Preserve the dark silhouette of the bank against sunlit
+            // cloud. A curled facet facing away from the eye is brighter.
+            float face=clamp(dot(v.xz,n.xz)*4.5+.44*(fold.z-.5),-.49,.49);
+            float skyWindow=smoothstep(.09,.63,v.y);
+            float share=fr+(1.-fr)*(.31-.24*skyWindow)*(.72-.68*face);
+            vec3 canopy=skyLight*vec3(.76,.90,.93)*(.49+.51*bankView);
             vec3 flowLight=mix(gravel,canopy,share*smoothstep(-.13,.11,ref.y));
-            flowLight*=.53+.71*fold.z+.42*tilt;
+            flowLight*=clamp(.87-.85*face+.34*(fold.z-.5),.42,1.41);
             float bankShade=smoothstep(.04,3.1,margin);
             float edgeLight=1.-smoothstep(.15,1.54,toe);
             vec3 dark=mix(vec3(.002,.022,.024),vec3(.004,.078,.063),pool);
-            flowLight=mix(flowLight,dark,run*(.57+.27*vein)*(1.-.82*fr));
+            flowLight=mix(flowLight,dark,run*(.23+.19*vein)*(1.-.82*fr)*(1.-bankView));
             vec3 wetRock=floorColor*vec3(.76,.66,.57)*(.38+.73*macro);
             flowLight=mix(flowLight,wetRock,edgeLight*(1.-.37*fr));
             flowLight*=.41+.59*bankShade;
-            c=mix(c,flowLight,visible*(.86-.41*split.z));
+            c=mix(c,flowLight,visible*(.96-.41*split.z));
             c+=vec3(.37,.46,.47)*whiteWater*visible*(.62+.51*riffle);
           }
           foam=max(foam,split.z*(.38+.61*shoal));

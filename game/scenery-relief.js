@@ -159,7 +159,7 @@ window.aerieSceneryRelief=(()=>{
       vec2 dx=dFdx(p),dy=dFdy(p);
       float rangeMetres=length(cameraPosition.xz-point);
       float local=1.-smoothstep(.68,3.6,pixel);
-      float closeWater=(1.-smoothstep(105.,315.,rangeMetres))*local;
+      float closeWater=(1.-smoothstep(145.,420.,rangeMetres))*local;
       // At altitude the small waves disappear but the wind still
       // scuffs long patches across the water. Average over the width
       // of the streak, including when the eye looks along it.
@@ -216,29 +216,55 @@ window.aerieSceneryRelief=(()=>{
       vec3 curl=cos(phase)*pass*vec3(.42+.58*lane,.31+.69*tongues,.45+.55*breeze);
       slopes+=vec2(dot(curl,vec3(.044,.058,.061)),dot(curl,vec3(.010,-.019,.007)));
       vec2 lean=(down*slopes.x+side*slopes.y+.32*swell.xy)*strength;
+      // Short wind waves steepen on the upwind face of longer waves.
+      // Keep the phase in metres. Use the footprint along each wave
+      // vector so an oblique view still resolves the transverse crests.
+      vec4 along=vec4(4.13,7.61,13.94,19.87),across=vec4(-2.61,1.64,-1.58,6.43);
+      vec4 wave=along*p.x+across*p.y-sqrt(9.81*sqrt(along*along+across*across))*t;
+      wave+=vec4(9.2,-7.8,11.7,14.1)*tongues+vec4(17.,14.,-16.,28.)*breeze;
+      vec4 u=along*dx.x+across*dx.y,w=along*dy.x+across*dy.y;
+      vec4 resolved=1.-smoothstep(vec4(.71),vec4(2.23),sqrt(u*u+w*w));
+      vec4 facet=resolved*cos(wave)*vec4(.43+.57*lane,breeze,.39+.61*tongues,1.-.71*lane);
+      vec2 capillary=vec2(dot(facet,vec4(.043,.058,.067,.071)),dot(facet,vec4(-.027,.013,-.008,.023)));
+      lean+=strength*(down*capillary.x+side*capillary.y);
       vec3 normal=normalize(vec3(lean.x,1.,lean.y));
       vec3 level=vec3(-v.x,v.y,-v.z),ray=reflect(-v,normal);
       // At the foot of a wall the image and its reflection meet. A
       // distant horizon travels farther across the same tilted surface.
-      float throwRatio=mix(.019,.72,smoothstep(.25,34.,bank));
+      // A sheltered patch reflects a continuous bank. Windward
+      // stretches break that image into separate shoulders of light.
+      float roughness=pressure*exposed;
+      float throwRatio=mix(.009,.21,smoothstep(.25,34.,bank))*(.49+.97*roughness);
       vec4 projection=textureMatrix*vec4(mix(level,ray,throwRatio),0.);
       vec2 shift=(projection.xy-uv*projection.w)/max(.09,projection.w);
       vec2 bounds=clamp(min(uv,1.-uv)-.003,vec2(.0),vec2(.073,.12));
       vec2 sampleUV=uv+bounds*shift/(bounds+abs(shift)+.0001);
-      float width=.26+1.32*pressure*exposed+1.28*smoothstep(.16,2.,pixel);
+      float width=.12+.67*roughness+1.02*smoothstep(.16,2.,pixel);
       vec4 reflected=textureLod(image,clamp(sampleUV,.002,.998),width);
       float incidence=clamp(dot(v,normal),.0,1.);
       float waterF=.0204+.9796*pow(1.-incidence,5.);
       float horizon=smoothstep(-.09,.11,ray.y);
       float bankImage=clamp(reflected.a,.0,1.);
       float view=1.-smoothstep(.09,.87,v.y);
-      float reflectance=mix(waterF,1.,view*(.14+.35*bankImage+.22*(1.-pressure)));
-      vec3 transmission=bed*vec3(.31,.60,.76);
-      vec3 column=mix(transmission,base,.17+.66*transparency);
-      vec3 mirror=reflected.rgb*vec3(.80,.92,.99);
-      float rake=clamp(dot(v.xz,lean)*3.86,-.58,.58);
-      vec3 water=mix(column,mirror,reflectance*(.37+.63*horizon));
-      water*=1.-rake+.08*pressure;
+      // In the open reach, light from above gets absorbed twice on
+      // its way to the bed and back. At the same time the reflection
+      // loses contrast as successive wave faces turn away from the bank.
+      float reflectance=mix(waterF,1.,view*(.036+.18*bankImage+.11*(1.-pressure)));
+      vec3 transmission=bed*vec3(.19,.49,.58);
+      vec3 column=mix(transmission,base,.06+.65*transparency);
+      vec3 mirror=reflected.rgb*vec3(.72,.89,.96);
+      float rake=clamp(dot(v.xz,lean)*5.42,-.59,.61);
+      float glint=smoothstep(.23,.59,-rake);
+      reflectance+=glint*.11*(1.-reflectance);
+      // The dark water in the narrows absorbs most of the return
+      // through the water column away from the thin gravel shelf.
+      ${id==='labrador'?`
+      float narrows=smoothstep(.13,.48,v.y)*smoothstep(2.,19.,bank);
+      column=mix(column,vec3(.004,.021,.024)*(.61+.78*lane),.82*narrows);
+      mirror*=mix(vec3(1.),vec3(.34,.51,.63),narrows*(1.-.41*glint));
+      `:''}
+      vec3 water=mix(column,mirror,reflectance*(.51+.49*horizon));
+      water*=1.-rake+.07*pressure;
       vec2 target=(v.xz+sun.xz)/max(.16,v.y+sun.y)-lean;
       vec2 error=vec2(dot(target,down),dot(target,side));
       float variance=.00084+.0031*pressure+.006*smoothstep(.14,1.44,pixel);
@@ -246,8 +272,8 @@ window.aerieSceneryRelief=(()=>{
       vec3 gleam=mix(vec3(1.,.51,.21),vec3(1.,.90,.79),smoothstep(.05,.47,sun.y));
       water+=gleam*(direct*sparkle*(.21+1.42*pressure));
       // Protect glints, window trails and whitewater already in the material.
-      float keep=smoothstep(.37,.94,max(base.r,max(base.g,base.b)));
-      float cover=mix(.17,.92,smoothstep(.54,6.9,bank));
+      float keep=smoothstep(1.11,2.14,max(base.r,max(base.g,base.b)));
+      float cover=mix(.18,.97,smoothstep(.54,6.9,bank));
       return mix(base,water,closeWater*cover*(1.-.90*keep));
     }
     // From the reflected camera the unperturbed ray goes through the water
