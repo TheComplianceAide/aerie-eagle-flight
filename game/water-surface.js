@@ -384,6 +384,58 @@
   // Their placement is illustrative. The river meshes and depth surveys own
   // the wet footprint, water level and direction of flow.
   const shoals=window.aerieRiverShoals=`
+    // Smooth flow variations in the moving parcel. No screen coordinates
+    // enter the wave phase, including through a bank or a change of scale.
+    float parcelNoise(vec2 p){
+      vec2 cell=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      vec4 x=cell.x+vec4(0.,1.,0.,1.);
+      vec4 y=cell.y+vec4(0.,0.,1.,1.);
+      vec4 v=fract(x*.11369+y*.1031);
+      v*=v+33.33;
+      vec4 h=fract(v*(v+v)+fract(x*.13787-y*.071));
+      return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    }
+    // Resolve a group of short gravity waves on the two backtraced
+    // parcels. Filter against the channel coordinates before the phase
+    // wraps. Across a wrap only the other parcel has any weight.
+    vec3 riverFolds(vec2 bed,vec2 a,vec2 b,float blend,float t,float seam,float bend){
+      vec4 along=vec4(3.21,5.46,8.93,13.42);
+      vec4 across=vec4(-1.14,2.93,-4.01,2.47);
+      vec4 k=sqrt(along*along+across*across);
+      vec4 trace=bed.x*along+bed.y*across;
+      vec4 dx=dFdx(trace),dy=dFdy(trace);
+      vec4 pass=1.-smoothstep(vec4(.48),vec4(2.23),sqrt(dx*dx+dy*dy));
+      vec4 turn=vec4(.17,3.62,1.06,5.21)-t*.47*sqrt(9.81*k)
+               +vec4(4.6,-5.3,7.4,5.8)*seam+vec4(3.7,6.2,-5.4,7.9)*bend;
+      vec2 uv=vec2(.38,.58);
+      float crossFlow=mix(parcelNoise(a*uv),parcelNoise(b*uv),blend);
+      vec2 scale=vec2(.76,.39);
+      float tail=mix(parcelNoise(a.yx*scale),parcelNoise(b.yx*scale),blend);
+      turn+=vec4(-6.8,4.58,7.9,5.7)*crossFlow+vec4(3.71,5.8,-4.7,7.3)*tail;
+      vec4 first=a.x*along+a.y*across+turn;
+      vec4 next=b.x*along+b.y*across+turn;
+      vec4 amplitude=mix(vec4(.94,.29,.73,1.),vec4(.16,1.1,.63,.48),smoothstep(.17,.81,.36*bend+.64*tail));
+      vec4 height=mix(sin(first),sin(next),blend)*pass;
+      vec4 gradient=mix(cos(first),cos(next),blend)*pass*amplitude/(k*(1.-.39*height));
+      vec2 tilt=vec2(dot(gradient,along),dot(gradient,across))*(.49+.81*crossFlow);
+      return vec3(tilt,clamp(.5+.21*dot(height,amplitude),0.,1.));
+    }
+    // Flow lines bend around a gravel tongue. The head stays over
+    // the shelf while broken lines of bubbles escape downstream.
+    float riverLace(vec2 channel,vec2 current,float spread,float roughness){
+      vec2 p=current*vec2(.72,2.9);
+      float lip=parcelNoise(channel*vec2(.21,.38));
+      float filament=parcelNoise(p*vec2(.57,.34));
+      float drag=parcelNoise(p*.83+lip);
+      float strand=parcelNoise(p*vec2(1.24,1.61)+vec2(.71*drag,1.4*filament+.67*lip));
+      float fines=parcelNoise(p*vec2(4.8,2.17)+vec2(strand,drag));
+      float white=smoothstep(.41,.79,.48*roughness+.62*lip);
+      float edge=1.-smoothstep(.055,.24+spread*.45,abs(strand-.51));
+      float pricked=mix(.52,smoothstep(.28,.72,fines),1.-smoothstep(.058,.18,spread));
+      float sheet=smoothstep(.37,.84,.68*filament+.32*drag);
+      return white*sheet*pricked*edge*(1.-smoothstep(.083,.37,spread));
+    }
     vec4 cobbleWake(vec2 p,vec2 dir,float t,float pixel,float roughness){
       vec2 cell=floor(p/12.);
       vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
@@ -608,6 +660,8 @@
           float shoal=clamp(.3+.46*riffle+.45*(1.-pool)+.26*edge,0.,1.);
           vec4 split=shoalRun(wp.xz,dir,t,px,1.16,streak,runStrength*shoal);
           slope-=split.xy;
+          vec3 fold=riverFolds(reach,parcel,parcel2,blend,t,bar,coarse);
+          if(station>=0.)slope+=(dir*fold.x+lateral*fold.y)*(.038+.064*quiet)*runStrength;
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),v=normalize(cameraPosition-wp),ref=reflect(-v,n);
           vec3 skyLight=texture2D(sky,vec2(.5+atan(ref.z,ref.x)*.159155,.5+asin(clamp(ref.y,-1.,1.))*.31831)).rgb;
           ${valley?`if(station>=0.){
@@ -739,6 +793,29 @@
             stream=mix(stream,vec3(.53,.64,.61),tongue*wash*sharp*.71);
             poolLight=mix(poolLight,stream,.94*(1.-smoothstep(.28,.97,px)));
             c=mix(c,poolLight,.91*smoothstep(.12,1.04,margin)*(1.-smoothstep(80.,184.,length(wp-cameraPosition))));
+            // The dark side of a riffle sees the gravel bed. Its uphill
+            // face returns the measured pine and granite silhouettes.
+            float face=clamp(dot(v,n),.0,1.);
+            float gleam=.021+.979*pow(1.-face,5.);
+            float visible=smoothstep(-.02,.095,ref.y);
+            vec3 reflected=skyLight*vec3(.38,.53,.59);
+            vec3 below=mix(vec3(.004,.031,.022),bedLight*vec3(.71,.81,.65),exp(-2.21*path));
+            below*=.43+.83*cut+.49*fold.z;
+            float shareSky=clamp(.045+.84*gleam+.087*fold.z,.0,.93);
+            vec3 resolvedPool=mix(below,reflected,shareSky*visible);
+            resolvedPool*=.58+.74*fold.z;
+            float tension=clamp(.16+.91*riffle+.47*split.z,.0,1.);
+            float whiteLip=smoothstep(.52,.86,fold.z)*smoothstep(.41,.81,.6*streak+.4*ruck);
+            resolvedPool+=vec3(.52,.63,.62)*tension*whiteLip*resolved;
+            float inRun=smoothstep(.32,1.57,margin)*(1.-smoothstep(64.,169.,length(wp-cameraPosition)));
+            float sheltered=smoothstep(.23,.84,.63*pool+.37*coarse);
+            vec3 darkRun=vec3(.003,.023,.021)+below*.38;
+            float deepLine=smoothstep(.16,.89,depth)*(.64+.33*coarse);
+            resolvedPool=mix(resolvedPool,darkRun,.56*deepLine*(1.-gleam));
+            float braid=mix(riverLace(reach,parcel,px,tension),
+                            riverLace(reach,parcel2,px,tension),blend);
+            resolvedPool+=vec3(.41,.51,.54)*braid*(1.-.65*sheltered);
+            c=mix(c,resolvedPool,inRun*.82);
           }
           c=mix(c,deposits*vec3(.61,.76,.69)+.018,split.w*.84*(1.-fr));
           foam=max(foam,split.z*(.38+.61*shoal));
@@ -751,6 +828,13 @@
             vec3 rim=mix(cobble,vec3(.017,.043,.038),smoothstep(.09,1.1,depth));
             c=mix(c,rim,shade*(.79-.23*fr));
           }
+          // Separate froth over stones from the long, clear runs. Let the
+          // bubbles stretch with the current and dissolve as they recede.
+          float bubbles=mix(parcelNoise(parcel*vec2(1.73,4.37)+rills),
+                            parcelNoise(parcel2*vec2(1.73,4.37)+rills),blend);
+          float frothMask=smoothstep(.28,.76,.5*bubbles+.32*wrinkle+.18*fold.z);
+          foam*=mix(.29,.09+.76*frothMask,1.-smoothstep(.067,.27,px));
+          foam*=.41+.59*shoal;
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>

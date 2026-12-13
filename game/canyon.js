@@ -222,7 +222,9 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       // At altitude a pixel receives rays from both sides of the
       // reflected rim. Track the greatest angular coverage along the ray
       // rather than switching the entire pixel at the first occlusion.
-      float spread=mix(.005,.124,smoothstep(.45,8.,footprint));
+      // The small waves occupy a cone of reflected directions. Filter
+      // the rim over that cone instead of toggling from rock to sky.
+      float spread=mix(.086,.124,smoothstep(.45,8.,footprint));
       float walk=3.5, previous=0., coverage=0., nearest=0., crossing=0.;
       for(int i=0;i<24;i++){
         vec3 q=origin+ray*walk;
@@ -262,6 +264,25 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       vec2 uv=hitUv+vec2(uphill.x,-uphill.y)/6400.;
       vec3 ledge=textureLod(bankRadiance,clamp(uv,.001,.999),max(mip,2.2)).rgb;
       wall=mix(wall,ledge,upper*.48);
+      // The bank photograph contains its own shadows. Recover the
+      // sandstone on a steep hit and light it at the reflected point.
+      // The river itself may be in shade while the upper rim is lit.
+      float steep=smoothstep(2.,19.,rise);
+      float visible=textureLod(terrainField,hitUv,0.).b;
+      float height=origin.y+reach*ray.y;
+      float falling=1.-smoothstep(.13,.62,ray.y);
+      float ledgeLight=textureLod(terrainField,clamp(uv,.001,.999),0.).b;
+      float direct=mix(visible,ledgeLight,.44*upper);
+      float high=smoothstep(19.,132.,height);
+      float distanceToBank=length(hit-origin.xz);
+      float strataLod=clamp(1.4+log2(1.+footprint*distanceToBank*.27),1.4,7.);
+      vec2 section=vec2(dot(hit,vec2(.016,.021)),height*.046);
+      float bedding=textureLod(strata,section,strataLod).r;
+      float tone=clamp(.61+.56*lum(wall)+.54*bedding,.53,1.25);
+      vec3 stone=vec3(.53,.231,.115)*(.53+.47*high);
+      stone+=vec3(.63,.35,.15)*direct;
+      float face=max(steep,.84*smoothstep(7.,61.,height));
+      wall=mix(wall,stone*tone,face*(.45+.24*falling));
       return mix(sky,wall,coverage*exp(-reach*.00012));
     }
     void main(){
@@ -552,9 +573,20 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec4 split=shoalRun(here,dir,clock,waterFootprint,2.14,
                             clamp(.5+1.27*a.r+.58*b.g,.0,1.),bedRun);
         wn=normalize(wn+vec3(split.x,0.,split.y)*.78);
+        vec3 fold=riverFolds(here,p0,p1,weight,clock,channelNoise(here*.27),channelNoise(here.yx*.42));
+        wn=normalize(wn-vec3(fold.x,0.,fold.y)*(.052+.041*bedRun));
         vec3 refl=reflect(-eye,wn);refl.y=max(.015,refl.y);
         float fres=.026+.974*pow(1.-max(0.,dot(wn,eye)),4.3);
-        vec3 reflected=canyonReflection(wp+vec3(0.,1.85,0.),refl,waterFootprint);
+        // A short wave can swing the reflected ray across the whole rim
+        // within one pixel. Use the longer folds for the distant wall and
+        // reserve the shorter slopes for local shading and glints.
+        vec3 wave=vec3(.31*here.x+.59*here.y,.83*here.x-.47*here.y,.42*here.x+1.19*here.y);
+        vec3 slow=sin(wave-clock*vec3(2.51,3.06,3.52));
+        vec2 rising=vec2(dot(slow,vec3(.008,.011,.007)),dot(slow,vec3(.017,-.007,.013)));
+        vec2 broad=(rising+.015*fold.xy)*activity*(1.-smoothstep(.17,1.27,waterFootprint));
+        vec3 ridgeRay=reflect(-eye,normalize(vec3(broad.x,1.,broad.y)));
+        ridgeRay.y=max(.015,ridgeRay.y);
+        vec3 reflected=canyonReflection(wp+vec3(0.,1.85,0.),ridgeRay,waterFootprint);
         vec3 riverBody=mix(vec3(.105,.213,.185),vec3(.21,.31,.232),sunVisibility);
         riverBody*=.7+.58*lum(aerial);
         vec3 river=mix(riverBody,reflected,fres);
@@ -779,6 +811,23 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         rockReturn+=vec3(.15,.21,.23)*resolved*smoothstep(.52,.85,.73*flake+.27*current+.33*(tilt-.5));
         bankLight=mix(bankLight,rockReturn,.73*(1.-smoothstep(.19,1.3,waterFootprint)));
         color=mix(color,bankLight,wet*nearReach*smoothstep(.32,2.6,bankMeters)*.91*(1.-split.w)*(1.-.78*split.z));
+        // Reflected mesas appear in the broad dark runs. The steeper
+        // facets catch the bright shelves above the waterline.
+        float incidence=clamp(dot(eye,wn),.0,1.);
+        float specular=.021+.979*pow(1.-incidence,5.);
+        vec3 depthColor=mix(sandLight*vec3(.43,.54,.51),vec3(.048,.175,.173),deepPool);
+        float litShelf=smoothstep(.03,.31,refl.y);
+        vec3 sandstone=reflected*mix(vec3(.94,1.02,1.07),vec3(1.09,1.06,.98),litShelf);
+        vec3 smoothRun=mix(depthColor,sandstone,clamp(.18+.79*specular+.16*fold.z,.0,.96));
+        // The unbroken sky sits higher than the lit wall in the
+        // reflected field. Keep its cool band below the sandstone.
+        float ochre=smoothstep(.0,.45,reflected.r-reflected.b);
+        float glimmer=smoothstep(.46,.87,.48*fold.z+.26*current+.26*furrow);
+        float rippleFace=clamp(.49+2.43*dot(wn.xz,eye.xz)+.69*(fold.z-.5),0.,1.);
+        smoothRun*=.52+.93*rippleFace+.23*ochre;
+        smoothRun+=glimmer*vec3(.16,.13,.10)*(.24+.76*ochre);
+        float openChannel=wet*nearReach*smoothstep(.6,5.2,bankMeters)*(1.-split.w)*(1.-.76*split.z);
+        color=mix(color,smoothRun,.64*openChannel);
       }
       /* landscape canyon */
       // Resolve the colour of dry rock before adding the atmosphere. The

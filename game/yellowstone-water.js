@@ -136,6 +136,18 @@
           }
           `:''}
           vec4 riffle=vec4(0.);
+          vec3 fold=vec3(.0,.0,.5);
+          if(stream>.5){
+            vec2 parcel=coord-vec2(1.04*time,0.);
+            fold=riverFolds(coord,parcel,parcel,0.,time,noise(coord*.31),noise(coord.yx*.52));
+            // Convert station and cross-channel slope to the river's
+            // actual bearing. The orientation follows the bend on screen.
+            vec2 sx=dFdx(coord),sy=dFdy(coord);
+            vec2 px=dFdx(p),py=dFdy(p);
+            vec2 forward=px*sy.y-py*sx.y;
+            forward*=sign(sx.x*sy.y-sy.x*sx.y)*inversesqrt(max(1.e-14,dot(forward,forward)));
+            curl-=(forward*fold.x+vec2(forward.y,-forward.x)*fold.y)*(.083+.068*shallow);
+          }
           if(stream>.5){
             // Work in metres along the channel. Static bed, moving crests.
             riffle=shoalRun(coord,vec2(1.,0.),time,max(foot.x,foot.y),1.24,bend,
@@ -295,6 +307,28 @@
               surfaceRGB=mix(surfaceRGB,streamLight,(.79+.09*clarity)*peak*(1.-smoothstep(91.,219.,d)));
             }
             `:''}
+            // Return the sky from tilted faces while retaining the
+            // refracted stones and bank film at the gravel shelves.
+            float channelView=smoothstep(.035,.44,bounce.y);
+            float sight=smoothstep(-.03,.12,bounce.y);
+            float face=clamp(dot(view,surface),.0,1.);
+            float returning=.021+.979*pow(1.-face,5.);
+            vec3 reflection=sky*mix(vec3(.28,.38,.34),vec3(.86,.92,.96),channelView);
+            vec3 water=mix(vec3(.002,.026,.017),surfaceRGB,.33+.61*clarity);
+            vec3 bent=mix(water,reflection,clamp(.038+.83*returning+.135*fold.z,0.,.96)*sight);
+            bent*=.64+.81*fold.z;
+            bent+=glare*(.47+.62*fold.z);
+            float breaking=smoothstep(.58,.88,fold.z)*smoothstep(.29,.84,.75*lip+.41*sheet);
+            vec3 crestLight=vec3(.61,.71,.67)*breaking*resolving*(.34+.67*thread);
+            float midChannel=(1.-smoothstep(.52,.94,edge))*(1.-smoothstep(66.,181.,d));
+            float quick=riverLace(coord,q,max(foot.x,foot.y),lip*.64+.56*spray);
+            // Darker tea-coloured runs over the deep pools, with an
+            // unbroken return from the sky at shallow viewing angles.
+            float reach=smoothstep(.25,.80,trough+.21*bend);
+            vec3 under=mix(vec3(.026,.074,.042),vec3(.002,.023,.020),reach);
+            bent=mix(bent,under,.52*(1.-clarity)*(1.-returning));
+            bent+=vec3(.56,.69,.68)*quick;
+            surfaceRGB=mix(surfaceRGB,bent+crestLight,midChannel*.82);
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}
