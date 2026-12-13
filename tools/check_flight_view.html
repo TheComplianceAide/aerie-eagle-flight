@@ -296,6 +296,26 @@
       check('A low kerb screens less sky than a wall',kerb[0]>shady[0]+1);
       check('Returning the wall restores its exact light',streetSample(1,1).every((n,i)=>n===shady[i]));
       block.material.color.copy(originalTint);
+      // Keep the front of the wall at z = -50. Slide a canopy out
+      // from that face without moving the wall, eye or light source.
+      {
+        const neutral=new T.DataTexture(new Uint8Array([128,128,255,128]),1,1);
+        neutral.needsUpdate=true;
+        const shelter=makeFlightView(T,r,{...world,landscape:{
+          groundScans:new T.Vector4(0,0,.25,.5),texture:neutral}});
+        const overhang=(depth,height)=>{
+          post.scale.set(3,.04,1);
+          post.position.set(0,height,-53+depth);
+          shade.update(site.clone().add(new T.Vector3(0,0,24)));
+          shade.update(site);
+          return sample(shelter)[centrePixel];
+        };
+        const flush=overhang(.44,3),porch=overhang(2.1,3),high=overhang(2.1,9);
+        check('Projecting eaves shade the wall below them',porch+8<flush);
+        check('More daylight reaches the wall beneath a higher canopy',porch+6<high);
+        check('Sliding the roof back restores the wall',flush===overhang(.44,3));
+        shelter.dispose();neutral.dispose();
+      }
       // The centre of a broad roof has no nearby drop. Its plane
       // should still reflect the sky, independently of screen colour.
       const savedEye=eye.clone(),oldScale=block.scale.clone(),oldPos=block.position.clone();
@@ -332,6 +352,32 @@
       check('Surveyed bedrock still blocks direct sunlight',sample(roofs)[centrePixel]+8<clearDusk[0]);
       roofs.dispose();skyPatch.dispose();eye.copy(savedEye);
       block.material.color.copy(originalTint);block.scale.copy(oldScale);block.position.copy(oldPos);
+      // Isolate the stand field from the soil and the building atlas.
+      // The same point on the courtyard gets sun, canopy, then sun again.
+      {
+        const point=new T.Vector3(-150,566,-310),saved=eye.clone();
+        const scan=new T.DataTexture(new Uint8Array([128,128,255,128]),1,1);
+        const sheet=new T.DataTexture(new Uint8Array(16),2,2);
+        sheet.image.data.fill(128);scan.needsUpdate=true;
+        const garden=makeFlightView(T,r,{...world,region:'dixville',
+          landscape:{groundScans:new T.Vector4(0,0,.25,.5),texture:scan},
+          approachMaterial:{approachGround:{value:sheet},standFieldBounds:{value:new T.Vector4(-200,-360,.01,1)},
+            standFieldUV:{value:new T.Vector4(.5,.5,.5,1)}}});
+        post.visible=false;bedrock.visible=false;
+        block.position.copy(point);block.scale.set(15,.1,15);
+        eye.position.copy(point).add(new T.Vector3(0,20,15));eye.lookAt(point);
+        shade.update(point);
+        const lawn=(beam,water)=>{
+          sheet.image.data.set([beam,0,water,0],12);sheet.needsUpdate=true;
+          return sample(garden)[centrePixel];
+        };
+        const open=lawn(0,0),covered=lawn(255,0);
+        check('A crown shades the open courtyard',covered+8<open);
+        check('Reopening the gap restores sunlight',lawn(0,0)===open);
+        check('Ground shade stays off the wet side of the bank',lawn(0,255)===lawn(255,255));
+        garden.dispose();scan.dispose();sheet.dispose();eye.copy(saved);
+        block.scale.copy(oldScale);block.position.copy(oldPos);
+      }
       streets.dispose();shade.dispose();post.geometry.dispose();post.material.dispose();
       check('Releasing the town removes its atlas from the world',!world.streetDepth);
       voxels.fill(255);volume.needsUpdate=true;
