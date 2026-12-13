@@ -120,7 +120,7 @@
           lightTint=vec4(mix(vec3(.56,.64,.68),vec3(.91,.95,.87),direct),.95+.07*phase);
           tileUV=uv;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
         }`,fragmentShader:`
-          uniform sampler2D plate,maturePlate;uniform vec3 haze,sun;
+          uniform sampler2D plate,maturePlate;uniform float matureReady;uniform vec3 haze,sun;
           ${regional?'varying vec2 coverBounds;':''}
           varying vec2 tileUV;varying vec4 viewIds,lightTint;varying vec3 weights,land;
           varying vec3 canopyLocal;varying float distanceToTree,cover,skyGlow,matureId,sunSide,standVariation;varying vec4 matureViews;varying vec2 matureMix;
@@ -130,6 +130,13 @@
             float cell=viewIds.w+view;
             vec2 origin=vec2(mod(cell,26.),25.-floor(cell/26.));
             return texture2D(plate,(origin+clamp(tileUV,vec2(.025),vec2(.975)))/26.);
+          }
+          float sprig(vec2 q,vec2 cell){
+            vec2 sampleUV=.5+.28*(.5-abs(fract(q)-.5)*2.);
+            vec2 scale=(1.-2.*step(vec2(.5),fract(q)))*(.56/20.);
+            vec4 twig=textureGrad(maturePlate,(cell+sampleUV)/20.,
+                dFdx(q)*scale,dFdy(q)*scale);
+            return twig.a;
           }
           vec4 matureSample(float index){
             vec2 cell=vec2(mod(index,20.),19.-floor(index/20.));
@@ -151,7 +158,27 @@
               vec3 mass=vec3(a.a,b.a,c.a)*weights;
               density=dot(mass,vec3(1.));foliage=(a.rgb*mass.x+b.rgb*mass.y+c.rgb*mass.z)/max(.001,density);
             }
-            if(density<mix(.24,.125,smoothstep(250.,1900.,distanceToTree)))discard;
+            // A close bank can expose the regional image before the
+            // full tree is ready. Resolve side shoots from the existing
+            // spruce scan at a smaller scale in the tree's own frame.
+            vec2 limb=tileUV-.5;
+            float span=length(fwidth(tileUV));
+            float nearView=matureReady*(1.-smoothstep(.007,.023,span))*
+                           (1.-smoothstep(220.,610.,distanceToTree));
+            // Mirror small patches of side shoots from two different
+            // trees. Curving along the whorl avoids straight rows. Take
+            // gradients before folding so the edge never changes mip.
+            vec2 growth=limb*vec2(6.,8.);
+            vec2 fork=vec2(.24*sin(growth.y*5.4+standVariation*13.),
+                           .31*sin(growth.x*3.2+growth.y*1.7));
+            vec2 a=growth+fork+standVariation*8.;
+            vec2 b=mat2(.6,-.8,.8,.6)*growth*1.47-fork;
+            float needleA=sprig(a,vec2(5.,18.));
+            float needleB=sprig(b,vec2(10.,17.));
+            float needles=smoothstep(.20,.85,.58*needleA+.42*needleB);
+            float fringe=smoothstep(.07,.25,abs(limb.x)+.35*abs(limb.y));
+            float trim=(.19+.53*fringe)*(1.-needles)*nearView;
+            if(density<mix(.24,.125,smoothstep(250.,1900.,distanceToTree))+trim)discard;
             vec3 tone=foliage*lightTint.rgb*lightTint.a;
             float luminance=dot(foliage,vec3(.25,.62,.13));
             vec3 geographic=land*(.79+.38*clamp(luminance/.28,.22,1.65))*lightTint.rgb;
@@ -188,6 +215,11 @@
             float margin=(1.-smoothstep(.25,.84,density))*smoothstep(.37,.77,tileUV.y);
             float skyScatter=margin*smoothstep(190.,760.,distanceToTree)*(.40+.60*skyGlow);
             color+=vec3(.080,.074,.053)*skyScatter;
+            float tier=clamp(.45+limb.y*1.95+limb.x*sunSide*2.6,.0,1.);
+            float tip=clamp((.42+.58*tier)*(.10+.90*needles),0.,1.);
+            vec3 young=mix(vec3(.22,.37,.24),vec3(.61,.64,.33),tier);
+            vec3 sprays=color*(.69+.94*tip)+young*tip*(.44+.53*skyGlow);
+            color=mix(color,sprays,nearView*.94);
             vec3 linear=pow(max(color,vec3(0.)),vec3(2.2));
             float aerial=1.-exp(-distanceToTree*.000031);
             gl_FragColor=vec4(mix(linear,haze*.92,aerial),1.);

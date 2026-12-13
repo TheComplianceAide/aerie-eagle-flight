@@ -101,6 +101,62 @@ test('infill respects river channels and lake level even when the wet mask is mi
   assert.ok(points.every(([x,y,z])=>x>=50&&z>=60&&y>4));
 });
 
+test('distant foliage follows the season without adding a texture or changing a root',()=>{
+  const survey={heightAt:()=>21,closureAt:()=>.84};
+  for(const touch of [false,true]){
+    const snapshots=[];
+    for(const region of ['dixville','winnipesaukee']){
+      const group=new T.Group(),world={region,height:()=>37};
+      const result=aerieDistanceScenery.addStands(T,group,world,[0,0,372,372],survey,{},touch);
+      const {material,tips}=result;
+      assert.equal(!!material.defines.AUTUMN_CANOPY,region==='dixville');
+      assert.equal((material.fragmentShader.match(/uniform sampler2D/g)||[]).length,1);
+      const start=material.fragmentShader.indexOf('vec3 standSurface(');
+      assert.ok(start>=0);
+      const patch=material.fragmentShader.slice(start,material.fragmentShader.indexOf('vec3 woodedSlope(',start));
+      assert.ok(aerieDistanceScenery.slopeSource.includes(patch));
+      assert.doesNotMatch(patch,/gl_FragCoord|cameraPosition|discard/);
+      const roots=[];
+      for(const obj of group.children){
+        const root=obj.geometry.attributes.standRoot;
+        if(root)roots.push(...root.array);
+        obj.geometry.dispose();
+      }
+      assert.ok(roots.length);
+      snapshots.push(roots);
+      material.dispose();tips.dispose();
+    }
+    assert.deepEqual(snapshots[0],snapshots[1]);
+  }
+});
+
+test('Moosehead close shoots reuse the optional mature plate across tree batches',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../game/moosehead-crowns.js'),'utf8');
+  for(const touch of [false,true]){
+    const window={aerieCanopyProfile:()=>({}),ATLAS_PROFILES:{moosehead:{water:314}},
+      getCanopyWind:()=>({uniforms:{},glsl:''}),aerieCrownTransition:'',aerieCanopyBranchCoverage:''};
+    require('node:vm').runInNewContext(source,{window,matchMedia:()=>({matches:touch})});
+    const scene=new T.Scene(),requests=[];
+    scene.material={uniforms:{aerial:{},ranges:{},terrainLight:{}}};
+    class Loader {
+      load(url,ready){const texture=new T.Texture();requests.push({url,ready,texture});return texture;}
+    }
+    const crowns=window.mooseheadCrowns({...T,TextureLoader:Loader},scene,{value:0});
+    const mats=[crowns.material(true),crowns.material(false,true),crowns.material(false,false,true)];
+    assert.equal(requests.length,2);
+    assert.equal(requests[1].url,touch?'moosehead-mature-crowns-mobile.webp':'moosehead-mature-crowns.webp');
+    for(const mat of mats){
+      assert.equal(mat.uniforms.matureReady.value,0);
+      assert.equal(mat.uniforms.maturePlate.value,requests[1].texture);
+      assert.match(mat.fragmentShader,/nearView=matureReady\*/);
+      assert.match(mat.fragmentShader,/textureGrad\(maturePlate/);
+    }
+    requests[1].ready();
+    for(const mat of mats){assert.equal(mat.uniforms.matureReady.value,1);mat.dispose();}
+    for(const req of requests)req.texture.dispose();
+  }
+});
+
 test('a distant stand tapers into clearings and leaves the opening empty',()=>{
   const group=new T.Group(),survey={heightAt:(x,z)=>x===129&&z===129?0:20,closureAt:()=>1};
   const world={region:'labrador',height:()=>33};

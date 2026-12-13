@@ -11,6 +11,34 @@
       return textureGrad(landscapeSheet,distantCrownRect.xy+fract(uv)*scale,
         dFdx(uv)*scale,dFdy(uv)*scale).rgb;
     }
+    // Two scales of crown relief survive the retreat of the modelled
+    // trees. The same groups receive the same light on the elevated
+    // canopy and on the lower woods in the openings between its edges.
+    vec3 standSurface(vec3 ground,vec3 p,vec3 n,vec3 sun,float exposed){
+      vec2 drift=vec2(colony(p.xz/108.),colony(p.xz/55.+.52));
+      vec2 canopy=(p.xz+drift*31.)/403.;
+      mat2 turn=mat2(.8,.6,-.6,.8);
+      vec3 top=canopyTexture(canopy);
+      vec3 stand=canopyTexture(turn*canopy*.428+.31);
+      vec2 slope=(top.xy-.5)*2.19+(stand.xy-.5)*turn*1.53;
+      vec3 normal=normalize(n+vec3(slope.x,.27,slope.y));
+      float high=top.z*.53+stand.z*.47;
+      vec2 lightDir=sun.xz/max(.12,length(sun.xz));
+      vec2 sunward=canopy+lightDir*(.025-.012*sun.y);
+      float bank=.53*canopyTexture(sunward).z+.47*canopyTexture(turn*sunward*.428+.31).z;
+      float shafts=smoothstep(-.11,.28,high-bank+.26*sun.y)*max(0.,dot(normal,sun));
+      float sky=smoothstep(.33,.76,high);
+      float age=smoothstep(.23,.82,drift.x*.62+.38*drift.y);
+      vec3 leaves=mix(vec3(.021,.047,.042),vec3(.094,.119,.049),age);
+      #ifdef AUTUMN_CANOPY
+        leaves=mix(vec3(.08,.034,.016),vec3(.221,.115,.036),age);
+      #endif
+      vec3 diffuse=landscapeSky*(.19+.94*sky);
+      vec3 direct=landscapeBeam*(.09+1.89*shafts)*exposed;
+      vec3 light=leaves*(diffuse+direct);
+      float crest=clamp(.09+.86*sky+1.56*shafts*exposed,.11,2.19);
+      return (.49*ground+.71*light)*crest;
+    }
     vec3 woodedSlope(vec3 land,vec3 p,vec3 n,vec3 sun,float cover,float d){
       float w=cover*smoothstep(450.,1180.,d)*(1.-smoothstep(6700.,12700.,d));
       if(distantCrownRect.z<=0.)return land;
@@ -255,7 +283,7 @@
     // The darker, continuous understorey reaches the same slope later.
     const firstTree=touch?448:780,fullTree=touch?797:1320;
     const material=new T.ShaderMaterial({
-      uniforms:params,side:T.FrontSide,userData:{crownLight:true},
+      uniforms:params,side:T.FrontSide,userData:{crownLight:true},defines:autumn?{AUTUMN_CANOPY:1}:{},
       vertexShader:`
         attribute float crownHeight;varying vec3 place;varying float amount;
         void main(){
@@ -306,6 +334,11 @@
           vec3 land=pow(max(capture,.003),vec3(2.2))*light*distantStandExposure;
           float d=distance(place,cameraPosition);
           land=woodedSlope(land,place,n,landscapeSun,1.,d);
+          #ifndef STAND_TIPS
+            float forestLight=smoothstep(.03,.46,exposure);
+            vec3 groups=standSurface(land,place,n,landscapeSun,forestLight);
+            land=mix(land,groups,.95*(1.-smoothstep(4200.,8500.,d)));
+          #endif
           #ifdef STAND_TIPS
             // A sunward shoulder and cool underside, attached to the
             // growing shape. Face normals alone would expose the facets.

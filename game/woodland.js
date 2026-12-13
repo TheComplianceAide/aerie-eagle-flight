@@ -913,6 +913,23 @@ window.aerieWoodland=(()=>{
             face+=vault*vec3(.012,.018,.012)*(.46+.54*height);
             float peak=dot(face,vec3(.24,.61,.15));
             face/=1.+3.6*max(0.,peak-.134);
+            // The outer sunward shoots catch the beam. Beneath them
+            // needle fans see mostly the cool sky. Keep the specimen's
+            // own fork normals and the neighbouring tree's shadow.
+            float windowLight=clamp(directPath*1.76+.21*glow+.24*facet*upper,0.,1.);
+            float shoulderShade=clamp(.42*skyPath+.58*upper,0.,1.);
+            float youngStand=smoothstep(.28,.82,.77*groveAge+.23*seed.x);
+            vec3 oldNeedles=mix(vec3(.32,.51,.68),vec3(.66,.76,.79),youngStand);
+            vec3 oldLeaves=mix(vec3(.48,.72,.75),vec3(.92,.94,.88),youngStand);
+            ${world.region==='dixville'?'oldLeaves=vec3(.99,.89,.78);':''}
+            vec3 shaded=mix(oldLeaves,oldNeedles,needle)*(.56+.57*shoulderShade);
+            vec3 lit=mix(vec3(1.35,1.24,.86),vec3(.99,1.17,.90),needle);
+            face*=mix(shaded,lit,windowLight);
+            face+=landscapeSky*vec3(.004,.013,.022)*skyPath*(1.-windowLight);
+            // On a shaded bluff the open sky still illuminates the
+            // upper boughs. Keep the stem and sheltered limbs in shade.
+            float shadedRim=skyPath*upper*(.27+.73*rim)*(1.-windowLight);
+            face+=landscapeSky*vec3(.039,.059,.052)*shadedRim*bud;
             color=mix(color,face,standView);
           }
           // Ashuelot banks already integrate the whole path in Surry.

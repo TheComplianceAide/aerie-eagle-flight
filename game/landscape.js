@@ -137,7 +137,7 @@
     }`;
 
   const kineoField=`
-    vec3 kineoWall(vec3 ground,vec3 p,vec3 n,vec3 sun){
+    vec3 kineoPhoto(vec3 ground,vec3 p,vec3 n,vec3 sun){
       if(groundWallRect.z<=0.||p.x< -1090.||p.x>750.||p.z< -2300.||p.z> -40.)return ground;
       vec3 q=p-vec3(-124.37132,315.23,911.90602);
       vec2 heading=vec2(sin(-.153239734155),-cos(-.153239734155));
@@ -159,6 +159,27 @@
       vec3 illumination=landscapeSky*sky+landscapeBeam*survey.b*max(0.,dot(n,sun));
       vec3 rhyolite=pow(max(source.rgb,vec3(.002)),vec3(2.2))*illumination;
       return mix(ground,rhyolite*vec3(1.86,1.42,.86),smoothstep(.02,.66,confidence)*.88);
+    }
+    vec3 kineoWall(vec3 ground,vec3 p,vec3 n,vec3 sun){
+      vec3 stone=kineoPhoto(ground,p,n,sun);
+      if(groundScanRect.z<=0.)return stone;
+      // At a close pass the field photograph covers many pixels per
+      // sample. Trace beneath its shelves in the vertical plane of the
+      // cliff. Altitude and strike remain fixed even on the overhang.
+      vec2 strike=vec2(.62,.785);
+      float run=dot(strike,p.xz);
+      float lift=.17*run+.78*sin(run*.18+p.y*.056);
+      vec2 face=vec2(run-.105*p.y,-p.y+lift);
+      vec3 tone,normal,fine,grain;
+      aerieReadScan(face/vec2(39.,94.),0.,tone,normal);
+      aerieReadScan(mat2(.8,.6,-.6,.8)*face/vec2(16.,23.),0.,fine,grain);
+      float textureY=dot(tone*.67+fine*.33,vec3(.24,.61,.15));
+      float aperture=smoothstep(.40,.98,normal.z*.64+.36*grain.z);
+      float skyLip=clamp(.56+.37*n.y-.91*normal.y-.46*grain.y,0.,1.);
+      float light=clamp(3.14*(textureY-.90)+1.24*(skyLip-.45)-1.67*(1.-aperture),-2.4,1.67);
+      vec3 tint=mix(vec3(.53,.77,.95),vec3(1.96,1.49,1.04),skyLip);
+      vec3 slab=stone*tint+vec3(.137,.128,.119)*landscapeSky*aperture*(.49+.84*skyLip);
+      return mix(stone,slab*exp2(light),.95*(1.-smoothstep(280.,760.,distance(cameraPosition,p))));
     }`;
   const surface = `
     float landscapeLuma(vec3 rgb) {return dot(rgb,vec3(.24,.61,.15));}
@@ -806,6 +827,59 @@
           ground=mix(ground,bed,rimWeight*(.97-.84*woody));
         }
       #endif
+      // Resolve groups of trees as individual photographed crowns
+      // disappear. The survey marks taller stands. The local forest
+      // mask also covers the lower woods between survey strips.
+      float woods=max(closure,woody*.91)*(1.-localWeight*localTrees.a);
+      #if defined(EXPOSED_HEADWALL) && !defined(ALPINE_BEDS)
+        woods=closure;
+      #endif
+      #if defined(LANDSCAPE_SANDSTONE) || defined(BERTE_HEATH)
+        woods=0.;
+      #endif
+      float trees=woods*smoothstep(.49,.82,n.y);
+      float openLand=coverage*protection*(1.-shore)*smoothstep(90.,380.,d)*
+                     (1.-smoothstep(4600.,10500.,d));
+      if(distantCrownRect.z>0.&&openLand*trees>.003){
+        vec3 underwood=standSurface(ground,p,n,sun,exposed);
+        ground=mix(ground,underwood,openLand*trees*.95);
+      }
+      // Use the scan's displacement channel to trace the light across
+      // both lips of each joint. Follow the dip and strike through bends
+      // in the cliff, resolving one broad and one narrow bank of rock.
+      float wallArea=smoothstep(.009,.23,1.-n.y);
+      #ifdef LANDSCAPE_SANDSTONE
+        wallArea=.70+.30*wallArea;
+      #endif
+      float outcrop=openLand*wallArea*(1.-trees);
+      if(groundScanRect.z>0.&&outcrop>.006){
+        vec2 a=vec2(.74,.67),b=vec2(-.67,.74);
+        float side=smoothstep(.29,.82,abs(dot(n.xz,a)));
+        float dip=-p.y+.09*p.z-.12*p.x+3.8*sin(.017*p.x+.011*p.z);
+        vec2 extent=vec2(235.,526.);
+        #ifdef LANDSCAPE_SANDSTONE
+          extent=vec2(438.,163.);
+        #endif
+        vec2 first=vec2(dot(p.xz,a),dip)/extent;
+        vec2 second=vec2(dot(p.xz,b),dip)/extent+.42;
+        vec2 rayA=vec2(dot(sun.xz,a),-sun.y);
+        vec2 rayB=vec2(dot(sun.xz,b),-sun.y);
+        vec2 dx=dFdx(first),dy=dFdy(first),ex=dFdx(second),ey=dFdy(second);
+        vec4 rock=mix(groundSample(first,0.,dx,dy),groundSample(second,0.,ex,ey),side);
+        vec2 forwardA=rayA*11./extent,forwardB=rayB*11./extent;
+        float front=mix(groundSample(first+forwardA,0.,dx,dy).a,
+                        groundSample(second+forwardB,0.,ex,ey).a,side);
+        float back=mix(groundSample(first-forwardA*2.6,0.,dx,dy).a,
+                       groundSample(second-forwardB*2.6,0.,ex,ey).a,side);
+        float lip=clamp(3.8*(rock.a-front)+1.95*(back-front),-1.,1.);
+        float sunlit=smoothstep(-.39,.50,dot(sun,n))*(.31+.69*exposed);
+        float tone=landscapeLuma(rock.rgb)*2.;
+        float cut=clamp(3.45*(tone-.94)+1.34*lip,-2.42,1.31);
+        vec3 shade=mix(vec3(.45,.64,.92),vec3(1.39,1.16,.86),
+                       smoothstep(-.84,.82,.58*cut+.61*sunlit));
+        float snow=smoothstep(.28,.82,landscapeLuma(ground));
+        ground*=mix(vec3(1.),shade*exp2(cut),outcrop*(1.-.82*snow));
+      }
       return ground;
     }
   `;
@@ -994,7 +1068,7 @@
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
       const floorLight=region==='labrador'?'#define BERTE_HEATH\n':'';
       const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
-      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+window.aerieDistanceScenery.slopeSource+geology+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
+      mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+geology+window.aerieDistanceScenery.slopeSource+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }
     const optional=(label,job)=>job.catch(error=>{console.warn('Using the previous '+label+' in '+region+'.',error);return null;});
