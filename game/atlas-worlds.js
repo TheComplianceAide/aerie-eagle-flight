@@ -1106,6 +1106,31 @@ class Water extends Mesh {
       float bright=max(sunwardStone.r,max(sunwardStone.g,sunwardStone.b));
       sunwardStone/=1.+.85*max(0.,bright-.69);
       c=mix(c,sunwardStone,wallMask);
+      // A second, broader set of Cathedral sheets crosses the narrow
+      // seams. Sample each wall separately so that the grain stays still
+      // where the valley turns. Keep sky return in the shaded joints.
+      // Leave the Glacier Point projection of Half Dome intact.
+      float panelWeight=smoothstep(.037,.38,1.-normal.y)*smoothstep(65.,235.,d)
+                       *(1.-smoothstep(5400.,9600.,d))*(1.-smoothstep(4400.,6800.,wp.x));
+      panelWeight*=1.-.57*veg*smoothstep(.31,.88,normal.y);
+      vec2 panelZ=vec2(wp.x+.26*wp.z,wp.y-.04*wp.x);
+      vec2 panelX=wp.zy/vec2(410.,535.);
+      panelZ/=vec2(495.,710.);
+      vec2 dxX=dFdx(panelX),dyX=dFdy(panelX),dxZ=dFdx(panelZ),dyZ=dFdy(panelZ);
+      if(panelWeight>.001){
+        float slabXPhoto=textureGrad(cathedralGranite,panelX,dxX,dyX).r;
+        float slabZPhoto=textureGrad(cathedralGranite,panelZ,dxZ,dyZ).r;
+        float panel=mix(slabZPhoto,slabXPhoto,smoothstep(.09,.71,abs(normal.x)));
+        float sunOnPanel=smoothstep(.06,.57,incidence*sunlit);
+        float mineralValue=pow(clamp(panel*1.36-.29,.04,1.03),2.54);
+        vec3 reflectedStone=mix(vec3(.79,.87,1.05),vec3(1.43,1.22,.94),sunOnPanel);
+        float jointShade=exp2(.85*vein+.58*(flake-.5));
+        reflectedStone*=(.008+mineralValue)*jointShade;
+        // Keep the buttress photograph's colour and hold back in woods.
+        float localPhoto=max(registeredWall,cliffImage.a*visible);
+        reflectedStone*=mix(vec3(1.),.56+.84*granite,localPhoto*.45);
+        c=mix(c,reflectedStone,panelWeight);
+      }
       // Sedges follow the floodplain, cottonwood/willow strips follow mapped
       // watercourses and dry summer meadow grasses pick up grazing sunlight.
       float floodplain=smoothstep(.89,.999,normal.y)*(1.-smoothstep(1260.,1325.,wp.y));

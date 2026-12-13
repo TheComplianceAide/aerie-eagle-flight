@@ -522,6 +522,36 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       vec3 stone=mix(gl_FragColor.rgb,shade*(.81+.31*roughStone),.38);
       gl_FragColor.rgb=mix(gl_FragColor.rgb,stone*exp2(rockBias),outerRock*.92);
     }
+    // Where the detailed western survey ends, catch the storm light on
+    // larger ribs. The upright projection crosses the slopes of the rim.
+    // The flatter summit beds use the same material in plan view.
+    vec2 dip=wp.xz+warp*5.;
+    vec2 down=vec2(dot(wp.xz,vec2(.33,.944)),wp.y+.069*wp.x);
+    vec2 plane=down/vec2(377.,711.);
+    vec2 topBed=mat2(.62,.785,-.785,.62)*dip/vec2(244.,293.);
+    float bareRim=smoothstep(3.,28.,wp.y-shoreLevel)*(1.-snow)*(1.-.84*needles);
+    float mask=(1.-surveyed)*bareRim*(1.-.81*veg)*smoothstep(59.,165.,d)*(1.-smoothstep(3900.,8250.,d));
+    vec2 dxFace=dFdx(plane),dyFace=dFdy(plane),dxBed=dFdx(topBed),dyBed=dFdy(topBed);
+    if(mask>.001){
+      vec3 edgeTone=textureGrad(rockScan,plane,dxFace,dyFace).rgb;
+      vec3 bedTone=textureGrad(rockScan,topBed,dxBed,dyBed).rgb;
+      vec2 slopeFace=textureGrad(fracture,plane,dxFace,dyFace).rg*2.-1.;
+      vec2 slopeBed=textureGrad(fracture,topBed,dxBed,dyBed).rg*2.-1.;
+      vec3 gradient=mix(vec3(slopeBed.x,0.,slopeBed.y),
+                        vec3(.33*slopeFace.x,slopeFace.y,.944*slopeFace.x),slopeWeight);
+      vec3 joint=normalize(normal+2.47*(gradient-normal*dot(gradient,normal)));
+      float hatch=clamp((lum(mix(bedTone,edgeTone,slopeWeight))-.286)*5.4,-1.3,1.);
+      float slopeLight=dot(joint-normal,calderaSun);
+      float ash=clamp(.46+.22*hatch+.27*(joint.y-normal.y)+.24*slopeLight,.0,1.);
+      float beam=smoothstep(-.06,.55,dot(joint,calderaSun))*(1.-.78*squallShade)*sunlit;
+      vec3 ashSky=mix(vec3(.014,.026,.049),vec3(.152,.192,.243),ash);
+      vec3 rimLight=ashSky+vec3(.60,.222,.067)*beam*(.43+.94*ash);
+      float weather=clamp(hatch+1.84*slopeLight+1.57*(joint.y-normal.y)+.83*pockets,-1.73,1.21);
+      vec3 outcropLight=mix(gl_FragColor.rgb,rimLight,.74)*exp2(weather);
+      float excess=max(0.,outcropLight.r-.28);
+      outcropLight*=1.-excess*excess/(max(.28,outcropLight.r)*(.19+excess));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,outcropLight,mask*(.59+.37*slopeWeight));
+    }
     vec3 craterView=normalize(wp-cameraPosition);
     gl_FragColor.rgb=craterRays(craterCurtain(gl_FragColor.rgb,craterView,d),craterView,d);`);
   if(water){
