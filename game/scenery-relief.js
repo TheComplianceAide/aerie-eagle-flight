@@ -852,6 +852,42 @@ window.aerieSceneryRelief=(()=>{
         `:''}
         radiance=facetLight(radiance,tilting,tiltedReturn.a,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
                             waveFace,depthWindPatch,bank,footprint,p,time,normalSampler);
+        // A close reflected wall moves a smaller distance than a mountain
+        // for the same change in slope. Resolve the undistorted contact at
+        // the quay, stretching the image along the water farther out.
+        {
+          float nearBank=(1.-smoothstep(34.,85.,bank))*(1.-smoothstep(89.,186.,viewDistance));
+          float skim=1.-smoothstep(.51,.97,v.y);
+          float resolved=1.-smoothstep(.27,1.28,footprint);
+          float reach=nearBank*skim*resolved*${id==='acadia'?'.83':id==='crater'||id==='labrador'?'.34':'1.'};
+          if(reach>.001){
+            float open=smoothstep(.23,22.,bank);
+            vec3 flatRay=vec3(-v.x,v.y,-v.z);
+            vec2 ripples=packet.xy*.82+surfacelets.xy*.61+.52*slope;
+            vec3 tilt=normalize(vec3(ripples.x,1.,ripples.y));
+            vec3 shift=reflect(-v,tilt)-flatRay;
+            vec4 offset=textureMatrix*vec4(shift,0.);
+            vec2 angular=(offset.xy-mirrorUV*offset.w)*(.023+.126*open);
+            vec2 safe=min(max(vec2(.0),min(mirrorUV,1.-mirrorUV)-.003),vec2(.028,.059));
+            vec2 deflect=safe*angular/(safe+abs(angular)+.0001);
+            vec2 uv=clamp(mirrorUV+deflect,.002,.998);
+            float gloss=.23+.48*depthWindPatch+.66*smoothstep(.09,.53,footprint);
+            vec4 image=textureLod(mirrorSampler,uv,gloss);
+            float covered=clamp(image.a,.0,1.);
+            float lifted=clamp(.52+packet.z*.75+surfacelets.z*.35,.0,1.);
+            vec3 reflected=image.rgb*vec3(.84,.91,.96)*(.61+.67*lifted);
+            float face=clamp(.24+.76*covered+.23*(lifted-.5),0.,.96);
+            float Fresnel=.022+.978*pow(1.-clamp(dot(tilt,v),.0,1.),5.);
+            vec3 tint=radiance*vec3(.085,.13,.17);
+            float crest=clamp(.51+.91*surfacelets.z-.73*dot(v.xz,slope),.0,1.);
+            ${id==='acadia'?`
+            // Keep the warm streak cast by lit rooms on a night shore.
+            float windowLight=smoothstep(.05,.48,image.r-image.b);
+            reflected+=windowLight*covered*image.rgb*(.46+.75*crest);`:''}
+            vec3 polished=reflected*(.63+.38*crest+.16*Fresnel)+tint*(1.-Fresnel);
+            radiance=mix(radiance,polished,reach*face*(1.-.28*open*depthWindPatch));
+          }
+        }
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain

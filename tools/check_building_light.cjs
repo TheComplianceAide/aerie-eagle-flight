@@ -186,3 +186,39 @@ test('Sakrisøy roofs sharing the wall atlas use only their own covering',()=>{
   });
   lighting.dispose();
 });
+
+test('low sky light reaches shaded walls separately from occupied rooms',()=>{
+  function compile(region,height){
+    const {scene,world,start}=town();
+    world.region=region;
+    world.sunDirection.set(0,height,Math.sqrt(1-height*height));
+    function face(name,roughness,window=false){
+      const m=new T.MeshStandardMaterial({roughness});
+      if(window)m.userData.aerieOpening='clear';
+      const o=new T.Mesh(new T.PlaneGeometry(3,5),m);
+      o.name=name;o.userData.builtScenery=true;scene.add(o);
+      return m;
+    }
+    const boards=face('Weirs historic pier · boards',.92);
+    const pane=face('Weirs historic pier · glass',.21,true);
+    const street=face('Pier · pavement',.91);
+    const light=start();
+    function source(m){
+      const s={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+      m.onBeforeCompile(s);
+      assert.ok(s.uniforms.builtDepth);
+      return s.fragmentShader;
+    }
+    const result={wall:source(boards),glass:source(pane),road:source(street),key:boards.customProgramCacheKey()};
+    light.dispose();
+    return result;
+  }
+  const sunset=compile('winnipesaukee',.08),night=compile('acadia',.26),day=compile('moosehead',.62);
+  assert.equal(new Set([sunset.key,night.key,day.key]).size,3);
+  const direct=sunset.wall.lastIndexOf('outgoingLight*=');
+  assert.ok(direct>=0&&sunset.wall.indexOf('outgoingLight+=albedo*indirect')>direct);
+  assert.match(sunset.wall,/textureLod\(builtHorizon/);
+  assert.match(sunset.glass,/float warmth=/);
+  assert.doesNotMatch(sunset.wall+night.glass+day.glass,/float warmth=/);
+  assert.doesNotMatch(day.wall+sunset.glass+sunset.road,/outgoingLight\+=albedo\*indirect/);
+});

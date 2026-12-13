@@ -523,9 +523,10 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const dormer=world.region==='yellowstone'&&opening==='mapped'&&/inn-sash/.test(skin);
     const evening=world.region==='acadia';
     const spill=evening&&(m.userData.occupiedHotel||!!m.emissiveMap&&m.userData.aerieOpening==='mapped');
+    const lowHorizon=shine&&!stone&&!glazing&&world.sunDirection.y<.36;
     const weathered=shine&&!stone&&!glazing&&!!detail;
     const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
-    const finish=(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -1093,10 +1094,49 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           open*=1.-(1.-smoothstep(.011,.011+margin,lattice))*min(1.,.034/margin);
           open*=2.1;`:''}
           vec3 tint=mix(vec3(1.8,.47,.064),vec3(1.5,.63,.17),fract(seed*17.));
-          return tint*open*lit*occupiedDusk*curtain*(.53+pool*1.36);
+          // Maintain a soft shade behind the transom. Light belongs to
+          // the room and the sash keeps its original, unlit frame.
+          float frost=smoothstep(.56,.97,uv.y);
+          float warmth=fract(seed*73.1);
+          float strip=exp(-7.7*abs(uv.y-.67))*(1.-smoothstep(.04,.35,abs(uv.x-.53)));
+          vec3 bulb=mix(vec3(1.,.18,.009),vec3(1.,.38,.054),warmth);
+          vec3 room=mix(tint,bulb*2.22,.96);
+          float strength=(.64+1.87*pool+.88*strip)*(.77+.46*frost);
+          return room*open*lit*occupiedDusk*curtain*strength;
         }`:'';
       if(lamp)s.uniforms.occupiedDusk={value:1-T.MathUtils.smoothstep(world.sunDirection.y,.14,.42)};
       const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.13,.14,.16)';
+      const skyFill=lowHorizon?`
+        // Vertical surfaces in shade still see the horizon below an eave.
+        // Keep this term outside the direct sun shadow, but preserve local
+        // contrast in recessed window bays and under projecting sills.
+        {
+          vec3 up=normalize(normal*mat3(viewMatrix));
+          float wall=1.-smoothstep(.29,.69,abs(up.y));
+          float reach=1.-smoothstep(91.,212.,distance(cameraPosition,builtPoint));
+          if(wall*reach>.001){
+            vec3 outwards=normalize(vec3(up.x,.001,up.z));
+            vec3 projection=(builtSky*vec4(builtPoint+outwards*1.72,1.)).xyz*.5+.5;
+            float canopy=coverAt(projection,vec2(.5,.0),2.3,1.04);
+            float toward=smoothstep(-.81,.73,dot(outwards,builtLight));
+            ${evening?`
+            vec3 indirect=vec3(.032,.067,.16);`:`
+            float heading=.5+atan(outwards.z,outwards.x)*.15915494;
+            vec3 lowSky=textureLod(builtHorizon,vec2(fract(heading-.056),.546),3.).rgb;
+            vec3 highSky=textureLod(builtHorizon,vec2(fract(heading+.056),.61),3.).rgb;
+            vec3 side=mix(vec3(.77,.53,.36),vec3(1.,.59,.24),toward);
+            float lowSun=1.-smoothstep(.11,.36,builtLight.y);
+            vec3 indirect=mix(side,.5*(lowSky+highSky),.39)*lowSun;`}
+            vec3 weights=vec3(.24,.67,.09);
+            float ambient=max(.0,dot(outgoingLight,weights));
+            float reflectance=max(.031,dot(diffuseColor.rgb,weights));
+            float response=ambient/(ambient+.13*reflectance);
+            float shade=response/(1.+3.6*ambient);
+            vec3 albedo=mix(diffuseColor.rgb,sqrt(max(diffuseColor.rgb,vec3(0.))),.31);
+            outgoingLight+=albedo*indirect*wall*reach*shade*(1.-.76*canopy)*(1.68+.59*toward);
+          }
+        }
+      `:'';
       const fill=lit?(cloud?`
         // Diffuse sky exposure persists on the dark side of the building.
         float vault=.5+.5*normalize(normal*mat3(viewMatrix)).y;
@@ -1106,7 +1146,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
         (shine?'outgoingLight=architecturalLight(builtPoint,normalize(normal*mat3(viewMatrix)),outgoingLight,diffuseColor.rgb,'+(cloud?'directShare+openingLight':'1.')+');\n':''):'';
       if(s.fragmentShader.includes(slot)){
         s.fragmentShader=bayVarying+varying+glsl+surface+horizon+interior+rooms+"\n"+s.fragmentShader.replace(slot,
-          fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+(spill?'outgoingLight+=totalEmissiveRadiance*1.48;\n':'')+(lamp?'outgoingLight+=guestRoom(diffuseColor.rgb);\n':'')+slot);
+          fill+(opening?'outgoingLight=roomBehindGlass(outgoingLight,normalize(normal*mat3(viewMatrix)),diffuseColor.rgb);\n':'')+'outgoingLight*='+light+';\n'+skyFill+(spill?'outgoingLight+=totalEmissiveRadiance*1.48;\n':'')+(lamp?'outgoingLight+=guestRoom(diffuseColor.rgb);\n':'')+slot);
       }else{
         s.fragmentShader=varying+glsl+surface+"\n"+finishMain(s.fragmentShader,'gl_FragColor.rgb*=sqrt('+light+');');
       }
