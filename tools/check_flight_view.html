@@ -4,6 +4,7 @@
 <script src="../game/three.min.js"></script>
 <script src="../game/terrain-bounce.js"></script>
 <script src="../game/terrain-shadows.js"></script>
+<script src="../game/woodland.js"></script>
 <script src="../game/flight-light.js"></script>
 <pre id="report">Running flight lighting checks…</pre>
 <script>
@@ -47,6 +48,30 @@
     if(!enabled){
       check(api+' native fallback with AA '+antialias,b.every((v,i)=>v===baseline[i]));
     }else{
+      // Run the shared tree response on known linear radiances. A bright
+      // twig against dark forest should settle into the crown at distance.
+      const swatches=new T.Scene();
+      const panel=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+        vertexShader:'void main(){gl_Position=vec4(position,1.);}',
+        fragmentShader:window.aerieWoodland.groveGLSL+`
+          void main(){
+            float i=floor(gl_FragCoord.x/64.);
+            float field=i==2.?.14:.025;
+            vec3 leaf=i==3.?vec3(.32,.07,.02):vec3(.3);
+            float metres=i==0.?9.:600.;
+            vec3 result=filteredStandLight(leaf,vec3(field),metres,.6,i==3.?1.:0.);
+            gl_FragColor=vec4(2.*result,1.);
+          }`
+      }));
+      panel.frustumCulled=false;swatches.add(panel);r.render(swatches,eye);
+      const pixels=new Uint8Array(256*4);
+      gl.readPixels(0,0,256,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      const chip=(i,k=1)=>pixels[4*(64*i+32)+k];
+      check('Close branches keep their measured light',Math.abs(chip(0)-153)<=1);
+      check('Distant leaf against shade loses its hot tip',chip(1)>12&&chip(1)<chip(0)*.68);
+      check('A sunlit grove retains more light than a shaded grove',chip(2)>chip(1)+30);
+      check('The autumn canopy keeps its red pigment',chip(3,0)>chip(3)*2);
+      panel.geometry.dispose();panel.material.dispose();
       const at=(x,y)=>b[(y*512+x)*4];
       const screen=p=>Math.floor((p.project(eye).y*.5+.5)*320);
       const foot=screen(new T.Vector3(0,0,1)),face=screen(new T.Vector3(0,1,1));

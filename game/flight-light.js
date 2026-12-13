@@ -1317,7 +1317,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       }
       // Reciprocal depth is affine across a plane. Opposite samples
       // separate slope from curvature, even on a pitched or banked view.
-      vec4 reliefRing(ivec2 p,ivec2 sz,float eye,float radius){
+      vec4 reliefRing(ivec2 p,ivec2 sz,float eye,float radius,out float scatter){
+        vec2 mismatch=vec2(0.);
+        scatter=0.;
         vec4 fit=vec4(0.);
         vec2 axis=vec2(1.,0.);
         for(int i=0;i<4;++i){
@@ -1332,16 +1334,30 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           w*=smoothstep(0.,span,float(min(margin.x,margin.y)));
           vec2 slope=(1.-eye/depths)/(lens.z*span);
           vec2 arc=slope*inversesqrt(1.+slope*slope);
-          fit+=w*vec4(vec2(offsetPx)/span*clamp(slope.x-slope.y,-14.,14.),.5*(arc.x+arc.y),1.);
+          // A sloping plane has equal and opposite changes in
+          // reciprocal depth. Across a gap between crowns just one
+          // sample can be many metres behind the visible surface.
+          float bend=.5*(arc.x+arc.y);
+          scatter+=w*abs(bend);
+          float grade=slope.x-slope.y;
+          grade*=inversesqrt(1.+grade*grade*.027);
+          // Each of the two perpendicular pairs estimates the
+          // gradient independently. Subtract the diagonal estimate
+          // from the axial one to find slopes that do not agree.
+          vec2 derivative=vec2(offsetPx)/span*grade;
+          mismatch+=(i%2==0?w:-w)*derivative;
+          fit+=w*vec4(derivative,bend,1.);
         }
+        scatter=(scatter+.60*length(mismatch))/max(1.,fit.w);
         return vec4(fit.xyz/max(1.,fit.w),smoothstep(1.,3.75,fit.w));
       }
       float landLight(ivec2 p,ivec2 sz,float eye,float level){
         if(eye<=16.||eye>=9800.)return 0.;
         // As the depth step approaches the sample spacing, favour
         // the wider baseline. Keep radii fixed through camera motion.
-        vec4 innerFit=reliefRing(p,sz,eye,5.);
-        vec4 outerFit=reliefRing(p,sz,eye,14.);
+        float innerSpread,outerSpread;
+        vec4 innerFit=reliefRing(p,sz,eye,5.,innerSpread);
+        vec4 outerFit=reliefRing(p,sz,eye,14.,outerSpread);
         vec3 ray=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
         vec3 a=normalize(vec3(innerFit.xy,1.+dot(innerFit.xy,ray.xy)));
         vec3 b=normalize(vec3(outerFit.xy,1.+dot(outerFit.xy,ray.xy)));
@@ -1351,11 +1367,18 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float precisionRatio=eye/(lens.x*16777216.*lens.z*lens.w);
         float agreement=smoothstep(.23,.99,dot(a,b));
         float reliability=1.-.68*smoothstep(.12,1.06,precisionRatio);
-        float stable=agreement*innerFit.w*outerFit.w;
+        // Give the larger plane priority when the small samples
+        // straddle several layers of foliage. Keep the measured
+        // colour and much less of the uncertain directional light.
+        // A coherent crest bends in the same direction at both
+        // scales. Preserve its relief even if the bend is large.
+        float bow=abs(.57*innerFit.z+.43*outerFit.z);
+        float broken=smoothstep(.04,.54,innerSpread*.57+outerSpread*.43-.68*bow);
+        float stable=agreement*innerFit.w*outerFit.w*(1.-.93*broken);
         float curve=mix(outerFit.z*outerFit.w,innerFit.z*innerFit.w,.45*reliability);
         float rangeMix=smoothstep(16.,49.,eye)*(1.-smoothstep(4000.,9800.,eye));
         float rough=smoothstep(.14,.67,abs(curve));
-        float shape=1.28*curve*(1.-.63*rough)*(.54+.46*agreement);
+        float shape=1.28*curve*(1.-.63*rough)*(.54+.46*agreement)*(1.-.72*broken);
         float light=1.04*faces*stable*(1.-.76*rough)+shape;
         // Close faces already receive direct light and contact shadow.
         // Let the larger plane catch diffuse sky between those shadows.
@@ -1410,6 +1433,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float detail=(1.-smoothstep(360.,1400.,eye));
         vec3 result=max(vec3(0.),color-vec3(.058*residual*detail));
         float terrainEV=landLight(p,sz,eye,level);
+        // Recover local colour contrast at the scale of groups of
+        // leaves without sharpening isolated points.
+        float distanceMix=smoothstep(48.,180.,eye)*(1.-smoothstep(2600.,6700.,eye));
+        stops+=distanceMix*(.20*base+.025*shade);
         // Lift the skylight fraction in shade and retain a hint of
         // warm direct light on faces turned towards a low sun.
         vec3 tint=mix(vec3(1.04,1.,.83),vec3(1.07,1.,.92),step(0.,terrainEV));
@@ -1456,7 +1483,15 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float isolated=max(weight.x,weight.y);
           vec3 across=(weight.x*(a+b)+weight.y*(c+d))*.5/max(.001,weight.x+weight.y);
           float amount=smoothstep(55.,164.,eye)*(1.-smoothstep(5100.,7800.,eye));
-          pixel.rgb=mix(pixel.rgb,across,(.24+.29*min(weight.x,weight.y))*amount*isolated);
+          // At a crossing of small edges, a single sample can
+          // alternate between the sunlit leaf and the shaded floor.
+          // Use both axes only when both vary across the pixel.
+          float crossing=min(weight.x,weight.y);
+          float acrossEdges=min(abs(x.x-x.y),abs(y.x-y.y));
+          float fine=smoothstep(.028,.17,acrossEdges);
+          vec3 footprint=(a+b+c+d)*.25;
+          pixel.rgb=mix(pixel.rgb,footprint,.22*fine*amount*(1.-crossing));
+          pixel.rgb=mix(pixel.rgb,across,(.31+.32*crossing)*amount*isolated);
         }
         gl_FragColor=pixel;
         ${air?`

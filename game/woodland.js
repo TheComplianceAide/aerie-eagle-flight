@@ -106,6 +106,36 @@ window.aerieWoodland=(()=>{
       float merge=.45+.34*rangeWeight+.08*sunTip;
       return mix(leaf,mix(filtered,branch,merge),smoothstep(49.,268.,metres));
     }
+    // As branch fans become smaller than a pixel, more of the visible
+    // light comes from the surrounding stand. The root survey supplies
+    // the same irradiance to the scan and its distant replacement.
+    vec3 filteredStandLight(vec3 leaf,vec3 field,float metres,float age,float autumn){
+      const vec3 weights=vec3(.24,.61,.15);
+      float light=max(0.,dot(leaf,weights));
+      float reference=max(0.,dot(field,weights));
+      float distanceMix=smoothstep(45.,485.,metres);
+      float envelope=.014+1.43*reference;
+      float sun=smoothstep(.46,1.85,light/envelope);
+      // Blue skylight reaches the lower branches. The yellow-green
+      // outer growth sees the sun and transmits light from above.
+      vec3 sky=mix(vec3(.73,.91,.89),vec3(.92,1.01,.78),age);
+      vec3 glow=mix(vec3(.94,1.02,.71),vec3(1.14,1.06,.69),age);
+      vec3 hue=mix(sky,glow,sun);
+      vec3 observed=clamp((field+.008)/(.008+reference),vec3(.41),vec3(1.68));
+      vec3 pigment=mix(leaf,light*observed*hue,(.60+.18*distanceMix)*(1.-.93*autumn));
+      // Roll off small bright tips against their own stand, keeping a
+      // broad patch of sunlit forest brighter than a sheltered patch.
+      float limit=envelope*(1.44-.61*distanceMix);
+      float excess=max(0.,light-limit);
+      float reflected=light-excess*excess/(excess+.64*limit);
+      vec3 foliage=pigment*(reflected/max(.0001,dot(pigment,weights)));
+      foliage+=field*sky*(.08+.11*distanceMix)*(1.-sun);
+      // Stand age varies over adjacent hillsides, independently of
+      // camera movement. Open young stands return more diffuse light.
+      float clearing=smoothstep(.16,.85,age);
+      foliage*=mix(.65,1.23,clearing);
+      return mix(leaf,foliage,smoothstep(14.,74.,metres)*.91);
+    }
   `;
   function geometry(T){
     const positions=[],uvs=[],sections=[],faces=[];
@@ -932,6 +962,7 @@ window.aerieWoodland=(()=>{
             face+=landscapeSky*vec3(.039,.059,.052)*shadedRim*bud;
             color=mix(color,face,standView);
           }
+          color=filteredStandLight(color,groveField,range,groveAge,${world.region==='dixville'?'1.':'0.'});
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

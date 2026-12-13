@@ -992,6 +992,7 @@
       contour/=1.+2.9*max(.0,peak-.092);
       foliage=mix(foliage,contour,(.41+.55*body)*(1.-smoothstep(390.,910.,crownFrame.z)));
       `:''}
+      ${matchStand?`foliage=filteredStandLight(foliage,groveField,crownFrame.z,crownPhase.z,${autumn?'1.':'0.'});`:''}
       gl_FragColor.rgb=${linear?'foliage':'pow(max(foliage,vec3(0.)),vec3(1./2.2))'};}
     `;
     mat.fragmentShader=window.aerieWoodland.standGLSL+vary+'uniform vec3 landscapeSun;uniform vec2 landscapeScale;uniform sampler2D landscapeSheet;\n'+mat.fragmentShader.slice(0,end)+fragment+mat.fragmentShader.slice(end);
