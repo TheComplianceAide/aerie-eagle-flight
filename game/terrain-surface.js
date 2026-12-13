@@ -377,7 +377,9 @@
         // Long runs of grass bent across a slope. Vary the proportion of
         // green growth and standing straw over multiple metres.
         vec2 sweep=mat2(.89,.456,-.456,.89)*field+vec2(1.6*pasture.a,.47*meadow.a);
-        vec4 swath=texture2D(openMap,sweep/vec2(16.,4.3));
+        // Filter along the bed, before the photograph offsets the stalks.
+        vec2 lay=mat2(.89,.456,-.456,.89)*field/vec2(16.,4.3);
+        vec4 swath=textureGrad(openMap,sweep/vec2(16.,4.3),dFdx(lay),dFdy(lay));
         float dry=smoothstep(.33,.68,.59*swath.a+.32*pasture.a+.24*hummock-.08);
         float stalk=clamp((.29+lum(swath.rgb))/(.29+${means[grass]}),.49,1.57);
         sward*=mix(vec3(.49,.68,.56),vec3(1.44,1.23,.91),dry)*stalk;
@@ -1051,6 +1053,74 @@
           float weathering=clamp(.34*(faceGrain-1.)+.79*(bedPhoto.a-.47),-.29,.39);
           surface*=exp2((stops*edgeLight+weathering)*intact*vec3(1.04,1.,.88));
         }
+        {
+          // Fine straw lies flat at the margins of wetter, taller
+          // patches. Keep the same bed of stalks under the moving tips.
+          float verge=lightInfo.y*catchLight*(1.-mask.z)*(1.-smoothstep(.16,.87,mask.y));
+          verge*=1.-smoothstep(.28,.77,embedded);
+          float growthBand=smoothstep(.19,.78,lightInfo.z+.31*(pasture.a-.48));
+          float upright=smoothstep(.22,.78,.62*growthBand+.58*blade.a+.39*(swath.a-.46));
+          float shafts=clamp(.18+.52*leafDetail+.43*stalk,.49,1.52);
+          vec3 hayColour=mix(vec3(.631,.474,.224),vec3(.184,.295,.091),growthBand);
+          vec3 shadeStem=hayColour*vec3(.49,.61,.69)*(.57+.49*upright);
+          vec3 tops=mix(hayColour,vec3(.81,.703,.45),.26+.37*(1.-growthBand));
+          vec3 seedColour=mix(shadeStem,tops,smoothstep(.16,.73,blade.a+.31*(swath.a-.46)));
+          vec3 grassSky=vec3(.53,.70,.82)*(.52+.48*localLight)*sky;
+          vec3 grassSun=vec3(1.18,1.06,.91)*grassLight*sunlit;
+          vec3 clumps=seedColour*shafts*(grassSky+grassSun);
+          // Roll off direct sun on pale, dry straw.
+          clumps/=1.+.72*max(.0,lum(clumps)-.54);
+          clumps*=mix(vec3(1.),vec3(.22,.34,.45),moon);
+          surface=mix(surface,clumps,.81*verge);
+          alpha+=alpha*(1.-alpha)*verge*.69;
+        }
+        ${region==='swiss'||region==='alaska'?`
+        {
+          // In the alpine fans, coarse bars are separated by channels of
+          // finer wet gravel. Align the stones along the deposit in metres.
+          float fanBed=catchLight*mask.y*(1.-mask.z)*smoothstep(.54,.90,smoothN.y);
+          vec2 gravelUV=barUV/vec2(.61,.41)+.69*vec2(pasture.a,gravel.a)+.51*sin(barUV.yx*.79);
+          float spanPx=length(fwidth(barUV));
+          float closeBar=1.-smoothstep(.11,.44,spanPx);
+          if(fanBed*closeBar>.003){
+            vec2 centre=floor(gravelUV);
+            vec2 tip=vec2(.0);
+            float range=5.,dryHue=.0,sideTone=.0;
+            // Test four nearby, irregularly spaced centres. Stops are
+            // inside their own cells so the rounded edges can fade to sand.
+            for(int j=0;j<4;j++){
+              vec2 axis=vec2(float(j%2),float(j/2));
+              vec2 key=centre+axis;
+              vec3 h=fract(vec3(key.xyx)*vec3(.1031,.1030,.0973));
+              h+=dot(h,h.yzx+33.33);
+              h=fract((h.xxy+h.yzz)*h.zyx);
+              vec2 delta=gravelUV-key+.58*(h.xy-.5);
+              vec2 uv=vec2(delta.x+.62*(h.x-.5)*delta.y,delta.y-.49*(h.z-.5)*delta.x);
+              uv/=vec2(.19+.37*h.z,.19+.30*h.x);
+              float r=dot(uv,uv);
+              if(r<range){range=r;tip=uv;dryHue=h.y;sideTone=h.x;}
+            }
+            float buried=clamp(.87+1.82*(gravel.a-.48)+2.31*(pasture.a-.47)+.49*(chips.a-.47),.0,1.);
+            float shell=clamp(1.-range+.23*(chips.a-.45),0.,1.);
+            float top=sqrt(shell);
+            vec2 beamStone=mat2(.92,.392,-.392,.92)*beam;
+            float rimSun=clamp(dot(beamStone,tip)*.74+sun.y*top,0.,1.);
+            float pale=smoothstep(.13,.95,dryHue+.31*(bedPhoto.a-.5));
+            vec3 quartz=mix(vec3(.201,.188,.169),vec3(.53,.51,.44),pale);
+            quartz*=mix(vec3(.67,.84,1.),vec3(1.08,.89,.67),smoothstep(.29,.85,primary.a));
+            vec3 skyBounce=vec3(.50,.66,.83)*(.5+.5*top)*(.48+.52*localLight);
+            vec3 grazingSun=vec3(1.08,.91,.68)*rimSun*localLight*lightInfo.x;
+            vec3 cobbles=quartz*(skyBounce+grazingSun)*(.52+.46*grains);
+            float skirts=smoothstep(.0,.24+.69*spanPx,shell);
+            float worn=smoothstep(.16,.78,sideTone+.4*(gravel.a-.41));
+            cobbles=mix(surface*(.54+.51*top),cobbles,.45+.55*worn);
+            float contact=1.-smoothstep(.52,1.83,range);
+            vec3 dirtBed=surface*(.78-.40*contact)*mix(vec3(.61,.74,.89),vec3(1.38,1.20,.96),smoothstep(.21,.57,gravel.a));
+            vec3 minerals=mix(dirtBed,cobbles,skirts);
+            minerals*=mix(vec3(1.),vec3(.53,.72,.83),.78*wetEdge);
+            surface=mix(surface,minerals,fanBed*closeBar*buried);
+          }
+        }`:''}
         // Compress highlights before weather and sky reflections tint the slope.
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
@@ -1064,7 +1134,13 @@
     const grid=new Map();
     let forms;
     function site(x,z) {
-      const y=ground(x,z),land=landAt(x,z),shore=Number.isFinite(level)?y-level:1e5;
+      const y=ground(x,z),land=landAt(x,z);
+      // Downstream fields lie below the reservoir. For mapped grass,
+      // ask the local lake, river and structure mask before allowing
+      // a dry bed below that plane. Keep channel and wetland checks.
+      const downstream=(region==='surry'||region==='dixville')&&land===3&&y<level+.40&&
+        world.blockVegetationAt?.(x,z,y)===false;
+      const shore=Number.isFinite(level)&&!downstream?y-level:1e5;
       const dx=(ground(x+4,z)-ground(x-4,z))*.125,dz=(ground(x,z+4)-ground(x,z-4))*.125,slope=Math.hypot(dx,dz);
       let armor=false;
       if(region==='surry'){
@@ -1170,11 +1246,12 @@
     const plants=world.approachCanopy?.leafSheet;
     const dry=region==='canyon'||region==='yellowstone'||region==='yosemite';
     const onPhone=matchMedia('(pointer: coarse)').matches;
-    const tuftClock={value:0};
+    const tuftClock={value:0},tuftViewport=new T.Vector4(0,0,1,1);
     const tuft=plants?new T.ShaderMaterial({side:T.DoubleSide,
-      uniforms:{...uniforms,tuftClock,plants:{value:plants}},
+      uniforms:{...uniforms,tuftClock,tuftViewport:{value:tuftViewport},plants:{value:plants}},
       vertexShader:`
         uniform float tuftClock;
+        uniform vec4 tuftViewport;
         uniform vec2 fieldCenter;
         uniform vec3 sun;
         uniform sampler2D shadowField;
@@ -1182,6 +1259,7 @@
         attribute vec3 rootLight;
         attribute vec4 grade;
         varying vec2 leafUV;
+        varying float bladeScale;
         varying vec4 tint;
         void main(){
           float d=distance(foot.xyz,cameraPosition);
@@ -1197,11 +1275,26 @@
           // Grass and ferns have separate blade profiles.
           bool young=rootLight.z<0.;
           float meadow=max(rootLight.z,0.);
+          // A small bent fan can cover only part of a pixel quad.
+          // Use the projected height at its root for a stable footprint
+          // through the cutout, shared by every vertex in the instance.
+          float depthAtRoot=max(.01,-(viewMatrix*vec4(foot.xyz,1.)).z);
+          bladeScale=max(1.,size*.5*tuftViewport.w*projectionMatrix[1][1]/depthAtRoot);
+          bool seed=uv.x>1.5&&meadow>.5;
+          float rise=position.y;
+          if(seed){
+            // Reuse the last fan, giving its seed head a broad middle
+            // and a pointed tip without adding geometry to the patch.
+            float side=uv.x-2.5;
+            float width=mix(.067,.126,smoothstep(.1,.5,h))*(1.-.90*smoothstep(.6,1.,h));
+            q=mat2(spin.x,spin.y,-spin.y,spin.x)*vec2(.12+.29*h,side*width);
+            rise=(h-.033)*(.89+.17*sin(grade.z));
+          }
           q*=size*(.85+.57*abs(grade.w));
           if(meadow>.5){
             // Vary the spread at the root separately from the lean
             // of the stalk. The shared slope keeps the stems embedded.
-            q*=mix(.71,1.06,smoothstep(.07,.74,h));
+            q*=mix(.67,1.21,smoothstep(.07,.74,h));
           }
           // The crown is anchored. Wind lifts and rolls the free tips
           // across the slope in coherent gusts instead of moving the roots.
@@ -1211,7 +1304,7 @@
           float lean=.34+.18*breeze+.17*gust+.04*flutter;
           if(young)h=clamp(position.y,0.,1.);
           q+=size*h*h*vec2(.86,.43)*lean*(1.-.6*shrub);
-          vec3 p=foot.xyz+vec3(q.x,position.y*size*(1.+.23*meadow)+dot(grade.xy,q)*(young?1.-smoothstep(.0,.34,h):1.)-.027,q.y);
+          vec3 p=foot.xyz+vec3(q.x,rise*size*(1.+.55*meadow)+dot(grade.xy,q)*(young?1.-smoothstep(.0,.34,h):1.)-.027,q.y);
           float sky=texture2D(shadowField,(foot.xz-fieldCenter)/512.+.5).r;
           vec3 normal=normalize(vec3(-grade.x,1.,-grade.y));
           vec3 face=normalize(vec3(q.x,foot.w*.38,q.y));
@@ -1225,6 +1318,9 @@
           float light=(.41+.59*sky)*(.56+sunlit*(.42*upright+.28*raking+.38*transmitted*h));
           light*=mix(.80,1.04,rootLight.y);
           light=mix(light,.53+.46*light,shrub);
+          // Translucent seed heads catch the low sun over darker roots.
+          float seedHead=smoothstep(.33,.96,h);
+          light*=1.+meadow*(seedHead*(.16+sunlit*(.17+.42*glow*glow))-.21);
           // The pigment channel separates forest (<0), low heath (0–1)
           // and grass (2–3) without another fragment interpolator.
           tint=vec4(light,grade.w+2.*meadow,h,grow);
@@ -1235,35 +1331,49 @@
             tint.y=-2.-cell;
             tint.x*=.39+.93*h+.61*sunlit*raking;
           }
-          leafUV=uv;
+          leafUV=vec2(uv.x>1.5&&!seed?uv.x-2.:uv.x,uv.y);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`
         varying vec2 leafUV;
+        varying float bladeScale;
         varying vec4 tint;
         uniform sampler2D plants;
         uniform vec3 grassTone;
         uniform float moon;
         void main(){
+          // The narrow seed stalks already have a silhouette.
+          if(tint.y>1.&&leafUV.x>1.5){
+            float head=smoothstep(.44,.78,leafUV.y);
+            vec3 chaff=mix(vec3(.31,.32,.107),vec3(.89,.72,.406),head);
+            gl_FragColor=vec4(chaff*tint.x*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
+            return;
+          }
           float id=tint.y<0.?(tint.y<-.67?11.:tint.y<-.36?8.:5.):${dry?'7.':'(tint.y>.71?7.:10.)'};
           // Both cells hold photographed clumps. Green sedges have
           // long folded blades, dry tufts spread around a stiffer core.
           if(tint.y>1.)id=tint.y<2.38?10.:7.;
           if(tint.y<-1.)id=-2.-tint.y;
           vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-max(.0,leafUV.y))))*.25;
-          vec4 spray=texture2D(plants,st);
+          vec4 spray;
+          if(tint.y>1.){
+            float cellPixels=.25*float(textureSize(plants,0).x);
+            float lod=clamp(log2(cellPixels/bladeScale),0.,log2(cellPixels)-2.);
+            spray=textureLod(plants,st,lod);
+          }else spray=texture2D(plants,st);
           if(tint.y>1.){
             // Keep the filtered outline and the fine light and dark lines
             // of the blade scan. Let wind act on the anchored fan above.
             if(spray.a*tint.w<.19)discard;
             vec3 blade=spray.rgb/max(spray.a,.03);
             float glint=dot(blade,vec3(.25,.61,.14));
-            float harvest=smoothstep(.20,.75,tint.y-2.);
-            vec3 grass=mix(vec3(.30,.38,.13),vec3(.72,.54,.22),harvest);
-            vec3 straw=mix(vec3(.61,.64,.24),vec3(.98,.81,.43),harvest);
+            float harvest=smoothstep(.28,.71,tint.y-2.);
+            vec3 grass=mix(vec3(.20,.295,.105),vec3(.82,.49,.132),harvest);
+            vec3 straw=mix(vec3(.57,.58,.24),vec3(1.,.89,.55),harvest);
             float tip=smoothstep(.13,.96,leafUV.y);
             vec3 stalk=mix(grass,straw,tip*.74);
-            stalk*=tint.x*(.62+.74*tip)*clamp(.29+1.27*glint,.48,1.32);
+            stalk*=tint.x*(.64+.73*tip)*clamp(.35+1.27*glint,.45,1.27);
+            stalk/=1.+max(.0,max(stalk.r,stalk.g)-.57);
             gl_FragColor=vec4(stalk*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
             return;
           }
@@ -1419,7 +1529,11 @@
         // Spear grass and sedges form taller tufts on the wet,
         // sheltered side of open meadow. Preserve rooted fern sizes.
         const meadow=land===3||land===9;
-        feet.push(wx,base,wz,meadow?Math.min(1.09,clump*(1.25+.47*band)):clump);
+        // Shorter stalks out on the exposed floodplain, with taller
+        // clusters following the same pockets of moisture as the bed.
+        const shortGrass=meadow&&(region==='surry'||region==='dixville');
+        const stalkScale=shortGrass?.49+.34*band:1;
+        feet.push(wx,base,wz,meadow?stalkScale*Math.min(1.09,clump*(1.25+.47*band)):clump);
         // Carry the terrain triangle's horizon and metre-scale moisture
         // into the plant. Both ends of a tile sample the same terrain.
         const direct=field[3*k]*(1-X-Z)+field[3*a]*X+field[3*b]*Z;
@@ -1438,7 +1552,8 @@
           const r=.045+reach*t*t,w=.22+.40*Math.sin(2.31*t);
           for(const sign of [-1,1]){
             p.push(x*r-z*sign*w,rise*(t-.06),z*r+x*sign*w);
-            uv.push((sign+1)/2,t);
+            // Use the last strip as a seed stalk only on meadow roots.
+            uv.push((sign+1)/2+(i===sprays-1?2:0),t);
           }
         }
         for(const k of [first,first+2])faces.push(k,k+1,k+2,k+2,k+1,k+3);
@@ -1453,7 +1568,8 @@
       const patch=new T.Mesh(g,tuft);patch.name='Low meadow and fern cover';
       // A descending bank and its reflection have different viewpoints.
       // Skip whole patches outside the last staggered fade for either camera.
-      patch.onBeforeRender=(_renderer,_scene,camera)=>{
+      patch.onBeforeRender=(renderer,_scene,camera)=>{
+        renderer?.getCurrentViewport(tuftViewport);
         g.drawRange.count=g.boundingSphere.distanceToPoint(camera.position)>(onPhone?83:91)?0:Infinity;
       };
       regrowth(patch,feet,grade,exposure);

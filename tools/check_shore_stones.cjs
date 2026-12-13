@@ -489,3 +489,42 @@ test('wide scans remain on supported slopes and never bridge a steep drop',async
   eye.set(0,0);assert.deepEqual(check(),first);
   forms.dispose();shade.map.dispose();
 });
+
+test('dry grass below a local reservoir uses the flood boundary and excludes channels and structures',async()=>{
+  for(const region of ['surry','dixville'])for(const phone of [true,false]){
+    const scene=new T.Scene(),leafSheet=new T.Texture(),install=loadTerrain(()=>3,phone);
+    const world={region,height:()=>147,waterLevel:152.33,approachCanopy:{leafSheet},
+      blockVegetationAt:(x,z)=>x>=30,
+      openRoadAt:(x,z)=>Math.abs(z)<4,
+      channelWater:(x,z)=>x<-22?147.1:-Infinity,
+      habitat:{wet:(x,z)=>z<-35},
+      buildings:{clearance:(x,z)=>z>45?151:-Infinity}};
+    const terrain=await install(T,scene,world);
+    terrain.update({x:0,z:0});
+    let roots=0;
+    for(const mesh of terrain.group.children.filter(m=>m.material===terrain.tuftMaterial)){
+      const {foot,rootLight,position}=mesh.geometry.attributes;
+      assert.equal(position.count,phone?24:36);
+      const camera={position:mesh.geometry.boundingSphere.center};
+      for(const height of [360,1080]){
+        mesh.onBeforeRender({getCurrentViewport:v=>v.set(0,0,height*16/9,height)},scene,camera);
+        assert.equal(mesh.material.uniforms.tuftViewport.value.w,height);
+      }
+      const uv=mesh.geometry.attributes.uv;
+      let head=0;
+      for(let i=0;i<uv.count;i++)if(uv.getX(i)>1.5)head++;
+      assert.equal(head,6,'one existing fan supplies the seed stalk');
+      for(let i=0;i<foot.count;i++){
+        const x=foot.getX(i),z=foot.getZ(i);
+        assert.ok(x<30&&x>=-22&&z>=-35&&z<=45&&Math.abs(z)>=4);
+        assert.equal(rootLight.getZ(i),1);
+        assert.ok(Math.abs(foot.getY(i)-terrain.clearance(x,z))<.001);
+        roots++;
+      }
+    }
+    assert.ok(roots>50,region+' lost its downstream meadow');
+    for(const [x,z] of [[55,24],[-62,24],[6,-54],[6,68]])assert.equal(terrain.clearance(x,z),-Infinity);
+    terrain.dispose();leafSheet.dispose();
+    assert.equal(scene.children.length,0);
+  }
+});
