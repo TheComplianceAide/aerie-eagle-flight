@@ -1094,7 +1094,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           mid=max(mid,smoothstep(.006,.058,level)*darkWood*rangeLight*cool);
           // Preserve fine gradients in the darker parts of the canopy.
           result+=vec3(.004,.019,.022)*coolSky*darkWood*rangeLight*cool;
-          result*=mix(vec3(1.),northLight,rangeLight*cool*.88);
+          // Moonlit breaks expose the north-facing crowns. Keep the
+          // green sky return where a ridge screens the lunar disc.
+          float moonWindow=moon*veil*(.48+.52*openMoon);
+          vec3 band=mix(vec3(.61,.68,.78),vec3(1.13,1.42,1.54),moonWindow);
+          result*=mix(vec3(1.),northLight*band,rangeLight*cool*.88);
           `:`
           // Retain the high-frequency penumbra of the terrain shadow map.
           // When both slopes are shaded, only a diffuse return reaches
@@ -1118,6 +1122,26 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           // and two independent highlight limits can invert the value
           // of pale soil relative to the forest on the same slope.
           vec3 combined=mix(gain,scale,.64*rangeLight);
+          // Low light crosses the field in broad patches. The light
+          // through a break can reach the upper face of a spur while
+          // the valley behind it only sees the sky and opposite slope.
+          float litFraction=clamp(shaft*(.30+1.05*sunSlope),0.,1.);
+          float aperture=smoothstep(.17,.83,.54*clearSky+.46*openingLight);
+          float keyLight=smoothstep(.0,.73,aperture*litFraction);
+          // Soften the narrow cast shadow across open grass. Scattered
+          // light from the deck still reaches a field under a cloud.
+          keyLight=mix(keyLight,.31+.48*keyLight,.54*plain);
+          float directEV=mix(-.86,1.09,keyLight);
+          vec3 falloff=mix(vec3(1.12,1.,.76),vec3(1.21,1.,.68),late);
+          float sunPower=rangeLight*(1.-.86*oblique)*(1.-smoothstep(.27,1.71,penumbra));
+          ${world.region==='canyon'?`
+          // The Colorado surface follows its own bank stage in canyon.js.
+          // Do not darken the reflected rim as if it were ground in shade.
+          float stage=2.60+.0006*(point.x+920.);
+          sunPower*=smoothstep(1.+precisionWidth,9.+2.*precisionWidth,rise-stage);
+          `:''}
+          float fillEV=.26*opposite+.095*brim;
+          combined*=exp2((falloff*directEV+fillEV)*sunPower);
           result=color*combined;
           ${(world.region==='moosehead'||world.region==='crater')&&Number.isFinite(world.waterLevel)?`
           // Dark rhyolite above Moosehead and the inner wall of the
@@ -1147,7 +1171,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // Dark tree gaps stay legible even under a full break in cloud.
         vec3 extraLight=max(vec3(0.),result-color);
         float excess=dot(extraLight,vec3(.24,.64,.12));
-        result/=1.+1.23*excess;`}
+        // Retain indirect illumination through the aperture. Its linear
+        // contribution keeps light foliage distinct even in full sun.
+        float skylight=.32*smoothstep(.0,1.05,excess/max(.01,level));
+        result=mix(result/(1.+excess),color,skylight);`}
         ${skyGradient?`
         // At long range the mapped slope is more reliable than the
         // normal of a single pixel on a branch. Use the same sky basis
@@ -1325,14 +1352,23 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         for(int i=0;i<4;++i){
           ivec2 offsetPx=ivec2(round(axis*radius*lens.w));
           axis=vec2(axis.x-axis.y,axis.x+axis.y)*.70710678;
-          ivec2 margin=min(p,sz-1-p)-abs(offsetPx);
-          if(any(lessThan(margin,ivec2(0))))continue;
-          vec2 depths=vec2(rangeAt(p+offsetPx),rangeAt(p-offsetPx));
-          vec2 error=abs(depths-eye);
-          float w=1.-smoothstep(.07,.24,max(error.x,error.y)/eye);
+          // Use the available half of a pair at the edge of the view.
+          // The reciprocal-depth slope of a plane is the same in both
+          // directions. Transfer that slope, never an off-screen colour.
+          ivec2 front=p+offsetPx,back=p-offsetPx;
+          ivec2 a=min(front,sz-1-front),b=min(back,sz-1-back);
+          vec2 clearance=vec2(min(a.x,a.y),min(b.x,b.y));
           float span=length(vec2(offsetPx));
-          w*=smoothstep(0.,span,float(min(margin.x,margin.y)));
+          vec2 seen=smoothstep(vec2(-.5),vec2(max(1.,span*.84)),clearance);
+          // A tangent sample can remain on the same row right up to the
+          // edge. Only the offsets that leave the frame need a fade.
+          if(offsetPx.y==0)seen=smoothstep(vec2(-.5),vec2(span),vec2(a.x,b.x));
+          if(offsetPx.x==0)seen=smoothstep(vec2(-.5),vec2(span),vec2(a.y,b.y));
+          vec2 depths=vec2(rangeAt(clamp(front,ivec2(0),sz-1)),rangeAt(clamp(back,ivec2(0),sz-1)));
+          vec2 error=abs(depths-eye)/eye;
+          float w=(1.-smoothstep(.07,.24,max(error.x*seen.x,error.y*seen.y)))*max(seen.x,seen.y);
           vec2 slope=(1.-eye/depths)/(lens.z*span);
+          slope=mix(-slope.yx,slope,seen);
           vec2 arc=slope*inversesqrt(1.+slope*slope);
           // A sloping plane has equal and opposite changes in
           // reciprocal depth. Across a gap between crowns just one
@@ -1372,6 +1408,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // colour and much less of the uncertain directional light.
         // A coherent crest bends in the same direction at both
         // scales. Preserve its relief even if the bend is large.
+        // Quantized depth can alternate around a flat plane. As the
+        // depth steps grow, suppress curvature within one sample of it.
+        float floorAngle=min(.038,.18*precisionRatio);
+        innerFit.z*=smoothstep(0.,floorAngle,abs(innerFit.z));
+        outerFit.z*=smoothstep(0.,.38*floorAngle,abs(outerFit.z));
         float bow=abs(.57*innerFit.z+.43*outerFit.z);
         float broken=smoothstep(.04,.54,innerSpread*.57+outerSpread*.43-.68*bow);
         float stable=agreement*innerFit.w*outerFit.w*(1.-.93*broken);
@@ -1380,6 +1421,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float rough=smoothstep(.14,.67,abs(curve));
         float shape=1.28*curve*(1.-.63*rough)*(.54+.46*agreement)*(1.-.72*broken);
         float light=1.04*faces*stable*(1.-.76*rough)+shape;
+        // When two directions agree on a recess but do not form a
+        // single plane, use diffuse occlusion rather than a facet normal.
+        float vault=min(innerFit.z,outerFit.z);
+        float cavity=max(0.,-max(innerFit.z,outerFit.z));
+        float block=smoothstep(.015,.46,cavity)*smoothstep(.01,.62,-vault);
+        float contact=block*min(innerFit.w,outerFit.w);
+        light-=contact*.41;
         // Close faces already receive direct light and contact shadow.
         // Let the larger plane catch diffuse sky between those shadows.
         float wall=1.-max(0.,dot(b,zenith));
@@ -1388,7 +1436,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // and cloud cover on bright walls.
         float shade=1.-smoothstep(.16,.32,level);
         float nearLight=shade*(.62*max(faces,0.)*stable+fill)+1.15*shape;
-        return rangeMix*reliability*clamp(mix(nearLight,light,smoothstep(56.,168.,eye)),-.91,.64);
+        return rangeMix*reliability*clamp(mix(nearLight,light,smoothstep(56.,168.,eye)),-1.17,.64);
       }
       // Combine the wide light field with a much narrower meter at the
       // surface. Do not amplify a lone bright leaf or dark gap between
@@ -1417,7 +1465,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float residual=centreLight-closeMean;
         float base=clamp((closeMean-mean)/(.16+mean),-.36,.36);
         float peak=max(color.r,max(color.g,color.b));
-        float shade=1.-smoothstep(.14,.57,mean);
+        // Meter in lit colour space. Metering an unlit mean after the
+        // cloud break has compressed the highlights can invert bright
+        // colours on the same face. Preserve the narrow-band contrast.
+        float meter=max(.0,mean+(level-centreLight));
+        float shade=1.-smoothstep(.14,.57,meter);
         float sunHeight=dot(sunward,zenith);
         float late=1.-smoothstep(.12,.56,sunHeight);
         float dark=smoothstep(.036,.14,level);
@@ -1428,15 +1480,34 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float stops=.18+.36*shade+.34*base;
         `:`
         vec3 ambient=mix(vec3(.993,1.,1.023),vec3(1.03,1.,1.014),late);
-        float stops=.24*shade+.12-.20*smoothstep(.34,.86,mean)+.31*base;
+        float stops=.23*shade+.12-.16*smoothstep(.34,.89,meter)+.31*base;
         `}
         float detail=(1.-smoothstep(360.,1400.,eye));
         vec3 result=max(vec3(0.),color-vec3(.058*residual*detail));
         float terrainEV=landLight(p,sz,eye,level);
+        ${air&&!air.night&&Number.isFinite(world.waterLevel)?`
+        // A shaded surface on a high bank sees the open sky across the
+        // water. Return some of that light to the dark rock and trunks.
+        // Estimate reflectance over a group of leaves rather than boosting
+        // the individual bright tips. Leave the lake reflection intact.
+        float bankRange=smoothstep(28.,70.,eye)*(1.-smoothstep(250.,635.,eye));
+        float bankShade=smoothstep(.007,.109,mean)/ (1.+9.*mean*mean);
+        vec3 lineOfSight=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+        float height=origin.y+(viewToWorld*lineOfSight).y*eye-(${world.waterLevel.toFixed(4)});
+        bankRange*=smoothstep(3.,24.,height);
+        float ambientReturn=bankRange*bankShade;
+        vec3 rockTint=mix(vec3(1.08,1.,.94),vec3(1.26,1.12,.96),late);
+        vec3 indirect=mix(color,vec3(level),.32)*rockTint;
+        result+=indirect*ambientReturn*(.59+.25*smoothstep(-.5,.37,terrainEV));
+        `:''}
         // Recover local colour contrast at the scale of groups of
         // leaves without sharpening isolated points.
         float distanceMix=smoothstep(48.,180.,eye)*(1.-smoothstep(2600.,6700.,eye));
-        stops+=distanceMix*(.20*base+.025*shade);
+        // Move a little of the pixel-by-pixel contrast into the
+        // envelope of the leaf cluster. Preserve the smooth sky gradients.
+        float envelope=smoothstep(.055,.47,meter);
+        float highLimit=1.-smoothstep(.55,.85,meter);
+        stops+=distanceMix*(.26*base+.18*(envelope-.71)*highLimit);
         // Lift the skylight fraction in shade and retain a hint of
         // warm direct light on faces turned towards a low sun.
         vec3 tint=mix(vec3(1.04,1.,.83),vec3(1.07,1.,.92),step(0.,terrainEV));
@@ -1490,8 +1561,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float acrossEdges=min(abs(x.x-x.y),abs(y.x-y.y));
           float fine=smoothstep(.028,.17,acrossEdges);
           vec3 footprint=(a+b+c+d)*.25;
-          pixel.rgb=mix(pixel.rgb,footprint,.22*fine*amount*(1.-crossing));
-          pixel.rgb=mix(pixel.rgb,across,(.31+.32*crossing)*amount*isolated);
+          pixel.rgb=mix(pixel.rgb,footprint,.31*fine*amount*(1.-crossing));
+          pixel.rgb=mix(pixel.rgb,across,(.39+.27*crossing)*amount*isolated);
         }
         gl_FragColor=pixel;
         ${air?`
@@ -1500,13 +1571,20 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
         }`:''}
         gl_FragColor.rgb=surfaceResponse(gl_FragColor.rgb,p,sz,eye,pixel.rgb);
-        if(eye>640.||eye<.45||any(lessThan(p,ivec2(1)))||any(greaterThanEqual(p,sz-1)))return;
+        if(eye>640.||eye<.45)return;
         vec2 screen=gl_FragCoord.xy-.5*vec2(sz);
         vec3 ray=vec3(screen*lens.z+centre,-1.);
-        vec3 left=deltaAt(p,ivec2(-1,0),ray,eye);
-        vec3 right=deltaAt(p,ivec2(1,0),ray,eye);
-        vec3 up=deltaAt(p,ivec2(0,1),ray,eye);
-        vec3 down=deltaAt(p,ivec2(0,-1),ray,eye);
+        // Continue the tangent across the last pixel using the
+        // inward depth difference. A border without contact lighting
+        // is visible as a bright frame over a shaded cliff.
+        vec3 left=deltaAt(p,ivec2(p.x==0?1:-1,0),ray,eye);
+        vec3 right=deltaAt(p,ivec2(p.x==sz.x-1?-1:1,0),ray,eye);
+        vec3 up=deltaAt(p,ivec2(0,p.y==sz.y-1?-1:1),ray,eye);
+        vec3 down=deltaAt(p,ivec2(0,p.y==0?1:-1),ray,eye);
+        if(p.x==0)left=-left;
+        if(p.x==sz.x-1)right=-right;
+        if(p.y==0)down=-down;
+        if(p.y==sz.y-1)up=-up;
         vec3 dx=tangent(right,left),dy=tangent(up,down);
         float width=eye*lens.z;
         float stable=1.-smoothstep(2.5,9.,max(abs(dx.z),abs(dy.z))/width);

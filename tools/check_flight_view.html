@@ -349,6 +349,29 @@
       eye.clearViewOffset();
       check('Crest lighting follows a one pixel pan',
         Math.abs(shiftedCrest[centrePixel-4]-crest[centrePixel])<=2);
+      // The same tilted rock should receive the same light at the edge
+      // of the view and farther inside it. Move the projection, leaving
+      // the material, sun, camera position and plane unchanged.
+      fold.scale.setScalar(7);
+      for(const z of [-850,-124]){
+        fold.position.z=z;
+        const face=folded(0,.32);
+        for(const sign of [-1,1]){
+          eye.setViewOffset(512,320,sign*32,sign*32,512,320);
+          const moved=folded(0,.32);
+          eye.clearViewOffset();
+          let biggest=0;
+          for(let j=0;j<24;j++)for(let i=100;i<220;i+=4){
+            const x=sign>0?j:511-j,y=sign>0?319-j:j;
+            for(const pixel of [512*i+x,512*y+i]){
+              const source=pixel+sign*32*(1-512);
+              biggest=Math.max(biggest,Math.abs(moved[4*pixel]-face[4*source]));
+            }
+          }
+          check((z===-850?'Distant':'Close')+' light remains on the plane at the '+(sign>0?'top and left':'bottom and right')+
+            ' edges ('+biggest+' levels)',biggest<=4);
+        }
+      }
       scene.remove(fold);fold.geometry.dispose();
       block.visible=true;
       // Compare the same distant face with and without a ridge blocking
