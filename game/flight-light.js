@@ -201,6 +201,87 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     reflectedLight.indirectDiffuse*=1.-.33*shelter;
     reflectedLight.directDiffuse*=1.-.47*shelter;
     reflectedLight.indirectDiffuse+=fan*solar*trans*plumage*sunEdge*.26;
+    // Broad skylight on the curved upper web. Model the exposed ends of
+    // overlapping coverts separately from the long vanes beneath them.
+    {
+      float wing=smoothstep(.086,.21,spanM)*vanePigment;
+      float tip=smoothstep(.32,.66,row+.16*outerWeb);
+      float width=fwidth(flightBlade);
+      float arc=.5;
+      float shaft=.0;
+      float lip=.0;
+      float gain=.48;
+      #ifdef AERIE_CONTOUR_ATLAS
+        // Eight columns, root at the top. Compute width before wrapping.
+        float u=vMapUv.x*8.;
+        float w=max(.01,fwidth(u));
+        float x=fract(u)-.5;
+        tip=1.-vMapUv.y;
+        float sharp=1.-smoothstep(.31,.84,w);
+        arc=mix(.46,1.-smoothstep(.02,.44,abs(x+.092)),sharp);
+        shaft=(1.-smoothstep(.01,.045+.5*w,abs(x)))*min(1.,.085/w);
+        lip=smoothstep(.68,.97,tip)*(.56+.44*sharp);
+        // Stagger the light along the shorter feather tips on the back.
+        float back=1.-smoothstep(.05,.16,spanM);
+        wing=max(wing,back*.78*vanePigment*step(vMapUv.x,.5));
+        gain=1.16;
+      #endif
+      #ifdef AERIE_FLIGHT_WEB
+        float sharp=1.-smoothstep(.42,1.27,width);
+        float vaneX=vaneCoord.x;
+        tip=smoothstep(.24,.91,vaneCoord.y);
+        arc=mix(.45,1.-smoothstep(.0,.77,abs(vaneX-.16)),sharp);
+        shaft=(1.-smoothstep(.015,.078+.56*width,abs(vaneX)))*min(1.,.148/max(.01,width));
+        lip=smoothstep(.54,.98,vaneX)*tip*sharp;
+        // Wear differs from one feather to the next, with a darker
+        // leading vane. The seeded value is constant along each quill.
+        gain=(.78+.18*tip)*(1.+.215*vaneCoord.z)*(1.-.39*outerWeb*tip);
+      #endif
+      float shoulderSky=smoothstep(-.68,.87,facing.y);
+      float catchSky=smoothstep(-.52,.81,reflectedRay.y+.21*(arc-.5));
+      float openAir=(.36+.64*shoulderSky)*(1.-.39*cover);
+      vec3 overcast=mix(vec3(.38,.36,.34),min(dome,vec3(.91)),.36*catchSky);
+      vec3 canopy=mix(overcast,vec3(.83,.63,.39),.48*daylight*wrap);
+      ${world.region==='acadia'?'canopy=vec3(.15,.26,.39);':''}
+      // Keep sunlit vanes dark brown. As a bank rolls the wing
+      // away from the sun, lift the shadows with the open sky.
+      vec3 received=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+
+                    reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+      float metered=dot(received,vec3(.25,.65,.1));
+      float opening=wing*gain*openAir*(1.-.76*smoothstep(.034,.21,metered));
+      float rounded=.26+.85*arc+.28*lip;
+      float bed=.22+.78*smoothstep(.18,.83,tip);
+      vec3 fibre=mix(vec3(.084,.052,.028),vec3(.032,.026,.025),outerWeb);
+      vec3 vaneFill=mix(fibre,min(plumage,vec3(.17)),.43);
+      reflectedLight.indirectDiffuse+=vaneFill*canopy*opening*(.95+2.2*bed)*rounded;
+      // Each short feather above a long one shades its root.
+      float joint=wing*openAir*clamp(1.-bed-.26*arc,.0,.61);
+      reflectedLight.indirectDiffuse*=1.-.43*joint;
+      reflectedLight.indirectSpecular*=1.-.58*joint;
+      vec3 satin=canopy*(.008+.039*catchSky+.018*graze);
+      vec3 shaftLight=mix(canopy,solar,.47*sunEdge*wrap)*(.134*shaft+.039*lip);
+      reflectedLight.indirectSpecular+=opening*bed*(satin*rounded+shaftLight);
+    }
+    #ifdef AERIE_IVORY_FAN
+      // Neighbouring white feathers overlap toward the outside of the
+      // spread fan. Fade the contact shadow where the rounded tips part.
+      {
+        float u=fanUV.x*2.-1.;
+        float footprint=max(.012,fwidth(u));
+        float spread=1.-smoothstep(.43,1.23,footprint);
+        float openTip=smoothstep(.77,.98,fanUV.y);
+        float root=smoothstep(.21,.72,fanUV.y);
+        float seam=smoothstep(-.24,.51,u)*(1.-smoothstep(.84,1.,u));
+        float occluded=seam*spread*(1.-.61*openTip)*root;
+        float shaft=1.-smoothstep(.014,.081+.55*footprint,abs(u));
+        float relief=1.-.32*occluded-.12*(1.-openTip)*root;
+        vec3 white=mix(vec3(.86,.91,.99),vec3(1.),relief);
+        reflectedLight.indirectDiffuse*=white*relief;
+        reflectedLight.directDiffuse*=.22+.78*relief;
+        reflectedLight.indirectSpecular*=relief;
+        reflectedLight.indirectSpecular+=ivorySky*shaft*root*min(1.,.21/footprint);
+      }
+    #endif
     `:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(

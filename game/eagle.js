@@ -357,6 +357,7 @@ window.makeEagle = function makeEagle(THREE) {
     const material=new THREE.MeshStandardMaterial({map:atlas,alphaTest:.36,alphaToCoverage:true,
       vertexColors:true,side:THREE.DoubleSide,roughness:.69,bumpMap:atlas,bumpScale:.00021});
     material.userData.flightPlumage=true;
+    material.defines.AERIE_CONTOUR_ATLAS=1;
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{featherTime,featherWind,separatedFlow,featherLoads,napeTwist,featherTurb,featherSlip,featherFluff});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',
@@ -771,6 +772,7 @@ window.makeEagle = function makeEagle(THREE) {
     geometry.morphAttributes.position[0].array.set(closedFan,tailStart*3);
     const ivory=new THREE.MeshStandardMaterial({color:0xdad7ce,roughness:.73,side:THREE.DoubleSide});
     ivory.userData.flightPlumage=true;
+    ivory.defines.AERIE_IVORY_FAN=1;
     ivory.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec2 fanUV;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>','#include <begin_vertex>\nfanUV=uv;');
