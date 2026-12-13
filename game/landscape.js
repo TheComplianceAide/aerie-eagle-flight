@@ -324,6 +324,74 @@
       exposure=min(exposure,vec3(1.))+max(vec3(0.),exposure-1.)*headroom;
       return ground*mix(vec3(1.),clamp(exposure,vec3(.36),vec3(1.82)),strength);
     }
+    // Resolve the oblique survey on a pair of tilted planes. The bedding
+    // crosses the ridge instead of restarting where the normal turns.
+    vec3 jointLight(vec3 ground,vec3 p,vec3 n,vec3 sun,float exposed,float trees,float protect,float d){
+      float altitude=p.y-landscapeLevel;
+      // Keep wet stone close to the water. Blend into dry ledges
+      // above, leaving the water and its animated wash untouched.
+      float coast=1.-smoothstep(1.,19.,altitude);
+      float cliff=smoothstep(.035,.41,1.-n.y);
+      float weight=protect*(1.-.97*trees)*smoothstep(.15,3.,altitude)*
+        smoothstep(18.,72.,d)*(1.-smoothstep(4300.,11000.,d));
+      #if defined(LANDSCAPE_SANDSTONE) || defined(EXPOSED_HEADWALL) || defined(CALDERA_WALL)
+        weight*=.45+.55*cliff;
+      #else
+        weight*=max(coast,.26+.74*cliff);
+      #endif
+      if(groundScanRect.z<=0.||weight<.005)return ground;
+      vec2 a=vec2(.857,.515),b=vec2(-.515,.857);
+      vec2 axis=vec2(dot(p.xz,a),dot(p.xz,b));
+      vec2 side=vec2(dot(n.xz,a),dot(n.xz,b));
+      float east=side.x*side.x/max(.001,dot(side,side));
+      float dip=.09*axis.x-.14*axis.y;
+      vec2 scale=vec2(218.,438.);
+      #ifdef LANDSCAPE_SANDSTONE
+        dip=.017*axis.x-.026*axis.y;
+        scale=vec2(471.,131.);
+      #endif
+      vec2 warp=vec2(11.*sin(.021*axis.y+.016*p.y),6.*sin(.029*axis.x+.017*axis.y));
+      vec2 u=(vec2(axis.x,-p.y+dip)+warp)/scale;
+      vec2 v=(vec2(axis.y,-p.y+dip)-warp.yx)/scale+.43;
+      vec2 floorUV=(axis+warp*.45)/vec2(143.,161.);
+      // The scan combines reflectance, surface normals and the
+      // fraction of open sky. Use a horizontal scan on gentler slopes.
+      vec3 west,nw,eastRock,ne,soil,ns;
+      aerieReadScan(u,0.,west,nw);
+      aerieReadScan(v,0.,eastRock,ne);
+      aerieReadScan(floorUV,1.,soil,ns);
+      vec2 slope=a*nw.x*(1.-east)+b*ne.x*east;
+      vec3 cut=vec3(slope.x,-mix(nw.y,ne.y,east),slope.y);
+      vec2 grit=a*ns.x+b*ns.y;
+      vec3 bump=mix(vec3(grit.x,0.,grit.y),cut,cliff);
+      vec3 face=normalize(n+1.64*(bump-n*dot(n,bump)));
+      float light=dot(face-n,sun)*exposed;
+      float tilt=face.y-n.y;
+      float sky=mix(ns.z,mix(nw.z,ne.z,east),cliff);
+      float value=landscapeLuma(mix(soil,mix(west,eastRock,east),cliff));
+      float rift=clamp((.88-sky)*3.1,0.,1.);
+      float strength=mix(.39,.95,cliff);
+      float relief=strength*clamp(3.36*(value-.98)+light*3.3+tilt*2.1-1.41*rift,-2.33,1.15);
+      float lit=smoothstep(-.4,.92,relief);
+      vec3 stone=ground+landscapeSky*vec3(.042,.054,.064)*(.47+.53*cliff);
+      vec3 tint=mix(vec3(.64,.76,.91),vec3(1.19,1.11,.91),lit);
+      #ifdef LANDSCAPE_SANDSTONE
+        stone=ground+vec3(.057,.021,.009);
+        tint=mix(vec3(.65,.57,.50),vec3(1.06,1.13,1.04),lit);
+      #endif
+      #if defined(EXPOSED_HEADWALL) && !defined(ALPINE_BEDS)
+        // The coastal turf survives on shelves above the tidal band.
+        vec3 turf=mix(vec3(.054,.086,.041),vec3(.18,.194,.092),smoothstep(.82,1.24,value));
+        turf*=landscapeSky*.92+landscapeBeam*exposed*max(0.,dot(face,sun));
+        float turfWeight=(1.-cliff)*(1.-coast);
+        stone=mix(stone,turf,.62*turfWeight);
+        tint=mix(tint,vec3(1.),turfWeight*.81);
+      #endif
+      stone*=tint*exp2(relief);
+      float wet=1.-smoothstep(.4,4.7+2.*rift,altitude);
+      stone*=1.-.21*coast-.33*wet;
+      return mix(ground,stone,weight);
+    }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {
       float d=distance(p,cameraPosition);
       vec2 uv=landscapeUV(p.xz);
@@ -467,7 +535,7 @@
         ground=mix(ground,mix(bedding,thicket,.77),understory*.93);
       }
       #endif
-      #ifdef EXPOSED_HEADWALL
+      #ifdef ALPINE_BEDS
       // The orthophoto stretches over steep bedding. Reconstruct its light
       // at the scale of flutes and ledges rather than amplifying those streaks.
       vec3 ridgeNormal=aerieTerrainNormal(aerieTerrainField(p.xz).rg);
@@ -483,13 +551,8 @@
         vec2 slip=vec2(17.*sin(.012*p.y+.003*p.x-.008*p.z),
                         .085*p.x-.108*p.z+6.*sin(.018*p.x+.013*p.z));
         vec2 se=vec2(p.z,-p.y)+slip,sw=vec2(-p.x,-p.y)+slip;
-        #ifdef ALPINE_BEDS
-          vec2 plane=vec2(378.,136.);
-          vec3 mineral=vec3(.33,.326,.304);
-        #else
-          vec2 plane=vec2(196.,413.);
-          vec3 mineral=vec3(.224,.242,.252);
-        #endif
+        vec2 plane=vec2(378.,136.);
+        vec3 mineral=vec3(.33,.326,.304);
         vec3 toneE,nE,toneW,nW;
         aerieReadScan(se/plane,0.,toneE,nE);
         aerieReadScan(sw/plane,0.,toneW,nW);
@@ -504,22 +567,6 @@
         vec3 diffuse=landscapeSky*(.30+.43*aperture)*vec3(.81,.90,1.09);
         vec3 beam=landscapeBeam*sunlit*(.26+1.87*exposed);
         vec3 wall=mineral*(diffuse+beam)*chute;
-        #ifndef ALPINE_BEDS
-          // Steep coastal granite has two scales of jointing. Trace the
-          // fluted wall in metres and follow the same crease down into shade.
-          vec2 grainUV=vec2(65.,283.);
-          vec4 joint=mix(aerieMineralSample((sw+slip*.51)/grainUV),
-                         aerieMineralSample((se+slip*.51)/grainUV),east);
-          float slot=smoothstep(.18,.71,joint.a*.57+gash.a*.43);
-          float apron=smoothstep(14.,185.,p.y-landscapeLevel);
-          float sheen=clamp(.46+.71*joint.g+.63*joint.r,.30,1.59);
-          float shoulder=clamp(.33+1.24*dot(normalize(face+detail),sun),0.,1.);
-          vec3 weather=mix(vec3(.38,.48,.59),vec3(1.44,1.32,1.17),slot);
-          vec3 edge=landscapeBeam*shoulder*exposed*(.24+.76*apron);
-          wall*=weather*sheen;
-          wall+=edge*mineral*smoothstep(.36,.76,grooves)*slot;
-          wall+=vec3(.005,.012,.016)*(1.-apron)*slot;
-        #endif
         float grass=smoothstep(.0,.11,raw.g-.52*raw.r-.48*raw.b)*(1.-steep*.69);
         float lightness=landscapeLuma(ground);
         float fit=clamp((.018+lightness)/(.032+landscapeLuma(wall)),.44,2.05);
@@ -541,11 +588,6 @@
         vec3 fold=mix(vec3(.46,.56,.75),vec3(1.47,1.31,1.07),crestLight);
         float trace=clamp(.94*(vein.r-.5)+.62*(flake.r-.5)+.77*(groove-.63),-.86,.68);
         faceLight*=fold*exp2(trace);
-        #ifndef ALPINE_BEDS
-          float grasses=smoothstep(.31,.77,face.y)*grass;
-          vec3 bare=vec3(.76,.79,.87)*landscapeLuma(faceLight);
-          faceLight=mix(faceLight,bare,.45*(1.-grasses));
-        #endif
         ground=mix(ground,faceLight,faceMix*mix(.65,1.,protection));
       }
       #endif
@@ -844,43 +886,7 @@
         vec3 underwood=standSurface(ground,p,n,sun,exposed);
         ground=mix(ground,underwood,openLand*trees*.95);
       }
-      // Use the scan's displacement channel to trace the light across
-      // both lips of each joint. Follow the dip and strike through bends
-      // in the cliff, resolving one broad and one narrow bank of rock.
-      float wallArea=smoothstep(.009,.23,1.-n.y);
-      #ifdef LANDSCAPE_SANDSTONE
-        wallArea=.70+.30*wallArea;
-      #endif
-      float outcrop=openLand*wallArea*(1.-trees);
-      if(groundScanRect.z>0.&&outcrop>.006){
-        vec2 a=vec2(.74,.67),b=vec2(-.67,.74);
-        float side=smoothstep(.29,.82,abs(dot(n.xz,a)));
-        float dip=-p.y+.09*p.z-.12*p.x+3.8*sin(.017*p.x+.011*p.z);
-        vec2 extent=vec2(235.,526.);
-        #ifdef LANDSCAPE_SANDSTONE
-          extent=vec2(438.,163.);
-        #endif
-        vec2 first=vec2(dot(p.xz,a),dip)/extent;
-        vec2 second=vec2(dot(p.xz,b),dip)/extent+.42;
-        vec2 rayA=vec2(dot(sun.xz,a),-sun.y);
-        vec2 rayB=vec2(dot(sun.xz,b),-sun.y);
-        vec2 dx=dFdx(first),dy=dFdy(first),ex=dFdx(second),ey=dFdy(second);
-        vec4 rock=mix(groundSample(first,0.,dx,dy),groundSample(second,0.,ex,ey),side);
-        vec2 forwardA=rayA*11./extent,forwardB=rayB*11./extent;
-        float front=mix(groundSample(first+forwardA,0.,dx,dy).a,
-                        groundSample(second+forwardB,0.,ex,ey).a,side);
-        float back=mix(groundSample(first-forwardA*2.6,0.,dx,dy).a,
-                       groundSample(second-forwardB*2.6,0.,ex,ey).a,side);
-        float lip=clamp(3.8*(rock.a-front)+1.95*(back-front),-1.,1.);
-        float sunlit=smoothstep(-.39,.50,dot(sun,n))*(.31+.69*exposed);
-        float tone=landscapeLuma(rock.rgb)*2.;
-        float cut=clamp(3.45*(tone-.94)+1.34*lip,-2.42,1.31);
-        vec3 shade=mix(vec3(.45,.64,.92),vec3(1.39,1.16,.86),
-                       smoothstep(-.84,.82,.58*cut+.61*sunlit));
-        float snow=smoothstep(.28,.82,landscapeLuma(ground));
-        ground*=mix(vec3(1.),shade*exp2(cut),outcrop*(1.-.82*snow));
-      }
-      return ground;
+      return jointLight(ground,p,n,sun,exposed,trees,coverage*protection,d);
     }
   `;
 

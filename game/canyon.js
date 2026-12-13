@@ -1068,6 +1068,30 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           plate=mix(plate,vec3(lum(plate))*vec3(1.19,1.03,.89),.41*film);
           lit=mix(lit,plate,.87*shelfMask);
         }
+        // Use the fitted overlook photograph to set the colour of
+        // exposed sandstone. Fall back to the scanned wall where the
+        // camera cannot see the corresponding point in the photograph.
+        float shelterBand=smoothstep(3.,41.,wp.y);
+        vec3 bed=mix(cliffColor,overlook.rgb,clamp(mappedBed*1.6,0.,1.));
+        float broad=lum(bed);
+        float sunFace=sunVisibility*smoothstep(-.055,.39,dot(normal,sun));
+        float edgeLight=smoothstep(.24,.92,openSky);
+        vec3 reflectedSky=mix(vec3(.31,.25,.24),vec3(.49,.47,.50),edgeLight);
+        vec3 redReturn=vec3(.18,.071,.038)*(1.-.64*edgeLight);
+        vec3 beam=vec3(.59,.45,.32)*sunFace;
+        vec3 brick=mix(vec3(.31,.154,.092),vec3(.79,.61,.48),pale);
+        vec3 pigment=mix(brick,bed,.61)*mix(.69,1.09,hard);
+        vec3 slabLight=pigment*(reflectedSky+redReturn+beam);
+        slabLight*=.74+.53*smoothstep(.22,.74,broad);
+        float faceWeight=(.54+.46*wall)*shelterBand;
+        // Keep the relief of the cross beds as the exposed ridges
+        // approach white. Preserve the warmer return below the lip.
+        float top=max(.0,slabLight.r-.49);
+        slabLight*=1.-top*top/((top+.29)*max(.49,slabLight.r));
+        vec3 washed=mix(slabLight,lit,.34);
+        float ridge=clamp((lum(lit)-lum(slabLight))/(.18+lum(slabLight)),-.75,.72);
+        washed*=1.+.33*ridge;
+        lit=mix(lit,washed,faceWeight);
         color=mix(color,lit,dryReach);
       }
       // The local ground overlay stops short of the active waterline.
