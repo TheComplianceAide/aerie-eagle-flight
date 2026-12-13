@@ -100,7 +100,11 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
   const localBeds=`
     vec3 bandScan(vec2 p){
       vec2 edge=1.-abs(mod(p,2.)-1.);
-      return texture2D(crossbeds,vec2(.0015+.496*edge.x,.012+.303*edge.y)).rgb;
+      // Differentiate before folding the scan. Across the fold two
+      // neighbouring pixels can have identical UVs even at long range.
+      vec2 span=vec2(.496,.303);
+      vec2 uv=vec2(.0015,.012)+span*edge;
+      return textureGrad(crossbeds,uv,span*dFdx(p),span*dFdy(p)).rgb;
     }`;
   const vertex=`varying vec3 wp,n;varying vec2 tc;
     void main(){wp=position;n=normal;tc=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -875,6 +879,23 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         detailLight*=.63+.85*edgeTurn;
         run=mix(run,detailLight,resolved*deepPool*.46);
         color=mix(color,run,.84*access);
+        // At the overlook a pixel spans multiple current lines. Retain
+        // the filtered wall reflection over the cool, deep channel.
+        // Follow the advected parcels with a broader band of suspended
+        // sediment. Keep the gravel and the low river view unchanged.
+        float highBend=wet*smoothstep(80.,229.,cameraPosition.y-wp.y)*smoothstep(.7,12.,bankMeters);
+        vec2 runAlong=dir*7.;
+        float loadA=channelNoise(p0*.028)+channelNoise((p0+runAlong)*.028);
+        float loadB=channelNoise(p1*.028)+channelNoise((p1+runAlong)*.028);
+        float parcel=.50*mix(loadA,loadB,weight);
+        float silt=smoothstep(.24,.81,.66*parcel+.34*surge);
+        vec3 channelColor=mix(vec3(.044,.284,.261),vec3(.192,.422,.293),silt);
+        channelColor*=.60+.36*openSky+.33*sunVisibility;
+        float turnLight=clamp(.43+.51*(drift-.5)+.42*(surge-.5)+.15*fold.z,.0,1.);
+        float sedimentShare=runDepth*(.39+.21*turnLight)*(1.-.80*softFresnel);
+        vec3 reachLight=mix(color,channelColor,sedimentShare);
+        reachLight*=.86+.31*turnLight;
+        color=mix(color,reachLight,highBend);
       }
       /* landscape canyon */
       // Resolve the colour of dry rock before adding the atmosphere. The
@@ -929,7 +950,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec2 strike=vec2(.75*wp.x+.66*wp.z,ledgeZ);
         vec3 setA=bandScan(strike/vec2(289.,97.));
         vec3 setB=bandScan(vec2(wp.z*.011,ledgeZ*.024+.33*setA.g));
-        float hard=smoothstep(.48,.63,.66*setA.r+.34*setB.g);
+        float hard=smoothstep(.45,.68,.66*setA.r+.34*setB.g);
         float varnished=smoothstep(.09,.60,.45*setA.b+.55*setB.b);
         float bedding=channelNoise(strike/vec2(284.,16.)+.32*setA.rg);
         float pale=smoothstep(.24,.68,bedding+.35*(hard-.5));
@@ -1090,8 +1111,22 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         slabLight*=1.-top*top/((top+.29)*max(.49,slabLight.r));
         vec3 washed=mix(slabLight,lit,.34);
         float ridge=clamp((lum(lit)-lum(slabLight))/(.18+lum(slabLight)),-.75,.72);
-        washed*=1.+.33*ridge;
+        // In direct sun the photo sets the hue. Retain hollows under
+        // overhanging beds instead of filling them with reflected light.
+        float ledgeLight=mix(.33,.52,wall*smoothstep(.02,.44,sunFace));
+        washed*=1.+ledgeLight*ridge;
         lit=mix(lit,washed,faceWeight);
+        // The cross-bed scan resolves the ribs shadowed by the lip
+        // above. Carry that indirect light through the colour fit as
+        // the sunlit upper wall approaches saturation.
+        float shelfShade=clamp(.71*(hard-.46)+1.10*(bedding-.50)-.45*varnished,-.94,.65);
+        float sunReach=wall*shelterBand*(.26+.74*sunFace);
+        vec3 layerTint=mix(vec3(.82,.69,.62),vec3(1.02,1.11,1.22),pale);
+        vec3 section=lit*layerTint*exp2(.65*shelfShade);
+        section+=vec3(.034,.038,.049)*max(0.,-shelfShade);
+        float cap=max(.0,section.r-.71);
+        section*=1.-cap*cap/((cap+.21)*max(section.r,.71));
+        lit=mix(lit,section,sunReach);
         color=mix(color,lit,dryReach);
       }
       // The local ground overlay stops short of the active waterline.

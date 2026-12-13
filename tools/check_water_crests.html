@@ -29,7 +29,8 @@ function probe(region){
   scene.add(mesh);
   aerieSceneryRelief.water(T,scene,{region});
   const code=source.fragmentShader.split('// water input')[0];
-  const uniforms={...source.uniforms,clock:{value:0},view:{value:new T.Vector3()},
+  const uniforms={altitude:{value:0},horizon:{value:new T.Vector4(.09,.27,.47,0)},
+    ...source.uniforms,clock:{value:0},view:{value:new T.Vector3()},
     beam:{value:0},bank:{value:0},width:{value:0},
     textureMatrix:{value:new T.Matrix4().set(0,0,-.5,0,0,0,-.5,0,0,0,0,0,0,0,-1,0)}};
   const shader=mesh.material=new T.ShaderMaterial({uniforms,
@@ -37,12 +38,14 @@ function probe(region){
     fragmentShader:code+`
       uniform sampler2D mirrorSampler;
       uniform float width,bank,beam,clock;
+      uniform float altitude;
+      uniform vec4 horizon;
       uniform vec3 view;
       varying vec2 at;
       void main(){
         vec3 sun=normalize(vec3(0.,.074,-1.));
         vec3 color=windCrests(vec3(.125),mirrorSampler,at*1.7,clock,width,bank,
-            normalize(view),vec3(0.),vec3(0.),vec3(0.),.52,sun,beam);
+            normalize(view),vec3(0.),vec3(0.),vec3(0.),.52,sun,beam,altitude,horizon);
         gl_FragColor=vec4(color,1.);
       }`
   });
@@ -66,6 +69,17 @@ function probe(region){
   const wave=sample(.05,55,0,.62),next=sample(.05,55,0,.62,.18);
   check(wave.some((v,i)=>Math.abs(v-next[i])>12),region+' moves the resolved surface');
   check(sample(.05,55,0,.62).every((v,i)=>v===wave[i]),region+' reproduces a frozen pose');
+  // Keep the reflection distinct from direct sunlight. The same
+  // cloud can be seen in the water even with the sun behind a ridge.
+  uniforms.altitude.value=300;
+  const high=sample(12,55,0);
+  check(high[2]>high[0]+10,region+' returns skylight from open water at altitude');
+  check(neutral(sample(12,1,0)),region+' keeps the gravel edge clear from above');
+  uniforms.horizon.value.set(.081,.054,.023,1);
+  const dark=sample(12,55,0);
+  check(high[2]>dark[2]+10,region+' distinguishes a reflected hillside from open sky');
+  uniforms.altitude.value=20;
+  check(neutral(sample(12,55,0)),region+' preserves the low flight reflection');
   scene.remove(mesh);shader.dispose();source.dispose();
 }
 try{

@@ -11,33 +11,39 @@
       return textureGrad(landscapeSheet,distantCrownRect.xy+fract(uv)*scale,
         dFdx(uv)*scale,dFdy(uv)*scale).rgb;
     }
-    // Two scales of crown relief survive the retreat of the modelled
-    // trees. The same groups receive the same light on the elevated
-    // canopy and on the lower woods in the openings between its edges.
     vec3 standSurface(vec3 ground,vec3 p,vec3 n,vec3 sun,float exposed){
-      vec2 drift=vec2(colony(p.xz/108.),colony(p.xz/55.+.52));
-      vec2 canopy=(p.xz+drift*31.)/403.;
-      mat2 turn=mat2(.8,.6,-.6,.8);
-      vec3 top=canopyTexture(canopy);
-      vec3 stand=canopyTexture(turn*canopy*.428+.31);
-      vec2 slope=(top.xy-.5)*2.19+(stand.xy-.5)*turn*1.53;
-      vec3 normal=normalize(n+vec3(slope.x,.27,slope.y));
-      float high=top.z*.53+stand.z*.47;
-      vec2 lightDir=sun.xz/max(.12,length(sun.xz));
-      vec2 sunward=canopy+lightDir*(.025-.012*sun.y);
-      float bank=.53*canopyTexture(sunward).z+.47*canopyTexture(turn*sunward*.428+.31).z;
-      float shafts=smoothstep(-.11,.28,high-bank+.26*sun.y)*max(0.,dot(normal,sun));
-      float sky=smoothstep(.33,.76,high);
-      float age=smoothstep(.23,.82,drift.x*.62+.38*drift.y);
-      vec3 leaves=mix(vec3(.021,.047,.042),vec3(.094,.119,.049),age);
+      float grove=standGrowth(p);
+      float opening=colony(p.xz/81.+.51);
+      vec2 coord=(p.xz+vec2(grove,opening)*16.)/354.;
+      // Work in the same crown field on the terrain and the raised
+      // canopy. Heights cover about fourteen metres. Compare obstructions
+      // at five and eleven metres along the sun azimuth, including the
+      // slope of the hillside beneath the trees.
+      vec3 shape=canopyTexture(coord);
+      vec2 solar=sun.xz/max(.18,length(sun.xz));
+      float rise=dot(n,sun)/max(.24,n.y*length(sun.xz));
+      float nearTop=canopyTexture(coord+solar*(5./354.)).z;
+      float farTop=canopyTexture(coord+solar*(11./354.)).z;
+      float shade=max(nearTop-rise*(5./14.),farTop-rise*(11./14.));
+      float access=smoothstep(-.09,.20,shape.z-shade);
+      // Tall neighbours either side of the crown screen diffuse
+      // skylight, even when the long shadow falls elsewhere.
+      vec2 side=vec2(-solar.y,solar.x)*(6./354.);
+      float vault=.5*(canopyTexture(coord+side).z+canopyTexture(coord-side).z);
+      float aperture=smoothstep(-.32,.27,shape.z-vault);
+      vec2 tilt=(shape.xy-.5)*3.6;
+      vec3 normal=normalize(n+vec3(tilt.x,.14,tilt.y));
+      float sunlit=max(0.,dot(normal,sun))*access;
+      float sky=smoothstep(.23,.82,shape.z)*(.49+.70*aperture);
+      float spire=smoothstep(.17,.85,.63*grove+.37*opening);
+      vec3 leaves=mix(vec3(.029,.065,.062),vec3(.112,.148,.054),spire);
       #ifdef AUTUMN_CANOPY
-        leaves=mix(vec3(.08,.034,.016),vec3(.221,.115,.036),age);
+        leaves=mix(vec3(.087,.030,.012),vec3(.27,.147,.042),spire);
       #endif
-      vec3 diffuse=landscapeSky*(.19+.94*sky);
-      vec3 direct=landscapeBeam*(.09+1.89*shafts)*exposed;
-      vec3 light=leaves*(diffuse+direct);
-      float crest=clamp(.09+.86*sky+1.56*shafts*exposed,.11,2.19);
-      return (.49*ground+.71*light)*crest;
+      vec3 diffuse=landscapeSky*(.23+.87*sky);
+      vec3 direct=landscapeBeam*(.08+2.89*sunlit)*(.27+.73*exposed);
+      vec3 color=(diffuse+direct)*leaves;
+      return .77*color+ground*(.14+.29*sky+.44*sunlit*exposed);
     }
     vec3 woodedSlope(vec3 land,vec3 p,vec3 n,vec3 sun,float cover,float d){
       float w=cover*smoothstep(450.,1180.,d)*(1.-smoothstep(6700.,12700.,d));

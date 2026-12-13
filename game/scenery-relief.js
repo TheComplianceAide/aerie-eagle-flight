@@ -599,7 +599,8 @@ window.aerieSceneryRelief=(()=>{
     // Trace the visible surface of an irregular wind sea. Work in metres
     // in the wind frame. The long waves transport the short ripples.
     vec3 windCrests(vec3 base,sampler2D image,vec2 p,float t,float pixel,
-                    float shore,vec3 eye,vec3 swell,vec3 packet,vec3 small,float gust,vec3 sun,float light){
+                    float shore,vec3 eye,vec3 swell,vec3 packet,vec3 small,float gust,vec3 sun,float light,
+                    float altitude,vec4 horizon){
       vec2 wind=normalize(reachWind+vec2(.0001));
       vec2 side=vec2(-wind.y,wind.x);
       vec2 q=vec2(dot(p,wind),dot(p,side));
@@ -640,6 +641,45 @@ window.aerieSceneryRelief=(()=>{
       vec3 aureole=mix(vec3(1.,.83,.67),vec3(1.,.48,.13),sunset);
       float skyPath=column*light*sunset*(.035+.89*distanceFade)*glitter*smoothstep(2.,15.,shore);
       vec3 farLight=base+aureole*skyPath/(1.+.57*skyPath);
+      ${id==='acadia'?'':`
+      // Above the lake, a single pixel spans whole wave groups. In
+      // sheltered lanes the reflected hillside remains distinct. In
+      // the wind, more facets return light from above that skyline.
+      float across=length(vec2(dFdx(q.y),dFdy(q.y)));
+      float alongWind=length(vec2(dFdx(q.x),dFdy(q.x)));
+      float flight=smoothstep(39.,216.,altitude)*smoothstep(2.,28.,shore);
+      if(flight>.0){
+        vec2 reachUV=(q-vec2(1.4*t,0.))*vec2(.0019,.0041);
+        float fetchLight=surfaceNoise(reachUV);
+        vec2 drift=q+vec2(126.,85.)*fetchLight;
+        float ripple=surfaceNoise(drift*vec2(.0061,.018)-vec2(.012*t,0.));
+        // The long axis can lie along the viewing ray. Filter only
+        // across the wave bands that fit inside the pixel.
+        float narrow=1.-smoothstep(.19,.67,length(vec2(.0061*alongWind,.018*across)));
+        float visibleBands=1.-smoothstep(.16,.68,length(vec2(.016*alongWind,.076*across)));
+        float breaks=surfaceNoise(drift*vec2(.016,.076)+vec2(-.037*t,ripple));
+        float windSpread=smoothstep(.26,.73,.47*fetchLight+.33*mix(.5,ripple,narrow)+.20*gust);
+        windSpread=mix(windSpread,.5,smoothstep(50.,240.,pixel));
+        float glancing=1.-smoothstep(.11,.77,eye.y);
+        float lowAngle=1.-smoothstep(.09,.36,eye.y);
+        float ridge=clamp(horizon.a,.0,1.);
+        vec3 blue=mix(vec3(.202,.389,.602),vec3(.084,.184,.323),sunset);
+        float forward=pow(clamp(dot(vec3(-eye.x,eye.y,-eye.z),sun),0.,1.),9.);
+        vec3 dome=mix(blue,vec3(.97,.61,.36),forward*.49);
+        vec3 reflection=horizon.rgb*vec3(.62,.82,.96);
+        vec3 skyLight=mix(reflection,dome,(.31+.45*windSpread+.11*lowAngle)*(1.-.46*ridge));
+        float skyShare=(.06+.45*glancing+.30*lowAngle)*(.78+.34*windSpread);
+        vec3 body=base*mix(vec3(1.),vec3(.32,.56,.77),glancing);
+        vec3 water=mix(body,skyLight,skyShare);
+        float streak=(breaks-.5)*visibleBands*(.18+.33*glancing);
+        water*=1.+(.24+.45*glancing)*(windSpread-.50)+streak;
+        // Narrow glints are already integrated into the incoming light.
+        // Preserve them as the reflected skyline widens in the wind.
+        float highlight=smoothstep(.19,.53,dot(base,vec3(.23,.65,.12)));
+        float sunLane=smoothstep(.51,.93,forward);
+        farLight+=flight*(water-base)*(1.-.87*highlight)*(1.-.41*sunLane*light);
+      }
+      `}
       if(reach<.001)return farLight;
       float pressure=clamp(.28*fetch+.44*gust+.28*train,.0,1.);
       float strength=(.14+1.18*pressure)*${id==='acadia'||id==='lofoten'?'1.12':id==='surry'||id==='dixville'?'.62':hasGlacialSilt(id)?'.68':'.94'};
@@ -970,7 +1010,8 @@ window.aerieSceneryRelief=(()=>{
         radiance=facetLight(radiance,tilting,tiltedReturn.a,v,deep,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
                             waveFace,depthWindPatch,bank,footprint,p,time,normalSampler);
         radiance=windCrests(radiance,mirrorSampler,p,time,footprint,bank,v,
-                            waveFace,packet,surfacelets,depthWindPatch,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'});
+                            waveFace,packet,surfacelets,depthWindPatch,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
+                            cameraPosition.y-worldPosition.y,tiltedReturn);
         // A close reflected wall moves a smaller distance than a mountain
         // for the same change in slope. Resolve the undistorted contact at
         // the quay, stretching the image along the water farther out.
@@ -1104,7 +1145,8 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
                                  waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time,normalSampler);
         outgoingLight=windCrests(outgoingLight,mirrorSampler,worldPosition.xz,time,pixel,
-                                 edgeDistance,eyeDirection,waveFace,packet,surfacelets,depthWindPatch,sunDirection,lakeSun);
+                                 edgeDistance,eyeDirection,waveFace,packet,surfacelets,depthWindPatch,sunDirection,lakeSun,
+                                 cameraPosition.y-worldPosition.y,sceneReturn);
         // Keep the wet margin legible after the wide reflection pass.
         // The fine sediment stays on the bed while a moving lens refracts it.
         {
