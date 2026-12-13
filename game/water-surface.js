@@ -421,20 +421,58 @@
       vec2 tilt=vec2(dot(gradient,along),dot(gradient,across))*(.49+.81*crossFlow);
       return vec3(tilt,clamp(.5+.21*dot(height,amplitude),0.,1.));
     }
-    // Flow lines bend around a gravel tongue. The head stays over
-    // the shelf while broken lines of bubbles escape downstream.
+    // Gravel in clusters separated by smooth pockets of sand. Draw four
+    // neighbouring stones in one vector. Their centres move at most .24
+    // cells and the largest radius is .62, so none crosses the far edge
+    // of an unvisited cell. The bed never moves with the current.
+    vec3 riverGravel(vec2 bed,float footprint,vec3 sun,vec3 sand,float warmth){
+      vec2 uv=mat2(.8,.6,-.6,.8)*bed;
+      vec2 channel=vec2(parcelNoise(uv*.16),parcelNoise(uv.yx*.29));
+      uv+=1.47*channel;
+      vec2 st=fract(uv),cell=floor(uv);
+      vec4 x=vec4(0.,1.,0.,1.),y=vec4(0.,0.,1.,1.);
+      vec4 key=fract((x+cell.x)*.13787+(y+cell.y)*.11369);
+      key=fract(key*(key+33.33)*19.17);
+      vec4 size=fract(129.31*key),stone=fract(43.72*key);
+      vec4 a=st.x-x+.48*(fract(key*73.73)-.5);
+      vec4 b=st.y-y+.48*(fract(key*51.21)-.5);
+      vec4 skew=.51*(fract(key*89.53)-.5);
+      vec4 u=a+skew*b,v=(b-skew*a)*(1.03+.65*stone);
+      vec4 radius=.095+.52*size;
+      vec4 r=(u*u+v*v+.57*abs(u*v))/(radius*radius);
+      float before=min(min(r.x,r.y),min(r.z,r.w));
+      vec4 pick=step(r,vec4(before));
+      float tone=dot(pick,stone);
+      vec2 slope=vec2(dot(pick,a/radius),dot(pick,b/radius))*mat2(.8,.6,-.6,.8);
+      vec3 normal=normalize(vec3(slope.x,.27+max(0.,1.-before),slope.y));
+      float beam=.38+.91*max(.0,dot(normal,sun))+.42*normal.y;
+      vec3 hue=mix(vec3(.067,.077,.067),vec3(.42,.37,.28),tone);
+      hue*=mix(vec3(.81,.92,1.),vec3(1.14,.83,.56),warmth);
+      float edge=clamp(2.5*footprint,.08,.76);
+      float rock=1.-smoothstep(.88-edge,.96+edge,before);
+      vec3 recess=sand*(.28+.65*smoothstep(.90,1.98,before));
+      vec3 fleck=mix(recess,hue*beam,rock);
+      float group=smoothstep(.21,.64,.76*channel.x+.24*channel.y);
+      return mix(sand,fleck,(.17+.83*group)*(1.-smoothstep(.11,.68,footprint)));
+    }
+
+    // Bubbles peel off the stationary head of a gravel tongue. Keep the
+    // turbulent boundary pinned to the bed while the broken tail travels.
     float riverLace(vec2 channel,vec2 current,float spread,float roughness){
-      vec2 p=current*vec2(.72,2.9);
-      float lip=parcelNoise(channel*vec2(.21,.38));
-      float filament=parcelNoise(p*vec2(.57,.34));
-      float drag=parcelNoise(p*.83+lip);
-      float strand=parcelNoise(p*vec2(1.24,1.61)+vec2(.71*drag,1.4*filament+.67*lip));
-      float fines=parcelNoise(p*vec2(4.8,2.17)+vec2(strand,drag));
-      float white=smoothstep(.41,.79,.48*roughness+.62*lip);
-      float edge=1.-smoothstep(.055,.24+spread*.45,abs(strand-.51));
-      float pricked=mix(.52,smoothstep(.28,.72,fines),1.-smoothstep(.058,.18,spread));
-      float sheet=smoothstep(.37,.84,.68*filament+.32*drag);
-      return white*sheet*pricked*edge*(1.-smoothstep(.083,.37,spread));
+      vec2 bed=channel*vec2(.18,.43);
+      float bank=parcelNoise(bed*.41);
+      float ledge=parcelNoise(bed+vec2(bank,1.36*bank));
+      float crest=smoothstep(.47,.79,.62*ledge+.31*roughness+.21*bank);
+      vec2 drift=mat2(.94,-.34,.34,.94)*current*vec2(1.24,1.96);
+      float front=parcelNoise(drift*.48);
+      drift+=vec2(.57*ledge,1.37*front+.37*bank);
+      float air=parcelNoise(mat2(.91,.41,-.41,.91)*drift);
+      float lace=parcelNoise(drift*vec2(1.43,2.6)+vec2(front,air)*1.4);
+      float bubble=parcelNoise(drift*4.17+2.3*lace);
+      float fill=mix(.41,bubble,1.-smoothstep(.04,.18,spread));
+      float body=smoothstep(.35,.74,.43*front+.38*air+.23*lace);
+      float froth=smoothstep(.25,.85,.44*lace+.56*fill);
+      return crest*body*(.18+.93*froth)*(1.-smoothstep(.11,.61,spread));
     }
     vec4 cobbleWake(vec2 p,vec2 dir,float t,float pixel,float roughness){
       vec2 cell=floor(p/12.);
@@ -483,10 +521,115 @@
       return vec4(a.xy+b.xy,max(a.zw,b.zw))*activeFlow;
     }`;
 
+  // Low decorative cobbles on the margins of the river ribbon. Interpolate
+  // the existing sloped mesh at each root, including its triangle diagonal.
+  // Nothing here changes the navigable channel, water height or flight floor.
+  window.makeRiverStones=function(T,scene,sun,firehole=false){
+    const tiles=new Map();
+    function span(points,start,end,side,seed){
+      const dx=points[end]-points[start],dz=points[end+2]-points[start+2];
+      const length=Math.hypot(dx,dz);
+      if(length<.05||length>56||Math.abs(points[end+1]-points[start+1])>.24*length)return;
+      let state=Math.imul(seed+47,0x9e3779b1)>>>0;
+      function sample(){
+        state=(Math.imul(state,1664525)+1013904223)>>>0;
+        return state/4294967296;
+      }
+      const inner=side*3;
+      const width=Math.hypot(points[start+inner]-points[start],points[start+inner+2]-points[start+2]);
+      if(width<1.1)return;
+      const patches=Math.ceil(length/5);
+      for(let j=0;j<patches;j++){
+        if(sample()>.29*length/patches)continue;
+        const centre=(j+sample())/patches;
+        const toe=.30+.83*sample();
+        const size=.38+.54*sample(),number=8+Math.floor(9*sample());
+        for(let i=0;i<number;i++){
+          const along=centre+(i?3.8*(sample()-.5)/length:0);
+          if(along<0||along>1)continue;
+          const radius=size*(i===0?1:.17+.55*sample());
+          const inset=Math.max(.07,Math.min(.93*width,toe+(i?(sample()-.43)*1.72:0)))/width;
+          const across=side>0?inset:1-inset;
+          const a=side>0?start:start+inner,b=side>0?end:end+inner;
+          // The two ribbons use opposite diagonals. The last weight is
+          // zero on one Firehole triangle and the smaller coordinate on
+          // the Merced. The other three weights follow from the edges.
+          const offset=firehole?Math.max(0,along+across-1):Math.min(along,across);
+          function point(axis){
+            return points[a+axis]*(1-along-across+offset)+points[b+axis]*(along-offset)+
+                   points[a+3+axis]*(across-offset)+points[b+3+axis]*offset;
+          }
+          const x=point(0),y=point(1),z=point(2),angle=Math.atan2(-dz,dx)+1.79*(sample()-.5);
+          const key=Math.floor(x/320)+','+Math.floor(z/320);
+          if(!tiles.has(key))tiles.set(key,[]);
+          tiles.get(key).push([x,y,z,angle,radius,.52+.37*sample(),sample()]);
+        }
+      }
+    }
+    function build(){
+      if(!tiles.size)return;
+      const rock=new T.IcosahedronGeometry(1,0);
+      const pos=rock.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i);
+        pos.setY(i,Math.min(.72,pos.getY(i))+.14*x-.09*z);
+      }
+      rock.computeVertexNormals();
+      const material=new T.ShaderMaterial({
+        uniforms:{source:{value:sun}},
+        vertexShader:`
+          varying vec3 tint,face;
+          varying float height;
+          void main(){
+            vec3 centre=instanceMatrix[3].xyz;
+            float near=1.-smoothstep(135.,212.,distance(centre,cameraPosition));
+            vec4 p=instanceMatrix*vec4(position*near,1.);
+            mat3 axes=mat3(instanceMatrix);
+            face=normalize(axes*(normal/vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2]))));
+            tint=instanceColor;
+            height=position.y;
+            gl_Position=projectionMatrix*viewMatrix*p;
+          }`,
+        fragmentShader:`
+          uniform vec3 source;
+          varying vec3 tint,face;
+          varying float height;
+          void main(){
+            vec3 n=normalize(face);
+            float sky=clamp(.44+.56*n.y,.0,1.);
+            float light=max(.0,dot(n,source));
+            float wet=smoothstep(.04,.48,height);
+            vec3 color=tint*(vec3(.34,.44,.53)*sky+vec3(1.,.83,.61)*light+.16);
+            color*=mix(vec3(.21,.26,.29),vec3(1.),wet);
+            gl_FragColor=vec4(color,1.);
+            #include <colorspace_fragment>
+          }`
+      });
+      const transform=new T.Object3D(),hue=new T.Color(),ochre=new T.Color(1.14,.98,.75);
+      for(const group of tiles.values()){
+        const mesh=new T.InstancedMesh(rock,material,group.length);
+        mesh.name='River margin cobbles';mesh.layers.set(1);
+        group.forEach(([x,y,z,angle,radius,breadth,t],i)=>{
+          transform.position.set(x,y-.046*radius,z);
+          transform.rotation.y=angle;
+          transform.scale.set(radius,Math.min(.31,.51*radius),radius*breadth);
+          transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
+          hue.setRGB(.088+.25*t,.078+.218*t,.064+.176*t);
+          if(firehole)hue.multiply(ochre);
+          mesh.setColorAt(i,hue);
+        });
+        mesh.computeBoundingSphere();scene.add(mesh);
+      }
+      tiles.clear();
+    }
+    return {span,build};
+  };
+
   function streams(T,scene,w){
     const lines=window.aerieChannels;
     if(!lines?.length)return;
     const positions=[],uv=[],grade=[],sections=[],viewStations=[],indices=[],cells=new Map();
+    const bars=window.makeRiverStones(T,scene,w.sunDirection);
     const valley=window.yosemiteRiverViews;
     const bankData=valley?.banks;
     const offsets=bankData?new Int8Array(Uint8Array.from(atob(bankData.offsets),c=>c.charCodeAt(0)).buffer):null;
@@ -565,6 +708,10 @@
           if(i&&j&&!customReach){const k=base+j;indices.push(k-8,k-7,k,k-8,k,k-1);}
         }
         if(i&&!customReach){
+          if(bankRange&&half>4){
+            bars.span(positions,3*(base-7),3*base,1,base);
+            bars.span(positions,3*(base-1),3*(base+6),-1,base+3);
+          }
           const prev=previousCenter,segment=[prev[0],prev[1],centerX,centerZ,half,previousLevel,level];
           for(let cx=Math.floor((Math.min(centerX,prev[0])-half)/64);cx<=Math.floor((Math.max(centerX,prev[0])+half)/64);cx++)
             for(let cz=Math.floor((Math.min(centerZ,prev[1])-half)/64);cz<=Math.floor((Math.max(centerZ,prev[1])+half)/64);cz++){
@@ -574,6 +721,7 @@
         previousLevel=level;previousCenter=[centerX,centerZ];
       }
     }
+    bars.build();
     const localCurrent=w.surveyedCreek?.waterAt;
     w.channelWater=(x,z)=>{
       const observed=localCurrent?.(x,z);if(Number.isFinite(observed))return observed;
@@ -746,6 +894,7 @@
           float shoulder=smoothstep(.29,.79,vein+.28*edge+.29*channel.w*flow.x);
           float downRun=runStrength*(1.-smoothstep(.71,3.6,px))*(1.-fr);
           vec3 riverbed=mix(vec3(.006,.060,.056),vec3(.047,.197,.151),shoulder);
+          float whiteWater=0.;
           riverbed=mix(riverbed,bedLight*.79,exp(-depth*1.7));
           c=mix(c,riverbed*(.74+.55*streak),downRun*.53);
           if(station>=0.){
@@ -805,7 +954,7 @@
             vec3 resolvedPool=mix(below,reflected,shareSky*visible);
             resolvedPool*=.58+.74*fold.z;
             float tension=clamp(.16+.91*riffle+.47*split.z,.0,1.);
-            float whiteLip=smoothstep(.52,.86,fold.z)*smoothstep(.41,.81,.6*streak+.4*ruck);
+            float whiteLip=smoothstep(.44,.81,fold.z)*smoothstep(.41,.81,.6*streak+.4*ruck);
             resolvedPool+=vec3(.52,.63,.62)*tension*whiteLip*resolved;
             float inRun=smoothstep(.32,1.57,margin)*(1.-smoothstep(64.,169.,length(wp-cameraPosition)));
             float sheltered=smoothstep(.23,.84,.63*pool+.37*coarse);
@@ -814,10 +963,39 @@
             resolvedPool=mix(resolvedPool,darkRun,.56*deepLine*(1.-gleam));
             float braid=mix(riverLace(reach,parcel,px,tension),
                             riverLace(reach,parcel2,px,tension),blend);
-            resolvedPool+=vec3(.41,.51,.54)*braid*(1.-.65*sheltered);
+            whiteWater=braid*(1.-.49*sheltered);
             c=mix(c,resolvedPool,inRun*.82);
           }
           c=mix(c,deposits*vec3(.61,.76,.69)+.018,split.w*.84*(1.-fr));
+          if(station>=0.){
+            // A bar forms over fixed gravel. The refracted ray travels
+            // less far here than it does through the clear central pool.
+            float toe=margin-1.45*bar-.88*macro;
+            float run=smoothstep(.18,5.9,toe+1.81*(vein-.5));
+            float barDepth=depth*mix(.12,1.,run)*(1.-.61*smoothstep(.47,.86,.67*vein+.33*macro));
+            vec2 stonePoint=wp.xz+ray.xz*barDepth/max(.54,-ray.y);
+            float waterPath=barDepth/max(.54,-ray.y);
+            float openBed=exp(-2.74*waterPath);
+            float visible=1.-smoothstep(76.,185.,length(wp-cameraPosition));
+            vec3 floorColor=bedLight;
+            if(px<.68)floorColor=riverGravel(stonePoint*1.86,px*1.86,sun,substrate,.28);
+            vec3 emerald=mix(vec3(.004,.028,.025),vec3(.007,.086,.069),vein);
+            vec3 gravel=mix(emerald,floorColor*vec3(.72,.92,.82),openBed);
+            float tilt=clamp(.48+dot(n.xz,v.xz)*2.87+.41*(fold.z-.5),0.,1.);
+            vec3 canopy=skyLight*vec3(.41,.57,.66)*(.42+1.12*tilt);
+            float share=clamp(.052+1.21*fr+.29*tilt,.01,.94);
+            vec3 flowLight=mix(gravel,canopy,share*smoothstep(-.13,.11,ref.y));
+            flowLight*=.53+.71*fold.z+.42*tilt;
+            float bankShade=smoothstep(.04,3.1,margin);
+            float edgeLight=1.-smoothstep(.15,1.54,toe);
+            vec3 dark=mix(vec3(.002,.022,.024),vec3(.004,.078,.063),pool);
+            flowLight=mix(flowLight,dark,run*(.57+.27*vein)*(1.-.82*fr));
+            vec3 wetRock=floorColor*vec3(.76,.66,.57)*(.38+.73*macro);
+            flowLight=mix(flowLight,wetRock,edgeLight*(1.-.37*fr));
+            flowLight*=.41+.59*bankShade;
+            c=mix(c,flowLight,visible*(.86-.41*split.z));
+            c+=vec3(.37,.46,.47)*whiteWater*visible*(.62+.51*riffle);
+          }
           foam=max(foam,split.z*(.38+.61*shoal));
           if(station>=0.){
             // Under the overhanging bank the wet gravel is darker than

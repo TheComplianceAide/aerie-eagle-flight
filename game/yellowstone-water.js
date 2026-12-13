@@ -329,11 +329,42 @@
             bent=mix(bent,under,.52*(1.-clarity)*(1.-returning));
             bent+=vec3(.56,.69,.68)*quick;
             surfaceRGB=mix(surfaceRGB,bent+crestLight,midChannel*.82);
+            // Use the same optical depth for the riverbed displacement
+            // and the absorption of light on its return through the water.
+            float px=max(foot.x,foot.y);
+            vec3 lens=refract(-view,surface,.7502);
+            float distanceInWater=path/max(.54,-lens.y);
+            vec2 stonePoint=p+lens.xz*distanceInWater;
+            vec3 amber=stones;
+            if(px<.57)amber=riverGravel(stonePoint*1.42,px*1.42,sun,stones,.89);
+            vec3 lake=mix(vec3(.006,.078,.066),vec3(.004,.023,.017),trough);
+            vec3 waterBed=mix(lake,amber*vec3(.88,.94,.79),exp(-2.08*distanceInWater));
+            vec3 canopy=sky*vec3(.46,.61,.66)*(.39+.63*waveFace);
+            float shareSky=clamp(.06+.91*returning+.13*fold.z,.01,.90);
+            vec3 channelLight=mix(waterBed,canopy,shareSky*sight);
+            channelLight*=.49+.74*fold.z+.48*turn;
+            channelLight+=glare*.64;
+            // Fast water rolls over fixed shelves and draws a cool,
+            // broken reflection from the unobstructed side of the sky.
+            float openFace=smoothstep(.04,.42,bounce.y);
+            vec3 blue=sky*vec3(.46,.57,.62)*(.53+.66*openFace);
+            float glancing=clamp(.092+1.21*returning+.21*waveFace,.03,.92);
+            channelLight=mix(channelLight,blue,glancing*sight);
+            float resolve=1.-smoothstep(68.,157.,d);
+            surfaceRGB=mix(surfaceRGB,channelLight,resolve*(.73-.24*riffle.z));
+            float rim=smoothstep(.67,.87,bar+.057*(shelf-.5));
+            vec3 wetRock=amber*vec3(.71,.59,.46)*(.47+.64*gravel);
+            surfaceRGB=mix(surfaceRGB,wetRock,rim*resolve*(.92-.38*returning));
+            float poolMask=(1.-rim)*trough*(1.-.67*returning);
+            surfaceRGB=mix(surfaceRGB,vec3(.002,.026,.024),poolMask*resolve*.53);
+            surfaceRGB+=vec3(.37,.46,.44)*quick*resolve;
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}
           float air=1.-exp(-d*.000069);
-          float margin=mix(.931,.67,stream);
+          // Keep the photographed rim of the thermal pools. The stream
+          // has a shorter fade across the visible wet gravel.
+          float margin=mix(.931,.87+.05*(noise(p*.81)-.5),stream);
           float film=1.-smoothstep(margin,1.,edge);
           gl_FragColor=vec4(mix(surfaceRGB,haze,air),film);
           #include <colorspace_fragment>
@@ -374,6 +405,7 @@
           visualY:sample('visualY'),left:sample('left'),right:sample('right'),distance});
       }
     }
+    const bars=window.makeRiverStones(T,scene,sun,true);
     const riverMeshes=[];
     for(let tile=0;tile<ribbon.length-1;tile+=30){
       const vertices=[],attrib=[],indices=[],ends=Math.min(tile+31,ribbon.length),sides=10;
@@ -390,8 +422,17 @@
           }
         }
       }
+      const stride=3*(sides+1);
+      for(let row=1;row<ends-tile;row++){
+        const start=(row-1)*stride,end=row*stride;
+        const i=tile+row;
+        if(Math.hypot(ribbon[i].x-ribbon[i-1].x,ribbon[i].z-ribbon[i-1].z)>=55)continue;
+        bars.span(vertices,start,end,1,2*i);
+        bars.span(vertices,start+3*sides,end+3*sides,-1,2*i+1);
+      }
       if(indices.length)riverMeshes.push(addMesh('Firehole River · surveyed channel',vertices,attrib,indices));
     }
+    bars.build();
     if(mirror&&riverMeshes.length){
       const driver=riverMeshes[0];
       mirror(T,driver,(eye,centre,normal)=>{

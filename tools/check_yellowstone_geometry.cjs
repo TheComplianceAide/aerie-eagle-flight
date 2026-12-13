@@ -14,6 +14,7 @@ function load(name,expose=''){
 }
 
 load('yellowstone-world.js','window.qaElevation=elevationReader;window.qaHabitat=mappedHabitat;');
+load('water-surface.js');
 load('yellowstone-water.js');
 load('yellowstone-features.js','window.qaArchitecture=architecture;window.qaSteam=condensate;');
 const keys=[...surface.tiles.map(([x,z])=>`${x}_${z}`),...surface.details.map(([key])=>key)];

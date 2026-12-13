@@ -62,3 +62,38 @@ test('Colorado reflects the mapped bank with a single terrain trace and no extra
   assert.match(s,/openChannel=wet\*/);
   assert.doesNotMatch(s,/riverLace\(/);
 });
+
+for(const firehole of [false,true])test((firehole?'Firehole':'Merced')+' bank stones follow the rendered triangle diagonal',()=>{
+  const w=environment(true);
+  // The fourth corner rises above the plane of the other three.
+  // Reversing sides must still select the same physical triangles.
+  const points=[0,7,0,0,7.3,4, 16,7.16,0,16,8.26,4];
+  const scene=new T.Scene(),sun=new T.Vector3(0,1,0);
+  const beds=w.makeRiverStones(T,scene,sun,firehole);
+  beds.span(points,0,6,1,28);
+  beds.span(points,3,9,-1,41);
+  beds.build();
+  assert.ok(scene.children.length>0);
+  let stones=0;
+  for(const mesh of scene.children){
+    assert.ok(mesh.isInstancedMesh&&mesh.layers.isEnabled(1));
+    for(let i=0;i<mesh.count;i++){
+      const matrix=new T.Matrix4(),scale=new T.Vector3();
+      mesh.getMatrixAt(i,matrix);scale.setFromMatrixScale(matrix);
+      const [x,y,z]=matrix.elements.slice(12,15);
+      const u=x/16,v=z/4;
+      assert.ok(u>=0&&u<=1&&v>=0&&v<=1);
+      const diagonal=firehole?Math.max(0,u+v-1):Math.min(u,v);
+      const level=7+.16*u+.30*v+.80*diagonal;
+      assert.ok(Math.abs(level-(y+.046*scale.x))<1e-5);
+      assert.ok(scale.y>0&&scale.y<=.311);
+      stones++;
+    }
+  }
+  assert.ok(stones>=20);
+  const gap=new T.Scene(),broken=w.makeRiverStones(T,gap,sun,firehole);
+  broken.span([0,7,0,0,7,4,70,7,0,70,7,4],0,6,1,28);
+  broken.span([0,7,0,0,7,4,16,15,0,16,15,4],0,6,1,41);
+  broken.build();
+  assert.equal(gap.children.length,0);
+});
