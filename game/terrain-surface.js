@@ -97,6 +97,8 @@
     const ledges=`
       vec3 slabReturn(sampler2D stone,vec2 uv,vec2 toward,float scale){
         vec2 dx=dFdx(uv),dy=dFdy(uv);
+        float resolve=1.-smoothstep(.018,.094,max(length(dx),length(dy)));
+        if(resolve==0.)return vec3(1.);
         vec4 face=textureGrad(stone,uv,dx,dy);
         vec2 probe=toward*.016;
         float up=textureGrad(stone,uv+probe,dx,dy).a;
@@ -107,7 +109,6 @@
         float dry=smoothstep(.18,.70,face.a);
         float luma=dot(face.rgb,vec3(.26,.61,.13));
         float stoneTone=clamp(.28+.72*luma/${means[stone]},.36,1.82);
-        float resolve=1.-smoothstep(.018,.094,max(length(dx),length(dy)));
         float value=stoneTone*(.69+.52*dry)*(1.+relief*scale)*(1.-.63*lee*scale);
         vec3 tint=mix(vec3(.82,.89,.99),vec3(1.12,1.04,.92),dry);
         return mix(vec3(1.),tint*clamp(value,.24,1.97),resolve);
@@ -169,18 +170,23 @@
         dy=vec2(xy,yy+det)*unit;
         // Trace down to the first crossing, interpolating over the
         // final two heights instead of snapping to the closer sample.
-        float upper=1.,lower=0.;
-        float gap=1.-textureGrad(scan,uv+.5*march,dx,dy).a;
-        float overlap=0.;
-        for(int i=1;i<=7;i++){
-          lower=1.-float(i)/7.;
-          overlap=textureGrad(scan,uv+march*(lower-.5),dx,dy).a-lower;
-          if(overlap>=0.)break;
-          gap=-overlap;
-          upper=lower;
+        // At zero travel all eight height probes address the same texel.
+        // Keep the centre sample, its facet neighbours and sun blockers.
+        vec2 hit=uv;
+        if(resolve>0.){
+          float upper=1.,lower=0.;
+          float gap=1.-textureGrad(scan,uv+.5*march,dx,dy).a;
+          float overlap=0.;
+          for(int i=1;i<=7;i++){
+            lower=1.-float(i)/7.;
+            overlap=textureGrad(scan,uv+march*(lower-.5),dx,dy).a-lower;
+            if(overlap>=0.)break;
+            gap=-overlap;
+            upper=lower;
+          }
+          float h=mix(upper,lower,gap/max(.0001,gap+overlap));
+          hit=uv+march*(h-.5);
         }
-        float h=mix(upper,lower,gap/max(.0001,gap+overlap));
-        vec2 hit=uv+march*(h-.5);
         vec4 sampleBed=textureGrad(scan,hit,dx,dy);
         // Centre the facet normal on the hit. Offsets grow with the
         // footprint to remove subpixel glints during a steep bank.
@@ -215,6 +221,8 @@
       float jointReturn(vec2 uv,vec2 toward){
         vec2 dx=1.31*dFdx(uv),dy=1.31*dFdy(uv);
         float stepUV=max(.006,max(length(dx),length(dy)));
+        float attenuate=1.-smoothstep(.013,.069,stepUV);
+        if(attenuate==0.)return 0.;
         vec2 slit=toward*stepUV;
         vec4 middle=textureGrad(rockMap,uv,dx,dy);
         vec4 high=textureGrad(rockMap,uv+slit,dx,dy);
@@ -225,7 +233,6 @@
         float lip=low.a-high.a;
         float split=middle.a-.5*(high.a+low.a);
         float cut=clamp(1.37*(value-1.)+1.2*(middle.a-.45)+3.41*lip+1.69*split,-1.42,1.04);
-        float attenuate=1.-smoothstep(.013,.069,stepUV);
         return cut*attenuate;
       }
       float lum(vec3 v){return dot(v,vec3(.27,.57,.16));}
@@ -2024,12 +2031,22 @@
       for(const child of v.herbs?.children||[])child.geometry.dispose();
       for(const mesh of [v.mesh,v.herbs,v.fragments])if(mesh){group.remove(mesh);mesh.geometry.dispose();}
     }
+    // The fragment shader reaches zero at 153 m. Keep a metre of slack,
+    // and leave the collision surface, plants and loose stones independent.
+    function showRelief(){
+      for(const tile of grid.values()){
+        if(!tile.mesh)continue;
+        const dx=Math.max(0,Math.abs(player.x-(tile.x+.5)*span)-span*.5);
+        const dz=Math.max(0,Math.abs(player.y-(tile.z+.5)*span)-span*.5);
+        tile.mesh.visible=dx*dx+dz*dz<=154*154;
+      }
+    }
     let lx=Infinity,lz=Infinity;
     function update(point,time=0) {
       forms?.time(time);tuftClock.value=time;
       player.set(point.x,point.z);fitVisibleWall(point);
       const cx=Math.floor(point.x/span),cz=Math.floor(point.z/span);
-      if(cx===lx&&cz===lz)return;
+      if(cx===lx&&cz===lz)return showRelief();
       lx=cx;lz=cz;
       // Release the triangle bins for sections that have left the
       // streaming window. A return flight rebuilds them on demand.
@@ -2054,6 +2071,7 @@
         if(v.mesh&&near&&v.herbs===undefined)v.herbs=understory(v,v.x*span,v.z*span);
         if(v.herbs)v.herbs.visible=near;
       }
+      showRelief();
       if(forms){forms.rebuild(cx,cz);shade.update(cx,cz,forms.stones);}
     }
     function bedAt(x,z) {

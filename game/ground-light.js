@@ -45,6 +45,10 @@ window.aerieGroundLight=`
   }
   vec3 groundShelf(vec2 q,float slot,vec2 light,float elevation){
     vec2 dx=dFdx(q),dy=dFdy(q);
+    // Suppress both subpixel changes and bleed from the adjacent atlas rows.
+    float footprint=max(length(dx),length(dy));
+    float resolved=1.-smoothstep(.028,.115,footprint);
+    if(resolved==0.)return vec3(1.);
     vec4 local=groundSample(q,slot,dx,dy);
     vec2 stepUV=light/max(.20,length(light))*.034;
     float front=groundSample(q+stepUV,slot,dx,dy).a;
@@ -56,9 +60,6 @@ window.aerieGroundLight=`
     float sky=clamp(1.+1.45*(local.a-.5*(front+behind)),.56,1.28);
     float shade=mix(.68,1.,sky)*mix(1.,clamp(1.+normal*1.85-.65*occluded,.34,1.63),sunlit);
     vec3 tone=clamp(2.*local.rgb,.32,1.72);
-    // Suppress both subpixel changes and bleed from the adjacent atlas rows.
-    float footprint=max(length(dx),length(dy));
-    float resolved=1.-smoothstep(.028,.115,footprint);
     return mix(vec3(1.),tone*shade,resolved);
   }
   vec3 aerieTalus(vec3 base,vec3 p,vec3 n,vec3 sun,float closure,float shore,float protect,float d){

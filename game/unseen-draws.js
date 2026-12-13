@@ -231,6 +231,7 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
     const pass=[];passes.push(pass);
     if(!camera.isPerspectiveCamera)return;
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    world.approachCanopy?.selectView?.(camera,frustum,passes.length-1);
     const mirrored=!!camera.userData.lakeReflection;
     if(!mirrored){
       for(const lake of lakes)if(lake.cover)lake.seen=inView(lake);
@@ -263,6 +264,7 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
   };
   scene.onAfterRender=function(){
     const pass=passes.pop();
+    world.approachCanopy?.restoreView?.(passes.length);
     if(pass)for(const [mesh] of pass)show(mesh);
     for(const outer of passes)for(const [mesh,rule] of outer)hide(mesh,rule);
     after.apply(this,arguments);

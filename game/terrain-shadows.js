@@ -287,10 +287,23 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
 // draw into the mirror and the display. Lake-wash detail draws only on the display.
 window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,scene,camera,canopy){
   const materials=new Set(),instanced=new Set(),meshes=[],textures=new Set();
+  const bank=[],seenBank=new Set();
+  let mirror=false;
   scene.traverse(object=>{
     const material=object.material;
     if(material?.userData?.prepareRangeMap)collect(material.map);
-    if(!object.userData.prepareFlightMaterial&&!object.userData.prepareDirectMaterial)return;
+    if(material?.uniforms?.mirrorSampler)mirror=true;
+    if(!object.userData.prepareFlightMaterial&&!object.userData.prepareDirectMaterial){
+      // A turn can expose a whole surveyed wall or town in both views at
+      // once. Link its programs during launch, without uploading distant
+      // textures, vertex buffers or any additional scenery.
+      if(object.isMesh&&!object.isSkinnedMesh&&!object.isInstancedMesh&&material&&
+          (object.userData.terrainCaster||object.userData.prepareBank||object.userData.builtScenery)&&
+          !Array.isArray(material)&&!seenBank.has(material)){
+        seenBank.add(material);bank.push(object);
+      }
+      return;
+    }
     // Waterfront materials are shared by ordinary and instanced geometry.
     const seen=object.isInstancedMesh?instanced:materials;
     if(!seen.has(material)){seen.add(material);meshes.push(object);}
@@ -309,9 +322,9 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
     }
   }
   for(const texture of textures)renderer.initTexture(texture);
-  if(!meshes.length&&!canopy?.primeCrownPrograms)return;
+  if(!meshes.length&&!bank.length&&!canopy?.primeCrownPrograms)return;
   const original=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
-  const reflection=meshes.some(mesh=>mesh.userData.prepareFlightMaterial)?new T.WebGLRenderTarget(1,1):null;
+  const reflection=mirror||meshes.some(mesh=>mesh.userData.prepareFlightMaterial)?new T.WebGLRenderTarget(1,1):null;
   const programs=new Set();
   try{
     for(const target of reflection?[null,reflection]:[null]){
@@ -329,16 +342,36 @@ window.prepareFlightMaterials=async function prepareFlightMaterials(T,renderer,s
         }
       }
     }
+    renderer.setRenderTarget(original,face,mip);
+    await ready();
+    // Bound outstanding compiler work and restore the player's framebuffer
+    // before every yield. Reflections use a different output colour space.
+    for(const target of mirror?[null,reflection]:[null]){
+      for(let start=0;start<bank.length;start+=4){
+        if(renderer.getContext().isContextLost())return;
+        try{
+          renderer.setRenderTarget(target);
+          for(let i=start;i<Math.min(start+4,bank.length);i++){
+            const mesh=bank[i];
+            if(materials.has(mesh.material))continue;
+            for(const mat of renderer.compile(mesh,camera,scene))programs.add(renderer.properties.get(mat).currentProgram);
+          }
+        }finally{renderer.setRenderTarget(original,face,mip);}
+        await ready();
+      }
+    }
   }finally{
     renderer.setRenderTarget(original,face,mip);reflection?.dispose();
   }
-  while(programs.size){
-    if(renderer.getContext().isContextLost())return;
-    for(const program of programs){
-      if(!program.isReady())continue;
-      program.getUniforms();program.getAttributes();programs.delete(program);
+  async function ready(){
+    while(programs.size){
+      if(renderer.getContext().isContextLost())return;
+      for(const program of programs){
+        if(!program.isReady())continue;
+        program.getUniforms();program.getAttributes();programs.delete(program);
+      }
+      if(programs.size)await new Promise(resolve=>setTimeout(resolve,12));
     }
-    if(programs.size)await new Promise(resolve=>setTimeout(resolve,12));
   }
 };
 
@@ -1216,6 +1249,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
   const streamed=new Map();
   function register(o,local=false){
     if(!o.isMesh||o.isSkinnedMesh)return;
+    if(!local)o.userData.prepareBank=true;
     const mats=Array.isArray(o.material)?o.material:[o.material];
     for(const m of mats){
       if(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial||m.isMeshBasicMaterial||m.uniforms?.siteOrtho)install(m,o);

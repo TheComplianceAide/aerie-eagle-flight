@@ -723,30 +723,97 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     upload(byForm,detailForms,true);
     detailCount=roots.length;
   }
+  // Measure the actual specimen once. Bound rotation, grade, spray camber
+  // and full wind travel (localFront is normalized, max sway = 1.11).
+  function limits(geo){
+    const {position:p,sprayRoll:r,organ:o}=geo.attributes;
+    if(!p||!r||!o)return null;
+    let width=0,height=0,roll=0,wind=0;
+    for(let i=0;i<p.count;i++){
+      width=Math.max(width,Math.hypot(p.getX(i),p.getZ(i)));
+      height=Math.max(height,Math.abs(p.getY(i)-.5));
+      roll=Math.max(roll,Math.abs(r.getY(i)));
+      wind=Math.max(wind,Math.abs(o.getZ(i))*Math.max(.07,p.getY(i)));
+    }
+    return {width,height,roll,wind};
+  }
+  // Keep the survey intact for collision, lighting and perches. The nested
+  // lake pass must never overwrite the main camera's pending draw buffers.
+  function viewGeometry(batch){
+    const g=new T.InstancedBufferGeometry();
+    g.setIndex(batch.geo.index);
+    for(const [name,a] of Object.entries(batch.geo.attributes)){
+      g.setAttribute(name,a.isInstancedBufferAttribute?
+        new T.InstancedBufferAttribute(new a.array.constructor(a.array.length),a.itemSize).setUsage(T.DynamicDrawUsage):a);
+    }
+    return g;
+  }
+  const volume=new T.Sphere(),eye=new T.Vector3(),sets=[forms,detailForms];
+  function selectView(camera,frustum,depth){
+    if(!group.visible||depth>1)return;
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    for(const set of sets)for(const batch of set.values()){
+      if(!batch.limits||!batch.mesh.visible||batch.mesh.castShadow)continue;
+      const g=batch.views[depth]??=viewGeometry(batch);
+      const {treeAnchor:a,treeBody:b,treeLight:l,groundGrade:q}=batch.geo.attributes;
+      const {treeAnchor:anchor,treeBody:body,treeLight:light,groundGrade:grade}=g.attributes;
+      let n=0;
+      for(let i=0;i<batch.geo.instanceCount;i++){
+        const x=a.getX(i),y=a.getY(i),z=a.getZ(i),h=b.getY(i),d=l.getZ(i);
+        // Match the shader's two distinct fade centres, with rounding slack.
+        volume.center.set(x,y+(d>0?.57*h:0),z);
+        const far=(d>0?d:reach)+1;
+        if(volume.center.distanceToSquared(eye)>far*far)continue;
+        volume.center.y=y+.5*h;
+        volume.radius=batch.radii[i];
+        if(!frustum.intersectsSphere(volume))continue;
+        anchor.copyAt(n,a,i);body.copyAt(n,b,i);light.copyAt(n,l,i);grade.copyAt(n,q,i);
+        n++;
+      }
+      g.instanceCount=n;
+      if(n)anchor.needsUpdate=body.needsUpdate=light.needsUpdate=grade.needsUpdate=true;
+      batch.mesh.geometry=g;
+    }
+  }
+  function restoreView(depth){
+    if(depth>1)return;
+    for(const set of sets)for(const b of set.values())b.mesh.geometry=depth?b.views[0]||b.geo:b.geo;
+  }
+  function releaseBatch(b){
+    for(const g of b.views)g?.dispose();
+    b.views.length=0;b.geo.dispose();
+  }
   function upload(byForm,forms,detail){
     for(const [k,batch] of forms)if(!byForm.has(k))batch.mesh.visible=false;
     for(const [id,items] of byForm){
       const first=items[0];let batch=forms.get(id);
       if(!batch){
         const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0};forms.set(id,batch);
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0,views:[],limits:limits(geo)};forms.set(id,batch);
       }
       if(batch.cap<items.length){
-        if(batch.cap)batch.geo.dispose();
+        if(batch.cap)releaseBatch(batch);
         batch.cap=2**Math.ceil(Math.log2(Math.max(8,items.length)));
+        batch.radii=new Float32Array(batch.cap);
         for(const [name,n] of [['treeAnchor',4],['treeBody',4],['treeLight',3],['groundGrade',2]]){
           const attr=new T.InstancedBufferAttribute(new Float32Array(batch.cap*n),n);attr.setUsage(T.DynamicDrawUsage);batch.geo.setAttribute(name,attr);
         }
       }
       const anchor=batch.geo.getAttribute('treeAnchor'),body=batch.geo.getAttribute('treeBody'),lighting=batch.geo.getAttribute('treeLight'),grade=batch.geo.getAttribute('groundGrade');
       items.forEach((o,k)=>{anchor.setXYZW(k,o.x,o.y,o.z,o.seed*26);body.setXYZW(k,o.r,o.h,o.az,o.seed*2-1);lighting.setXYZ(k,o.light,o.gain,o.detailReach||0);grade.setXY(k,o.gradeX||0,o.gradeZ||0);});
+      const bounds=batch.limits;
+      if(bounds)for(let i=0;i<items.length;i++){
+        const h=body.getY(i),r=body.getX(i),w=bounds.width*r;
+        const dy=h*bounds.height+bounds.roll*Math.abs(r-h)+w*Math.hypot(grade.getX(i),grade.getY(i));
+        batch.radii[i]=1+Math.hypot(dy,w+1.12*bounds.wind*Math.min(h,14));
+      }
       grade.needsUpdate=anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;
       if(detail)continue;
       total+=items.length;
       if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
     }
   }
-  return {group,branches,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
+  return {group,branches,selectView,restoreView,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
     update(position,seconds=clock.value,target=selectedSite){
       ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id;
       if(id!==selectedSite?.id){
@@ -764,6 +831,6 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(i!==centerI||j!==centerJ){centerI=i;centerJ=j;rebuild(i,j,target);}
     },
     get counts(){return {surveyBranches:detailCount,stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},
-    dispose(){ledges?.dispose();scene.remove(group);for(const b of [...forms.values(),...detailForms.values()])b.geo.dispose();mat.dispose();texture.dispose();tiles.clear();forms.clear();}
+    dispose(){ledges?.dispose();scene.remove(group);for(const b of [...forms.values(),...detailForms.values()])releaseBatch(b);mat.dispose();texture.dispose();tiles.clear();forms.clear();}
   };
 };

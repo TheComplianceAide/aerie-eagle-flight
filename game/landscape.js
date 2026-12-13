@@ -309,7 +309,7 @@
       // Small runoff grooves and debris, stretched down the fall line.
       // Fade toward the measured face when the sampling footprint is broad.
       float bare=1.-smoothstep(.10,.72,trees);
-      if(steep*bare>.01&&landscapeMineral.z>0.){
+      if(d<5200.&&steep*bare>.01&&landscapeMineral.z>0.){
         vec2 bed=vec2(.81*p.x+.59*p.z,-p.y+.18*p.z-.13*p.x);
         vec4 rock=aerieMineralSample(bed/vec2(75.,134.));
         vec4 fines=aerieMineralSample((bed+vec2(.06*p.y,.13*p.x))/vec2(29.,56.));

@@ -2025,6 +2025,15 @@ ${driftLayer?`
         float edge=max(abs(right.z+left.z),abs(up.z+down.z))/width;
         stable*=1.-.69*smoothstep(.55,5.,edge);
 
+        // The local horizon contributes only through this product. Preserve
+        // the independent wall return, even in a fully exposed highlight.
+        float light=dot(pixel.rgb,vec3(.22,.68,.10));
+        float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*stable*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
+        float exposure=smoothstep(.02,.24,light)*(1.-smoothstep(.54,.93,light));
+        float nearScene=smoothstep(3.,9.,eye)*(1.-smoothstep(86.,207.,eye));
+        exposure=mix(exposure,smoothstep(.018,.146,light)*(1.-smoothstep(.74,.97,light)),nearScene);
+        if((visible==0.||exposure==0.)${street?'&&exterior.x<=.001':''})return;
+
         // Fixed concentric directions avoid per-frame jitter and a
         // screen-space noise pattern on feathers and foliage.
         float radius=clamp(eye*.23,.48,13.);
@@ -2052,6 +2061,7 @@ ${driftLayer?`
             float angle=horizon(local,n,radius);
             if(angle>peak){peak=angle;hit=at;blocker=local;}
           }
+          if(peak==0.)continue;
           occlusion+=peak;
           // Gather the neighbour subtending the largest angle in each
           // sector. Approximate linear intensity before exchanging diffuse light.
@@ -2067,8 +2077,6 @@ ${driftLayer?`
           bounce+=reflected*reflected*peak*(1.-sky)*.125;
         }
         float cover=occlusion*.125;
-        float light=dot(pixel.rgb,vec3(.22,.68,.10));
-        float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*stable*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
         // Sun-facing facets keep a warm edge, while surfaces facing away
         // from the sun receive the blue sky and reflected light below.
         float facing=dot(n,sunward);
@@ -2081,7 +2089,6 @@ ${driftLayer?`
         float late=1.-smoothstep(.11,.53,elevation);
         float access=clamp(1.-1.75*cover,0.,1.);
         float daylight=smoothstep(-.08,.81,facing)*access;
-        float exposure=smoothstep(.02,.24,light)*(1.-smoothstep(.54,.93,light));
         vec3 shade=mix(vec3(.58,.61,.68),vec3(.79,.87,.97),openSky)*(.68+.32*access);
         vec3 sunlight=mix(vec3(1.136,1.112,1.087),vec3(1.189,1.114,1.04),late);
         vec3 transfer=mix(shade,sunlight,daylight);
@@ -2092,7 +2099,6 @@ ${driftLayer?`
         vec3 diffuseSky=mix(vec3(.76,.81,.89),vec3(1.035,1.17,1.24),openSky*access);
         transfer=mix(diffuseSky,vec3(.86+.17*access),amber);
         transfer+=returned*vec3(1.12,.85,.69);`:''}
-        float nearScene=smoothstep(3.,9.,eye)*(1.-smoothstep(86.,207.,eye));
         vec3 rgb=gl_FragColor.rgb;
         // Vertical planes see the sky over the street and light from
         // paving below. Preserve the colour of the wall in open shade.
@@ -2107,7 +2113,6 @@ ${driftLayer?`
         float shadeSun=smoothstep(.041,.31,sunCover)*smoothstep(.06,.56,facing)*smoothstep(.01,.12,elevation);
         localLight*=mix(vec3(1.),vec3(.52,.62,.81),shadeSun);
         transfer=mix(transfer,localLight,nearScene);
-        exposure=mix(exposure,smoothstep(.018,.146,light)*(1.-smoothstep(.74,.97,light)),nearScene);
         ${world.region!=='acadia'?`
         float beam=eye>9.?beamCover(p,sz,ray,eye,facing):0.;
         float incident=smoothstep(.02,.40,facing)*smoothstep(.015,.12,elevation);
