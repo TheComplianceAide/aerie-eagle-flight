@@ -556,55 +556,45 @@
         crown*=blush*(.90+.22*shell);
         #endif
       }
-      // A single lit leaf cannot describe the broad shadow of its bough.
-      // Light the outer tips from the solar side of the whole crown and
-      // admit cooler sky at the top of each branch. Use the original root
-      // frame so highlights stay attached when the tree bends.
+      // Approximate the distance sunlight travels inside the crown. Work
+      // in the still specimen frame so banking and wind cannot move the
+      // shadow across a bough. Use the measured radius at this elevation.
       if(barkUV.w>.5){
-        float height=lighting.x;
-        vec3 radial=normalize(vec3(canopyLocal.x,.048+.09*height,canopyLocal.z));
-        float litSide=smoothstep(-.41,.78,dot(radial,sunVector));
-        float shell=smoothstep(.06,.94,lighting.y);
-        float skyView=clamp(.06+.54*height+.39*shell+.13*n.y,0.,1.);
-        float crownSun=litSide*directSun*smoothstep(.09,.66,height+.14*shell);
-        vec3 diffuse=vec3(.44,.61,.74)*(.36+.90*skyView);
-        vec3 beam=vec3(1.27,1.20,.85)*crownSun*(.32+.68*shell);
-        vec3 washed=crown/(1.+1.6*max(.0,dot(crown,vec3(.24,.61,.15))-.32));
-        vec3 tinted=washed*(diffuse+beam);
-        // Waxy shoot tips return skylight even in the shade of the ridge.
-        vec3 tips=mix(vec3(.033,.063,.053),vec3(.12,.18,.088),lighting.z);
-        tinted+=tips*(.12+.36*crownSun)*skyView*(.42+.58*shell);
-        crown=mix(crown,tinted,.82*(1.-smoothstep(96.,215.,dist)));
-        // A twig looks toward the sky above it, but a branch carries
-        // whole clusters. Vary their exposure within the crown using the
-        // undisturbed tree coordinates so the pattern travels with the tree.
-        // A shoot shares the light of its branch, even when the camera
-        // turns past a single bright leaf. Filter the whorl with distance.
-        float ring=canopyLocal.y*32.+4.*length(canopyLocal.xz)+lighting.z*23.;
-        float side=dot(canopyLocal.xz,vec2(.81,-.59));
-        float tier=.5+.5*cos(ring+1.49*sin(11.*side+1.7*lighting.z));
-        float leafGap=mix(tier,.5,smoothstep(37.,115.,dist));
-        float ambient=clamp(.13+.48*height+.40*shell+.17*n.y,.0,1.);
-        float cheek=smoothstep(-.36,.65,dot(radial,sunVector)+.26*(leafGap-.5));
-        float exposed=directSun*cheek*smoothstep(.12,.61,height+.15*shell);
-        float blades=clamp(.32+.40*leafGap+.54*lighting.z,.0,1.);
-        vec3 spruce=mix(vec3(.42,.61,.53),vec3(.84,.97,.56),blades);
-        vec3 aspen=mix(vec3(.58,.78,.29),vec3(1.06,1.14,.35),blades);
-        if(leafSeason==1.)aspen=mix(vec3(1.18,.18,.043),vec3(1.22,.85,.14),blades);
-        vec3 leafHue=mix(spruce,aspen,broad);
-        float leafValue=dot(c,vec3(.23,.61,.16));
-        vec3 leafBase=mix(c,leafValue*leafHue,.72);
-        vec3 skylight=vec3(.33,.52,.68)*(.27+.89*ambient);
-        vec3 shaft=vec3(1.47,1.25,.83)*exposed*(.39+.93*shell);
-        vec3 tissue=leafBase*(skylight+shaft)*(.57+.79*leafGap);
-        float backlight=pow(max(0.,-dot(toEye,sunVector)),4.)*directSun;
-        tissue+=leafHue*backlight*.095*ambient*shell;
-        tissue+=vec3(.014,.021,.032)*ambient;
-        // Compress the whole shoot in linear light so a sunlit
-        // needle retains its pigment rather than clipping to yellow.
-        float energy=dot(tissue,vec3(.24,.61,.15));
-        tissue/=1.+2.63*max(.0,energy-.149);
-        crown=mix(crown,tissue,.79*(1.-smoothstep(85.,216.,dist)));
+        float h=lighting.x,edge=lighting.y;
+        vec2 spoke=canopyLocal.xz/max(.001,length(canopyLocal.xz));
+        float centre=mix(.57,.69,broad);
+        float lift=clamp((h-centre)/(1.-centre),-1.,1.);
+        vec3 q=vec3(spoke.x*edge,lift,spoke.y*edge);
+        vec3 ray=normalize(sunVector*vec3(1.,mix(.48,.82,broad),1.));
+        float along=dot(q,ray);
+        float inside=max(0.,1.-dot(q,q));
+        float path=sqrt(inside+along*along)-along;
+        // Vary the intervening foliage at branch scale. Filter small
+        // clusters before they can sparkle during a fast bank.
+        vec3 fork=canopyLocal*vec3(18.,33.,18.)+lighting.z*17.;
+        float winding=sin(fork.x+sin(fork.z))+.7*cos(fork.z-.6*fork.x);
+        float whorl=cos(fork.y+winding+edge*2.);
+        float tip=.5+.5*whorl*(1.-smoothstep(39.,132.,dist));
+        float gap=mix(.38,1.,tip)*smoothstep(.04,.77,h+.25*edge);
+        float pass=exp2(-path*mix(3.7,2.6,broad))*gap;
+        float skyPath=sqrt(inside+lift*lift)-lift;
+        float vault=exp2(-1.29*skyPath)*(.23+.77*tip);
+        float facet=smoothstep(-.51,.87,dot(n,sunVector));
+        float forwards=pow(max(0.,-dot(toEye,sunVector)),4.);
+        float through=directSun*pass*(.39+.67*facet+.56*forwards);
+        float blades=clamp(.18+.54*tip+.53*lighting.z,0.,1.);
+        vec3 spruce=mix(vec3(.39,.73,.79),vec3(1.09,1.13,.45),blades);
+        vec3 aspen=mix(vec3(.54,.76,.21),vec3(1.15,1.14,.36),blades);
+        if(leafSeason==1.)aspen=mix(vec3(1.32,.16,.038),vec3(1.55,.94,.09),blades);
+        vec3 pigment=mix(spruce,aspen,broad);
+        vec3 tissue=mix(c,dot(c,vec3(.23,.61,.16))*pigment,.66);
+        vec3 diffuse=vec3(.34,.58,.88)*(.19+1.23*vault);
+        vec3 direct=vec3(2.24,1.98,1.09)*through;
+        vec3 shoot=tissue*(diffuse+direct);
+        shoot+=pigment*(vec3(.104,.132,.078)*vault+vec3(.24,.22,.085)*through);
+        shoot+=vec3(.011,.016,.014)*(.49+.51*h);
+        shoot/=1.+2.7*max(.0,dot(shoot,vec3(.24,.61,.15))-.18);
+        crown=mix(crown,shoot,.87*(1.-smoothstep(107.,249.,dist)));
       }
       #ifdef STARLIT_CANOPY
       crown=mix(crown,vec3(dot(crown,vec3(.22,.67,.11))),.48)*vec3(.36,.44,.55);
@@ -678,7 +668,9 @@
   // real indexed branch meshes as the forest streams past. Three frustum-culls
   // each tree separately for the eagle, the reflected camera and the sun.
   function createCrownBatch(T,world,parent,lod,sheet,forms,beauty,depth){
-    const chunkSize=lod===1?14:52;
+    // Sparse species should not each allocate a complete block of
+    // geometry. Size each block when the first visible group arrives.
+    const maxSlots=lod===1?14:52;
     const maxV=Math.max(...forms.map(f=>f.geometry.attributes.position.count));
     const maxI=Math.max(...forms.map(f=>f.geometry.index.count));
     const chunks=[],live=new Map(),queue=[],spares=[];
@@ -693,6 +685,8 @@
       g.boundingBox.expandByScalar(.10);g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
     }
     function makeChunk(){
+      const demand=Math.max(0,queue.length-live.size);
+      const chunkSize=Math.min(maxSlots,Math.max(4,Math.ceil(demand*1.25)));
       const props=new Float32Array(8*chunkSize);
       const texture=new T.DataTexture(props,2,chunkSize,T.RGBAFormat,T.FloatType);
       texture.minFilter=texture.magFilter=T.NearestFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
@@ -706,7 +700,7 @@
       mesh.userData.aerieRegional={sheet,lod:lod===1?'mid':'far',cellAttribute:'aerieCell',cellComponent:0};
       mat.userData.crownLight=true;
       mesh.visible=false;world.receiveWeather?.(mesh);parent.add(mesh);
-      const c={mesh,mat,caster,texture,props,slots:0,used:0,lastUsed:0};chunks.push(c);return c;
+      const c={mesh,mat,caster,texture,props,chunkSize,slots:0,used:0,lastUsed:0};chunks.push(c);return c;
     }
     function finish(now){
       epoch++;
@@ -724,7 +718,7 @@
           slot=same>=0?spares.splice(same,1)[0]:spares.pop();
           if(!slot){
             let c=chunks.at(-1);
-            if(!c||c.slots===chunkSize)c=makeChunk();
+            if(!c||c.slots===c.chunkSize)c=makeChunk();
             const id=c.mesh.addGeometry(form.geometry,maxV,maxI);c.slots++;
             slot={id,chunk:c,cell:form.cell,epoch};
           }else if(slot.cell!==form.cell){
@@ -1368,22 +1362,32 @@
       const selected=rows.slice(0,limit),highLimit=maine?(mobile?22:36):(mobile?20:32);
       const midLimit=maine?(mobile?43:76):(mobile?32:48);
       const capEdge=rows.length>limit?clamp(selected[limit-1].d,14,far):far;
-      // Rank each crown by its apparent size in the flight view. A
-      // mature cedar across a road can occupy more of the frame than a
-      // young sapling beside the camera. Keep the existing instance caps,
-      // shadow cameras, and fade intervals. Bias gradually through a bank.
-      const gaze=detailCamera?.quaternion?new T.Vector3(0,0,-1).applyQuaternion(detailCamera.quaternion):null;
+      // A bank rolls the short axis of the frame across the trees. Test
+      // both axes in the actual lens, including the width of the boughs,
+      // before allocating the limited high and middle detail slots.
+      const rotation=detailCamera?.quaternion;
+      const gaze=rotation?new T.Vector3(0,0,-1).applyQuaternion(rotation):null;
+      const right=gaze&&new T.Vector3(1,0,0).applyQuaternion(rotation);
+      const up=gaze&&new T.Vector3(0,1,0).applyQuaternion(rotation);
+      const projection=detailCamera?.projectionMatrix?.elements;
+      const fx=projection?.[0]||1,fy=projection?.[5]||1;
       for(const row of selected){
         const t=row.t,dx=t.x-detailEye.x,dy=t.y+.58*t.h-detailEye.y,dz=t.z-detailEye.z;
         const range=Math.max(1,Math.hypot(dx,dy,dz));
-        const direction=gaze?(dx*gaze.x+dy*gaze.y+dz*gaze.z)/range:1;
-        const alignment=rangeFade(-.05,.74,direction+(t.radius+.16*t.h)/range);
-        // A tall narrow leader still cuts a long silhouette against the sky.
-        const extent=.47*t.h+.53*Math.sqrt(t.h*Math.min(t.h,t.radius*2));
-        const size=clamp(.36+.065*extent,.61,2.12);
-        const apparent=row.d/(size*(.60+.60*alignment));
-        row.detailDistance=apparent-(row.old?.lod===0?4:0);
-        row.branchDistance=apparent-(row.old?.lod===1?5:0);
+        const depth=gaze?dx*gaze.x+dy*gaze.y+dz*gaze.z:range;
+        const side=right?Math.abs(dx*right.x+dy*right.y+dz*right.z):0;
+        const rise=up?Math.abs(dx*up.x+dy*up.y+dz*up.z):0;
+        const pad=t.radius+.26*t.h;
+        const edge=Math.min(depth-(side-pad)*fx,depth-(rise-pad)*fy);
+        // Leave a margin for entering trees. Avoid a hard frustum cut
+        // which would swap entire ranks when a branch crosses an edge.
+        const alignment=rangeFade(-.30,.22,edge/range)*rangeFade(-.38,.24,depth/range);
+        const span=Math.sqrt(t.h*Math.min(t.h,2*t.radius));
+        const scale=clamp((.44*t.h+.56*span)/9,.48,2.65);
+        const viewRange=Math.max(1,range-.42*pad);
+        const apparent=(.22*row.d+.78*viewRange)/(scale*(.23+1.38*alignment));
+        row.detailDistance=apparent-(row.old?.lod===0?5:0);
+        row.branchDistance=.80*apparent-(row.old?.lod===1?6:0);
       }
       const high=selected.filter(r=>r.detailDistance<highLimit).sort((a,b)=>a.detailDistance-b.detailDistance);
       const nearRoots=new Set(high.slice(0,capacity[0]).map(r=>r.t));

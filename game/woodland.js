@@ -882,26 +882,37 @@ window.aerieWoodland=(()=>{
             vec3 fresh=(returning+passing)*young*(.09+.91*split)*(.31+.69*rim);
             color=mix(color,color*(.49+.84*split)+fresh,sprayDetail);
           }
-          // At a distance the footprint spans multiple small shoots.
-          // Catch light on the outer shoulder that clears the surrounding
-          // crown line. The understory sees mainly diffuse sky.
-          float standView=smoothstep(28.,93.,range)*(1.-smoothstep(840.,1700.,range));
+          // Across the stand, use the scan's branch transmission for
+          // sunlight and a second path toward the sky for diffuse light.
+          // In the specimen frame a fir narrows towards its leader.
+          float standView=smoothstep(7.,31.,range)*(1.-smoothstep(970.,1820.,range));
           if(standView>.0){
-            vec3 mass=normalize(bulk+.37*tuftNormal*resolved+.27*v*detail+vec3(0.,.17,0.));
-            float edgeLight=smoothstep(-.14,.81,dot(mass,sunInCrown));
-            float topLight=smoothstep(.12,.91,height+.19*mass.y-.37*shelter);
-            float outcrop=smoothstep(.03,.70,reach+.25*specimenPoint.y);
-            float directPath=openSun*(.19+.81*transmission)*(.23+.77*edgeLight)*topLight;
-            float glow=stand.w*stand.w*outcrop*topLight*openSun;
-            float youth=smoothstep(.09,.92,.58*groveAge+.42*seed.y);
-            vec3 bud=mix(vec3(.49,.81,.58),vec3(1.19,1.18,.56),youth);
-            ${world.region==='dixville'?'bud=mix(vec3(1.92,.59,.14),bud,needle);':''}
-            vec3 skyFill=landscapeSky*vec3(.017,.025,.016)*topLight*(.43+.57*upperLobe);
-            vec3 capLight=beam*vec3(.091,.104,.051)*(directPath+.32*glow);
-            vec3 face=color*(.51+.31*topLight+.18*edgeLight*openSun);
-            face+=bud*(skyFill+capLight)*(.51+.54*outcrop);
+            float taper=1.+needle*max(0.,specimenPoint.y)*.91;
+            vec3 q=specimenPoint*vec3(taper,1.,taper)+.13*tuftPos*resolved;
+            float cover=max(0.,1.-dot(q,q));
+            float rise=sqrt(cover+q.y*q.y)-q.y;
+            float skyPath=exp2(-1.35*rise)*(.49+.51*opening);
+            vec3 mass=normalize(q+.38*tuftNormal*resolved+vec3(0.,.14,0.));
+            float facet=smoothstep(-.41,.82,dot(mass,sunInCrown));
+            float rim=smoothstep(.03,.87,reach+.32*specimenPoint.y);
+            float upper=smoothstep(.10,.85,height+.19*mass.y-.35*shelter);
+            float directPath=openSun*(.12+.88*transmission)*(.16+.84*facet)*upper;
+            float glow=stand.w*stand.w*rim*upper*openSun;
+            float maturity=clamp(.68*groveAge+.32*seed.y,0.,1.);
+            vec3 bud=mix(vec3(.49,.72,.65),vec3(1.18,1.14,.35),maturity);
+            ${world.region==='dixville'?'bud=mix(vec3(1.95,.59,.12),bud,needle);':''}
+            // Broad leaves and needles absorb blue sky light. Account
+            // for the reflected light of the surrounding foliage, too.
+            vec3 vault=mix(landscapeSky,vec3(dot(landscapeSky,vec3(.24,.61,.15))),.44);
+            vec3 skyFill=vault*vec3(.131,.162,.080)*skyPath*(.28+.89*upperLobe);
+            vec3 ends=beam*vec3(.21,.234,.092)*(directPath+.37*glow);
+            vec3 face=color*(.44+.56*skyPath+.46*directPath);
+            face+=bud*(skyFill+ends)*(.26+.74*rim)*relative;
+            // Diffuse light from nearby branches reaches even the
+            // underside of the crown along a shaded river.
+            face+=vault*vec3(.012,.018,.012)*(.46+.54*height);
             float peak=dot(face,vec3(.24,.61,.15));
-            face/=1.+6.3*max(0.,peak-.063);
+            face/=1.+3.6*max(0.,peak-.134);
             color=mix(color,face,standView);
           }
           // Ashuelot banks already integrate the whole path in Surry.
