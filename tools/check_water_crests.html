@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Water reflection checks</title>
+<script src="../game/three.min.js"></script>
+<script src="../game/scenery-relief.js"></script>
+<pre></pre>
+<script>
+const output=document.querySelector('pre'),T=THREE;
+const renderer=new T.WebGLRenderer(),size=32;
+const target=new T.WebGLRenderTarget(size,size);
+const camera=new T.Camera(),scene=new T.Scene();
+const plane=new T.PlaneGeometry(2,2);
+const mirror=new T.DataTexture(new Uint8Array([130,158,172,0]),1,1);
+mirror.needsUpdate=true;
+window.getCanopyWind=()=>({uniforms:{canopyDownwind:{value:new T.Vector2(.6,.8)}}});
+function check(ok,label){
+  if(!ok)throw Error(label);
+  output.textContent+=label+'\n';
+}
+function probe(region){
+  // Compile the game's actual crest calculation in isolation. A uniform
+  // mirror and a constant incoming colour reveal changes to just this pass.
+  const source=new T.ShaderMaterial({
+    uniforms:{mirrorSampler:{value:mirror}},
+    fragmentShader:'// water input\ngl_FragColor=vec4(radiance,alpha);'
+  });
+  const mesh=new T.Mesh(plane,source);
+  mesh.isWater=true;
+  scene.add(mesh);
+  aerieSceneryRelief.water(T,scene,{region});
+  const code=source.fragmentShader.split('// water input')[0];
+  const uniforms={...source.uniforms,clock:{value:0},view:{value:new T.Vector3()},
+    beam:{value:0},bank:{value:0},width:{value:0},
+    textureMatrix:{value:new T.Matrix4().set(0,0,-.5,0,0,0,-.5,0,0,0,0,0,0,0,-1,0)}};
+  const shader=mesh.material=new T.ShaderMaterial({uniforms,
+    vertexShader:'varying vec2 at;void main(){at=position.xy;gl_Position=vec4(at,0.,1.);}',
+    fragmentShader:code+`
+      uniform sampler2D mirrorSampler;
+      uniform float width,bank,beam,clock;
+      uniform vec3 view;
+      varying vec2 at;
+      void main(){
+        vec3 sun=normalize(vec3(0.,.074,-1.));
+        vec3 color=windCrests(vec3(.125),mirrorSampler,at*1.7,clock,width,bank,
+            normalize(view),vec3(0.),vec3(0.),vec3(0.),.52,sun,beam);
+        gl_FragColor=vec4(color,1.);
+      }`
+  });
+  mesh.frustumCulled=false;
+  function sample(width,shore,light,yaw=0,t=0){
+    uniforms.view.value.set(Math.sin(yaw),.074,Math.cos(yaw));
+    uniforms.width.value=width;uniforms.bank.value=shore;
+    uniforms.beam.value=light;uniforms.clock.value=t;
+    const bytes=new Uint8Array(size*size*4);
+    renderer.setRenderTarget(target);
+    renderer.render(scene,camera);
+    renderer.readRenderTargetPixels(target,0,0,size,size,bytes);
+    return bytes;
+  }
+  const neutral=buf=>buf.every((x,i)=>i%4===3?x===255:Math.abs(x-32)<=1);
+  check(neutral(sample(.05,.3,1)),region+' leaves exposed gravel alone');
+  check(neutral(sample(12,55,0)),region+' respects a blocked sun at the horizon');
+  check(neutral(sample(12,55,1,.75)),region+' keeps the far glint out of the opposite view');
+  const lit=sample(12,55,1);
+  check(lit[0]>lit[1]+12&&lit[1]>lit[2]+12&&lit[2]>32,region+' reflects a warm strip under a low sun');
+  const wave=sample(.05,55,0,.62),next=sample(.05,55,0,.62,.18);
+  check(wave.some((v,i)=>Math.abs(v-next[i])>12),region+' moves the resolved surface');
+  check(sample(.05,55,0,.62).every((v,i)=>v===wave[i]),region+' reproduces a frozen pose');
+  scene.remove(mesh);shader.dispose();source.dispose();
+}
+try{
+  for(const region of ['winnipesaukee','lofoten','swiss'])probe(region);
+  check(renderer.getContext().getError()===0,'Clean WebGL state');
+  output.dataset.result='pass';
+}finally{
+  target.dispose();plane.dispose();mirror.dispose();renderer.dispose();
+}
+</script>
