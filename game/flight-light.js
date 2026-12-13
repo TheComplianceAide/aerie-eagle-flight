@@ -568,6 +568,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       .some(channel=>gl.getParameter(channel)!==8))return direct;
 
   const lens={value:new T.Vector4()},depth={value:null},image={value:null};
+  const lastImage={value:null},lastDepth={value:null},hasPrevious={value:false};
+  const priorClip={value:new T.Matrix4()},previousView=new T.Matrix4();
   const sunward={value:new T.Vector3()},zenith={value:new T.Vector3()};
   const air=world.flightAir;
   const ridges=air&&window.makeRidgeLight(T,world,air.mobile);
@@ -935,7 +937,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const skyGradient=skyReturn&&renderer.capabilities.maxVertexTextures>0;
   const skyTerms=skyGradient?'varying vec3 skyEast,skyNorth,skyAbove;':'';
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street,...apron,...(skyReturn?{streetSky:{value:world.skyTexture}}:{})},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lastImage,lastDepth,hasPrevious,priorClip,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street,...apron,...(skyReturn?{streetSky:{value:world.skyTexture}}:{})},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:skyGradient?`
       ${skyTerms}
       uniform sampler2D streetSky;
@@ -956,7 +958,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
     fragmentShader:`
       ${skyTerms}
       uniform sampler2D image;
-      uniform highp sampler2D depth;
+      uniform highp sampler2D depth,lastDepth;
+      uniform sampler2D lastImage;
+      uniform bool hasPrevious;
+      uniform mat4 priorClip;
       uniform vec4 lens;
       uniform vec3 sunward,zenith;
       uniform vec2 centre;
@@ -1297,6 +1302,37 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float z=texelFetch(depth,p,0).r;
         return lens.x/((1.-z)+z*lens.y);
       }
+      // Reproject the surface in metres into the previous camera. Use
+      // only the four original samples under the footprint. The resolved
+      // lighting and the filter output never feed back into this pass.
+      vec3 alignFoliage(vec3 current,ivec2 p,ivec2 sz,float eye,vec3 lo,vec3 hi,float amount){
+        vec2 ray=(gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre;
+        vec4 previous=priorClip*vec4(vec3(ray,-1.)*eye,1.);
+        if(previous.w<55.)return current;
+        vec2 xy=(previous.xy/previous.w*.5+.5)*vec2(sz)-.5;
+        if(any(lessThan(xy,vec2(0.)))||any(greaterThanEqual(xy,vec2(sz-1))))return current;
+        vec2 f=fract(xy);
+        float phase=max(f.x*(1.-f.x),f.y*(1.-f.y));
+        if(phase<.001)return current;
+        float motion=length(xy-vec2(p));
+        float trust=smoothstep(.001,.128,phase)*(1.-smoothstep(.16,.34,motion/float(sz.y)));
+        if(trust<=0.)return current;
+        vec4 total=vec4(0.);
+        for(int i=0;i<4;i++){
+          ivec2 stepPx=ivec2(i%2,i/2);
+          ivec2 q=ivec2(floor(xy))+stepPx;
+          float z=texelFetch(lastDepth,q,0).r;
+          float scale=previous.w*((1.-z)+z*lens.y)/lens.x;
+          float match=1.-smoothstep(.013,.047,abs(1.-scale));
+          vec2 w=mix(1.-f,f,vec2(stepPx));
+          total+=vec4(texelFetch(lastImage,q,0).rgb,1.)*(match*w.x*w.y);
+        }
+        vec3 old=total.rgb/max(.001,total.a);
+        vec3 sampleColor=clamp(old,lo,hi);
+        float error=length(old-sampleColor);
+        float confidence=trust*(1.-smoothstep(.04,.18,error))*smoothstep(.22,.94,total.a);
+        return mix(current,sampleColor,.52*amount*confidence);
+      }
       vec3 deltaAt(ivec2 p,ivec2 stepPx,vec3 ray,float eye){
         float d=rangeAt(p+stepPx);
         return ray*(d-eye)+vec3(vec2(stepPx)*d*lens.z,0.);
@@ -1546,6 +1582,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec3 c=texelFetch(image,p+ivec2(0,-1),0).rgb;
           vec3 d=texelFetch(image,p+ivec2(0,1),0).rgb;
           vec3 lum=vec3(.23,.68,.09);
+          vec3 centreSample=pixel.rgb;
           vec2 x=vec2(dot(pixel.rgb-a,lum),dot(pixel.rgb-b,lum));
           vec2 y=vec2(dot(pixel.rgb-c,lum),dot(pixel.rgb-d,lum));
           vec2 error=vec2(min(abs(x.x),abs(x.y)),min(abs(y.x),abs(y.y)));
@@ -1563,6 +1600,11 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec3 footprint=(a+b+c+d)*.25;
           pixel.rgb=mix(pixel.rgb,footprint,.31*fine*amount*(1.-crossing));
           pixel.rgb=mix(pixel.rgb,across,(.39+.27*crossing)*amount*isolated);
+          if(hasPrevious){
+            vec3 low=min(min(a,b),min(c,d));
+            vec3 high=max(max(a,b),max(c,d));
+            pixel.rgb=alignFoliage(pixel.rgb,p,sz,eye,min(low,centreSample),max(high,centreSample),amount);
+          }
         }
         gl_FragColor=pixel;
         ${air?`
@@ -1744,30 +1786,48 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   });
   const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const pass=new T.Mesh(quad,material);pass.frustumCulled=false;screen.add(pass);
-  let frame=null,unsupported=false;
+  let frame=null,previous=null,unsupported=false;
+  let oldCamera=null,oldScene=null,oldFocal=0,oldNear=0,oldFar=0;
   function release(){
-    frame?.dispose();frame=null;image.value=depth.value=null;
+    frame?.dispose();previous?.dispose();
+    previous=frame=oldCamera=oldScene=null;
+    image.value=depth.value=lastImage.value=lastDepth.value=null;
+    hasPrevious.value=false;
   }
   function render(scene,camera){
     renderer.render(scene,camera);
     if(unsupported||!camera.isPerspectiveCamera||renderer.getRenderTarget())return;
     renderer.getDrawingBufferSize(size);
     const w=size.x,h=size.y;
-    // Reuse the native multisampled colour and depth. Only the single
-    // resolved copy is extra (8 bytes per pixel, about 63 MiB at 4K).
+    // Keep one unfiltered resolve for subpixel coverage up to 1080p.
+    // Above 16 MiB for that extra image and depth, use the spatial path.
     if(w*h>11200000||w<4||h<4){
-      if(frame)release();
+      release();
       return;
     }
-    const allocate=!frame||frame.width!==w||frame.height!==h;
-    if(!frame){
+    if(frame&&(frame.width!==w||frame.height!==h))release();
+    const retain=w*h<=2097152;
+    if(retain){
+      const spare=previous;previous=frame;frame=spare;
+    }
+    const allocate=!frame;
+    if(allocate){
       const z=new T.DepthTexture(w,h,T.UnsignedInt248Type);
       z.format=T.DepthStencilFormat;
       frame=new T.WebGLRenderTarget(w,h,{depthTexture:z,stencilBuffer:true,
         minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false});
-      image.value=frame.texture;depth.value=frame.depthTexture;
     }
-    frame.setSize(w,h);
+    image.value=frame.texture;depth.value=frame.depthTexture;
+    lastImage.value=previous?.texture||frame.texture;
+    lastDepth.value=previous?.depthTexture||frame.depthTexture;
+    const focal=camera.projectionMatrix.elements[5];
+    hasPrevious.value=!!previous&&scene===oldScene&&camera===oldCamera&&
+      focal===oldFocal&&oldNear===camera.near&&oldFar===camera.far;
+    if(hasPrevious.value)priorClip.value.multiplyMatrices(previousView,camera.matrixWorld);
+    if(retain){
+      oldScene=scene;oldFocal=focal;oldCamera=camera;oldNear=camera.near;oldFar=camera.far;
+      previousView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    }
     lens.value.set(camera.near,camera.near/camera.far,2/(h*camera.projectionMatrix.elements[5]),T.MathUtils.clamp(h/576,.78,3));
     try{
       renderer.setRenderTarget(frame);

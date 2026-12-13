@@ -221,12 +221,23 @@ window.aerieWoodland=(()=>{
           // geometry, before the transition to fully sectioned trees.
           flare*=smoothstep(23.,85.,range);
           shape*=1.+depthBand*mix(.33*flare,flare,needle);
+          // The four skyline quadrants are ordered sunward first,
+          // then away from the sun, positive across before negative.
+          // Shift growth into gaps and shorten the sheltered shoulder.
+          vec2 sunAxis=landscapeSun.xz/max(.08,length(landscapeSun.xz));
+          vec2 gap=sunAxis*dot(skyline,vec4(-1.,-1.,1.,1.))+
+                   vec2(-sunAxis.y,sunAxis.x)*dot(skyline,vec4(-1.,1.,-1.,1.));
+          gap/=max(.76,length(gap));
+          float mass=1.-position.y*position.y;
+          float age=smoothstep(.19,.82,habit.z+.18*lean.y);
+          float grown=smoothstep(23.,85.,range);
+          float openSide=clamp(dot(spin*position.xz,gap),-1.,1.);
+          float size=.88+.28*age+.13*room;
+          vec2 branchForm=vec2(1.+.49*lean.x,1.-.42*lean.x);
+          float spreadSide=mass*openSide*mix(.32,.21,needle);
+          shape*=mix(vec2(1.),branchForm*(size+spreadSide),grown);
           vec2 foot=spin*(shape+lean*.15*(position.y+1.))*r;
-          // Shorten one side of the upper crown around its own stem.
-          // Apply the same transform to all eighteen sections. Keep the tip
-          // and base at their surveyed elevations.
-          // Shorter side shoots turn towards a gap. Displace sections in
-          // one common stem frame, preserving the measured foot and tip.
+          foot+=grown*mass*r*mix(.54,.32,needle)*(gap+spin*lean.yx);
           float spread=dot(position.xz,habit.xy-.5);
           float fan=(1.-position.y*position.y)*smoothstep(-.82,.27,position.y);
           float gust=dot(position.xz,vec2(.54,-.84));
@@ -237,7 +248,7 @@ window.aerieWoodland=(()=>{
           // Stagger the outer boughs on the two sides of a shoulder. The
           // centre, uppermost tip and foot retain their survey elevations.
           float twist=position.x*position.z*(habit.z-.5);
-          float lift=.37*spread+.41*twist+.13*fan*liftSide;
+          float lift=.12*grown*openSide+.37*spread+.41*twist+.13*fan*liftSide;
           float asymmetry=lift*shoulder*mix(1.,.57,needle);
           // The taper follows each specimen, so leaning crowns retain the
           // same silhouette when the camera crosses their horizontal layers.
@@ -288,7 +299,6 @@ window.aerieWoodland=(()=>{
           }
           // The leaf's horizontal offset toward the sun also changes
           // the height of its shadow intercept. Use actual deformed limbs.
-          vec2 sunAxis=landscapeSun.xz/max(.08,length(landscapeSun.xz));
           float across=dot(foot,vec2(-sunAxis.y,sunAxis.x))/max(.1,min(7.,crownSize.y*.24));
           float horizon=mix(solarLine.y,across<0.?solarLine.x:solarLine.z,min(1.,abs(across)));
           shadowLine=horizon+dot(foot,sunAxis)*landscapeSun.y/(max(.08,length(landscapeSun.xz))*h);
@@ -912,55 +922,49 @@ window.aerieWoodland=(()=>{
             vec3 fresh=(returning+passing)*young*(.09+.91*split)*(.31+.69*rim);
             color=mix(color,color*(.49+.84*split)+fresh,sprayDetail);
           }
-          // Across the stand, use the scan's branch transmission for
-          // sunlight and a second path toward the sky for diffuse light.
-          // In the specimen frame a fir narrows towards its leader.
-          float standView=smoothstep(7.,31.,range)*(1.-smoothstep(970.,1820.,range));
+          // Estimate the length of the path through a crown in the
+          // direction of the sun. The branch envelope is much narrower
+          // at the leader of a conifer than on an open-grown hardwood.
+          float standView=smoothstep(14.,84.,range)*(1.-smoothstep(880.,1820.,range));
           if(standView>.0){
-            float taper=1.+needle*max(0.,specimenPoint.y)*.91;
-            vec3 q=specimenPoint*vec3(taper,1.,taper)+.13*tuftPos*resolved;
-            float cover=max(0.,1.-dot(q,q));
-            float rise=sqrt(cover+q.y*q.y)-q.y;
-            float skyPath=exp2(-1.35*rise)*(.49+.51*opening);
-            vec3 mass=normalize(q+.38*tuftNormal*resolved+vec3(0.,.14,0.));
-            float facet=smoothstep(-.41,.82,dot(mass,sunInCrown));
-            float rim=smoothstep(.03,.87,reach+.32*specimenPoint.y);
-            float upper=smoothstep(.10,.85,height+.19*mass.y-.35*shelter);
-            float directPath=openSun*(.12+.88*transmission)*(.16+.84*facet)*upper;
-            float glow=stand.w*stand.w*rim*upper*openSun;
-            float maturity=clamp(.68*groveAge+.32*seed.y,0.,1.);
-            vec3 bud=mix(vec3(.49,.72,.65),vec3(1.18,1.14,.35),maturity);
-            ${world.region==='dixville'?'bud=mix(vec3(1.95,.59,.12),bud,needle);':''}
-            // Broad leaves and needles absorb blue sky light. Account
-            // for the reflected light of the surrounding foliage, too.
-            vec3 vault=mix(landscapeSky,vec3(dot(landscapeSky,vec3(.24,.61,.15))),.44);
-            vec3 skyFill=vault*vec3(.131,.162,.080)*skyPath*(.28+.89*upperLobe);
-            vec3 ends=beam*vec3(.21,.234,.092)*(directPath+.37*glow);
-            vec3 face=color*(.44+.56*skyPath+.46*directPath);
-            face+=bud*(skyFill+ends)*(.26+.74*rim)*relative;
-            // Diffuse light from nearby branches reaches even the
-            // underside of the crown along a shaded river.
-            face+=vault*vec3(.012,.018,.012)*(.46+.54*height);
-            float peak=dot(face,vec3(.24,.61,.15));
-            face/=1.+3.6*max(0.,peak-.134);
-            // The outer sunward shoots catch the beam. Beneath them
-            // needle fans see mostly the cool sky. Keep the specimen's
-            // own fork normals and the neighbouring tree's shadow.
-            float windowLight=clamp(directPath*1.76+.21*glow+.24*facet*upper,0.,1.);
-            float shoulderShade=clamp(.42*skyPath+.58*upper,0.,1.);
-            float youngStand=smoothstep(.28,.82,.77*groveAge+.23*seed.x);
-            vec3 oldNeedles=mix(vec3(.32,.51,.68),vec3(.66,.76,.79),youngStand);
-            vec3 oldLeaves=mix(vec3(.48,.72,.75),vec3(.92,.94,.88),youngStand);
-            ${world.region==='dixville'?'oldLeaves=vec3(.99,.89,.78);':''}
-            vec3 shaded=mix(oldLeaves,oldNeedles,needle)*(.56+.57*shoulderShade);
-            vec3 lit=mix(vec3(1.35,1.24,.86),vec3(.99,1.17,.90),needle);
-            face*=mix(shaded,lit,windowLight);
-            face+=landscapeSky*vec3(.004,.013,.022)*skyPath*(1.-windowLight);
-            // On a shaded bluff the open sky still illuminates the
-            // upper boughs. Keep the stem and sheltered limbs in shade.
-            float shadedRim=skyPath*upper*(.27+.73*rim)*(1.-windowLight);
-            face+=landscapeSky*vec3(.039,.059,.052)*shadedRim*bud;
-            color=mix(color,face,standView);
+            float leader=max(.0,specimenPoint.y);
+            float taper=1.+needle*leader*1.14;
+            vec3 q=specimenPoint*vec3(taper,1.,taper);
+            float shell=max(.0,1.-dot(q,q));
+            float along=dot(q,sunInCrown);
+            float lengthToSun=sqrt(shell+along*along)-along;
+            float lengthToSky=sqrt(shell+q.y*q.y)-q.y;
+            float path=1.34+.96*needle+.8*stand.y;
+            float openTop=smoothstep(-.25,.59,height-shelter);
+            float skyPath=exp2(-1.52*lengthToSky)*(.24+.76*openTop);
+            float lightPath=exp2(-path*lengthToSun);
+            // Fade the small gaps toward the average light of neighbouring
+            // shoots. Their colour follows the measured leaf, not the sky.
+            float unresolved=smoothstep(.055,.26,widthLeaf);
+            float cover=mix(smoothstep(.11,.72,sampleTree.a),.69,unresolved);
+            float through=mix(transmission,.67,unresolved*.72);
+            float directPath=lightPath*through*openSun;
+            float backScatter=stand.w*stand.w*openTop*lightPath*openSun;
+            vec3 sky=landscapeSky*(.022+.17*skyPath)*(.49+.51*opening);
+            vec3 solar=beam*(.25*directPath+.075*backScatter);
+            float stage=smoothstep(.12,.87,.64*groveAge+.36*seed.y);
+            vec3 fir=mix(vec3(.26,.47,.41),vec3(.71,.86,.47),stage);
+            vec3 broad=mix(vec3(.42,.68,.43),vec3(.84,.94,.54),stage);
+            ${world.region==='dixville'? `
+            broad=mix(vec3(2.28,.23,.042),vec3(1.87,.79,.12),stage);`:''}
+            vec3 tint=mix(broad,fir,needle)*mix(vec3(1.),chroma,.37);
+            vec3 light=tint*(sky+solar)*mix(.45,1.16,cover)*(.53+.47*relative);
+            light+=groveField*vec3(.28,.39,.38)*(.55+.45*height);
+            float young=smoothstep(.09,.71,.58*height+.42*reach);
+            vec3 reflected=color*(.31+.42*young+.47*directPath);
+            vec3 surface=mix(reflected,light,.73);
+            ${world.region==='dixville'?`
+            // Keep the photographed autumn colour in the skylight.
+            vec3 autumn=mix(vec3(1.27,.81,.59),vec3(.88,.97,.90),needle);
+            surface=mix(surface*autumn,reflected,.41);`:''}
+            float value=dot(surface,vec3(.24,.61,.15));
+            surface/=1.+1.32*max(.0,value-.15);
+            color=mix(color,surface,standView);
           }
           color=filteredStandLight(color,groveField,range,groveAge,${world.region==='dixville'?'1.':'0.'});
           // Ashuelot banks already integrate the whole path in Surry.

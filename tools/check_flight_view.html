@@ -372,6 +372,34 @@
             ' edges ('+biggest+' levels)',biggest<=4);
         }
       }
+      // Alternate narrow grey strips. A half-pixel pan should share
+      // coverage between frames, but the same pattern seen after a
+      // nearer plane moves out of view must start with a clean image.
+      const striped=new T.ShaderMaterial({
+        vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:'void main(){float strip=mod(floor(gl_FragCoord.x),2.);gl_FragColor=vec4(vec3(.30+.36*strip),1.);}'
+      });
+      fold.material=striped;
+      fold.position.z=-630;fold.rotation.y=0;
+      const first=sample(view);
+      eye.setViewOffset(512,320,.5,0,512,320);
+      const blended=sample(view),steady=sample(view);
+      eye.clearViewOffset();
+      fold.position.z=-230;sample(view);
+      eye.setViewOffset(512,320,.5,0,512,320);
+      fold.position.z=-630;
+      const revealed=sample(view);
+      eye.clearViewOffset();
+      let panChange=0,stillChange=0,ghost=0;
+      for(let x=centrePixel;x<centrePixel+256;x+=4){
+        panChange=Math.max(panChange,Math.abs(blended[x]-steady[x]));
+        stillChange=Math.max(stillChange,Math.abs(first[x]-steady[x]));
+        ghost=Math.max(ghost,Math.abs(steady[x]-revealed[x]));
+      }
+      check('A fractional pan shares narrow features ('+panChange+' levels)',panChange>2);
+      check('Still features keep their contrast ('+stillChange+' levels)',stillChange<=2);
+      check('Revealed surfaces reject nearer history ('+ghost+' levels)',ghost<=1);
+      striped.dispose();
       scene.remove(fold);fold.geometry.dispose();
       block.visible=true;
       // Compare the same distant face with and without a ridge blocking
@@ -495,6 +523,15 @@
       check('Open sky lights blue slate at night',nightRange(0x586477)>9);
       check('Amber pool retains its colour under clouds',Math.abs(nightRange(0xcb8344))<4);
       mist.dispose();air.dispose();volume.dispose();
+      // A resize must drop both old resolves immediately. A second frame
+      // warms the new pair. Further frames must reuse the same targets.
+      const warmTextures=r.info.memory.textures;
+      r.setSize(384,240,false);
+      view.render(scene,eye);
+      const cold=r.info.memory.textures;
+      for(let i=0;i<4;i++)view.render(scene,eye);
+      check('Resize discards old colour and depth history ('+warmTextures+' to '+cold+')',
+        cold>0&&cold*2===warmTextures&&r.info.memory.textures===warmTextures);
     }
     view.dispose();
     check(api+' released the display target',r.info.memory.textures===0);
