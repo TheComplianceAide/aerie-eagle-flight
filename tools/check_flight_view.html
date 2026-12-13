@@ -151,6 +151,32 @@
       block.scale.setScalar(12);block.position.set(0,1,-62);
       eye.lookAt(0,1,-62);
       const centrePixel=4*(160*512+256),clearWall=sample();
+      // Keep luminance and the mean sky energy constant and move the opening from
+      // behind this neutral wall to the side of the wall facing the eye.
+      // No building atlas or reflected roof is involved here.
+      const skyBand=new T.DataTexture(new Uint8Array(8*4*4),8,4);
+      const panorama=makeFlightView(T,r,{...world,skyTexture:skyBand});
+      const bandTint=block.material.color.clone();
+      block.material.color.setHex(0x696969);
+      function skylight(front){
+        for(let y=0;y<4;y++)for(let x=0;x<8;x++){
+          const warm=(x>=4)===front;
+          skyBand.image.data.set(warm?[160,112,40,255]:[90,112,201,255],4*(y*8+x));
+        }
+        skyBand.needsUpdate=true;
+        return sample(panorama);
+      }
+      const warm=skylight(true),cool=skylight(false);
+      check('Wall receives diffuse light from its own half of the sky',
+        warm[centrePixel]>cool[centrePixel]+5&&cool[centrePixel+2]>warm[centrePixel+2]+5);
+      check('Balanced sky leaves the green channel unchanged',Math.abs(warm[centrePixel+1]-cool[centrePixel+1])<=1);
+      check('Directional fill leaves the sky clear',warm.slice(-4).every((v,i)=>v===cool[cool.length-4+i]));
+      eye.setViewOffset(512,320,1,0,512,320);
+      const movedSky=sample(panorama);
+      check('Sky direction stays registered in a pan',Math.abs(movedSky[centrePixel]-cool[centrePixel+4])<2);
+      eye.clearViewOffset();
+      check('Reversing the sky restores the same material response',skylight(true).every((v,i)=>v===warm[i]));
+      skyBand.dispose();panorama.dispose();block.material.color.copy(bandTint);
       // A post on the sun ray blocks a wall in the display pass even
       // when that wall has no texture unit left for a shadow sampler.
       // Render the caster only into the real four-quadrant atlas.
@@ -301,6 +327,29 @@
         eye.clearViewOffset();
         pass.dispose();
       }
+      // At a distance the slope comes from the height survey, not a
+      // neighbouring pixel. Exchange the same two halves of the sky over
+      // the same shaded face. Reversing the slope must reverse the return.
+      const gradient=new T.DataTexture(new Uint8Array(8*4*4),8,4);
+      function rockFace(pitch){
+        const surface=makeFlightView(T,r,{...world,region:'crater',ridgeAir,bounds,skyTexture:gradient,
+          elevation:(x,z)=>-pitch*(z+670),flightAir:{...world.flightAir,mobile:true}});
+        function litBy(side){
+          for(let i=0;i<32;++i){
+            const band=(i%8>=4)===side;
+            gradient.image.data.set(band?[160,112,40,255]:[90,112,201,255],4*i);
+          }
+          gradient.needsUpdate=true;
+          return sample(surface)[centrePixel];
+        }
+        const difference=litBy(true)-litBy(false);
+        surface.dispose();return difference;
+      }
+      const forwardReturn=rockFace(.51),backReturn=rockFace(-.51);
+      check('A distant face responds to the open sky above it ('+forwardReturn+')',forwardReturn>3);
+      check('Turning the distant slope reverses the sky return ('+backReturn+')',backReturn<-3);
+      check('Level terrain has no preferred azimuth',Math.abs(rockFace(0))<2);
+      gradient.dispose();
       // Keep the depth atlas lit in both cases. Only the survey sees
       // this remote ridge. Aim the gap along the sun's actual bearing
       // from the front face of the box at z = -670.

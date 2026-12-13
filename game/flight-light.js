@@ -584,7 +584,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   })[world.region];
   const shadow=world.ridgeAir;
   const street=air&&world.streetDepth;
-  const skyReturn=street&&world.skyTexture?.isTexture;
+  const skyReturn=air&&world.skyTexture?.isTexture;
   const streetSource=street?`
       ${skyReturn?'uniform sampler2D streetSky;':''}
       uniform highp sampler2DShadow builtDepth;
@@ -835,10 +835,32 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const viewToWorld={value:new T.Matrix3()},origin={value:new T.Vector3()},centre={value:new T.Vector2()};
   const quad=new T.BufferGeometry();
   quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+  // Integrate the upper panorama on the three vertices of the view pass.
+  // Store differences across the dome. The scene already has the mean sky
+  // light, so a uniform sky adds nothing, regardless of its colour.
+  const skyGradient=skyReturn&&renderer.capabilities.maxVertexTextures>0;
+  const skyTerms=skyGradient?'varying vec3 skyEast,skyNorth,skyAbove;':'';
   const material=new T.ShaderMaterial({
     uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street,...(skyReturn?{streetSky:{value:world.skyTexture}}:{})},toneMapped:false,depthWrite:false,depthTest:false,
-    vertexShader:'void main(){gl_Position=vec4(position,1.);}',
+    vertexShader:skyGradient?`
+      ${skyTerms}
+      uniform sampler2D streetSky;
+      void main(){
+        gl_Position=vec4(position,1.);
+        skyEast=skyNorth=skyAbove=vec3(0.);
+        for(int i=0;i<8;i++){
+          float u=(float(i)+.5)*.125;
+          vec2 axis=vec2(cos((u-.5)*6.2831853),sin((u-.5)*6.2831853));
+          vec3 low=textureLod(streetSky,vec2(u,.607),5.).rgb;
+          vec3 high=textureLod(streetSky,vec2(u,.807),5.).rgb;
+          vec3 band=mix(low,high,.26);
+          skyEast+=axis.x*band*.25;
+          skyNorth+=axis.y*band*.25;
+          skyAbove+=(high-low)*.125;
+        }
+      }`:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
+      ${skyTerms}
       uniform sampler2D image;
       uniform highp sampler2D depth;
       uniform vec4 lens;
@@ -1030,6 +1052,15 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           `:''}
           `}
         }
+        ${skyGradient?`
+        // At long range the mapped slope is more reliable than the
+        // normal of a single pixel on a branch. Use the same sky basis
+        // as the foreground, fading up as the contact pass fades out.
+        float aspect=smoothstep(215.,640.,path)*smoothstep(.025,.46,length(tilt));
+        vec3 horizonLight=skyEast*tilt.x+skyNorth*tilt.y;
+        float lee=1.-smoothstep(.03,.61,side);
+        vec3 returnLight=mix(vec3(dot(horizonLight,vec3(.23,.67,.10))),horizonLight,.68);
+        result*=exp2(clamp(returnLight*3.4,vec3(-.53),vec3(.57))*aspect*(.36+.64*lee));`:''}
         vec3 extra=max(vec3(0.),result-.73);
         return mix(color,result-extra*extra/(extra+.34),influence*mid);
       }
@@ -1188,64 +1219,67 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         return (1.-exp(-1.18*opacity))*smoothstep(.1,.32,scale)*smoothstep(.035,.24,facing)
           *smoothstep(2.,9.,span);
       }
-      // Soft adaptation to the light around the viewed patch. Reject samples
-      // across a silhouette so the sky cannot darken a tree or roof edge.
+      // Combine the wide light field with a much narrower meter at the
+      // surface. Do not amplify a lone bright leaf or dark gap between
+      // roof tiles. Reject sky and foreground at changes in depth.
       vec3 surfaceResponse(vec3 color,ivec2 p,ivec2 sz,float eye,vec3 raw){
-        float strength=smoothstep(8.,21.,eye)*(1.-smoothstep(3300.,10500.,eye));
+        float strength=smoothstep(6.,18.,eye)*(1.-smoothstep(3500.,10500.,eye));
         if(strength<=0.)return color;
         const vec3 filmY=vec3(.23,.67,.10);
         float centreLight=dot(raw,filmY);
-        float sum=centreLight*2.,weight=2.,energy=centreLight*centreLight*2.;
+        float sum=centreLight*2.,weight=2.,nearby=centreLight*2.,nearWeight=2.;
         vec2 axis=vec2(.94,.342);
         for(int i=0;i<4;++i){
           ivec2 at=clamp(p+ivec2(round(axis*lens.w*8.)),ivec2(0),sz-1);
+          ivec2 closeAt=clamp(p+ivec2(round(axis*lens.w*1.8)),ivec2(0),sz-1);
           axis=vec2(-axis.y,axis.x);
-          float sampleRange=rangeAt(at);
-          float share=1.-smoothstep(.09,.42,abs(eye-sampleRange)/eye);
+          float share=1.-smoothstep(.09,.42,abs(eye-rangeAt(at))/eye);
           float value=dot(texelFetch(image,at,0).rgb,filmY);
-          sum+=value*share; weight+=share; energy+=value*value*share;
+          sum+=value*share;weight+=share;
+          float sampleLight=dot(texelFetch(image,closeAt,0).rgb,filmY);
+          float similar=1.-smoothstep(.055,.27,abs(sampleLight-centreLight));
+          nearby+=sampleLight*similar;nearWeight+=similar;
         }
         float mean=sum/weight;
-        // Meter shadow detail against the local environment. Preserve
-        // specular whites and the bright face of a sunlit cliff.
-        float y=dot(color,filmY);
-        float textureDetail=clamp((centreLight-mean)/(.106+mean),-.54,.48);
-        float dark=1.-smoothstep(.15,.54,mean);
-        float gain=${world.region==='acadia'?'.90+.57*dark+.36*textureDetail':'.94+.43*dark+.19*textureDetail'};
-        float high=max(color.r,max(color.g,color.b));
-        float rolloff=1.-smoothstep(.49,.96,high);
-        float daylight=smoothstep(.02,.15,y);
-        gain=mix(1.,gain,daylight*rolloff);
-        vec3 result=color*gain;
-        vec3 skylight=vec3(.933,1.003,1.094);
-        result*=mix(vec3(1.),skylight,daylight*dark*rolloff);
-        ${world.region==='acadia'?'':`
-        // Diffuse skylight fills dark facets and reduces the saturation of
-        // narrow colour peaks from the survey and canopy photographs.
-        float spread=high-min(color.r,min(color.g,color.b));
-        float diffuse=.04+.24*smoothstep(.105,.43,spread);
-        result=mix(result,vec3(dot(result,filmY)),diffuse*daylight);
-        `}
-        // Use the spread of the readings to distinguish low-contrast
-        // surfaces from hard silhouettes and already sunlit tree crowns.
-        float deviation=sqrt(max(0.,energy/weight-mean*mean));
-        float lowContrast=1.-smoothstep(.045,.204,deviation);
-        float body=smoothstep(.075,.26,mean)*(1.-smoothstep(.61,.94,mean));
-        float signal=clamp((centreLight-mean)/(.096+deviation),-.86,.86);
-        // Restrict local contrast to broad features. A single sample in
-        // a moving crown must not flash against its neighbours.
-        float margin=smoothstep(.013,.065,deviation)*smoothstep(32.,185.,eye);
-        float contrast=.172*signal*lowContrast*body*margin;
-        float toe=smoothstep(.022,.18,y)*(1.-smoothstep(.22,.61,y));
-        float density=contrast-.17*toe+.146*smoothstep(.35,.66,mean);
-        ${world.region==='acadia'?`// Lift blue moonlight and retain the warm lamp exposure.
-        density=(.23*toe+contrast)*(1.-smoothstep(.025,.115,raw.r-raw.b));`:''}
-        result*=exp2(density*(1.-smoothstep(.62,.96,high)));
-        // Scattered light already opens up the most distant mountain ranges.
-        strength*=1.-.58*smoothstep(440.,3700.,eye);
+        float closeMean=nearby/nearWeight;
+        float level=dot(color,filmY);
+        float residual=centreLight-closeMean;
+        float base=clamp((closeMean-mean)/(.16+mean),-.36,.36);
+        float peak=max(color.r,max(color.g,color.b));
+        float shade=1.-smoothstep(.14,.57,mean);
+        float sunHeight=dot(sunward,zenith);
+        float late=1.-smoothstep(.12,.56,sunHeight);
+        float dark=smoothstep(.036,.14,level);
+        // Keep the original light of lamps and their reflection on water.
         ${world.region==='acadia'?`
-        // Preserve tungsten and the low exposure of the night crossing.
-        strength*=.43*(1.-smoothstep(.025,.115,raw.r-raw.b));`:''}
+        strength*=.79*(1.-smoothstep(.018,.108,raw.r-raw.b));
+        vec3 ambient=vec3(1.09,1.055,1.01);
+        float stops=.18+.36*shade+.34*base;
+        `:`
+        vec3 ambient=mix(vec3(.993,1.,1.023),vec3(1.03,1.,1.014),late);
+        float stops=.24*shade+.12-.20*smoothstep(.34,.86,mean)+.31*base;
+        `}
+        float detail=(1.-smoothstep(360.,1400.,eye));
+        vec3 result=max(vec3(0.),color-vec3(.058*residual*detail));
+        result*=mix(vec3(1.),ambient,shade)*exp2(stops*dark);
+        float spread=peak-min(color.r,min(color.g,color.b));
+        result=mix(result,vec3(dot(result,filmY)),.18*smoothstep(.11,.49,spread));
+        ${world.region==='acadia'?`
+        // Blue moonlight already occupies a narrow luminance range.
+        vec3 hot=max(vec3(0.),result-.79);
+        result-=hot*hot/(hot+.38);
+        `:`
+        // Separate a glint on a wave or pane from broad reflected light
+        // on a cliff. Compress the luminance once for all three channels
+        // so a warm sunlit slope keeps its colour and surface markings.
+        float glint=smoothstep(.70,.99,level)*smoothstep(.04,.26,centreLight-mean);
+        float light=dot(result,filmY);
+        float excess=max(0.,light-.48);
+        float shoulder=excess*excess/(excess+.56);
+        result*=1.-(1.-glint)*shoulder/max(.48,light);
+        vec3 hot=max(vec3(0.),result-.83);
+        result-=hot*hot/(hot+.24);
+        `}
         return mix(color,result,strength);
       }
       void main(){
@@ -1315,6 +1349,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float sunCover=0.;
         vec3 bounce=vec3(0.);
         vec3 returned=vec3(0.);
+        ${skyGradient?'vec3 blockedSky=vec3(0.);':''}
         for(int i=0;i<8;i++){
           float a=float(i)*.7853981634;
           vec2 axis=vec2(cos(a),sin(a));
@@ -1339,6 +1374,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           sunCover+=peak*smoothstep(.42,.98,dot(direction,sunward))*.25;
           float sky=smoothstep(-.32,.77,slope);
           vault+=peak*sky*.125;
+          ${skyGradient?'blockedSky+=direction*peak*sky*.125;':''}
           footing+=peak*(1.-sky)*.125;
           bounce+=reflected*reflected*peak*(1.-sky)*.125;
         }
@@ -1409,6 +1445,32 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 moonBounce=vec3(.56,.68,.81)*(.68+.49*openSky);
         moonBounce+=vec3(.86,1.04,1.16)*exposureMoon+returned*vec3(1.2,1.53,1.64);
         transfer=mix(transfer,moonBounce,coolRock*smoothstep(4.,14.,eye)*.82);` }
+        ${skyGradient?`
+        // Integrate the sky over the opening left by the measured
+        // horizons. A wall screening the east side redirects the diffuse
+        // response of the paving toward the western half of the sky.
+        vec3 normalWorld=viewToWorld*n;
+        vec3 freeSky=normalWorld+vec3(0.,.43,0.)-viewToWorld*blockedSky*2.7;
+        vec3 bent=freeSky*inversesqrt(max(.25,dot(freeSky,freeSky)));
+        vec3 skySlope=bent.x*skyEast+bent.z*skyNorth+.49*bent.y*skyAbove;
+        float skyShare=skyLight*(.43+.57*openSky)*(1.-.64*daylight);
+        // A broad opening receives diffuse light even when the solar
+        // disk is hidden. At a root or a sill only ground return remains.
+        float aperture=smoothstep(.01,.36,vault+.55*footing);
+        float inShade=1.-daylight*(1.-shadeSun);
+        float reach=smoothstep(5.,16.,eye);
+        vec3 soft=mix(vec3(dot(skySlope,vec3(.23,.67,.10))),skySlope,.58);
+        vec3 skyGain=exp2(clamp(soft*3.25,vec3(-.53),vec3(.63))*skyShare);
+        vec3 scattered=mix(vec3(.65,.70,.74),vec3(1.11,1.12,1.13),openSky);
+        scattered=mix(scattered,vec3(.56,.61,.66),aperture);
+        vec3 incidentSky=skyGain*scattered+vec3(1.49,1.26,1.06)*returned;
+        vec3 groundLight=vec3(.94,.77,.56)*bounce*1.32;
+        vec3 fill=incidentSky*(.78+.22*access)+groundLight;
+        float shadeMix=clamp(.22+.72*inShade+.26*aperture,0.,1.);
+        transfer*=mix(vec3(1.),fill,shadeMix*reach);
+        ${world.region==='acadia'?`
+        transfer=mix(transfer,vec3(1.),.65*amber*reach);
+        `:''}`:''}
         vec3 target=rgb*transfer;
         vec3 over=max(vec3(0.),target-.72);
         target-=over*over/(over+.38);
