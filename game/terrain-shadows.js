@@ -1172,6 +1172,10 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       proxy.instanceMatrix=o.instanceMatrix;proxy.count=o.count;
       proxy.boundingSphere=o.boundingSphere;
     }
+    // The visitor centre includes a separate surveyed ground mesh.
+    // It casts a real shadow towards the sun but is not a roof or a
+    // deck. Keep it out of both overhead structure height maps.
+    if(/bedrock and forest floor/i.test(o.name))proxy.layers.set(1);
     proxy.matrixAutoUpdate=false;
     casters.add(proxy);
     if(local)streamed.set(o,proxy);else pairs.push([o,proxy]);
@@ -1289,6 +1293,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const extent=slot>1?330:radius,step=2*extent/size;
     camera.left=camera.bottom=-extent;camera.right=camera.top=extent;
     camera.updateProjectionMatrix();
+    if(slot%2)camera.layers.disable(1);
+    else camera.layers.enable(1);
     camera.up.set(0,slot%2?0:1,slot%2?-1:0);
     camera.position.copy(pos).addScaledVector(axis,span/2);camera.lookAt(pos);camera.updateMatrixWorld();
     const v=camera.matrixWorldInverse.elements,proj=camera.projectionMatrix.elements;

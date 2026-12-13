@@ -158,7 +158,10 @@
       const post=new T.Mesh(new T.BoxGeometry(6,10,6),new T.MeshBasicMaterial());
       post.userData.builtScenery=true;
       post.position.copy(site).addScaledVector(world.sunDirection,16);
-      district.add(post);
+      const bedrock=new T.Mesh(post.geometry,post.material);
+      bedrock.name='Visitor center bedrock and forest floor · USGS 3DEP';
+      bedrock.userData.builtScenery=true;bedrock.visible=false;
+      district.add(post,bedrock);
       const shade=makeAerieArchitectureOcclusion(T,r,district,world,(s,extra)=>s.replace(/}$/,extra+'}'));
       shade.update(site);
       const streets=makeFlightView(T,r,world),under=sample(streets);
@@ -190,6 +193,63 @@
       shade.update(site.clone().add(new T.Vector3(0,0,24)));
       const reopened=sample(streets);
       check('Unloading a caster restores the wall',Math.abs(reopened[centrePixel]-clearWall[centrePixel])<2);
+      // Two identical walls on opposite sides of the street screen
+      // the same arc of sky. Neither is on the ray to the sun.
+      post.visible=true;
+      const originalTint=block.material.color.clone();
+
+      const streetSample=(side,height)=>{
+        post.scale.set(.67,height,.67);
+        post.position.copy(site).add(new T.Vector3(side*.58,0,side*4.26));
+        shade.update(site.clone().add(new T.Vector3(0,0,25)));
+        shade.update(site);
+        return sample(streets).slice(centrePixel,centrePixel+3);
+      };
+      const brightBack=streetSample(1,1),brightFront=streetSample(-1,1);
+      block.material.color.setHex(0x505050);
+      const shady=streetSample(1,1),sunny=streetSample(-1,1),kerb=streetSample(1,.06);
+      check('Sun-facing wall returns warm light across the street',sunny[0]>shady[0]+2);
+      check('The return rolls off on bright paving',
+        Math.abs(brightFront[0]-brightBack[0])<sunny[0]-shady[0]);
+      check('A low kerb screens less sky than a wall',kerb[0]>shady[0]+1);
+      check('Returning the wall restores its exact light',streetSample(1,1).every((n,i)=>n===shady[i]));
+      block.material.color.copy(originalTint);
+      // The centre of a broad roof has no nearby drop. Its plane
+      // should still reflect the sky, independently of screen colour.
+      const savedEye=eye.clone(),oldScale=block.scale.clone(),oldPos=block.position.clone();
+      const skyPatch=new T.DataTexture(new Uint8Array([246,85,23,255]),1,1);
+      skyPatch.needsUpdate=true;
+      const roofs=makeFlightView(T,r,{...world,skyTexture:skyPatch});
+      function skyColour(r,g,b){
+        skyPatch.image.data.set([r,g,b,255]);skyPatch.needsUpdate=true;
+        return sample(roofs).slice(centrePixel,centrePixel+3);
+      }
+      block.material.color.setHex(0x484848);
+      block.scale.set(12,1,12);block.position.set(0,0,-50);
+      post.position.copy(block.position);post.scale.set(4,.2,4);
+      eye.position.set(0,10,-34);eye.lookAt(site);
+      shade.update(site.clone().add(new T.Vector3(0,0,24)));
+      shade.update(site);
+      const dawn=skyColour(246,85,23),dusk=skyColour(23,85,246);
+      check('The broad roof returns the colour of the sky',dawn[0]>dusk[0]+3&&dusk[2]>dawn[2]+3);
+      post.position.y=6;
+      shade.update(site.clone().add(new T.Vector3(0,0,24)));
+      const underDawn=skyColour(246,85,23),underDusk=skyColour(23,85,246);
+      check('Covered paving beneath the roof has no sky reflection',underDawn.every((v,i)=>v===underDusk[i]));
+      post.visible=false;
+      shade.update(site);
+      const clearDawn=skyColour(246,85,23),clearDusk=skyColour(23,85,246);
+      check('Outside the roof the same surface stays unchanged',clearDawn.every((v,i)=>v===clearDusk[i]));
+      bedrock.position.copy(block.position);bedrock.scale.copy(post.scale);
+      bedrock.visible=true;
+      shade.update(site.clone().add(new T.Vector3(0,0,24)));
+      const rockDawn=skyColour(246,85,23),rockDusk=skyColour(23,85,246);
+      check('Surveyed bedrock has no roof reflection',rockDawn.every((v,i)=>v===rockDusk[i]));
+      bedrock.position.copy(site).addScaledVector(world.sunDirection,16);
+      bedrock.scale.setScalar(1);shade.update(site);
+      check('Surveyed bedrock still blocks direct sunlight',sample(roofs)[centrePixel]+8<clearDusk[0]);
+      roofs.dispose();skyPatch.dispose();eye.copy(savedEye);
+      block.material.color.copy(originalTint);block.scale.copy(oldScale);block.position.copy(oldPos);
       streets.dispose();shade.dispose();post.geometry.dispose();post.material.dispose();
       check('Releasing the town removes its atlas from the world',!world.streetDepth);
       voxels.fill(255);volume.needsUpdate=true;
