@@ -241,6 +241,24 @@
         eye.clearViewOffset();
         pass.dispose();
       }
+      // Keep the depth atlas lit in both cases. Only the survey sees
+      // this remote ridge. Aim the gap along the sun's actual bearing
+      // from the front face of the box at z = -670.
+      horizon.value=1;
+      for(const mobile of [false,true]){
+        function passLight(gap){
+          const along=world.sunDirection.z/world.sunDirection.x;
+          const elevation=(x,z)=>x>295&&x<505&&Math.abs(z+670-x*along)>gap?465:0;
+          const pass=makeFlightView(T,r,{...world,region:'crater',bounds,ridgeAir,elevation,
+            flightAir:{...world.flightAir,mobile}});
+          const pixel=sample(pass)[centrePixel];
+          pass.dispose();
+          return pixel;
+        }
+        const open=passLight(76),closed=passLight(-1);
+        check('Sun reaches the face through a mapped pass at '+(mobile?160:288)+
+          ' cells ('+open+' vs '+closed+')',open>closed+8);
+      }
       voxels.fill(255);volume.needsUpdate=true;
       // The same dense volume now intersects the low marine layer. In
       // particular verify that a nearby object occludes the distant mist.

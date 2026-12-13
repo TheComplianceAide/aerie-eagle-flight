@@ -438,19 +438,54 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
 // Sample the same heights used in flight once per world. Carry the
 // shelter of a valley across trees, exposed rock, buildings and water.
 window.makeRidgeLight=function makeRidgeLight(T,world,small){
-  const box=world.bounds,ground=world.elevation||world.height;
+  const box=world.bounds;
+  // The downstream valley and notch can be lower than the reservoir.
+  // Their height functions already apply the surveyed shoreline mask.
+  const boundedLake=(world.region==='surry'||world.region==='dixville')&&world.height;
+  const ground=boundedLake||world.elevation||world.height;
   if(!ground||!box)return null;
   const {minX,minZ,maxX,maxZ}=box;
   const width=maxX-minX,length=maxZ-minZ;
   if(!(width>0&&length>0&&Number.isFinite(width+length)))return null;
   const size=small?160:288;
   const dx=width/size,dz=length/size,n=size*size;
-  const water=Number.isFinite(world.waterLevel)?world.waterLevel:-Infinity;
+  const water=!boundedLake&&Number.isFinite(world.waterLevel)?world.waterLevel:-Infinity;
   const y=new Float32Array(n),rgba=new Uint8Array(4*n);
   for(let j=0,k=0;j<size;j++)for(let i=0;i<size;i++,k++){
     const h=ground(minX+dx*(i+.5),minZ+dz*(j+.5));
     if(!Number.isFinite(h))return null;
     y[k]=Math.max(water,h);
+  }
+  // Trace toward the actual sun, between the eight sky sectors. The map
+  // is rectangular, so advance by a cell along the dominant grid axis
+  // and interpolate the other one. A low pass behind a col can still see
+  // the sun even when both neighbouring ridges are in shade.
+  const sun=world.sunDirection;
+  const horizontal=sun?Math.hypot(sun.x,sun.z):0;
+  const lightX=horizontal>1e-6?sun.x/horizontal:0;
+  const lightZ=horizontal>1e-6?sun.z/horizontal:0;
+  const stride=horizontal>1e-6?1/Math.max(Math.abs(lightX/dx),Math.abs(lightZ/dz)):0;
+  const ax=lightX*stride/dx,az=lightZ*stride/dz;
+  const elevation=horizontal>1e-6?sun.y/horizontal:1;
+  const range=new Uint8Array(4*n);
+  function sunlight(i,j,k){
+    if(!stride)return 1;
+    let skyline=-1;
+    for(let r=1;r<size;r+=r<9?1:r<29?2:r<56?4:8){
+      const u=i+r*ax,v=j+r*az;
+      if(u<0||v<0||u>size-1||v>size-1)break;
+      const x=u|0,z=v|0,fx=u-x,fz=v-z;
+      const a=z*size+x,b=a+(x<size-1?1:0),c=a+(z<size-1?size:0);
+      const low=y[a]+fx*(y[b]-y[a]);
+      const high=y[c]+fx*(y[c+b-a]-y[c]);
+      const pitch=(low+fz*(high-low)-y[k])/(r*stride);
+      skyline=Math.max(skyline,pitch);
+      if(skyline>elevation+.13)return 0;
+    }
+    // Broaden the transition across one survey cell. The precise edge
+    // of the direct shadow still comes from the terrain depth atlas.
+    const amount=Math.min(1,Math.max(0,.5+(elevation-skyline)/.24));
+    return amount*amount*(3-2*amount);
   }
   const dirs=[];
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(a||b)
@@ -458,7 +493,7 @@ window.makeRidgeLight=function makeRidgeLight(T,world,small){
   const limit=v=>Math.min(size-1,Math.max(0,v));
   const byte=v=>Math.round(Math.min(1,Math.max(0,v))*255);
   for(let j=0,k=0;j<size;j++)for(let i=0;i<size;i++,k++){
-    let blocked=0,prominence=0;
+    let blocked=0,prominence=0,returning=0;
     for(let m=0;m<8;m++){
       const [a,b,scale]=dirs[m];
       let rise=0,mean=0;
@@ -470,7 +505,12 @@ window.makeRidgeLight=function makeRidgeLight(T,world,small){
         rise=Math.max(rise,slope);
         mean+=slope/(1+Math.abs(slope));
       }
-      blocked+=rise/Math.sqrt(1+rise*rise);
+      const sector=rise/Math.sqrt(1+rise*rise);
+      blocked+=sector;
+      // Cliffs on the far side of the valley face the light. Weight
+      // their solid angle by the bearing to the sun for diffuse return.
+      const bearing=(a*dx*lightX+b*dz*lightZ)*scale;
+      returning+=sector*Math.max(0,-bearing);
       prominence-=mean;
     }
     const row=j*size;
@@ -481,6 +521,13 @@ window.makeRidgeLight=function makeRidgeLight(T,world,small){
     rgba[4*k+1]=byte(.5+z*inv);
     rgba[4*k+2]=byte(blocked/8);
     rgba[4*k+3]=byte(.5+prominence/16);
+    range[4*k+2]=byte(sunlight(i,j,k));
+    // A dry contour can cross the water level downstream of a dam.
+    // Reserve the low half of alpha for the lake where the world height
+    // follows the atlas water mesh (settings.water + .16 metres).
+    const pool=boundedLake&&Math.abs(y[k]-(world.waterLevel+.16))<.001;
+    const wall=Math.min(1,returning/2.5);
+    range[4*k+3]=byte(boundedLake?(pool?0:.5+.5*wall):wall);
   }
   const tex=new T.DataTexture(rgba,size,size,T.RGBAFormat);
   tex.magFilter=T.LinearFilter;
@@ -491,14 +538,16 @@ window.makeRidgeLight=function makeRidgeLight(T,world,small){
   // without float texture extensions, including across byte boundaries.
   let lo=Infinity,hi=-Infinity;
   for(const h of y){lo=Math.min(lo,h);hi=Math.max(hi,h);}
-  const span=Math.max(1,hi-lo),packed=new Uint8Array(n*2);
+  const span=Math.max(1,hi-lo);
   for(let k=0;k<n;k++){
     const code=Math.round(65535*(y[k]-lo)/span);
-    packed[2*k]=code>>8;packed[2*k+1]=code&255;
+    range[4*k]=code>>8;range[4*k+1]=code&255;
   }
-  const floor=new T.DataTexture(packed,size,size,T.RGFormat);
-  floor.magFilter=floor.minFilter=T.LinearFilter;
-  floor.generateMipmaps=false;floor.needsUpdate=true;
+  // RG at level zero retains the full 16-bit ground height. Filter
+  // only the BA lighting pair with distance using this same texture.
+  const floor=new T.DataTexture(range,size,size,T.RGBAFormat);
+  floor.magFilter=T.LinearFilter;floor.minFilter=T.LinearMipmapLinearFilter;
+  floor.generateMipmaps=true;floor.needsUpdate=true;
   const uniforms={basinHeight:{value:floor},basinRange:{value:new T.Vector2(lo,span)},
     ridgeSurvey:{value:tex},ridgeArea:{value:new T.Vector4(minX,minZ,1/width,1/length)}};
   return {tex,uniforms,dispose(){tex.dispose();floor.dispose();}};
@@ -831,6 +880,94 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         gain-=max(gain-1.,vec3(0.))*smoothstep(.46,.96,peak);
         result=color*gain;
         `}
+        // Beyond a stand of trees the lit edge runs along a whole spur.
+        // Separate loss of the solar disk from loss of the sky hemisphere.
+        // Blue measures exposure in the solar azimuth and alpha measures
+        // the opposite slopes that can return warm light.
+        float rangeLight=smoothstep(52.,216.,path)*(1.-smoothstep(4200.,11900.,path));
+        if(rangeLight>0.){
+          vec2 daylight=textureLod(basinHeight,uv,lod).ba;
+          float exposure=daylight.x;
+          float opposite=daylight.y;
+          float rise=origin.y+path*ray.y;
+          ${Number.isFinite(world.waterLevel)?`
+          // Leave reflected light on the lake. Allow for depth precision
+          // and the wave crest as the ray crosses the far shore.
+          float landMask=smoothstep(.48+precisionWidth,2.2+3.*precisionWidth,abs(rise-(${world.waterLevel.toFixed(4)})));
+          ${(world.region==='surry'||world.region==='dixville')&&world.height?`
+          landMask=max(landMask,smoothstep(.03,.49,daylight.y));
+          opposite=max(0.,daylight.y*2.-1.);
+          `:''}
+          rangeLight*=landMask;
+          `:''}
+          float sunSlope=clamp(.38+1.28*facing+.39*crest,0.,1.);
+          float alcove=smoothstep(.018,.39,land.z);
+          float brim=smoothstep(.01,.57,crest);
+          float shelter=smoothstep(.04,.84,-crest);
+          float coolSky=clamp(.95-.30*alcove-.17*shelter+.12*brim,.45,1.);
+          ${air.night?`
+          float openMoon=exposure*sunSlope;
+          // Despite the low exposure the upper crowns still see the
+          // aurora. Keep the green return tied to breaks in the deck,
+          // and reserve blue moonlight for the open side of the hill.
+          float veil=smoothstep(.22,.78,sunlit);
+          float darkWood=1.-smoothstep(.085,.27,level);
+          vec3 aurora=vec3(.09,.42,.29)*(.47+.53*veil);
+          vec3 moonlight=vec3(.55,.67,.88)*openMoon;
+          vec3 northLight=(vec3(.72,.82,.87)+aurora*darkWood)*coolSky+moonlight;
+          mid=max(mid,smoothstep(.006,.058,level)*darkWood*rangeLight*cool);
+          // Preserve fine gradients in the darker parts of the canopy.
+          result+=vec3(.004,.019,.022)*coolSky*darkWood*rangeLight*cool;
+          result*=mix(vec3(1.),northLight,rangeLight*cool*.88);
+          `:`
+          // Retain the high-frequency penumbra of the terrain shadow map.
+          // When both slopes are shaded, only a diffuse return reaches
+          // the valley floor. Open shoulders catch the full broken beam.
+          float shaft=exposure*(.23+.77*skyAccess);
+          // A broad meadow receives the cast shadow of the bank above
+          // it. The same wind and cloud projection affect the tree line.
+          float openingLight=smoothstep(.36,.66,.57*clearSky+.43*(1.-pool));
+          float plain=1.-smoothstep(.046,.30,length(tilt)+.34*abs(crest));
+          float patchLight=mix(.22,1.,mix(clearSky,openingLight,.79*plain));
+          float lit=shaft*patchLight*sunSlope;
+          vec3 reflected=vec3(1.,.66,.34)*(.62+.38*late)*opposite;
+          vec3 diffuse=vec3(.61,.77,.96)*coolSky;
+          diffuse+=reflected*(.49-.28*shaft);
+          vec3 key=mix(vec3(1.58,1.48,1.23),vec3(2.14,1.43,.72),late);
+          vec3 radiation=diffuse+key*(1.59*lit);
+          radiation+=vec3(.32,.31,.29)*brim*(.4+.60*exposure);
+          // The source photograph already includes direct light. Keep
+          // its fine modulation across sunlit faces and roll back the
+          // extra exposure on bright soil before highlights saturate.
+          float glare=smoothstep(.22,.71,peak);
+          float bleached=smoothstep(.20,.58,level)*plain;
+          vec3 scale=sqrt(max(vec3(.16),radiation));
+          scale-=max(vec3(.0),scale-1.)*glare;
+          scale*=1.-.33*bleached;
+          scale*=mix(vec3(1.),vec3(.76,.81,.87),plain*(1.-openingLight));
+          result*=mix(vec3(1.),scale,rangeLight);
+          ${(world.region==='moosehead'||world.region==='crater')&&Number.isFinite(world.waterLevel)?`
+          // Dark rhyolite above Moosehead and the inner wall of the
+          // caldera receive a second, low return from the lake. A high
+          // rim can face the sun while the ledges below only see sky.
+          float aboveLake=max(0.,rise-(${world.waterLevel.toFixed(4)}));
+          float rim=smoothstep(.04,.56,length(tilt)+.27*abs(crest));
+          float acrossLake=exp(-aboveLake/${world.region==='crater'?'624.':'318.'});
+          float shore=smoothstep(2.+precisionWidth,9.+3.*precisionWidth,aboveLake);
+          float distanceWeight=smoothstep(22.,98.,path)*(1.-smoothstep(1300.,4100.,path));
+          float shelterLight=(.53+.47*rim)*(.68+.32*coolSky)*(.4+.6*acrossLake);
+          // Keep the shadow response monotonic so the texture of a
+          // shaded rock is still legible against brighter talus.
+          float fill=shore*distanceWeight*(1.-smoothstep(.11,.59,level));
+          vec3 silver=mix(vec3(.96,1.12,1.16),vec3(1.24,1.08,.93),late);
+          vec3 eveningLight=vec3(1.08,.69,.31)*(.16+.46*brim)*late;
+          vec3 bounce=(silver+eveningLight)*shelterLight;
+          float reach=${world.region==='crater'?'.26':'.43'};
+          result+=sqrt(max(vec3(0.),color))*(reach*fill)*bounce;
+          mid=max(mid,fill*smoothstep(.002,.036,level));
+          `:''}
+          `}
+        }
         vec3 extra=max(vec3(0.),result-.73);
         return mix(color,result-extra*extra/(extra+.34),influence*mid);
       }
