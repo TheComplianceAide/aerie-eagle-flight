@@ -29,7 +29,17 @@ function probe(region){
   scene.add(mesh);
   aerieSceneryRelief.water(T,scene,{region});
   const code=source.fragmentShader.split('// water input')[0];
-  const uniforms={altitude:{value:0},horizon:{value:new T.Vector4(.09,.27,.47,0)},
+  // A rippled normal map and a constant mirror isolate motion of
+  // the reflected image from changes to either of the source textures.
+  const pixels=new Uint8Array(64*64*4);
+  for(let i=0;i<64*64;i++){
+    pixels.set([128+46*Math.sin(i*.57),128+38*Math.cos(i*.47),244,255],4*i);
+  }
+  const slopes=new T.DataTexture(pixels,64,64);
+  slopes.wrapS=slopes.wrapT=T.RepeatWrapping;
+  slopes.minFilter=slopes.magFilter=T.LinearFilter;
+  slopes.needsUpdate=true;
+  const uniforms={waveSource:{value:slopes},inlet:{value:false},altitude:{value:0},horizon:{value:new T.Vector4(.09,.27,.47,0)},
     ...source.uniforms,clock:{value:0},view:{value:new T.Vector3()},
     beam:{value:0},bank:{value:0},width:{value:0},
     textureMatrix:{value:new T.Matrix4().set(0,0,-.5,0,0,0,-.5,0,0,0,0,0,0,0,-1,0)}};
@@ -39,6 +49,8 @@ function probe(region){
       uniform sampler2D mirrorSampler;
       uniform float width,bank,beam,clock;
       uniform float altitude;
+      uniform bool inlet;
+      uniform sampler2D waveSource;
       uniform vec4 horizon;
       uniform vec3 view;
       varying vec2 at;
@@ -46,6 +58,10 @@ function probe(region){
         vec3 sun=normalize(vec3(0.,.074,-1.));
         vec3 color=windCrests(vec3(.125),mirrorSampler,at*1.7,clock,width,bank,
             normalize(view),vec3(0.),vec3(0.),vec3(0.),.52,sun,beam,altitude,horizon);
+        if(inlet){
+          color=inletReturn(vec3(.125),mirrorSampler,waveSource,vec2(.5),at*17.,
+                            clock,width,bank,normalize(view),sun,beam,.56,vec3(0.),vec3(.04,.10,.13),.05);
+        }
         gl_FragColor=vec4(color,1.);
       }`
   });
@@ -80,7 +96,16 @@ function probe(region){
   check(high[2]>dark[2]+10,region+' distinguishes a reflected hillside from open sky');
   uniforms.altitude.value=20;
   check(neutral(sample(12,55,0)),region+' preserves the low flight reflection');
-  scene.remove(mesh);shader.dispose();source.dispose();
+  // Hold the mirror and the bed still while wind moves across the inlet.
+  uniforms.inlet.value=true;
+  const lee=sample(.08,39,0,.4);
+  check(lee.some((v,i)=>i%4===2&&v>60),region+' retains sky in the lee of a wall');
+  const later=sample(.08,39,0,.4,1.2);
+  check(lee.some((v,i)=>Math.abs(v-later[i])>4),region+' moves patches across the reflected sky');
+  const sampleAgain=sample(.08,39,0,.4);
+  check(lee.every((v,i)=>v===sampleAgain[i]),region+' keeps wind patches fixed at the same instant');
+  check(neutral(sample(5,39,0)),region+' fades close ripples as the footprint widens');
+  scene.remove(mesh);shader.dispose();source.dispose();slopes.dispose();
 }
 try{
   for(const region of ['winnipesaukee','lofoten','swiss'])probe(region);

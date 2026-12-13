@@ -117,7 +117,7 @@ window.addReadableWindWater=function(T,scene,world){
   // courses. Both already trace a local bank and the moving sky.
   const runLight=`
     vec3 riverReturn(vec3 color,vec3 light,vec3 n,vec3 view,vec3 sun,
-                     float crest,float roughness,float px,float depth){
+                     float crest,float roughness,float px,float depth,vec2 runs){
       // Integrate the sun over a cone of unresolved facets. Keep
       // individual highlights only on waves that span several pixels.
       float detail=1.-smoothstep(.045,.29,px);
@@ -141,6 +141,28 @@ window.addReadableWindWater=function(T,scene,world){
       water+=vec3(.73,.64,.49)*sparkle*smoothstep(.02,.31,sun.y)*(.052+.14*sharp);
       // The short, upstream faces trap a line of bubbles along the lip.
       float lip=smoothstep(.36,.87,crest)*roughness*detail;
+      // Follow the moving water parcels through a bend. Darker runs
+      // between the standing riffles show the bed, then reflect the sky
+      // where the face turns away. Retain foam already on the crest.
+      // A choppy bed perturbs the flow at a shallower angle than
+      // a breaking crest. Long bands should not extend across a bend.
+      float side=clamp(.5+1.48*dot(n.xz,view.xz),0.,1.);
+      float activeBand=1.-smoothstep(.19,1.21,px);
+      float fold=smoothstep(.14,.86,.58*runs.x+.38*runs.y+.04*crest);
+      float lee=smoothstep(.13,.78,fold+.43*(side-.5));
+      vec3 through=gravel*mix(vec3(.91,.77,.48),vec3(.28,.61,.69),lee);
+      vec3 flowSky=light*vec3(.65,.86,.98)*(.36+.68*fold);
+      float glancing=pow(1.-clamp(view.y,.0,1.),2.);
+      float sheen=clamp(.019+.44*glancing+.16*fold+.08*(1.-side),.0,.83);
+      vec3 slip=mix(through,flowSky,sheen);
+      float daylight=smoothstep(.02,.34,sun.y);
+      float boil=smoothstep(.48,.87,fold+.32*(roughness-.58)+.16*(1.-side));
+      slip+=vec3(.059,.092,.087)*boil*(.16+.84*daylight);
+      slip+=vec3(.62,.55,.41)*daylight*sparkle*fold*detail;
+      // Shelter the darker pocket downstream of the gravel lip.
+      float pool=smoothstep(.17,.73,.75*runs.x+.25*runs.y);
+      slip*=mix(vec3(.65,.76,.82),vec3(1.06,1.14,1.12),pool);
+      water=mix(water,slip,activeBand*(.49+.24*wet));
       return mix(water,vec3(.43,.50,.48),.16*lip);
     }`;
   const wetEdges=[];
@@ -156,8 +178,13 @@ window.addReadableWindWater=function(T,scene,world){
           float span=max(foot.x,foot.y);
           float through=smoothstep(.11,.88,1.-shallow);
           float flowMask=(1.-smoothstep(.67,.94,edge))*(1.-smoothstep(68.,210.,d));
-          vec3 run=riverReturn(surfaceRGB,sky,surface,view,sun,fold.z,clamp(.23+.62*peak+.4*lace,0.,1.),span,through);
-          surfaceRGB=mix(surfaceRGB,run,.67*flowMask);
+          // The bed stays fixed. Drift through the pockets behind it.
+          vec2 parcel=q+vec2(bend-.5,noise(coord*vec2(.17,.31))-.5)*1.28;
+          float pocket=noise(parcel*vec2(.21,.43));
+          float spray=noise(mat2(.72,.69,-.69,.72)*parcel*vec2(.93,1.33)+pocket);
+          vec3 run=riverReturn(surfaceRGB,sky,surface,view,sun,fold.z,
+                               clamp(.23+.62*peak+.4*lace,0.,1.),span,through,vec2(pocket,spray));
+          surfaceRGB=mix(surfaceRGB,run,.84*flowMask);
         }
         float air=1.-exp(-d*.000069);`).replace('vec3 surface=normalize',`
         float riverWind=windOnWater(p);
@@ -361,7 +388,22 @@ window.addReadableWindWater=function(T,scene,world){
           river=mix(river,loadColor*(.42+.33*silk),.35*rippling*(1.-fres));
           river*=1.+rippling*(.59*(ripple-.5)+.6*(silk-.5));
           river+=vec3(.104,.123,.115)*lowSun*smoothstep(.72,.97,ripple)*rippling;
-          color=mix(color,river*(1.-.24*front),wet);`);
+          color=mix(color,river*(1.-.24*front),wet);`)
+        .replace('color=mix(color,reachLight,highBend);',`
+          // Sediment shears across a bend. The same two parcels supply
+          // the colour and the small cross-current, including at a wrap.
+          vec2 delta=dir*11.;
+          float left=channelNoise((p0-delta)*.031)+channelNoise((p0+delta)*.031);
+          float right=channelNoise((p1-delta)*.031)+channelNoise((p1+delta)*.031);
+          float bar=smoothstep(.20,.79,.37*parcel+.19*surge+.22*mix(left,right,weight));
+          float edge=smoothstep(.27,.80,.68*bar+.32*sweep);
+          float grain=1.-smoothstep(3.,13.,waterFootprint);
+          vec3 siltLight=mix(vec3(.018,.149,.154),vec3(.258,.433,.234),edge);
+          vec3 runningGlint=wallBack*vec3(1.24,1.03,.82);
+          vec3 thread=mix(siltLight*(.53+.47*openSky+.39*sunVisibility),runningGlint,.22+.43*softFresnel);
+          thread*=.86+.24*bar+.42*(turnLight-.44)*grain;
+          reachLight=mix(reachLight,thread,.85*runDepth*(1.-split.w));
+          color=mix(color,reachLight,highBend);`);
     }else if(mesh.name==='Ashuelot River below Surry Dam'){
       shader=shader.replace('vec3 N=normalize(vec3(slope.x,1.,slope.y));',`
         float front=windOnWater(wp.xz);
@@ -375,8 +417,18 @@ window.addReadableWindWater=function(T,scene,world){
       shader=runLight+shader.replace('c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));',`
         if(station>=0.){
           float flowMask=smoothstep(.45,1.8,margin)*(1.-smoothstep(75.,222.,length(wp-cameraPosition)));
-          vec3 runLightColor=riverReturn(c,skyLight,n,v,sun,fold.z,clamp(.24+.71*riffle+.38*foam,0.,1.),px,depth);
-          c=mix(c,runLightColor,.69*flowMask);
+          // Blend both travelling parcels before applying colour so
+          // the field stays continuous at the wrap of either one.
+          vec2 drift=vec2(bar-.5,coarse-.5)*1.37;
+          mat2 skew=mat2(.86,.51,-.51,.86);
+          vec2 a0=skew*(parcel+drift),a1=skew*(parcel2+drift);
+          vec2 scale=vec2(.22,.48);
+          float pocket=mix(streamNoise(a0*scale),streamNoise(a1*scale),blend);
+          vec2 ripple=vec2(.72,1.28);
+          float spray=mix(streamNoise(a0*ripple+pocket),streamNoise(a1*ripple+pocket),blend);
+          vec3 runLightColor=riverReturn(c,skyLight,n,v,sun,fold.z,
+                                         clamp(.24+.71*riffle+.38*foam,0.,1.),px,depth,vec2(pocket,spray));
+          c=mix(c,runLightColor,.83*flowMask);
         }
         c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));`).replace('vec3 n=normalize(vec3(-slope.x',`
         float front=windOnWater(wp.xz);

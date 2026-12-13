@@ -148,6 +148,108 @@ window.aerieSceneryRelief=(()=>{
     }
     uniform vec2 reachWind;
     uniform mat4 textureMatrix;
+    // Close water. Let broad wind lanes carry short, irregular cats' paws.
+    // Surface position, drift and wave speed are all measured in metres.
+    // Sample the mirror once for the resulting face, including in still water.
+    vec3 inletReturn(vec3 base,sampler2D image,sampler2D waves,vec2 uv,vec2 point,
+                     float t,float pixel,float bank,vec3 v,vec3 sun,float direct,
+                     float gust,vec3 swell,vec3 bed,float transparency){
+      vec2 down=normalize(reachWind+vec2(.0001)),side=vec2(-down.y,down.x);
+      vec2 p=vec2(dot(point,down),dot(point,side));
+      vec2 dx=dFdx(p),dy=dFdy(p);
+      float rangeMetres=length(cameraPosition.xz-point);
+      float local=1.-smoothstep(.68,3.6,pixel);
+      float closeWater=(1.-smoothstep(105.,315.,rangeMetres))*local;
+      // At altitude the small waves disappear but the wind still
+      // scuffs long patches across the water. Average over the width
+      // of the streak, including when the eye looks along it.
+      float high=smoothstep(35.,181.,rangeMetres*v.y)*smoothstep(2.,38.,bank)
+                *(1.-smoothstep(14.,87.,pixel));
+      if(high>.001){
+        vec2 current=p-vec2(t*1.6,0.);
+        float shear=surfaceNoise(current*vec2(.0026,.0061));
+        vec2 trail=current+vec2(79.,54.)*shear;
+        float tail=surfaceNoise(trail*vec2(.006,.020));
+        float wake=surfaceNoise(trail*vec2(.012,.041)+vec2(.38*tail,.0));
+        float span=length(vec2(dx.y,dy.y));
+        float track=mix(tail,wake,.48*(1.-smoothstep(4.,16.,span)));
+        float rough=smoothstep(.24,.79,.33*gust+.48*track+.19*shear);
+        float sky=1.-clamp(v.y,.0,1.);
+        vec3 lake=mix(base,bed*vec3(.32,.66,.81),.51*rough);
+        vec3 cloud=textureLod(image,clamp(uv,.002,.998),1.64+2.36*rough).rgb;
+        float shine=(.13+.71*sky*sky)*(.32+.68*(1.-rough));
+        vec3 broad=mix(lake,cloud,shine);
+        broad*=.67+.45*track+.29*shear;
+        base=mix(base,broad,high*.84);
+      }
+      if(closeWater<=.001)return base;
+      vec2 path=p-vec2(1.17*t,0.);
+      float lane=surfaceNoise(path*vec2(.0083,.0187));
+      float breeze=surfaceNoise(path*vec2(.021,.086)+vec2(lane*1.7,-lane));
+      vec2 eddy=path+vec2(18.*breeze,7.*lane);
+      float tongues=surfaceNoise(eddy*vec2(.066,.171));
+      float exposed=smoothstep(1.,21.,bank);
+      float pressure=smoothstep(.26,.72,.35*gust+.29*lane+.26*breeze+.10*tongues);
+      // Resolve the long face before its short cross-waves. A gust
+      // stretches wave groups but does not force selection of a blurrier
+      // mip level on the windward side.
+      vec2 pitch=vec2(.0023,.00093);
+      vec2 warp=textureGrad(waves,(p-vec2(t*2.9,0.))*pitch,dx*pitch,dy*pitch).rg-.498;
+      vec2 crest=p+vec2(4.9*lane+1.6*breeze,2.3*lane)+warp*3.1;
+      mat2 skew=mat2(.94,-.342,.342,.94);
+      vec2 shorter=vec2(.016,.0044);
+      vec2 crease=textureGrad(waves,(skew*crest-vec2(.94*t,0.))*shorter,
+                              skew*dx*shorter,skew*dy*shorter).rg-.498;
+      vec2 small=vec2(.059,.023);
+      vec2 fine=textureGrad(waves,(p+vec2(1.24*breeze,.8*tongues)+.65*crease-vec2(.56*t,0.))*small,
+                            dx*small,dy*small).rg-.498;
+      float strength=mix(.36,1.36,pressure)*(.43+.57*exposed);
+      vec2 slopes=warp*vec2(.35,.20)+crease*vec2(.44,.24)+fine*vec2(.42,.18);
+      // Only resolve waves which span more than two pixels along
+      // their own direction. Different speeds separate short wind
+      // ripples from longer swells as a patch crosses the inlet.
+      vec3 kx=vec3(1.72,4.23,8.31),ky=vec3(.39,-1.42,.92);
+      vec3 phase=kx*p.x+ky*p.y-sqrt(9.81*sqrt(kx*kx+ky*ky))*t;
+      phase+=vec3(4.8,-5.6,7.4)*breeze+vec3(1.7,3.9,-6.1)*tongues;
+      vec3 sx=kx*dx.x+ky*dx.y,sy=kx*dy.x+ky*dy.y;
+      vec3 pass=1.-smoothstep(vec3(.53),vec3(2.25),sqrt(sx*sx+sy*sy));
+      vec3 curl=cos(phase)*pass*vec3(.42+.58*lane,.31+.69*tongues,.45+.55*breeze);
+      slopes+=vec2(dot(curl,vec3(.044,.058,.061)),dot(curl,vec3(.010,-.019,.007)));
+      vec2 lean=(down*slopes.x+side*slopes.y+.32*swell.xy)*strength;
+      vec3 normal=normalize(vec3(lean.x,1.,lean.y));
+      vec3 level=vec3(-v.x,v.y,-v.z),ray=reflect(-v,normal);
+      // At the foot of a wall the image and its reflection meet. A
+      // distant horizon travels farther across the same tilted surface.
+      float throwRatio=mix(.019,.72,smoothstep(.25,34.,bank));
+      vec4 projection=textureMatrix*vec4(mix(level,ray,throwRatio),0.);
+      vec2 shift=(projection.xy-uv*projection.w)/max(.09,projection.w);
+      vec2 bounds=clamp(min(uv,1.-uv)-.003,vec2(.0),vec2(.073,.12));
+      vec2 sampleUV=uv+bounds*shift/(bounds+abs(shift)+.0001);
+      float width=.26+1.32*pressure*exposed+1.28*smoothstep(.16,2.,pixel);
+      vec4 reflected=textureLod(image,clamp(sampleUV,.002,.998),width);
+      float incidence=clamp(dot(v,normal),.0,1.);
+      float waterF=.0204+.9796*pow(1.-incidence,5.);
+      float horizon=smoothstep(-.09,.11,ray.y);
+      float bankImage=clamp(reflected.a,.0,1.);
+      float view=1.-smoothstep(.09,.87,v.y);
+      float reflectance=mix(waterF,1.,view*(.14+.35*bankImage+.22*(1.-pressure)));
+      vec3 transmission=bed*vec3(.31,.60,.76);
+      vec3 column=mix(transmission,base,.17+.66*transparency);
+      vec3 mirror=reflected.rgb*vec3(.80,.92,.99);
+      float rake=clamp(dot(v.xz,lean)*3.86,-.58,.58);
+      vec3 water=mix(column,mirror,reflectance*(.37+.63*horizon));
+      water*=1.-rake+.08*pressure;
+      vec2 target=(v.xz+sun.xz)/max(.16,v.y+sun.y)-lean;
+      vec2 error=vec2(dot(target,down),dot(target,side));
+      float variance=.00084+.0031*pressure+.006*smoothstep(.14,1.44,pixel);
+      float sparkle=exp(-.5*dot(error,error*vec2(.88,1.46))/variance);
+      vec3 gleam=mix(vec3(1.,.51,.21),vec3(1.,.90,.79),smoothstep(.05,.47,sun.y));
+      water+=gleam*(direct*sparkle*(.21+1.42*pressure));
+      // Protect glints, window trails and whitewater already in the material.
+      float keep=smoothstep(.37,.94,max(base.r,max(base.g,base.b)));
+      float cover=mix(.17,.92,smoothstep(.54,6.9,bank));
+      return mix(base,water,closeWater*cover*(1.-.90*keep));
+    }
     // From the reflected camera the unperturbed ray goes through the water
     // position. Project directions (w=0) to keep the ripple displacement in
     // that same frame during pitch and roll. A nearby bank has less parallax
@@ -1012,69 +1114,9 @@ window.aerieSceneryRelief=(()=>{
         radiance=windCrests(radiance,mirrorSampler,p,time,footprint,bank,v,
                             waveFace,packet,surfacelets,depthWindPatch,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},
                             cameraPosition.y-worldPosition.y,tiltedReturn);
-        // A close reflected wall moves a smaller distance than a mountain
-        // for the same change in slope. Resolve the undistorted contact at
-        // the quay, stretching the image along the water farther out.
-        {
-          float nearBank=1.-smoothstep(89.,186.,viewDistance);
-          float fetchWeight=smoothstep(34.,85.,bank);
-          float skim=1.-smoothstep(.51,.97,v.y);
-          float resolved=1.-smoothstep(.27,1.28,footprint);
-          // The shoreline is already resolved in the mirror. Continue
-          // the wave field into the basin and let the reflected bank
-          // fade according to its coverage rather than a distance cut.
-          float reach=nearBank*skim*resolved;
-          if(reach>.001){
-            float open=smoothstep(.23,22.,bank);
-            vec3 flatRay=vec3(-v.x,v.y,-v.z);
-            // A reflecting facet belongs to the swell rather than to
-            // the fine wave riding on it. Filter the short slopes only
-            // after projecting their footprint in the mirror.
-            vec2 longFace=packet.xy+.67*waveFace.xy;
-            vec2 shortFace=.85*surfacelets.xy+.24*slope;
-            vec2 ripples=longFace+shortFace;
-            vec3 tilt=normalize(vec3(ripples.x,1.,ripples.y));
-            vec3 shift=reflect(-v,tilt)-flatRay;
-            vec4 offset=textureMatrix*vec4(shift,0.);
-            vec2 angular=(offset.xy-mirrorUV*offset.w)*(.018+.195*open);
-            vec2 safe=min(max(vec2(.0),min(mirrorUV,1.-mirrorUV)-.003),vec2(.028,.059));
-            vec2 deflect=safe*angular/(safe+abs(angular)+.0001);
-            vec2 uv=clamp(mirrorUV+deflect,.002,.998);
-            float variation=length(shortFace);
-            float gloss=.32+.51*depthWindPatch+smoothstep(.09,.53,footprint)+.55*smoothstep(.04,.23,variation);
-            vec4 image=textureLod(mirrorSampler,uv,gloss);
-            float covered=clamp(image.a,.0,1.);
-            float lifted=clamp(.52+packet.z*.75+surfacelets.z*.35,.0,1.);
-            vec3 reflected=image.rgb*vec3(.84,.91,.96)*(.61+.67*lifted);
-            float face=clamp(.24+.76*covered+.23*(lifted-.5),0.,.96);
-            float Fresnel=.022+.978*pow(1.-clamp(dot(tilt,v),.0,1.),5.);
-            vec3 tint=radiance*vec3(.085,.13,.17);
-            float crest=clamp(.51+.91*surfacelets.z-.73*dot(v.xz,slope),.0,1.);
-            ${id==='acadia'?`
-            // Keep the warm streak cast by lit rooms on a night shore.
-            float windowLight=smoothstep(.05,.48,image.r-image.b);
-            reflected+=windowLight*covered*image.rgb*(.46+.75*crest);`:''}
-            // A steep wave can turn the sight line below the horizon.
-            // Its back then transmits blue-green light through the water
-            // while the neighbouring face catches the reflected sky.
-            float height=dot(v,tilt);
-            float cone=smoothstep(-.14,.11,2.*height*tilt.y-v.y);
-            float skyFraction=clamp(.041+.84*Fresnel+.17*crest,.0,.94)*(.51+.49*cone);
-            vec3 column=mix(waterMineral*(.39+.62*daylight),radiance,.40+.42*bankClear);
-            vec3 facing=mix(column,reflected,skyFraction);
-            float shade=clamp(.75+.59*crest-1.67*dot(v.xz,longFace),.39,1.51);
-            vec3 polished=facing*shade+tint*(1.-Fresnel);
-            // Leave the focused light on the solar path and the warm
-            // window trails in the harbor. Their energy is already in the
-            // water pass and would be lost in a second sky lookup.
-            float warm=smoothstep(.039,.34,radiance.r-radiance.b);
-            float sunPath=smoothstep(.68,1.46,max(radiance.r,max(radiance.g,radiance.b)));
-            float protect=max(.88*warm,.96*sunPath);
-            float openWeight=mix(.58,.92,covered);
-            float returnWeight=reach*mix(.28+.49*open+.18*face,openWeight,fetchWeight);
-            radiance=mix(radiance,polished,returnWeight*(1.-protect));
-          }
-        }
+        radiance=inletReturn(radiance,mirrorSampler,normalSampler,mirrorUV,p,time,footprint,bank,
+                             v,sunDirection,${id==='acadia'?'0.':'visibleSun*daylight'},depthWindPatch,
+                             waveFace,waterMineral,bankClear);
         ${rainCell?`
         // Wind carries a rough patch past the shore, then fine ripples
         // persist in its lee as each impact dies away. Use the local rain
@@ -1174,6 +1216,9 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=windCrests(outgoingLight,mirrorSampler,worldPosition.xz,time,pixel,
                                  edgeDistance,eyeDirection,waveFace,packet,surfacelets,depthWindPatch,sunDirection,lakeSun,
                                  cameraPosition.y-worldPosition.y,sceneReturn);
+        outgoingLight=inletReturn(outgoingLight,mirrorSampler,normalSampler,projection,worldPosition.xz,
+                                 time,pixel,edgeDistance,eyeDirection,sunDirection,lakeSun,
+                                 depthWindPatch,waveFace,basinHue,bankClear);
         // Keep the wet margin legible after the wide reflection pass.
         // The fine sediment stays on the bed while a moving lens refracts it.
         {
