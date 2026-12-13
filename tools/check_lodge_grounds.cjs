@@ -79,3 +79,48 @@ async function checkShelf(){
   }
 }
 checkShelf().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Isolate the extra beds from existing lodge plantings. A synthetic
+// inclined plane makes incorrect root height and bad tangents observable.
+function checkMargins(){
+  const window={aerieCanopyProfile:()=>({}),getCanopyWind:()=>({flowGLSL:'',uniforms:{}})};
+  const source=fs.readFileSync(require.resolve('../game/approach-canopy.js'),'utf8');
+  vm.runInNewContext(source.replace('  function tile(i,j){','  return gardens;\n  function tile(i,j){'),{window});
+  const elevation=(x,z)=>120+.04*x-.03*z;
+  const inn={point:(u,h,v)=>new T.Vector3(48-v,h,71+u)};
+  const renderer={capabilities:{getMaxAnisotropy:()=>1}};
+  let count=0;
+  for(const region of regions)for(const touch of [true,false]){
+    function plant(block){
+      const floor=block==='slope'?(x,z)=>120+2*x:elevation;
+      const parts={grounds:{floor,beds:[]},inn,visitor:{onTrail:()=>block==='trail'}};
+      const buildings={parts,clearance:()=>block==='wall'?Infinity:-Infinity};
+      const world={region,buildings,elevation:floor,habitat:{wet:()=>block==='marsh'},
+        waterLevel:block==='lake'?10000:-10000,openRoadAt:()=>block==='road',
+        clearance:()=>block==='structure'?Infinity:-Infinity};
+      const roots=window.makeApproachCanopy(T,renderer,new T.Scene(),world,
+        {approachGround:{value:null}},null,null,touch);
+      return Array.from(roots.values()).flat();
+    }
+    const placed=plant();
+    if(region==='dixville'){assert.equal(placed.length,0);continue;}
+    assert(placed.length>5&&placed.length<500,region+' '+placed.length);
+    assert.deepEqual(placed,plant());
+    for(const {x,y,z,r,gradeX,gradeZ} of placed){
+      assert(Math.abs(y+(region==='alaska'?.18:.06)-elevation(x,z))<1e-6);
+      assert(Math.abs(gradeX-.04)<1e-6&&Math.abs(gradeZ+.03)<1e-6);
+      if(region==='yellowstone'){
+        const u=z-71,v=48-x;
+        assert(Math.abs(u)>1.2+.76*r&&Math.hypot(u/24,(v+26)/17)<1);
+      }
+    }
+    for(const block of ['lake','marsh','trail','wall','structure','road','slope']){
+      if(region==='yellowstone'&&block==='road')continue; // uses the rotated kerb above
+      assert.equal(plant(block).length,0,region+' '+block);
+    }
+    count++;
+  }
+  assert.equal(count,24);
+  console.log('Checked garden roots, grades, clearances and deterministic placement on both tiers.');
+}
+checkMargins();

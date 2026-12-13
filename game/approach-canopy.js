@@ -127,6 +127,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           alpha=mix(alpha,leafAlpha*plantInfo.z*aperture,blade);
           cut=mix(cut,.292,blade);
         }
+        vec3 face=cross(dFdx(plantWorld),dFdy(plantWorld));
         if(alpha<cut)discard;
         vec3 albedo=texel.rgb/max(.015,texel.a);
         if(blade>0.){
@@ -151,7 +152,18 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           vec3 cool=mix(vec3(.56,.76,.71),vec3(.87,.98,.62),shell);
           albedo=mix(albedo,value*cool,.83);
         }
-        float rawDot=dot(normalize(leafNormal),landscapeSun);
+        // Expose the planar breaks on the stones and match the
+        // pale glacier rock separately from warm sandstone.
+        vec3 normal=normalize(leafNormal);
+        if(id>12.5){
+          float weight=step(1.e-16,dot(face,face));
+          face*=inversesqrt(max(1.e-16,dot(face,face)));
+          normal=normalize(mix(normal,face*sign(dot(face,normal)),.78*weight));
+          float bed=clamp(.76+.83*normal.y+.49*shoot.x,.28,1.67);
+          vec3 granite=vec3(.90,.96,1.04)*(.09+.89*y);
+          albedo=mix(albedo,granite,id<13.5?.86:.16)*(.70+.27*bed);
+        }
+        float rawDot=dot(normal,landscapeSun);
         float sun=mix(max(0.,rawDot),.20+.58*max(0.,rawDot)+.17*abs(rawDot),foliage);
         float facing=.5+.5*abs(leafNormal.y);
         vec3 beam=landscapeBeam;
@@ -274,6 +286,19 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           filteredLight=(diffuse+warm)*openTip*mix(.86,.47,needles);
           `+(region==='dixville'?`
           filteredLight*=mix(vec3(1.73,.59,.28),vec3(1.),needles);`:'')+`
+        }
+        if(id>4.5&&id<11.5){
+          // Transmitted light on grasses and the lighter upper tier
+          // of shrubs. Keep lower leaves cool and the root dark.
+          float edge=smoothstep(.14,.94,shoot.x+.13*shoot.y);
+          float dry=1.-smoothstep(.15,.73,abs(id-7.));
+          float age=clamp(.48+.28*pigment.x+.36*edge,0.,1.);
+          vec3 young=mix(vec3(.45,.78,.63),vec3(1.02,1.26,.57),age);
+          young=mix(young,vec3(1.35,1.16,.73),dry);
+          albedo=mix(albedo,young*(.083+.89*dot(albedo,vec3(.24,.61,.15))),.72);
+          light*=.67+.58*edge;
+          filteredLight+=landscapeSky*vec3(.026,.054,.032)*edge;
+          filteredLight+=beam*young*vec3(.072,.074,.032)*edge*(.41+.76*back)*plantInfo.w;
         }
         gl_FragColor=vec4((pow(max(albedo,vec3(.001)),vec3(2.2))*light+filteredLight)*plantInfo.y,1.);
         #include <tonemapping_fragment>
@@ -412,6 +437,97 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const id=key(Math.floor(px/cell),Math.floor(pz/cell));
       if(!gardens.has(id))gardens.set(id,[]);
       gardens.get(id).push(plant);
+    }
+  }
+  // Low, decorative planting on the land around the buildings. Ellipses
+  // describe planting beds in metres, not surveyed trees or obstacles.
+  // Keep openings through the beds at paths, water and building outlines.
+  if(grounds){
+    const beds={
+      swiss:[['meadow',-854,421,10,4,61],['meadow',-863,414,5,7,-18],
+        ['ledge',-840,405,13,5,53],['meadow',-821,409,9,4,21],['ledge',-883,398,10,4,36]],
+      alaska:[['ledge',-8,1737,9,4,-28],['ledge',9,1734,9,4,11],
+        ['meadow',22,1734,11,5,7],['ledge',4,1757,9,5,21],['meadow',-1,1769,6,4,-19],
+        ['ledge',15,1722,6,5,28],['meadow',46,1737,14,5,16]],
+      lofoten:[['ledge',3052,3537,16,4,47],['meadow',3055,3521,13,6,-34],
+        ['ledge',3043,3553,12,4,-59],['meadow',3030,3568,12,5,-52],
+        ['ledge',3035,3548,6,3,-70],['meadow',3029,3511,11,5,-14]],
+      labrador:[['ledge',-41,1764,7,3,46],['ledge',-31,1779,10,4,54],
+        ['meadow',-9,1753,7,5,17],['meadow',-15,1739,10,3,-18],['ledge',-23,1741,6,3,-26]],
+      moosehead:[['ledge',-222,1695,7,3,35],['meadow',-216,1715,4,3,-46],
+        ['garden',-229,1730,8,3,-32],['meadow',-238,1720,6,4,41],['ledge',-204,1738,9,4,-16]],
+      surry:[['garden',1972,4565,10,1.8,0],['garden',1999,4565,7,1.7,0],
+        ['garden',2006,4541,7,2,0],['garden',1950,4559,4,2,-8]],
+      canyon:[['desert',731,155,11,5,34],['desert',716,133,13,4,-19],
+        ['desert',745,161,9,5,31],['desert',730,205,11,4,37]],
+      crater:[['meadow',-1385,4009,9,3,72],['ledge',-1373,4019,7,3,21],
+        ['meadow',-1362,3990,14,5,27],['ledge',-1345,4005,11,6,39],['meadow',-1367,4050,14,4,-17]],
+      yosemite:[['meadow',4480,-1334,9,4,25],['ledge',4485,-1315,10,3,-55],
+        ['meadow',4513,-1366,10,4,-69],['meadow',4538,-1313,11,5,38],['ledge',4474,-1301,6,4,-48]],
+      acadia:[['garden',-1400,-7408,6,1.4,-19],['garden',-1366,-7404,5,1.6,-23],
+        ['garden',-1349,-7419,5,1.4,-22]],
+      winnipesaukee:[['garden',-12505,-3512,8,2.6,-54],['meadow',-12509,-3537,6,3,-37]]
+    }[region]||[];
+    const inn=world.buildings.parts.inn;
+    let origin,csInn,snInn;
+    if(region==='yellowstone'&&inn){
+      origin=inn.point(0,0,0);
+      const east=inn.point(1,0,0);
+      csInn=east.x-origin.x;snInn=east.z-origin.z;
+      // Work in the same rotated frame as the turning circle. The
+      // middle walk is 2.4 m wide. The inner kerb has radii 24.65 / 17.65.
+      for(const side of [-1,1]){
+        for(const [u,v,a,b] of [[9,-24,5.7,8.7],[16,-31,4.2,3.6],[17,-18,3.7,3.1],[6,-36,3.1,3.9]]){
+          const p=inn.point(side*u,0,v);
+          beds.push(['dry',p.x,p.z,a,b,-12]);
+        }
+      }
+    }
+    const visitor=world.buildings.parts.visitor,grade=grounds.floor;
+    function clear(x,z,r){
+      const y=grade(x,z);
+      if(Number.isFinite(world.waterLevel)&&y<=world.waterLevel+.27)return null;
+      if(!Number.isFinite(y)||water.wet(x,z,y)||visitor?.onTrail?.(x,z))return null;
+      if(world.buildings.clearance(x,z)>y+.13||(world.clearance?.(x,z)??-Infinity)>y+.35)return null;
+      if(origin){
+        const dx=x-origin.x,dz=z-origin.z,cs=csInn,sn=snInn;
+        const u=dx*cs+dz*sn,v=dz*cs-dx*sn;
+        if(Math.abs(u)<1.52+r||Math.hypot(u/(24-r),(v+26)/(17-r))>=1)return null;
+      }else if(world.openRoadAt?.(x,z,r))return null;
+      return y;
+    }
+    for(const [kind,x,z,a,b,bearing] of beds){
+      const turn=bearing*Math.PI/180,cs=Math.cos(turn),sn=Math.sin(turn);
+      const garden=kind==='garden',dune=kind==='desert',ledge=kind==='ledge',dry=dune||kind==='dry';
+      const count=Math.ceil(Math.PI*a*b*(garden?.64:touch?.31:.41));
+      const phase=hash(x,z,100)*Math.PI*2;
+      for(let i=0;i<count;i++){
+        const theta=i*2.399963+phase;
+        const seed=hash(x+i*.41,z,391);
+        const extent=Math.sqrt((i+.1)/count)*(.83+.22*seed);
+        const u=Math.sin(theta)*extent*a,v=Math.cos(theta)*extent*b;
+        const px=x+cs*u-sn*v,pz=z+sn*u+cs*v;
+        const shape=hash(px,pz,703),formSeed=hash(px,pz,496);
+        const rock=!garden&&shape<(ledge?.26:dune?.20:.054);
+        const shrub=!rock&&formSeed<(garden?.58:dry?.18:.31);
+        const r=(.63+.73*seed)*(garden?.75:rock?(ledge?1.12:.72):1.24);
+        const y=clear(px,pz,.76*r);if(y===null)continue;
+        const step=.78*r;
+        const w=clear(px-step,pz,.16),e=clear(px+step,pz,.16);
+        const n=clear(px,pz-step,.16),s=clear(px,pz+step,.16);
+        if(w===null||e===null||n===null||s===null)continue;
+        const gx=(e-w)/step*.5,gz=(s-n)/step*.5;
+        if(Math.hypot(gx,gz)>1.04||Math.max(Math.abs(w+e-2*y),Math.abs(n+s-2*y))>.38)continue;
+        const h=rock?.68*r:shrub?(garden?1.02:1.17)*r:(.38+.57*formSeed)*r;
+        const form=rock?(dune?'sandstone':'stone'):shrub?(dune?'heath':dry?'sapling':'coppice'):
+          dry?'drymeadow':garden?'fern':seed<.55?'heathbed':'meadow';
+        const light=survey?.lightAt(px,pz)??.82;
+        const plant=instance(form,px,y-(region==='alaska'?.18:.06),pz,r,h,seed,light,1.07+.38*shape);
+        plant.gradeX=gx;plant.gradeZ=gz;
+        const id=key(Math.floor(px/cell),Math.floor(pz/cell));
+        if(!gardens.has(id))gardens.set(id,[]);
+        gardens.get(id).push(plant);
+      }
     }
   }
   function tile(i,j){

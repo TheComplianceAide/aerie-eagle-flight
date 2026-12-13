@@ -585,6 +585,19 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const shadow=world.ridgeAir;
   const street=air&&world.streetDepth;
   const skyReturn=air&&world.skyTexture?.isTexture;
+  // Reuse the ground scans already resident in the region's terrain atlas.
+  const apron=street&&world.landscape?.groundScans?.z>0&&world.landscape.texture?.isTexture?
+    {yardAtlas:{value:world.landscape.texture},yardRect:{value:world.landscape.groundScans}}:null;
+  // Fixed centres and grade bands (metres) for the open areas of
+  // each site. Outside the band, only the perimeter of a building
+  // contributes. High slopes and the canopy stay out of the soil layer.
+  const yard=apron&&{
+    acadia:[-1370,18,-7410],alaska:[20,13,1750],canyon:[710,366,170],
+    crater:[-1340,2166,4030],dixville:[-150,566,-310],labrador:[-30,361,1750],
+    lofoten:[3020,4,3530],moosehead:[-230,315,1720],surry:[1980,145,4550],
+    swiss:[-850,18,400],winnipesaukee:[-12490,145,-3520],
+    yellowstone:[-570,144,20],yosemite:[4510,1213,-1340]
+  }[world.region];
   const streetSource=street?`
       ${skyReturn?'uniform sampler2D streetSky;':''}
       uniform highp sampler2DShadow builtDepth;
@@ -601,7 +614,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       // Red is the fraction of sky screened by the surroundings, green
       // the direct shadow, blue the exposed structure and alpha the
       // illuminated area of walls opposite the sun.
-      vec4 streetShelter(vec3 point,mat4 top,mat4 solar,float span,vec2 tile,out float topSurface){
+      vec4 streetShelter(vec3 point,mat4 top,mat4 solar,float span,vec2 tile,out float topSurface,out vec3 verge){
+        verge=vec3(0.);
         topSurface=0.;
         vec3 sky=(top*vec4(point,1.)).xyz*.5+.5;
         vec3 sun=(solar*vec4(point,1.)).xyz*.5+.5;
@@ -630,6 +644,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float yard=streetCover(sky,tile,across*2.93,1.97);
           float roof=streetCover(sky,tile,turn*across*8.94,3.70);
           float front=max(yard,.65*roof);
+          // A low step holds dust close to the threshold. A tall bank
+          // or neighbouring house shelters a wider strip from the rain.
+          verge+=vec3(base,yard,roof)*inset/6.;
           shade+=.51*base+.30*max(base,front)+.19*max(front,roof);
           // A wall on the far side of the street faces the sun. A wall
           // between the observer and the sun contributes only sky light.
@@ -650,20 +667,65 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
                   +streetCover(sun,base,v,bias)+streetCover(sun,base,-v,bias);
         return vec4(shelter,direct*beam*.25,footprint,min(1.,.49*wall))*inset;
       }
-      vec3 streetReturn(vec3 color,vec3 p,float eye,vec3 plane,float reliability){
+      ${apron?`
+      uniform sampler2D yardAtlas;
+      uniform vec4 yardRect;
+      // Project soil and worn stone in metres. The world-space tangent
+      // skips the opposite side of a depth edge, e.g. a kerb against a lane.
+      vec4 yardSample(vec2 q,float slot,vec2 dx,vec2 dy,out vec3 facet){
+        vec2 uv=.005+.99*(1.-abs(2.*fract(q*.5)-1.));
+        vec2 direction=1.-2.*mod(floor(q),2.);
+        vec2 size=direction*.99*yardRect.zw;
+        vec2 at=yardRect.xy+(vec2(slot,0.)+uv)*yardRect.zw;
+        vec4 tone=textureGrad(yardAtlas,at,dx*size,dy*size);
+        vec3 normal=textureGrad(yardAtlas,at+vec2(0.,yardRect.w),dx*size,dy*size).rgb;
+        facet=vec3((normal.rg*2.-1.)*direction,normal.b);
+        return tone;
+      }
+      vec3 weatherGround(vec3 color,vec3 p,vec2 dx,vec2 dy,vec3 plane,
+                         float sunlit,vec3 border,float damp){
+        mat2 turn=mat2(.8,.6,-.6,.8);
+        vec3 gravel,earth;
+        vec4 base=yardSample(turn*p.xz/15.,1.,turn*dx/15.,turn*dy/15.,gravel);
+        vec4 bank=yardSample(p.xz/6.3,2.,dx/6.3,dy/6.3,earth);
+        float sheltered=dot(border,vec3(.74,.46,.23));
+        float foot=smoothstep(.02,.63,sheltered+.29*(base.a-.56));
+        float blend=clamp(.45+.34*foot+.48*(base.a-.55),.04,.96);
+        vec3 n=mix(vec3(gravel.xy*turn,gravel.z),earth,blend);
+        vec3 normal=normalize(plane+vec3(n.x,0.,n.y)*1.56);
+        vec3 sun=viewToWorld*sunward;
+        float raking=dot(normal-plane,sun);
+        vec4 stone=mix(base,bank,blend);
+        float value=dot(stone.rgb,vec3(.46,1.36,.18));
+        float crack=1.-smoothstep(.39,.95,n.z);
+        float worn=clamp(2.94*(value-.96)+1.4*sunlit*raking+.86*(stone.a-.49)-1.17*crack,-1.86,1.02);
+        vec3 dry=mix(vec3(.77,.80,.86),vec3(1.16,1.073,.92),smoothstep(-.71,.76,worn));
+        vec3 shade=mix(vec3(.57,.59,.53),vec3(.39,.52,.60),damp);
+        vec3 patina=mix(dry,shade,foot*(.47+.49*crack));
+        return color*patina*exp2(worn-.23*foot);
+      }
+      `:''}
+      vec3 streetReturn(vec3 color,vec3 p,float eye,vec3 plane,float reliability,vec2 dx,vec2 dy){
         float range=distance(p,builtStation);
         if(eye<5.||range>223.)return color;
         vec4 field=vec4(0.);
         float topSurface=0.;
+        vec3 edgeBand=vec3(0.);
         float outer=smoothstep(42.,62.,range);
-        if(outer<1.)field=streetShelter(p,builtSky,builtSun,186.,vec2(.5,0.),topSurface);
+        if(outer<1.)field=streetShelter(p,builtSky,builtSun,186.,vec2(.5,0.),topSurface,edgeBand);
         if(outer>0.){
-          float wideTop;
-          vec4 district=streetShelter(p,districtSky,districtSun,660.,vec2(.5),wideTop);
+          float wideTop;vec3 districtBand;
+          vec4 district=streetShelter(p,districtSky,districtSun,660.,vec2(.5),wideTop,districtBand);
+          edgeBand=mix(edgeBand,districtBand,outer);
           field=mix(field,district,outer);
           topSurface=mix(topSurface,wideTop,outer);
         }
-        if(dot(field,vec4(1.))<=0.)return color;
+        float court=0.;
+        ${yard?`
+        vec3 ground=p-vec3(${yard.map(v=>v.toFixed(1)).join(',')});
+        court=(1.-smoothstep(49.,123.,length(ground.xz)))*(1.-smoothstep(3.,11.,abs(ground.y)));
+        `:''}
+        if(court<=0.&&dot(field,vec4(1.))<=0.)return color;
         float reach=smoothstep(5.,13.,eye)*(1.-smoothstep(142.,223.,range));
         float energy=dot(color,vec3(.23,.68,.09));
         float response=smoothstep(.017,.129,energy)*(1.-smoothstep(.68,.96,energy));
@@ -709,6 +771,21 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float beam=max(0.,dot(plane,solar))*(1.-shadow);
         vec3 reflectedSky=vec3(.28,.39,.56);
         if(deck>.001){
+          ${apron?`
+          // Slate, timber and asphalt dry first on exposed surfaces.
+          // Vary the finish across patches of roof and individual
+          // weathered spots. Sample in metres so a turn cannot move them.
+          vec3 coarse,fine;
+          vec4 stain=yardSample(p.xz/23.,1.,dx/23.,dy/23.,coarse);
+          vec4 grain=yardSample(p.xz/5.,2.,dx/5.,dy/5.,fine);
+          float grainValue=dot(grain.rgb,vec3(.46,1.36,.18));
+          float pooling=clamp((stain.a-.52)*2.8+(grainValue-1.)*.81,.0,1.);
+          float damp=clamp(.11+.49*shadow+.69*(1.-openSky)+pooling,0.,1.);
+          float spot=clamp(.73*(grain.a-.54)+.93*(grainValue-.98),-.83,.63);
+          float exposure=clamp(1.+spot-.38*damp+.22*beam,.34,1.49);
+          vec3 tint=mix(vec3(1.07,1.02,.94),vec3(.78,.87,.94),damp);
+          color*=mix(vec3(1.),tint*exposure,deck*reach*response*.63);
+          `:''}
           vec3 look=normalize(p-origin);
           vec3 bounce=reflect(look,plane);
           float slope=1.-smoothstep(.48,.975,plane.y);
@@ -732,6 +809,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           float halo=pow(facingSun,5.)*warmth*(1.-shadow)*open;
           float glint=pow(facingSun,18.)*beam;
           float sheen=(.059+.34*grazing*grazing+.064*slope)*open*(.45+.86*finish);
+          ${apron?`
+          sheen*=.28+1.38*damp;
+          diffuse*=.89+.11*openSky;
+          `:''}
           light=mix(light,diffuse+directLight*(.44*halo),deck);
           reflected+=deck*(reflectedSky*sheen+directLight*(.14*glint+.105*halo)*finish);
         }
@@ -740,6 +821,17 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         light=mix(vec3(1.),light,.75*(1.-lamp));
         reflected*=vec3(.31,.49,.62)*(1.-lamp);
         light+=solid*(1.-lamp)*vec3(.08,.14,.13)*openSky;
+        `:''}
+        ${apron?`
+        float frontage=smoothstep(.01,.31,dot(edgeBand,vec3(1.4,1.1,.82)));
+        // The overhead depth and eye depth agree on the top of a
+        // structure. Exclude that surface and retain the open ground.
+        float wear=reach*response*max(.89*court,frontage)*reliability*smoothstep(.68,.95,plane.y)*(1.-topSurface);
+        ${Number.isFinite(world.waterLevel)?'wear*=bank;':''}
+        if(wear>.006){
+          vec3 soil=weatherGround(color,p,dx,dy,plane,1.-shadow,edgeBand,shadow);
+          color=mix(color,soil,wear*.83);
+        }
         `:''}
         vec3 extra=max(light-1.,vec3(0.));
         light-=extra*smoothstep(.27,.74,high);
@@ -750,6 +842,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float headroom=max(.02,.89-high);
         float peak=max(gain.r,max(gain.g,gain.b));
         shaded-=gain*(peak/(peak+1.6*headroom));
+        // A lawn beyond the street receives surface detail only.
+        if(dot(field,vec4(1.))<=0.)return color;
         return mix(color,shaded,reach*response*surface);
       }
   `:'';
@@ -841,7 +935,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const skyGradient=skyReturn&&renderer.capabilities.maxVertexTextures>0;
   const skyTerms=skyGradient?'varying vec3 skyEast,skyNorth,skyAbove;':'';
   const material=new T.ShaderMaterial({
-    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street,...(skyReturn?{streetSky:{value:world.skyTexture}}:{})},toneMapped:false,depthWrite:false,depthTest:false,
+    uniforms:{image,depth,lens,sunward,zenith,viewToWorld,origin,centre,...air?.lowLayer,...ridges?.uniforms,...shadow?.uniforms,...street,...apron,...(skyReturn?{streetSky:{value:world.skyTexture}}:{})},toneMapped:false,depthWrite:false,depthTest:false,
     vertexShader:skyGradient?`
       ${skyTerms}
       uniform sampler2D streetSky;
@@ -1331,7 +1425,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec3 plane=viewToWorld*n;
           float discontinuity=max(abs(right.z+left.z),abs(up.z+down.z))/width;
           float reliability=stable*(1.-smoothstep(.39,3.7,discontinuity));
-          gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye,plane,reliability);
+          gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye,plane,reliability,(viewToWorld*dx).xz,(viewToWorld*dy).xz);
         }`:''}
         if(stable<.001)return;
         // A single resolved MSAA depth can belong to a narrow needle or

@@ -1102,7 +1102,7 @@
     const outer=distanceData?window.aerieDistanceScenery.extend(T,scene,world,distanceData,params):null;
     const farStands=outer?window.aerieDistanceScenery.addStands(T,outer.group,world,box,survey,params,touch):null;
     if(outer&&world.receiveWeather)outer.group.traverse(world.receiveWeather);
-    const result={materials:mats.size,crowns:0,texture:pack.tex,
+    const result={materials:mats.size,crowns:0,texture:pack.tex,groundScans:pack.scans,
       distant:outer?{regionalMaterials:mats.size,outerTriangles:outer.facets,standTriangles:farStands?.triangles||0,approach:rect,halfWidth:distanceData.half}:null,
       outcrops,woodland:stands,measured,waterReceivers,
       update(player,camera,seconds,target){

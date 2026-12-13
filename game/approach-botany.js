@@ -196,11 +196,13 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     }
   }
   function stone(){
-    const id=form==='sandstone'?14:13,n=8,rot=rnd()*tau,radii=Array.from({length:n},()=>.72+.28*rnd());
-    const levels=[[-.33,.81],[.06,1],[.62,.83],[.85,.48]],start=positions.length/3;
+    const id=form==='sandstone'?14:13,n=8,rot=rnd()*tau,radii=Array.from({length:n},()=>.61+.39*rnd());
+    const levels=[[-.56,.83],[.04,1],[.44,.87],[.61,.55]],start=positions.length/3;
     for(let j=0;j<levels.length;j++)for(let i=0;i<n;i++){
-      const a=rot+i*tau/n,r=radii[i]*levels[j][1],x=Math.cos(a)*r,z=Math.sin(a)*r;
-      const y=levels[j][0]+.095*Math.sin(2*a+variant);
+      const a=rot+i*tau/n,r=radii[i]*levels[j][1],x=Math.cos(a)*r,z=Math.sin(a)*r*(.54+.11*variant);
+      // The high lip follows one inclined bed. Keeping its points
+      // coplanar avoids a sawtooth highlight along the top fan.
+      const y=levels[j][0]+.16*x-.12*z+(j===3?0:.12*Math.sin(2*a+variant));
       vertex(vec(x,y,z),vec(x,.38+j*.25,z).normalize(),.5+.44*x,.5+.44*z,id,.72+.09*j,0);
     }
     for(let j=0;j<3;j++)for(let i=0;i<n;i++){
