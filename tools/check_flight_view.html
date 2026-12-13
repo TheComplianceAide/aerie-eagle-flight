@@ -508,6 +508,32 @@
         eye.clearViewOffset();
         pass.dispose();
       }
+      // Isolate a ridge shadow between the camera and the face at
+      // z = -670. Leave the face itself, sky and cloud map unchanged.
+      {
+        const shadeBand={value:0},saved=block.material.color.clone();
+        const ridgeAir={source:`uniform float shadeBand;
+          float sunInAir(vec3 p){
+            return 1.-shadeBand*smoothstep(70.,150.,-p.z)*(1.-smoothstep(507.,619.,-p.z));
+          }`,uniforms:{shadeBand}};
+        block.material.color.setHex(0x202020);
+        for(const mobile of [true,false]){
+          const pass=makeFlightView(T,r,{...world,region:'yellowstone',bounds,ridgeAir,elevation:()=>0,
+            flightAir:{...world.flightAir,mobile}});
+          const observe=amount=>{shadeBand.value=amount;return sample(pass);};
+          const open=observe(0),shade=observe(1);
+          const effect=open[centrePixel]-shade[centrePixel];
+          check('A ridge screens the light in the air ('+effect+' levels)',effect>2);
+          check('The shadow stops at the horizon',open.slice(-4).every((v,i)=>v===shade[shade.length-4+i]));
+          eye.setViewOffset(512,320,1,0,512,320);
+          const pan=observe(1);
+          eye.clearViewOffset();
+          check('The shadowed air tracks the lens',Math.abs(pan[centrePixel-4]-shade[centrePixel])<2);
+          check('Direct light returns through the same gap',observe(0)[centrePixel]===open[centrePixel]);
+          pass.dispose();
+        }
+        block.material.color.copy(saved);
+      }
       // One sun above a flat, unobstructed forest. Nearby tones on the
       // same slope must stay ordered as the source gets brighter. Stacking
       // two independent highlight limits used to erase those differences.

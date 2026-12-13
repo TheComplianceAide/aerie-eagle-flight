@@ -1307,11 +1307,54 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec2 foot=origin.xz+axis*(valleyBase+150.-origin.y);
         vec2 along=ray.xz-axis*ray.y;
         float span=min(path,5400.);
-        float slope=span*ray.y;
+        ${driftLayer?'':'float slope=span*ray.y;'}
         float angle=clamp(dot(ray,valleySun),0.,1.);
         float lowSun=1.-smoothstep(.08,.43,valleySun.y);
         float evening=lowSun*lowSun;
         float forward=angle*angle*angle*angle;
+${driftLayer?`
+        // Integrate terrain shadow and cloud shadow together. The same
+        // opening carries its light through the air down to the slope.
+        // Use concentric shells about the observer, sharing sample
+        // positions across branches and the ledge behind them.
+        const int count=${air.mobile?'7':'11'};
+        const float reach=5400.;
+        float clear=0.,mass=0.,heightWeight=0.;
+        float first=62.;
+        for(int i=0;i<count;i++){
+          float fraction=float(i+1)/float(count);
+          float last=62.+(reach-62.)*fraction*(.175+.825*fraction);
+          float extent=last-first;
+          float travel=min(last,path)-first;
+          if(travel<=0.)break;
+          float at=first+.5*travel;
+          first=last;
+          vec3 samplePoint=origin+ray*at;
+          float depth=valleyBase-samplePoint.y;
+          if(depth<=0.)continue;
+          vec2 uv=(samplePoint.xz-ridgeArea.xy)*ridgeArea.zw;
+          vec2 border=min(uv,1.-uv);
+          float hasSurvey=smoothstep(.003,.033,min(border.x,border.y));
+          vec4 floorSample=textureLod(basinHeight,uv,0.);
+          float floorY=basinRange.x+basinRange.y*dot(floorSample.rg,vec2(256.,1.)/257.);
+          float clearance=max(0.,samplePoint.y-floorY);
+          float aerosol=mix(.27,exp(-clearance*.0028),hasSurvey);
+          float cloudMip=clamp(log2(max(1.,length(along)*extent/(164.*bankScale))),.14,2.63);
+          vec2 projected=foot+along*at;
+          float cover=textureLod(valleyVapour,bankUV(projected,.36),cloudMip).r+humidityBias;
+          float opening=1.-smoothstep(.35,.65,cover);
+          // Average the two sides of a shadow crossing. A mountain can
+          // cut off the foot of a shaft without screening its upper end.
+          vec3 radius=ray*(.238*travel);
+          float lit=.5*(sunInAir(samplePoint-radius)+sunInAir(samplePoint+radius));
+          float thickness=travel*smoothstep(0.,340.,depth)*(.22+.78*aerosol);
+          mass+=thickness;
+          clear+=thickness*opening*lit;
+          heightWeight+=thickness*lit;
+        }
+        float aperture=clear/max(1.,mass);
+        float airSun=heightWeight/max(1.,mass);
+`:`
         float low=0.,clear=0.;
         const int steps=${air.mobile?'3':'6'};
         float width=length(along)*span/float(steps);
@@ -1327,6 +1370,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         }
         float aperture=clear/max(.01,low);
         float medium=low/float(steps);
+
+        `}
         // Terrain beneath the same cloud opening receives directional
         // light. Filter the penumbra before depth precision limits show.
         float zone=smoothstep(34.,210.,path)*(1.-smoothstep(3600.,8800.,path));
@@ -1383,6 +1428,80 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           lightGain-=max(lightGain,vec3(0.))*smoothstep(.59,.96,hot);
           surface*=1.+lightGain*(energy*window)*${ridges&&!air.night?'.41':'1.'};
         }
+${driftLayer?`
+        surface=ridgeExposure(surface,ray,path,sunlit,lowSun,eddy);
+        // The regional tile carries the silhouette of the real skyline.
+        // A broad plane can cross several surveyed elevation cells. Use
+        // the current height for the near shadow, with two wider samples
+        // only to soften the outer edge on the far side of a ridge.
+        vec3 endPoint=origin+path*ray;
+        float distanceGain=smoothstep(82.,246.,path)*(1.-smoothstep(3380.,8400.,path));
+        vec2 edge=(endPoint.xz-ridgeArea.xy)*ridgeArea.zw;
+        vec2 border=min(edge,1.-edge);
+        float groundWeight=distanceGain*smoothstep(.0,.033,min(border.x,border.y));
+        float resolution=1./(float(textureSize(ridgeSurvey,0).x)*max(ridgeArea.z,ridgeArea.w));
+        float stepWidth=path*path/(lens.x*16777216.);
+        float softness=clamp(.19*resolution+.40*stepWidth,7.,54.);
+        float light=sunInAir(endPoint+vec3(0.,softness,0.));
+        float upper=sunInAir(endPoint+vec3(0.,softness*3.6,0.));
+        float localSun=.72*light+.28*upper;
+        vec4 local=textureLod(ridgeSurvey,edge,0.);
+        vec2 fall=(local.xy-128./255.)*2.;
+        float slopeSun=clamp(.55+1.06*dot(fall,valleySun.xz),.0,1.);
+        float nook=smoothstep(.06,.41,local.z);
+        float altitude=smoothstep(-.21,.45,local.w*2.-1.);
+        // Project the two radii of rising cells used by the sky onto
+        // this slope. Follow the wind shear at the 150 m projection
+        // plane. Account for both sun diameter and depth precision.
+        float footprint=max(1.,.00465*max(0.,valleyBase-endPoint.y)+stepWidth*length(along));
+        float blur=clamp(log2(footprint/(51.*bankScale)),.12,2.5);
+        vec2 drifted=ground-valleyWind*(valleyDrift+.36*145.);
+        vec3 cell=vec3(drifted.x,150.,drifted.y)/(3280.*vec3(bankScale,1.23,bankScale));
+        vec2 fold=textureLod(valleyVapour,vec3(eddy,.386),blur+.75).rg-.5;
+        cell+=.085*vec3(fold.x,shadow,fold.y);
+        float dome=textureLod(valleyVapour,cell,blur).g;
+        float bead=textureLod(valleyVapour,cell.yzx*2.78+vec3(.14*fold.y,.03*shadow,.09*fold.x),blur+.84).g;
+        float thickness=.52*(dome-.462)+.28*(bead-.462)+.14*(.5-sunlit)+.09*fold.x;
+        float gap=1.-smoothstep(-.059,.067,thickness);
+        gap=mix(sunlit,gap,below*(1.-.28*lowSun));
+        float key=localSun*gap*(.72+.44*slopeSun);
+        ${Number.isFinite(world.waterLevel)?`
+        groundWeight*=smoothstep(.86+stepWidth,4.+3.*stepWidth,abs(endPoint.y-(${world.waterLevel.toFixed(4)})));
+        `:river?`groundWeight*=smoothstep(2.+stepWidth,8.+3.*stepWidth,abs(endPoint.y-2.60-.0006*(endPoint.x+920.)));`:''}
+        // The colour of a shadow is set by its view of the sky. Keep
+        // pigments visible in a hollow and compress bright rock gently.
+        float bounce=textureLod(basinHeight,edge,0.).a;
+        ${(world.region==='surry'||world.region==='dixville')&&world.height?'bounce=max(0.,bounce*2.-1.);':''}
+        vec3 ambient=mix(vec3(.45,.55,.68),vec3(.35,.42,.52),nook);
+        vec3 reflected=vec3(.42,.34,.24)*bounce*(1.-localSun*gap);
+        vec3 warmth=mix(vec3(1.,1.,.97),vec3(1.09,.93,.72),lowSun);
+        vec3 flux=ambient*(.79+.21*altitude)+reflected+warmth*(.12+1.47*key);
+        ${air.night?`
+        float lamp=smoothstep(.01,.12,rgb.r-rgb.b);
+        groundWeight*=1.-lamp;
+        flux=vec3(.56,.69,.84)*(.91-.33*nook)+vec3(.41,.61,.78)*(.24+.96*key);
+        `:''}
+        // The ridge pass already shades the far wall. Apply a
+        // shoulder at each end without flattening the dark midtones.
+        // The slope stays positive even on a fully shaded cliff.
+        float peak=max(surface.r,max(surface.g,surface.b));
+        float level=dot(surface,vec3(.24,.62,.14));
+        vec3 excess=max(vec3(0.),flux-1.);
+        vec3 loss=max(vec3(0.),1.-flux);
+        float toe=level/(.18+level);
+        vec3 gain=excess*(1.-peak)/(1.+excess*peak)-loss*toe;
+        surface*=1.+groundWeight*gain;
+        vec3 color=surface*surface;
+        // Scattering weakens with altitude. The warm return belongs
+        // to directly illuminated paths only. Cool air in the lee of
+        // the mountain contributes a much smaller diffuse component.
+        float weight=smoothstep(70.,360.,path)*(1.-smoothstep(6200.,19500.,path));
+        float opacity=(1.-exp(-mass*.000124))*weight;
+        vec3 skyFill=vec3(.15,.191,.231)*(.41+.59*airSun);
+        vec3 direct=mix(vec3(.70,.77,.84),vec3(1.,.57,.27),evening);
+        vec3 source=mix(skyFill,direct*(.44+.89*forward),aperture);
+        color=mix(color,source*source,opacity*${air.night?'.071':'.51'});
+`:`
         // Shade and light across successive forested slopes separate by
         // path length. Keep the distant photograph's own atmosphere.
         float weight=smoothstep(75.,530.,path)*(1.-smoothstep(5100.,20300.,path));
@@ -1394,6 +1513,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 color=surface*surface;
         float strengthAir=column*${air.night?'.036':'.27'};
         color=color*(1.-strengthAir)+source*source*strengthAir;
+
+        `}
         ${driftLayer?'color=driftLayer(color,ray,path,forward,evening);':''}
         return sqrt(max(vec3(0.),color));
       }
