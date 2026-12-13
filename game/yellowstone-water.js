@@ -8,7 +8,7 @@
     ['morning',7.3,6.8,3,.2],['sapphire',13.5,7,4,-.16],
     ['black-sand',10,7,3,.12],['fountain',8,5,5,0]
   ];
-  window.makeYellowstoneWater = function makeYellowstoneWater(T,scene,meta,ground,sun,fog,panorama) {
+  window.makeYellowstoneWater = function makeYellowstoneWater(T,scene,meta,ground,sun,fog,panorama,soil) {
     const reach=[];
     const points=meta.river.filter(([x,z])=>x>=-5950&&x<=5950&&z>=-11990&&z<=5950);
     function median(samples) {
@@ -72,6 +72,7 @@
     const mirror=!window.matchMedia('(pointer: coarse)').matches&&window.attachLocalWaterReflection;
     const clock={value:0};
     const uniforms={t:clock,time:clock,sun:{value:sun},haze:{value:fog},panorama:{value:panorama},...bankMasks?.uniforms};
+    if(soil)uniforms.streamBed={value:soil};
     const material=new T.ShaderMaterial({
       uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
       vertexShader:`
@@ -86,6 +87,7 @@
         ${bankMasks?.shader||''}
         ${window.aerieRiverShoals}
         ${mirror?'uniform sampler2D sceneReflection;uniform mat4 reflectProjection;uniform float reflectionWeight;uniform vec3 reflectCentre;':''}
+        ${soil?'uniform sampler2D streamBed;':''}
         uniform float time;uniform sampler2D panorama;uniform vec3 sun,haze;varying vec4 vWater;varying vec3 wp;
         float hash(vec2 x){return fract(sin(dot(x,vec2(127.1,311.7)))*43758.5453);}
         float noise(vec2 x){
@@ -193,6 +195,7 @@
           // Refraction plus two sediment scales in the shallows. Specular
           // ripples fall away smoothly below a screen pixel.
           vec2 displaced=p+curl*.92;
+          ${soil?'vec2 bedDx=dFdx(p),bedDy=dFdy(p);':''}
           float gravel=noise(displaced*4.35)*.57+noise(displaced*1.22)*.43;
           float caustic=pow(1.-abs(sin((noise(displaced*2.1+vec2(time*.12,-time*.09))+.51*wave1)*7.)),6.);
           base=base*(.88+.27*bend)+shallow*peak*(.24*(gravel-.51)+caustic*.019)*vec3(.76,.62,.43);
@@ -251,6 +254,47 @@
             surfaceRGB=mix(surfaceRGB,gravelBed,.62*smoothstep(.50,.94,bar)*(1.-fresnel));
             surfaceRGB=mix(surfaceRGB,gravelBed*.58+.016,.74*riffle.w*(1.-fresnel));
             surfaceRGB=mix(surfaceRGB,vec3(.81,.90,.86),min(.58,.67*riffle.z*(.13+.87*sheet)));
+            ${soil?`
+            // The colour and relief in the dry riverbed photograph are
+            // fixed to the channel. Refract the bed through passing ripples.
+            if(d<219. && peak>.0){
+              float shell=clamp(bar+.23*(shelf-.5),0.,1.);
+              float tongue=trough*.81+.19*branch;
+              float waterPath=(.16+1.9*tongue)*(1.-smoothstep(.47,.96,shell));
+              vec3 look=refract(-view,surface,.75);
+              // Let the changing slope move the refracted image without
+              // stretching the bed across the shelf break.
+              vec3 quiet=refract(-view,vec3(0.,1.,0.),.75);
+              vec2 riverPoint=p+(look.xz-quiet.xz)*min(1.,waterPath)/max(.61,-look.y);
+              mat2 currentAxis=mat2(.75,.661,-.661,.75);
+              vec2 gravelUV=currentAxis*riverPoint/vec2(6.6,5.8);
+              // The inset and mirrored tile keep the adjacent cells out.
+              // Field atlas tile 13, Dry Riverbed Rock.
+              vec2 cell=vec2(1.,3.);
+              vec2 part=abs(mod(gravelUV,2.)-1.);
+              vec2 at=(cell+.015625+part*.96875)*.25;
+              vec2 sx=currentAxis*bedDx/vec2(6.6,5.8)*.242;
+              vec2 sy=currentAxis*bedDy/vec2(6.6,5.8)*.242;
+              vec4 cobble=textureGrad(streamBed,at,sx,sy);
+              float lightSide=textureGrad(streamBed,at+.004*sun.xz,sx,sy).a;
+              float chips=clamp(.85+3.8*(cobble.a-lightSide)+.91*(cobble.a-.42),.21,1.98);
+              vec3 gravelTint=mix(vec3(.51,.32,.14),vec3(.17,.115,.057),smoothstep(.12,.71,shelf));
+              vec3 talus=(gravelTint*.27+cobble.rgb*vec3(1.09,.94,.67))*chips;
+              vec3 trans=exp(-vec3(2.81,1.63,1.11)*waterPath);
+              vec3 green=mix(vec3(.001,.016,.021),vec3(.009,.125,.105),visibility*(.34+.66*waveFace));
+              vec3 column=mix(green,talus*(.62+.64*visibility),trans);
+              float facet=clamp(.012+.83*fresnel+.073*abs(rippleSlope),0.,.93);
+              column*=clamp(.92+.57*(thread-.5)-.93*rippleSlope,.36,1.58);
+              vec3 streamLight=mix(column,skyPatch,facet)+glare;
+              float spill=smoothstep(.21,.74,1.-tongue)*smoothstep(.12,.52,shelf);
+              float curlTop=smoothstep(.26,.68,.39*lip+.37*sheet+.49*seams);
+              float braid=noise(twist*vec2(1.8,8.1)+2.*folds);
+              float bubbles=smoothstep(.36,.72,braid+.13*wave1);
+              float frothLine=curlTop*bubbles*(.15+.74*spill)*resolving;
+              streamLight=mix(streamLight,vec3(.74,.79,.72),min(.91,.38*frothLine+.23*riffle.z*(.27+.73*sheet)));
+              surfaceRGB=mix(surfaceRGB,streamLight,(.79+.09*clarity)*peak*(1.-smoothstep(91.,219.,d)));
+            }
+            `:''}
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}

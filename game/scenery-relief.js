@@ -948,6 +948,52 @@ window.aerieSceneryRelief=(()=>{
         outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
         outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
                                  waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time,normalSampler);
+        // Keep the wet margin legible after the wide reflection pass.
+        // The fine sediment stays on the bed while a moving lens refracts it.
+        {
+          float shallows=(1.-smoothstep(6.,20.,edgeDistance))*(1.-smoothstep(81.,196.,distance));
+          vec2 footprintX=dFdx(surface),footprintY=dFdy(surface);
+          if(shallows>.001){
+            vec2 grains=textureGrad(normalSampler,surface*.119,footprintX*.119,footprintY*.119).rg-.5;
+            float bar=surfaceNoise(surface*.23);
+            float strand=smoothstep(.23,.79,.63*bar+.37*surfaceNoise(surface*.69));
+            float washLine=edgeDistance-.1-1.72*strand+wash+.55*grains.y;
+            float submerged=smoothstep(-.24,.61,washLine);
+            float path=max(.0,washLine)*clamp(.093+.31*littoral.z,.108,.28);
+            float columnDepth=mix(path,fanDepth,smoothstep(4.,15.,washLine));
+            vec3 bent=refract(-eyeDirection,surfaceNormal,.7502);
+            vec2 bottom=surface+bent.xz*columnDepth/max(.54,-bent.y);
+            mat2 turn=mat2(.79,.613,-.613,.79);
+            vec2 field=turn*bottom*.194;
+            vec3 stone=textureGrad(stoneShelf,field,turn*footprintX*.194,turn*footprintY*.194).rgb;
+            vec3 grit=textureGrad(bedGrain,bottom*.35,footprintX*.35,footprintY*.35).rgb*2.-1.;
+            float crownLight=dot(normalize(vec3(grit.x,.84,grit.y)),sunDirection);
+            float pebble=clamp(.14+1.86*dot(stone,vec3(.25,.6,.15))+.42*crownLight,.25,1.91);
+            vec3 sand=mix(vec3(.108,.084,.061),vec3(.374,.301,.186),bar);
+            vec3 shelf=mix(sand,stone*stone,.58)*pebble;
+            vec2 rays=bottom*.91+vec2(time*.24,-time*.18)+.71*grains;
+            float focal=abs(sin(3.1*rays.x+sin(1.66*rays.y))+cos(3.4*rays.y+.8*sin(rays.x*2.16)));
+            float focus=1.-smoothstep(.02,.21+pixel,focal);
+            shelf*=.48+.56*lakeSun+.63*focus*submerged*lakeSun*(1.-smoothstep(.08,.31,pixel));
+            vec3 transmission=exp(-columnDepth*vec3(2.33,1.14,.89)/max(.56,-bent.y));
+            vec3 bodyLight=${id==='swiss'?'vec3(.003,.136,.137)':'vec3(.019,.116,.131)'};
+            vec3 columnLight=mix(bodyLight*(.56+.56*lakeSun),shelf,transmission);
+            float ridge=clamp(.037+.85*iceF+.12*max(.0,surfacelets.z),.0,.89);
+            vec3 skim=mix(columnLight,mountain,ridge);
+            skim*=clamp(1.+.68*surfacelets.z+.51*(faceLight-.5),.42,1.52);
+            float curl=shoreBeat(surface,max(.0,washLine),time);
+            float crest=max(.0,curl+.43*grains.x);
+            float toe=1.-smoothstep(.01,.22+pixel*.62,abs(washLine-.16));
+            float wake=exp(-.48*max(.0,washLine))*crest*crest;
+            skim+=vec3(.47,.54,.51)*(.19*wake+.36*toe*crest)*(.48+.52*lakeSun);
+            vec3 cobbles=textureGrad(pebbleBed,surface*.46,footprintX*.46,footprintY*.46).rgb;
+            vec3 shingle=mix(shelf*.41,cobbles*cobbles*vec3(.42,.51,.56),.68);
+            float gleam=1.-smoothstep(.0,1.58,-washLine);
+            vec3 wetRim=shingle*(.52+.64*strand)+mountain*(.014+.092*gleam)*(.42+.58*bar);
+            vec3 wet=mix(wetRim,skim,submerged);
+            outgoingLight=mix(outgoingLight,wet,shallows*mix(.985,.55-.2*iceF,smoothstep(.0,5.1,washLine)));
+          }
+        }
         gl_FragColor = vec4( outgoingLight, alpha );`);
       m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;
     });

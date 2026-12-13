@@ -74,3 +74,17 @@ assert.deepEqual(out.wind.value.toArray(),[6*.58,-3*.58]);
 assert.equal(steam.cycle('prismatic',17).power,0);
 assert.ok(steam.cycle('faithful',10).power>.9);
 console.log('Verified steam height, drifting runoff and geyser cycle');
+
+// The photographed bed borrows the ground atlas. Changing the material
+// must leave the surveyed channel and the geothermal pools in place.
+{
+  const channel=new T.Scene(),atlas=new T.Texture();
+  const shared=window.makeYellowstoneWater(T,channel,surface,elevation,new T.Vector3(0,1,0),new T.Color(),texture,atlas);
+  const drawn=channel.children.filter(o=>o.userData.fireholeSurface);
+  assert.ok(drawn.length>0);
+  for(const mesh of drawn)assert.equal(mesh.material.uniforms.streamBed.value,atlas);
+  assert.deepEqual(shared.reach,water.reach);
+  assert.deepEqual(shared.pools,water.pools);
+  for(const q of shared.reach.filter((_,i)=>i%19===0))
+    assert.equal(shared.terrainAt(q.x,q.z),water.terrainAt(q.x,q.z));
+}

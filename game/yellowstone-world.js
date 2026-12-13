@@ -614,8 +614,8 @@
       return map;
     }
     const skyTexture=configureSky(T,scene,loader,sun);
-    const river=window.makeYellowstoneWater(T,scene,meta,elevation,sun,fog,skyTexture);
     const rock=texture('atlas-jointed-rock.webp',false), soil=texture('field-ground-scans.webp',false);
+    const river=window.makeYellowstoneWater(T,scene,meta,elevation,sun,fog,skyTexture,soil);
     const sinter=texture('geyser-sinter.webp');
     const fairyStone=texture('fairy-rhyolite.webp');
     for(const t of [rock,soil,sinter,fairyStone])t.wrapS=t.wrapT=T.RepeatWrapping;
