@@ -176,6 +176,37 @@
       block.scale.setScalar(12);block.position.set(0,1,-62);
       eye.lookAt(0,1,-62);
       const centrePixel=4*(160*512+256),clearWall=sample();
+      // A level basin should return the colour of a visible vertical
+      // bank. Raise the same bed well above the waterline to verify
+      // that a change on the bank no longer changes the ground.
+      {
+        const saved=eye.clone(),pass=makeFlightView(T,r,{...world,waterLevel:0});
+        const bed=new T.Mesh(new T.PlaneGeometry(1000,900),new T.MeshBasicMaterial({
+          color:0x173038,toneMapped:false
+        }));
+        const bank=new T.Mesh(new T.PlaneGeometry(630,170),new T.MeshBasicMaterial({
+          toneMapped:false
+        }));
+        eye.position.set(0,80,0);eye.lookAt(0,0,-220);
+        bed.rotation.x=-Math.PI*.5;bed.position.z=-330;
+        bank.position.set(0,68,-350);
+        scene.add(bed,bank);block.visible=false;
+        function reflectedRed(tint){
+          bank.material.color.setHex(tint);
+          return sample(pass)[centrePixel];
+        }
+        const warm=reflectedRed(0xb86031),cold=reflectedRed(0x245892);
+        check('The bank colours its reflection ('+warm+' vs '+cold+')',warm>cold+9);
+        eye.setViewOffset(512,320,1,0,512,320);
+        check('The reflection follows the lens',Math.abs(sample(pass)[centrePixel-4]-cold)<=3);
+        eye.clearViewOffset();
+        bed.position.y=12;
+        const stone=reflectedRed(0xb86031),unchanged=reflectedRed(0x245892);
+        check('The bank leaves dry ground unchanged',Math.abs(stone-unchanged)<=1);
+        scene.remove(bed,bank);block.visible=true;eye.copy(saved);
+        for(const mesh of [bed,bank]){mesh.geometry.dispose();mesh.material.dispose();}
+        pass.dispose();
+      }
       // Keep luminance and the mean sky energy constant and move the opening from
       // behind this neutral wall to the side of the wall facing the eye.
       // No building atlas or reflected roof is involved here.

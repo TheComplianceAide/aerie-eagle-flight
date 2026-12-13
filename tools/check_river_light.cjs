@@ -7,10 +7,20 @@ const source=name=>fs.readFileSync(path.join(__dirname,'../game',name),'utf8');
 function environment(touch){
   const window={matchMedia:()=>({matches:touch})};
   const context=vm.createContext({window});
-  for(const name of ['water-surface.js','yellowstone-water.js'])
+  for(const name of ['water-surface.js','yellowstone-water.js','wind-water.js'])
     vm.runInContext(source(name),context,{filename:name});
   window.attachLocalWaterReflection=()=>{};
   return window;
+}
+function checkBankReturn(w,scene,world,m){
+  const inputs=Object.keys(m.uniforms).filter(k=>m.uniforms[k].value?.isTexture);
+  w.aerieGustGLSL='';
+  w.getCanopyWind=()=>({uniforms:{},flowGLSL:'',update(){}});
+  world.windField={origin:{x:0,z:0},direction:{x:1,z:0},frontGain:1,phase:0,advection:1};
+  w.addReadableWindWater(T,scene,world);
+  assert.equal(m.fragmentShader.match(/vec3 riverReturn\(/g)?.length,1);
+  assert.equal(m.fragmentShader.match(/=riverReturn\(/g)?.length,1);
+  assert.deepEqual(Object.keys(m.uniforms).filter(k=>m.uniforms[k].value?.isTexture),inputs);
 }
 function folds(shader){
   assert.equal(shader.match(/vec3 riverFolds\(/g)?.length,1);
@@ -32,6 +42,7 @@ test('Merced current bends with the channel without moving the mapped bed',()=>{
   folds(m.fragmentShader);
   assert.match(m.fragmentShader,/riverFolds\(reach,parcel,parcel2,blend/);
   assert.match(m.fragmentShader,/riverLace\(reach,parcel2,px/);
+  checkBankReturn(w,scene,world,m);
   const before=world.clearance(15,0);
   assert.ok(before>floor(15,0));
   assert.equal(world.clearance(15,50),floor(15,50));
@@ -48,6 +59,7 @@ for(const touch of [false,true])test('Firehole flow and separate thermal pools, 
   assert.equal(m.fragmentShader.includes('uniform sampler2D sceneReflection'),!touch);
   assert.match(m.fragmentShader,/if\(stream>\.5\)\{\s*vec2 parcel=coord-/);
   assert.ok(m.fragmentShader.includes('riverLace(coord,q,'));
+  checkBankReturn(w,scene,{region:'yellowstone',update(){}},m);
   const levels=water.pools.map(q=>q.level);
   assert.ok(levels.length>=6&&levels.every(Number.isFinite));
   water.update(19);

@@ -963,6 +963,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         // Cast out from the receiver towards the opposite bank. A ledge
         // opposite a sunlit wall picks up warm reflected light. The same
         // strata around the next bend may only see blue sky.
+        float stoneTilt=0.,hollow=0.;
         if(wall>.01){
           vec2 outward=normal.xz/max(.01,length(normal.xz));
           float bounceHeight=0.,bankAngle=0.;
@@ -1015,6 +1016,8 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
           float litFace=dot(slabN-normal,sun)*sunVisibility;
           float occluded=1.-smoothstep(.47,.94,relief.b);
           float tilt=clamp(1.37*skyFace+1.14*litFace-1.25*occluded,-1.59,.87);
+          stoneTilt=.51*skyFace+.68*litFace;
+          hollow=occluded;
           vec3 crossLight=bounceFace*exp2(tilt);
           crossLight+=vec3(.162,.085,.046)*max(0.,skyFace)*shelter*openSky;
           bounceFace=mix(bounceFace,crossLight,1.-smoothstep(1500.,4200.,dist));
@@ -1127,6 +1130,40 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         float cap=max(.0,section.r-.71);
         section*=1.-cap*cap/((cap+.21)*max(section.r,.71));
         lit=mix(lit,section,sunReach);
+        // A projecting shelf can shade the bed below it even when
+        // the far rim is in full sun. Sample a short
+        // elevation profile along the solar bearing in the bank survey.
+        float extent=wall*shelterBand*(1.-smoothstep(1900.,4200.,dist));
+        if(extent>.001){
+          vec2 bearing=sun.xz/max(.08,length(sun.xz));
+          float tangentY=sun.y/max(.08,length(sun.xz));
+          float shade=0.;
+          for(int n=0;n<5;n++){
+            float k=float(n);
+            float stepM=6.+4.6*k+3.4*k*k;
+            vec2 hit=wp.xz+bearing*stepM;
+            vec2 packedY=textureLod(terrainField,vec2(hit.x,-hit.y)/6400.+.5,0.).rg;
+            float obstacle=dot(packedY,vec2(1020.,3.984375))-250.;
+            float clearance=wp.y+stepM*tangentY-obstacle;
+            shade=max(shade,1.-smoothstep(-6.-.13*stepM,2.+.04*stepM,clearance));
+          }
+          // Reapply the scanned relief after the photographic colour
+          // fit. Rust in a recess should keep its iron colour in shade.
+          float door=sunFace*(1.-shade);
+          float inset=clamp(.43*varnished+.72*hollow-.38*stoneTilt,.0,1.);
+          float key=clamp(.41*stoneTilt+.32*(bedding-.5)+.11*hard-.34*inset,-.93,.46);
+          vec3 pigmentLight=lit*exp2(key);
+          vec3 cool=vec3(.68,.63,.65)+.21*openSky;
+          vec3 oxideLight=mix(cool,vec3(.77,.80,.89),door);
+          vec3 iron=vec3(.072,.041,.029)*(.27+.73*openSky);
+          vec3 ambient=iron+vec3(.021,.030,.046)*max(.0,1.-inset);
+          vec3 cliff=pigmentLight*oxideLight*(1.-.34*shade)+ambient*(1.-door);
+          float excess=max(0.,lum(cliff)-.32);
+          cliff/=1.+1.29*excess;
+          float powder=smoothstep(.23,.61,lum(cliff));
+          cliff=mix(cliff,vec3(lum(cliff))*vec3(1.21,1.04,.83),.32*powder);
+          lit=mix(lit,cliff,.96*extent);
+        }
         color=mix(color,lit,dryReach);
       }
       // The local ground overlay stops short of the active waterline.

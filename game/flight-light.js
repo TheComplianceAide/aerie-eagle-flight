@@ -585,6 +585,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
     yosemite:[1324,117,470,.54]
   })[world.region];
   const shadow=world.ridgeAir;
+  const river=world.region==='canyon';
+  const lake=Number.isFinite(world.waterLevel);
+  const reflection=air&&(river||lake);
   const street=air&&world.streetDepth;
   const skyReturn=air&&world.skyTexture?.isTexture;
   // Reuse the ground scans already resident in the region's terrain atlas.
@@ -1302,6 +1305,126 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float z=texelFetch(depth,p,0).r;
         return lens.x/((1.-z)+z*lens.y);
       }
+      ${reflection?`
+      // Intersect the mirrored sight line with the visible bank. The
+      // scene behind the camera and the open sky retain their own return.
+      vec4 bankTrace(vec3 water,vec3 direction,ivec2 sz,float eye){
+        float before=0.,after=0.;
+        vec2 uv=vec2(0.);
+        float gap=0.,horizon=0.;
+        for(int i=1;i<=13;i++){
+          float k=float(i);
+          float reach=eye*(.006*k+.008*k*k+.00055*k*k*k);
+          vec3 hit=water+direction*reach;
+          if(hit.z>=-1.)break;
+          vec2 at=(hit.xy/(-hit.z)-centre)/lens.z+.5*vec2(sz);
+          if(any(lessThan(at,vec2(1.)))||any(greaterThanEqual(at,vec2(sz-1))))break;
+          float surface=rangeAt(ivec2(at));
+          // The edge of a reflection spans a range of wave slopes.
+          // A ridge that only grazes this ray covers less of the
+          // footprint than a wall rising well above it.
+          if(surface>.55*eye){
+            float ridge=(-hit.z-surface)/max(-hit.z,1.);
+            horizon=max(horizon,ridge*min(1.,reach/(.24*eye)));
+            if(after==0.&&ridge>0.)after=reach;
+          }
+          if(after==0.)before=reach;
+        }
+        if(after==0.)return vec4(0.);
+        for(int j=0;j<5;j++){
+          float reach=.5*(before+after);
+          vec3 hit=water+direction*reach;
+          uv=(hit.xy/(-hit.z)-centre)/lens.z+.5*vec2(sz);
+          float surface=rangeAt(ivec2(uv));
+          gap=-hit.z-surface;
+          if(gap>0.&&surface>.55*eye)after=reach;else before=reach;
+        }
+        vec2 border=min(uv,vec2(sz)-uv);
+        float trust=smoothstep(2.,17.,min(border.x,border.y));
+        trust*=1.-smoothstep(.044,.19,abs(gap)/eye);
+        trust*=smoothstep(.010,.078,after/eye)*smoothstep(.0,.23,horizon);
+        trust*=1.-smoothstep(980.,3380.,eye);
+        vec3 sum=vec3(0.);
+        float weight=0.;
+        for(int i=0;i<4;i++){
+          ivec2 delta=ivec2(i%2,i/2);
+          ivec2 q=ivec2(floor(uv-.5))+delta;
+          vec2 f=fract(uv-.5);
+          vec2 area=mix(1.-f,f,vec2(delta));
+          float d=rangeAt(q);
+          float w=area.x*area.y*(1.-smoothstep(.04,.22,abs(d-eye+direction.z*after)/eye));
+          sum+=texelFetch(image,q,0).rgb*w;weight+=w;
+        }
+        return vec4(sum/max(.01,weight),trust*smoothstep(.1,.8,weight));
+      }
+      vec3 waterReturn(vec3 color,vec3 lit,vec3 ray,float eye,ivec2 sz){
+        vec3 facing=viewToWorld*ray;
+        if(facing.y>-.038||eye>6200.)return lit;
+        vec3 point=origin+facing*eye;
+        float datum=${river?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)};
+        float pixelWidth=eye*lens.z;
+        float quant=-facing.y*eye*eye/(lens.x*16777216.);
+        float residual=abs(point.y-datum);
+        float tolerance=${river?'2.15':world.region==='alaska'||world.region==='swiss'?'.38+.47*pixelWidth':'.45'};
+        float wet=1.-smoothstep(tolerance+2.*quant,2.1*tolerance+4.*quant,residual);
+        wet*=smoothstep(73.,206.,eye)*(1.-smoothstep(3000.,6200.,eye))*smoothstep(.038,.115,-facing.y);
+        if(wet<=0.)return lit;
+        // Sample the broad wave on the level surface. Quantized depths
+        // would otherwise slide a ripple across the water during a turn.
+        vec2 here=origin.xz+facing.xz*((datum-origin.y)/facing.y);
+        // Stretch short wind ripples along a moving, irregular front.
+        vec2 lane=vec2(dot(here,valleyWind),dot(here,vec2(-valleyWind.y,valleyWind.x)));
+        vec2 field=lane*vec2(.00074,.0025)-vec2(.00092*valleyDrift,0.);
+        vec2 weather=textureLod(valleyVapour,vec3(field,.216),.78).rg;
+        float spread=max(.0,log2(.41*pixelWidth));
+        vec2 drift=lane-vec2(.30*valleyDrift,0.);
+        vec2 chop=textureLod(valleyVapour,vec3(drift*vec2(.0021,.0063)+weather*.15,.75),.74+spread).rg-.5;
+        vec2 facet=textureLod(valleyVapour,vec3(drift*vec2(.015,.004)+chop*.21,.39),.44+spread).rg-.5;
+        vec2 wavefront=vec2(lane.x+.24*lane.y,lane.y-.27*lane.x)+52.*weather+7.*chop;
+        vec3 phase=vec3(.071*wavefront.x,.137*wavefront.x+.094*wavefront.y,.069*lane.x+.208*lane.y);
+        vec3 swell=sin(phase-valleyDrift*vec3(.082,.147,.18));
+        float sea=smoothstep(.23,.79,.61*weather.x+.39*weather.y);
+        float ripple=1.-smoothstep(1.9,9.,pixelWidth);
+        float rough=.17+.72*sea+.11*swell.z*ripple;
+        vec2 tilt=vec2(.011*swell.x+.007*swell.y,.008*swell.z-.005*swell.y)*(.43+.57*ripple);
+        tilt+=mix(.017,.047,sea)*(facet+.54*chop)*ripple;
+        vec2 slope=valleyWind*tilt.x+vec2(-valleyWind.y,valleyWind.x)*tilt.y;
+        vec3 wave=transpose(viewToWorld)*normalize(vec3(slope.x,1.,slope.y));
+        vec3 reflected=reflect(normalize(ray),wave);
+        vec4 wall=vec4(0.);
+        if(eye<3380.)wall=bankTrace(ray*eye,reflected,sz,eye);
+        float rim=1.-clamp(-facing.y/length(ray),0.,1.);
+        vec3 bed=color*vec3(.66,.81,.89);
+        float clear=smoothstep(.12,.67,rim);
+        vec3 vault=vec3(.19,.32,.44);
+        ${skyReturn&&street?`
+        vec3 skyRay=viewToWorld*reflected;
+        vec2 dome=vec2(.5+atan(skyRay.z,skyRay.x+.00001)*.15915494,
+                       .5+asin(clamp(skyRay.y,-.999,.999))*.31830989);
+        vec3 cloud=textureLod(streetSky,dome,4.7).rgb;
+        vault=mix(vault,sqrt(max(vec3(.001),cloud)),.69);`:''}
+        float beam=clamp(dot(sunward,reflected),0.,1.);
+        vec3 sky=vault*(.43+.44*clear+.13*sea)+vec3(1.,.76,.43)*pow(beam,39.)*.23;
+        vec3 mirror=wall.rgb*vec3(.91,.96,.99);
+        ${river?`
+        // Sandstone returns warm light even into the deep channel.
+        mirror*=vec3(1.51,1.22,1.07);
+        sky=vec3(.077,.18,.207)*(.61+.41*sea);
+        bed=color*vec3(.54,.88,.91);`:''}
+        vec3 bounce=mix(sky,mirror,wall.a*(.96-.19*rough));
+        // The rough patches see a wider band of sky. Preserve direct
+        // glints from the underlying water and the shadow of the shore.
+        float fresnel=.087+.59*rim*rim;
+        float front=clamp(.40*chop.x+.28*chop.y+.51*facet.x,-.37,.37);
+        fresnel*=1.+ripple*front;
+        vec3 returned=sqrt(mix(bed*bed,bounce*bounce,fresnel));
+        returned*=1.+.085*ripple*(.45*swell.x+.36*swell.y+.31*swell.z)+.24*(sea-.5)+ripple*(.26*chop.y+.18*facet.y);
+        float retain=.30+.27*smoothstep(2000.,5300.,eye);
+        float glint=smoothstep(.49,.84,max(color.r,max(color.g,color.b)));
+        vec3 daylight=mix(returned,lit,mix(retain,.89,glint));
+        return mix(lit,daylight,wet);
+      }
+`:''}
       // Reproject the surface in metres into the previous camera. Use
       // only the four original samples under the footprint. The resolved
       // lighting and the filter output never feed back into this pass.
@@ -1611,6 +1734,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         if(eye>12.&&eye<30000.){
           vec3 columnRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
           gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
+          ${reflection?'gl_FragColor.rgb=waterReturn(pixel.rgb,gl_FragColor.rgb,columnRay,eye,sz);':''}
         }`:''}
         gl_FragColor.rgb=surfaceResponse(gl_FragColor.rgb,p,sz,eye,pixel.rgb);
         if(eye>640.||eye<.45)return;

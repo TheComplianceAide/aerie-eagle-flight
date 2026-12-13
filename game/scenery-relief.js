@@ -1016,22 +1016,32 @@ window.aerieSceneryRelief=(()=>{
         // for the same change in slope. Resolve the undistorted contact at
         // the quay, stretching the image along the water farther out.
         {
-          float nearBank=(1.-smoothstep(34.,85.,bank))*(1.-smoothstep(89.,186.,viewDistance));
+          float nearBank=1.-smoothstep(89.,186.,viewDistance);
+          float fetchWeight=smoothstep(34.,85.,bank);
           float skim=1.-smoothstep(.51,.97,v.y);
           float resolved=1.-smoothstep(.27,1.28,footprint);
-          float reach=nearBank*skim*resolved*${id==='acadia'?'.83':id==='crater'||id==='labrador'?'.34':'1.'};
+          // The shoreline is already resolved in the mirror. Continue
+          // the wave field into the basin and let the reflected bank
+          // fade according to its coverage rather than a distance cut.
+          float reach=nearBank*skim*resolved;
           if(reach>.001){
             float open=smoothstep(.23,22.,bank);
             vec3 flatRay=vec3(-v.x,v.y,-v.z);
-            vec2 ripples=packet.xy*.82+surfacelets.xy*.61+.52*slope;
+            // A reflecting facet belongs to the swell rather than to
+            // the fine wave riding on it. Filter the short slopes only
+            // after projecting their footprint in the mirror.
+            vec2 longFace=packet.xy+.67*waveFace.xy;
+            vec2 shortFace=.85*surfacelets.xy+.24*slope;
+            vec2 ripples=longFace+shortFace;
             vec3 tilt=normalize(vec3(ripples.x,1.,ripples.y));
             vec3 shift=reflect(-v,tilt)-flatRay;
             vec4 offset=textureMatrix*vec4(shift,0.);
-            vec2 angular=(offset.xy-mirrorUV*offset.w)*(.023+.126*open);
+            vec2 angular=(offset.xy-mirrorUV*offset.w)*(.018+.195*open);
             vec2 safe=min(max(vec2(.0),min(mirrorUV,1.-mirrorUV)-.003),vec2(.028,.059));
             vec2 deflect=safe*angular/(safe+abs(angular)+.0001);
             vec2 uv=clamp(mirrorUV+deflect,.002,.998);
-            float gloss=.23+.48*depthWindPatch+.66*smoothstep(.09,.53,footprint);
+            float variation=length(shortFace);
+            float gloss=.32+.51*depthWindPatch+smoothstep(.09,.53,footprint)+.55*smoothstep(.04,.23,variation);
             vec4 image=textureLod(mirrorSampler,uv,gloss);
             float covered=clamp(image.a,.0,1.);
             float lifted=clamp(.52+packet.z*.75+surfacelets.z*.35,.0,1.);
@@ -1044,8 +1054,25 @@ window.aerieSceneryRelief=(()=>{
             // Keep the warm streak cast by lit rooms on a night shore.
             float windowLight=smoothstep(.05,.48,image.r-image.b);
             reflected+=windowLight*covered*image.rgb*(.46+.75*crest);`:''}
-            vec3 polished=reflected*(.63+.38*crest+.16*Fresnel)+tint*(1.-Fresnel);
-            radiance=mix(radiance,polished,reach*face*(1.-.28*open*depthWindPatch));
+            // A steep wave can turn the sight line below the horizon.
+            // Its back then transmits blue-green light through the water
+            // while the neighbouring face catches the reflected sky.
+            float height=dot(v,tilt);
+            float cone=smoothstep(-.14,.11,2.*height*tilt.y-v.y);
+            float skyFraction=clamp(.041+.84*Fresnel+.17*crest,.0,.94)*(.51+.49*cone);
+            vec3 column=mix(waterMineral*(.39+.62*daylight),radiance,.40+.42*bankClear);
+            vec3 facing=mix(column,reflected,skyFraction);
+            float shade=clamp(.75+.59*crest-1.67*dot(v.xz,longFace),.39,1.51);
+            vec3 polished=facing*shade+tint*(1.-Fresnel);
+            // Leave the focused light on the solar path and the warm
+            // window trails in the harbor. Their energy is already in the
+            // water pass and would be lost in a second sky lookup.
+            float warm=smoothstep(.039,.34,radiance.r-radiance.b);
+            float sunPath=smoothstep(.68,1.46,max(radiance.r,max(radiance.g,radiance.b)));
+            float protect=max(.88*warm,.96*sunPath);
+            float openWeight=mix(.58,.92,covered);
+            float returnWeight=reach*mix(.28+.49*open+.18*face,openWeight,fetchWeight);
+            radiance=mix(radiance,polished,returnWeight*(1.-protect));
           }
         }
         ${rainCell?`

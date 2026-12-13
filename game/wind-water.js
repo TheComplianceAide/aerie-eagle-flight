@@ -113,6 +113,36 @@ window.addReadableWindWater=function(T,scene,world){
       bank.needsUpdate=true;
     };
   }
+  // The Merced and the Firehole change elevation along their
+  // courses. Both already trace a local bank and the moving sky.
+  const runLight=`
+    vec3 riverReturn(vec3 color,vec3 light,vec3 n,vec3 view,vec3 sun,
+                     float crest,float roughness,float px,float depth){
+      // Integrate the sun over a cone of unresolved facets. Keep
+      // individual highlights only on waves that span several pixels.
+      float detail=1.-smoothstep(.045,.29,px);
+      float cosine=clamp(dot(view,n),.0,1.);
+      float rise=clamp(2.*cosine*n.y-view.y,-1.,1.);
+      float sharp=detail*(1.-.61*roughness);
+      float angular=1.-clamp(mix(view.y,cosine,.36+.64*sharp),.0,1.);
+      float skyShare=.024+.976*pow(angular,5.);
+      float opening=smoothstep(-.10,.20,rise);
+      vec3 edge=mix(vec3(.36,.46,.40),vec3(.75,.88,.97),opening);
+      vec3 halfVector=normalize(view+sun);
+      float spread=mix(.22,.052,sharp);
+      float a=clamp(dot(n,halfVector),0.,1.);
+      float sparkle=exp((a-1.)/(spread*spread));
+      float head=clamp(.18+1.47*(rise-view.y)+.31*crest,0.,1.);
+      vec3 mirror=light*edge*(.47+.54*head);
+      float wet=smoothstep(.06,.54,depth);
+      vec3 gravel=color*mix(vec3(.94,.91,.89),vec3(.39,.68,.71),wet);
+      float coverage=clamp(skyShare+.14*wet+.19*head*detail,.0,.89);
+      vec3 water=mix(gravel,mirror,coverage);
+      water+=vec3(.73,.64,.49)*sparkle*smoothstep(.02,.31,sun.y)*(.052+.14*sharp);
+      // The short, upstream faces trap a line of bubbles along the lip.
+      float lip=smoothstep(.36,.87,crest)*roughness*detail;
+      return mix(water,vec3(.43,.50,.48),.16*lip);
+    }`;
   const wetEdges=[];
   const seen=new Set();
   scene.traverse(mesh=>{
@@ -121,7 +151,15 @@ window.addReadableWindWater=function(T,scene,world){
     seen.add(m);
     let shader=m.fragmentShader;
     if(mesh.userData.fireholeSurface){
-      shader=shader.replace('vec3 surface=normalize',`
+      shader=runLight+shader.replace('float air=1.-exp(-d*.000069);',`
+        if(stream>.5){
+          float span=max(foot.x,foot.y);
+          float through=smoothstep(.11,.88,1.-shallow);
+          float flowMask=(1.-smoothstep(.67,.94,edge))*(1.-smoothstep(68.,210.,d));
+          vec3 run=riverReturn(surfaceRGB,sky,surface,view,sun,fold.z,clamp(.23+.62*peak+.4*lace,0.,1.),span,through);
+          surfaceRGB=mix(surfaceRGB,run,.67*flowMask);
+        }
+        float air=1.-exp(-d*.000069);`).replace('vec3 surface=normalize',`
         float riverWind=windOnWater(p);
         // Let a deeper blue core show through the hot springs. The clear
         // rim picks up submerged bands of mineral deposits, broken by steam.
@@ -334,7 +372,13 @@ window.addReadableWindWater=function(T,scene,world){
           vec3 through=mix(deepRun,substrate,trans);
           through+=vec3(.047,.068,.054)*channelSpeed*packet*detail*outlet;`);
     }else if(mesh.name==='Mapped stream channels'){
-      shader=shader.replace('vec3 n=normalize(vec3(-slope.x',`
+      shader=runLight+shader.replace('c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));',`
+        if(station>=0.){
+          float flowMask=smoothstep(.45,1.8,margin)*(1.-smoothstep(75.,222.,length(wp-cameraPosition)));
+          vec3 runLightColor=riverReturn(c,skyLight,n,v,sun,fold.z,clamp(.24+.71*riffle+.38*foam,0.,1.),px,depth);
+          c=mix(c,runLightColor,.69*flowMask);
+        }
+        c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));`).replace('vec3 n=normalize(vec3(-slope.x',`
         float front=windOnWater(wp.xz);
         slope+=catspawSlope(wp.xz,px,.65*front);
         vec3 n=normalize(vec3(-slope.x`)
