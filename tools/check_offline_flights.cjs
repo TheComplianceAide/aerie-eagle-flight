@@ -53,14 +53,14 @@ async function check(context, player, world, output) {
     const assets = ['landscape/' + world + '.webp', 'landscape/' + world + '-forest.webp'];
     if(layeredWoodland)assets.push('flight-objects/woodland-colour.webp','flight-objects/woodland-normals.webp');
     else assets.push('landscape/crowns.webp');
-    if(layeredWoodland||['0.41.0','0.41.1','0.42.0'].includes(version)){
+    if(layeredWoodland||['0.41.0','0.41.1','0.42.0','0.42.1'].includes(version)){
       const ids=['canyon','crater','yellowstone','yosemite'].includes(world)?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
       const models=['forest-forms.bin','branch-sprays.webp',(world==='canyon'?'sandstone_cracks':'rock_boulder_cracked')+'.webp'];
       for(const id of ids)for(const suffix of ['.bin','.webp','-normal.webp'])models.push(id+suffix);
       assets.push(...models.filter(name=>!layeredWoodland||!['forest-forms.bin','branch-sprays.webp'].includes(name)).map(name=>'flight-objects/'+name));
     }
     if(depthRenderer)assets.push(...landscapeReviewAssets(world,false));
-    if(depthRenderer||version==='0.42.0'){
+    if(depthRenderer||['0.42.0','0.42.1'].includes(version)){
       assets.push('ground/windows.json','ground/departure-windows.json','ground/'+world+'-height.png','ground/'+world+'-light.webp','ground/ground-materials.webp');
       if(world!=='lofoten')assets.push('ground/'+world+'-departure.webp');
       if(world!=='canyon')assets.push('ground/'+world+'-crowns.png');
