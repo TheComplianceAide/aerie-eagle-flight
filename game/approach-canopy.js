@@ -8,39 +8,80 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   const texture=new T.Texture(image);texture.flipY=false;texture.premultiplyAlpha=true;
   texture.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
   const clock={value:0},baseUniforms={...params,...wind.uniforms,plantAtlas:{value:texture},plantClock:clock,plantReach:{value:reach}};
+  if(region==='winnipesaukee')baseUniforms.altonLeafGeometry={value:1};
+  const atlasLocal=region==='winnipesaukee'?'#define WNN_ALTON_BLADES 1':'';
   const mat=new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},uniforms:baseUniforms,
     vertexShader:wind.flowGLSL+`
+      ${atlasLocal}
+      #ifdef WNN_ALTON_BLADES
+      uniform float altonLeafGeometry;
+      #endif
       uniform float plantClock,plantReach;uniform vec3 landscapeSun;
-      attribute vec3 organ,sprayRoll;attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
+      attribute vec3 organ,sprayRoll;
+      #if defined(ALTON_INST_LEAF) || defined(ALTON_INST_WOOD)
+      uniform vec4 treeAnchor,treeBody;
+      uniform vec3 treeLight;
+      uniform vec2 groundGrade;
+      attribute vec3 organicCenter;
+      attribute vec4 organicQuat, organicParms;
+      vec3 turnAlton(vec3 a,vec4 q){return a+2.*cross(q.xyz,cross(q.xyz,a)+q.w*a);}
+      #else
+      attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
+      #endif
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
       void main(){
+        vec3 vtx=position,nr=normal,org=organ,roll=sprayRoll;
+        #if defined(ALTON_INST_LEAF) || defined(ALTON_INST_WOOD)
+        vec4 quat=normalize(organicQuat);
+        roll=vec3(0.);
+        #ifdef ALTON_INST_LEAF
+        vec3 metric=vec3(4.876504421234131,14.,4.876504421234131);
+        vtx=organicCenter+turnAlton(position*(2.*organicParms.x),quat)/metric;
+        nr=turnAlton(normal,quat);
+        nr.y*=metric.y/metric.x;nr=normalize(nr);
+        org=vec3(16.,organicParms.y,.10*organicParms.z);
+        #else
+        float radius=mix(organicParms.y,organicParms.z,position.z)*.005;
+        vtx=organicCenter+turnAlton(vec3(position.xy*radius,position.z*organicParms.x*.65),quat);
+        nr=turnAlton(normal,quat);
+        org=vec3(20.,organicParms.w,.005);
+        #endif
+        #endif
         float a=treeBody.z;mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
-        vec3 p=vec3((rot*position.xz).x*treeBody.x,position.y*treeBody.y,(rot*position.xz).y*treeBody.x)+treeAnchor.xyz;
+        vec3 p=vec3((rot*vtx.xz).x*treeBody.x,vtx.y*treeBody.y,(rot*vtx.xz).y*treeBody.x)+treeAnchor.xyz;
         // Scale transverse tilt and camber by radius, preserving the
         // centreline, even on a tall, narrow spruce above a steep bank.
-        p.y+=sprayRoll.y*(treeBody.x-treeBody.y);
+        p.y+=roll.y*(treeBody.x-treeBody.y);
         p.y+=dot(p.xz-treeAnchor.xz,groundGrade);
         float dist=distance(cameraPosition,treeAnchor.xyz);
         float fade=1.-smoothstep(plantReach*.72,plantReach,dist);
         // Survey branches overlap the sectioned crown until the needles
-        // have resolved. Fade every organ around the same tree centre.
+        // have resolved. Fade every org around the same tree centre.
         if(treeLight.z>0.){
           float r=distance(cameraPosition,treeAnchor.xyz+vec3(0.,.57*treeBody.y,0.));
           fade=1.-smoothstep(.58,1.,r/treeLight.z);
         }
-        bough=(p-treeAnchor.xyz)/max(.01,treeBody.x);bough.y=position.y-.58;
+        bough=(p-treeAnchor.xyz)/max(.01,treeBody.x);bough.y=vtx.y-.58;
         vec2 flow=localFront(treeAnchor.xz);
         float t=plantClock-dot(treeAnchor.xz,canopyDownwind)*.029+treeAnchor.w;
-        float sway=(.17+.46*flow.x)*sin(1.75*t+position.y*2.)+.48*flow.x;
-        p.xz+=canopyDownwind*organ.z*min(treeBody.y,14.)*sway*max(.07,position.y);
+        float sway=(.17+.46*flow.x)*sin(1.75*t+vtx.y*2.)+.48*flow.x;
+        p.xz+=canopyDownwind*org.z*min(treeBody.y,14.)*sway*max(.07,vtx.y);
         float aspect=treeBody.x/max(.15,treeBody.y);
-        vec2 n=rot*(normal.xz+(aspect-1.)*sprayRoll.xz);
-        leafNormal=normalize(vec3(n.x,normal.y*min(1.7,aspect),n.y)+vec3(0.,.0001,0.));
-        plantInfo=vec4(organ.x,organ.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
-        shoot=vec2(position.y,length(position.xz));
+        vec2 n=rot*(nr.xz+(aspect-1.)*roll.xz);
+        leafNormal=normalize(vec3(n.x,nr.y*min(1.7,aspect),n.y)+vec3(0.,.0001,0.));
+        #ifdef WNN_ALTON_BLADES
+        if(org.x>15.5){
+          float nearLeaf=altonLeafGeometry*(1.-smoothstep(2.45,4.65,distance(cameraPosition,p)));
+          fade*=(org.x<16.5||org.x>19.5)?nearLeaf:1.-nearLeaf;
+          if(fade<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
+        }
+        #endif
+        plantInfo=vec4(org.x,org.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
+        shoot=vec2(vtx.y,length(vtx.xz));
         plantWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      ${atlasLocal}
       uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
       vec4 twigSample(vec2 st,vec2 cell,vec2 dx,vec2 dy){
@@ -59,9 +100,29 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         #endif
       }
       void main(){
-        float id=floor(plantInfo.x+.5);vec2 tile=vec2(mod(id,4.),floor(id/4.));
+        float id=floor(plantInfo.x+.5);
+        #ifdef WNN_ALTON_BLADES
+        bool individual=id>15.5&&id<16.5;
+        if(id>19.5)id=12.;
+        else if(id>16.5)id-=15.;
+        if(individual)id=3.;
+        #endif
+        vec2 tile=vec2(mod(id,4.),floor(id/4.));
         vec2 st=(tile+vec2(.011+.978*plantUV.x,.011+.978*(1.-plantUV.y)))*.25;
-        vec4 texel=texture2D(plantAtlas,st);float foliage=1.-step(11.5,id);
+        #ifdef WNN_ALTON_BLADES
+        if(individual)st=(vec2(1.,1.)+vec2(.058,.012)+vec2(.306,.171)*vec2(plantUV.x,1.-plantUV.y))*.25;
+        #endif
+        vec4 texel=texture2D(plantAtlas,st);
+        #ifdef WNN_ALTON_BLADES
+        // Geometry already supplies the isolated curved blade perimeter.
+        // Do not apply the whole scanned twig's cutout a second time.
+        if(individual){
+          vec4 middle=texture2D(plantAtlas,vec2(1.221,1.098)*.25);
+          vec3 tissue=mix(middle.rgb/max(middle.a,.02),texel.rgb/max(texel.a,.02),smoothstep(.09,.55,texel.a));
+          texel=vec4(tissue,1.);
+        }
+        #endif
+        float foliage=1.-step(11.5,id);
         // Pair short side sprays along the twig. Integrate the narrow
         // gaps before a pixel becomes wider than a spray.
         vec2 twigUV=plantUV-vec2(.5,0.);
@@ -105,6 +166,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         vec2 footprint=abs(dx)+abs(dy);
         float blade=(1.-smoothstep(.079,.263,max(footprint.x,footprint.y)))*
                     step(1.5,id)*(1.-step(4.5,id));
+        #ifdef WNN_ALTON_BLADES
+        if(individual){blade=0.;cut=.165;}
+        #endif
         vec4 leaves=vec4(0.);
         if(blade>0.){
           // Transform the continuous gradients before folding the two
@@ -351,6 +415,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     if(region==='canyon')form='shrub';
     const width=Math.max(1,t.width||t.height*.49),r=width*(anchor?.48:.53)*(.90+.24*seed);
     const specimen=instance(form,t.x,t.y-.06,t.z,r,t.height*(anchor?1.00:.97+.07*seed),seed,survey?.lightAt(t.x,t.z)??.8,.82+.30*seed);
+    specimen.altonBlades=anchor&&form==='broad'&&region==='winnipesaukee'&&t.x===5238&&t.z===12012;
     specimen.contactNeedles=anchor&&(form==='pine'||form==='fir');
     return specimen;
   }
@@ -695,7 +760,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   function rebuild(i,j,t){
     const keep=new Set(),byForm=new Map();
     function add(obj){
-      const id=obj.form+obj.variant+(obj.contactNeedles?'Perch':'');let rows=byForm.get(id);if(!rows)byForm.set(id,rows=[]);rows.push(obj);
+      const id=obj.form+obj.variant+(obj.contactNeedles||obj.altonBlades?'Perch':'');let rows=byForm.get(id);if(!rows)byForm.set(id,rows=[]);rows.push(obj);
     }
     for(let b=j-rings;b<=j+rings;b++)for(let a=i-rings;a<=i+rings;a++){
       if(Math.hypot(Math.max(0,Math.abs(a-i)-1)*cell,Math.max(0,Math.abs(b-j)-1)*cell)>reach)continue;
@@ -749,9 +814,186 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     return g;
   }
   const volume=new T.Sphere(),eye=new T.Vector3(),sets=[forms,detailForms];
+  // Private one-root study: compact shared leaf blades and twig columns.
+  // Exact generic trunk, leaf atlas and stock far crown are still supplied by the pre-existing specimen.
+  const altonDebug={allocBytes:0,rows:[],maxVisible:[0,0],maxRequested:[0,0],overflow:[0,0],maxByGroup:[[0,0,0,0],[0,0,0,0]]};
+  const altonBatches=[],altonFrames=[null,null];
+  let altonFans=[],altonActive=false,altonTree=null,altonCos=1,altonSin=0,altonMode=null;
+  let warmAlton=[true,true,true,true];
+  const leafCentre=new T.Vector3(),twigRadius=new T.Sphere();
+  const nearLeaves=4.65;
+  const twilightCaps=[2300,2300,2300,800];
+  const rotationCentre=()=>new T.Vector4();
+  function altonRoot(row){
+    altonActive=true;altonTree=row;altonCos=Math.cos(row.az);altonSin=Math.sin(row.az);
+    for(const b of altonBatches){
+      b.mesh.material.uniforms.treeAnchor.value.set(row.x,row.y,row.z,row.seed*26);
+      b.mesh.material.uniforms.treeBody.value.set(row.r,row.h,row.az,row.seed*2-1);
+      b.mesh.material.uniforms.treeLight.value.set(row.light,row.gain,row.detailReach||0);
+      b.mesh.material.uniforms.groundGrade.value.set(row.gradeX||0,row.gradeZ||0);
+    }
+  }
+  function makeTwigBase(){
+    const p=[],n=[],uv=[],indices=[],sides=3;
+    for(let layer=0;layer<2;layer++)for(let i=0;i<=sides;i++){
+      const a=i/sides*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+      p.push(c,s,layer);n.push(c,s,0);uv.push(i/sides,layer);
+    }
+    for(let i=0;i<sides;i++)indices.push(i,i+sides+1,i+1,i+1,i+sides+1,i+sides+2);
+    return {pos:p,norm:n,uv,tri:indices};
+  }
+  function makeAltonMeshes(data){
+    if(altonBatches.length)return;
+    altonFans=data.fans.map(f=>({...f,bound:[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]}));
+    const all=data.tips.concat([data.wood]);
+    function byte(v){return Math.floor(Math.max(0,Math.min(1,v))*255+.5);}
+    function half(v){return Math.floor(Math.max(-1,Math.min(1,v))*32767+.5);}
+    for(let k=0;k<4;k++){
+      const isTwig=k===3,source=all[k],stride=isTwig?11:10;
+      const n=source.length/stride,p=new Float32Array(n*3),q=new Int16Array(n*4),values=new Uint8Array(n*4);
+      for(let j=0;j<n;j++){
+        const a=j*stride;p.set(source.slice(a,a+3),j*3);
+        for(let i=0;i<4;i++)q[j*4+i]=half(source[a+3+i]);
+        if(isTwig)values.set([byte(source[a+7]/.65),byte(source[a+8]/.005),byte(source[a+9]/.005),byte(source[a+10])],j*4);
+        else values.set([byte(source[a+7]/2),byte(source[a+8]),byte(source[a+9]/.10),0],j*4);
+      }
+      for(const f of altonFans){
+        const span=k===3?f.wood:f.ranges[k],b=f.bound;
+        for(let j=span[0];j<span[1];j++)for(let i=0;i<3;i++){
+          const v=p[j*3+i];b[i]=Math.min(v,b[i]);b[i+3]=Math.max(v,b[i+3]);
+          if(isTwig){
+            const qi=j*stride+3,[a,c,d,w]=source.slice(qi,qi+4),len=source[qi+4];
+            const end=v+len*[2*(a*d+c*w),2*(c*d-a*w),1-2*(a*a+c*c)][i];
+            b[i]=Math.min(end,b[i]);b[i+3]=Math.max(end,b[i+3]);
+          }
+        }
+      }
+      const f=isTwig?makeTwigBase():data.profiles[k],g=new T.InstancedBufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(isTwig?f.pos:f.pos.flat(),3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(isTwig?f.norm:f.norm.flat(),3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(isTwig?f.uv:f.uv.flat(),2));
+      g.setAttribute('organ',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3),3));
+      g.setAttribute('sprayRoll',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3),3));
+      g.setIndex(f.tri);g.instanceCount=0;
+      const material=new T.ShaderMaterial({
+        side:T.DoubleSide,userData:{crownLight:true},vertexShader:mat.vertexShader,fragmentShader:mat.fragmentShader,
+        defines:isTwig?{ALTON_INST_WOOD:1}:{ALTON_INST_LEAF:1},
+        uniforms:{...baseUniforms,treeAnchor:{value:rotationCentre()},treeBody:{value:rotationCentre()},
+          treeLight:{value:new T.Vector3()},groundGrade:{value:new T.Vector2()}}
+      });
+      altonMode=material.uniforms.altonLeafGeometry;
+      const mesh=new T.Mesh(g,material);mesh.name=isTwig?'Alton capped existing-fork twig instances':'Alton shared 3D blade '+k;
+      mesh.frustumCulled=false;mesh.visible=false;group.add(mesh);world.receiveWeather?.(mesh);
+      const views=[0,1].map(()=>{
+        const view=new T.InstancedBufferGeometry();
+        for(const [name,attr] of Object.entries(g.attributes))view.setAttribute(name,attr);
+        view.setIndex(g.index);
+        for(const [name,type,width,norm] of [['organicCenter',Float32Array,3,false],['organicQuat',Int16Array,4,true],['organicParms',Uint8Array,4,true]]){
+          const attr=new T.InstancedBufferAttribute(new type(twilightCaps[k]*width),width,norm).setUsage(T.DynamicDrawUsage);
+          altonDebug.allocBytes+=attr.array.byteLength;view.setAttribute(name,attr);
+        }
+        view.instanceCount=0;return view;
+      });
+      mesh.geometry=views[0];
+      altonDebug.allocBytes+=p.byteLength+q.byteLength+values.byteLength;
+      altonBatches.push({mesh,views,p,q,values});
+    }
+  }
+  function altonPlaced(x,y,z,out){
+    const t=altonTree,dx=(altonCos*x-altonSin*z)*t.r,dz=(altonSin*x+altonCos*z)*t.r;
+    return out.set(t.x+dx,t.y+y*t.h+(t.gradeX||0)*dx+(t.gradeZ||0)*dz,t.z+dz);
+  }
+  function altonRestore(depth){
+    if(depth>1||!altonBatches.length)return;
+    const saved=altonFrames[depth];
+    for(let k=0;k<4;k++){
+      const b=altonBatches[k];
+      if(saved){b.mesh.geometry=saved[k][0];b.mesh.visible=saved[k][1];}
+      else b.mesh.visible=false;
+    }
+    altonFrames[depth]=null;
+  }
+  function altonView(camera,frustum,depth){
+    if(depth>1||!altonBatches.length)return;
+    if(!altonActive||(!altonMode||altonMode.value===0)){for(const b of altonBatches)b.mesh.visible=false;return;}
+    altonFrames[depth]=altonBatches.map(b=>[b.mesh.geometry,b.mesh.visible]);
+    const t=altonTree,eye=camera.position, counts=[0,0,0,0],wanted=[0,0,0,0];
+    if(Math.hypot(eye.x-t.x,eye.z-t.z)<14){
+      // Within this 14m root gate the existing canopy shader always uses
+      // only the nearest weather grid, not the kilometer-scale blend.
+      const wu=wind.uniforms,cs=wu.canopyCenter.value,front=wu.canopyFlow.value.image.data;
+      const fx=Math.max(0,Math.min(64,Math.floor((t.x-cs.x)/8+32.5)));
+      const fz=Math.max(0,Math.min(64,Math.floor((t.z-cs.y)/8+32.5)));
+      const fi=(65*fz+fx)*4,pulse=wu.canopyFraction.value;
+      const f=(front[fi]*(1-pulse)+front[fi+1]*pulse)/255,flow=wu.canopyDownwind.value;
+      const phase=clock.value-(t.x*flow.x+t.z*flow.y)*.029+t.seed*26;
+      const swing=.17+.46*f,lean=.48*f;
+      for(const fan of altonFans){
+        const b=fan.bound, center=altonPlaced((b[0]+b[3])*.5,(b[1]+b[4])*.5,(b[2]+b[5])*.5,leafCentre);
+        const margin=.22+.055*Math.min(t.h,14)*(swing+lean)*Math.max(.1,b[4]+.02);
+        const extent=margin+.5*Math.hypot((b[3]-b[0])*t.r,(b[4]-b[1])*t.h,(b[5]-b[2])*t.r);
+        if(center.distanceToSquared(eye)>(nearLeaves+extent)**2||!frustum.intersectsSphere(twigRadius.set(center,extent)))continue;
+        for(let k=0;k<4;k++){
+          const batch=altonBatches[k],view=batch.views[depth],span=k===3?fan.wood:fan.ranges[k];
+          for(let j=span[0];j<span[1];j++){
+            let n=counts[k],a=j*3,x=batch.p[a],y=batch.p[a+1],z=batch.p[a+2],pad=.18;
+            let flex=.10*batch.values[j*4+2]/255;
+            if(k===3){
+              const i=j*4,qx=batch.q[i]/32767,qy=batch.q[i+1]/32767,qz=batch.q[i+2]/32767,qw=batch.q[i+3]/32767;
+              const half=.325*batch.values[i]/255;
+              const dx=half*2*(qx*qz+qy*qw),dy=half*2*(qy*qz-qx*qw),dz=half*(1-2*(qx*qx+qy*qy));
+              x+=dx;y+=dy;z+=dz;
+              pad=.10+Math.hypot(dx*t.r,dy*t.h,dz*t.r);flex=.005;
+            }
+            const C=altonPlaced(x,y,z,leafCentre);
+            const bend=flex*Math.min(t.h,14)*(swing*Math.sin(1.75*phase+y*2)+lean)*Math.max(.07,y);
+            C.x+=flow.x*bend;C.z+=flow.y*bend;
+            if(C.distanceToSquared(eye)>(nearLeaves+pad)**2||!frustum.intersectsSphere(twigRadius.set(C,pad)))continue;
+            wanted[k]++;
+            if(n>=twilightCaps[k])continue;
+            const Q=view.attributes.organicQuat.array,P=view.attributes.organicCenter.array,Y=view.attributes.organicParms.array;
+            for(let i=0;i<3;i++)P[n*3+i]=batch.p[a+i];
+            a=j*4;
+            for(let i=0;i<4;i++){Q[n*4+i]=batch.q[a+i];Y[n*4+i]=batch.values[a+i];}
+            counts[k]++;
+          }
+        }
+      }
+    }
+    for(let k=0;k<4;k++){
+      const batch=altonBatches[k],view=batch.views[depth];
+      // Test only: warm the four actual programs once through the normal renderer
+      // outside the foliage radius with a fully vertex-rejected sentinel.
+      const warm=depth===0&&warmAlton[k]&&!counts[k];
+      if(warm){
+        view.attributes.organicCenter.array.set([0,-100,0]);
+        view.attributes.organicQuat.array.set([0,0,0,32767]);
+      }
+      view.instanceCount=counts[k]||(+warm);
+      batch.mesh.geometry=view;batch.mesh.visible=!!view.instanceCount;
+      if(depth===0)warmAlton[k]=false;
+      for(const attribute of ['organicCenter','organicQuat','organicParms']){
+        const a=view.attributes[attribute];if(!view.instanceCount)continue;
+        a.clearUpdateRanges?.();a.addUpdateRange?.(0,view.instanceCount*a.itemSize);a.needsUpdate=true;
+      }
+    }
+    const n=counts[0]+counts[1]+counts[2],raw=wanted[0]+wanted[1]+wanted[2];
+    const tris=n*8+counts[3]*6,rawTris=raw*8+wanted[3]*6;
+    altonDebug.maxVisible[depth]=Math.max(altonDebug.maxVisible[depth],tris);
+    altonDebug.maxRequested[depth]=Math.max(altonDebug.maxRequested[depth],rawTris);
+    altonDebug.maxByGroup[depth]=altonDebug.maxByGroup[depth].map((v,i)=>Math.max(v,wanted[i]));
+    if(rawTris>tris)altonDebug.overflow[depth]++;
+    if(altonDebug.rows.length<2000)altonDebug.rows.push([clock.value,depth,...counts,...wanted,eye.x,eye.y,eye.z]);
+  }
+  function disposeAlton(){
+    for(const a of altonBatches){a.mesh.removeFromParent();a.mesh.material.dispose();for(const v of a.views)v.dispose();}
+    altonBatches.length=0;altonFans.length=0;altonActive=false;
+  }
+
   function selectView(camera,frustum,depth){
     if(!group.visible||depth>1)return;
     eye.setFromMatrixPosition(camera.matrixWorld);
+    altonView(camera,frustum,depth);
     for(const set of sets)for(const batch of set.values()){
       if(!batch.limits||!batch.mesh.visible||batch.mesh.castShadow)continue;
       const g=batch.views[depth]??=viewGeometry(batch);
@@ -777,6 +1019,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   }
   function restoreView(depth){
     if(depth>1)return;
+    altonRestore(depth);
     for(const set of sets)for(const b of set.values())b.mesh.geometry=depth?b.views[0]||b.geo:b.geo;
   }
   function releaseBatch(b){
@@ -784,12 +1027,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     b.views.length=0;b.geo.dispose();
   }
   function upload(byForm,forms,detail){
-    for(const [k,batch] of forms)if(!byForm.has(k))batch.mesh.visible=false;
+    for(const [k,batch] of forms)if(!byForm.has(k)){
+      batch.mesh.visible=false;
+      if(batch.alton)altonActive=false;
+    }
     for(const [id,items] of byForm){
       const first=items[0];let batch=forms.get(id);
       if(!batch){
-        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0,views:[],limits:limits(geo)};forms.set(id,batch);
+        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles,first.altonBlades);
+        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0,views:[],limits:limits(geo)};
+        if(geo.userData.altonData){makeAltonMeshes(geo.userData.altonData);delete geo.userData.altonData;batch.alton=true;}forms.set(id,batch);
       }
       if(batch.cap<items.length){
         if(batch.cap)releaseBatch(batch);
@@ -808,12 +1055,13 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         batch.radii[i]=1+Math.hypot(dy,w+1.12*bounds.wind*Math.min(h,14));
       }
       grade.needsUpdate=anchor.needsUpdate=body.needsUpdate=lighting.needsUpdate=true;batch.geo.instanceCount=items.length;batch.mesh.visible=true;
+      if(batch.alton)altonRoot(items[0]);
       if(detail)continue;
       total+=items.length;
       if(['fir','pine','broad','shrub'].includes(first.form))treeCount+=items.length;else lowCount+=items.length;
     }
   }
-  return {group,branches,selectView,restoreView,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
+  return {group,branches,selectView,restoreView,altonDebug,leafSheet:texture,setVisible(on){group.visible=on;ledges?.setVisible(on);params.approachStrength.value=on&&params.approachGround.value?1:0;},
     update(position,seconds=clock.value,target=selectedSite){
       ledges?.update();clock.value=seconds;const i=Math.floor(position.x/cell),j=Math.floor(position.z/cell),id=target?.id;
       if(id!==selectedSite?.id){

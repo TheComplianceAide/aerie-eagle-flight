@@ -40,8 +40,10 @@ window.registerBerteNarrows=(survey,settings)=>{
   // Small craft occupy this gravel margin in the two summer orthophotos.
   // Moor the game’s skiff on the wet side of the southern point.
   camp.mooring={x:-44.5,z:1765.5,angle:-2.32,knotX:-40.7,knotZ:1763.8};
-  // Fly past the beach-facing porch with room to clear the forest behind it.
-  settings.extraLaunches.cabin=[-93,1722,-20,1755,11,0,8];
+  // Pass along the measured open narrows west of the point. The cabin is
+  // visible off the shoulder; an untouched glide no longer enters either
+  // measured spruce stand behind the porch.
+  settings.extraLaunches.cabin=[-78,1688,-73,1880,13.4,46,6];
   const narrows=survey.landmarks.find(mark=>mark.name==='South narrows');
   narrows.x=-106;narrows.z=1733;
   narrows.approach=[-219,1684,-24,1758,27,-4,13];

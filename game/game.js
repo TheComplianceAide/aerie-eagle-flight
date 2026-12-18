@@ -834,7 +834,7 @@
     choose.firstChild.textContent=t?"Next perch ":"Choose perch ";
     action.hidden=!t||stage==="push";
     if(!action.hidden)action.textContent=s.perchLaunchPending?"Stay on perch":stage==="perched"?"Push off":stage==="free"?"Land":"Break off";
-    if(stage==="perched")status.textContent=t.label+(s.perchLaunchPending?" · Turning to launch":" · Drag to look around");
+    if(stage==="perched")status.textContent=t.label+(s.perchLaunchPending?" · Turning to launch":s.perchExitBlocked?" · Launch path blocked":" · Drag to look around");
     else if(stage==="push")status.textContent="Pushing off";
     else if(t){
       const text=stage==="flare"?"Landing flare":t.label+" · "+units.feet(rang);

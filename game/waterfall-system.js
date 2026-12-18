@@ -74,7 +74,6 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         // optically thick sheet over distance into the persistent foam/wake.
         float breakup=.16*w*(.55*(broken.g-.5)+.45*(drawn.r-.5));
         float releaseIntoLake=smoothstep(.035*w,.42*w,metresToMouth+breakup);
-        alpha*=releaseIntoLake;
 
         froth=mix(froth,max(froth,.69+.21*streak+.094*flaky),confidence*flowingFraction*.79);
         `:''}
@@ -133,6 +132,10 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         float strands=clamp(.09+.22*running+.70*whitewater,0.,.97);
         alpha=mix(alpha,clamp(alpha*1.6,0.,1.)*mix(strands,max(strands,.93),heavy),mix(.55,1.,fine));
         `:''}
+        // Apply the surveyed mouth handoff after both packed bubbles and
+        // strands. Neither opacity term can revive the falling sheet once
+        // it has mixed into the lake. Independent impact foam/spray remain.
+        ${streamSurvey?'alpha*=releaseIntoLake;':''}
         gl_FragColor=vec4(base,alpha);}`});
   const sheet=makeSheet(false), volumeSheet=shapedNugget?makeSheet(true):null;
   function geometry(position,uv,index,extra){

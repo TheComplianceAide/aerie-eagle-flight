@@ -497,7 +497,13 @@
         const who=anchor.actor?id+' animal '+(actorIds.get(anchor.actor)??(actorIds.set(anchor.actor,++actorCount),actorCount)):id+' site '+Math.round(anchor.x)+','+Math.round(anchor.z);
         // An animal that calls again gives a different run of its calls, at a slightly different pitch.
         // A mammal's single long call is never cut into; a bird's dense chatter can start anywhere.
-        const part=scape.engine.excerpt?.(buffer,Math.random,!id.startsWith('land-'));
+        const excerpt=scape.engine.excerpt?.(buffer,Math.random,!id.startsWith('land-'));
+        // The credited Maine goose recording starts with distant chatter. A
+        // close alarm uses its intact late honks, before the eagle passes the
+        // flock. Ordinary calls retain their full, varied phrasing.
+        const part=priority&&id==='ne-goose'&&buffer.duration>=4.44
+          ? {offset:3.06,duration:1.38}
+          : excerpt;
         const waterfowl=isWaterfowl(id), emphasis=waterfowl?(id.endsWith('-goose')?1.40:1.18):1;
         const s=scape.engine.play(buffer,{x:anchor.x,y:anchor.y,z:anchor.z},{label:id,id:who,follows:!!anchor.actor,gain:gain*1.1*emphasis,
           ref:clamp(anchor.reach*(waterfowl?.23:.18),12,95),masking:waterfowl?.78:1,

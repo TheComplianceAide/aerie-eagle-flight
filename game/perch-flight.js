@@ -32,7 +32,7 @@ window.makePerchFlight=function(T,world,habitat,route){
     stage='free';limbTravel=0;s.perchBalance=0;refresh=0;selection=[];track=null;usingRoute=onRoute;
     if(onRoute&&!routeTarget)routeTarget=habitat.resolveRoute(route.perch);
     select(onRoute?routeTarget:null);
-    stance=null;s.perchStep=null;s.perchLaunchPending=false;
+    stance=null;s.perchStep=null;s.perchLaunchPending=false;s.perchExitBlocked=false;
     s.perchSound=[];s.perchSoundSite=null;branchCreaked=false;
     s.perchOnRock=false;s.perchCompression=0;
     s.perchGrip=s.perchFold=s.perchFlare=s.perchLook=s.perchLookPitch=0;
@@ -172,7 +172,7 @@ window.makePerchFlight=function(T,world,habitat,route){
   function land(s){
     if(!selected||stage!=='free')return;
     track=makeTrack(s,selected);along=0;stage='approach';s.contact=false;
-    s.goAround=null;s.perchLaunchPending=false;
+    s.goAround=null;s.perchLaunchPending=false;s.perchExitBlocked=false;
     velocity.set(-Math.sin(s.yaw)*s.airspeed*Math.cos(s.path),s.verticalSpeed,-Math.cos(s.yaw)*s.airspeed*Math.cos(s.path));
     s.perchFold=s.perchGrip=s.perchFlare=0;
     s.perchOnRock=selected.type==='rock';strokeForce=0;
@@ -221,27 +221,77 @@ window.makePerchFlight=function(T,world,habitat,route){
       nextFoot=-stance.moving;stance.moving=0;stepPause=s.perchLaunchPending?.055:.12;
     }
   }
+  function departureTrack(s){
+    const end=xyz(selected.exit),begin=xyz(s);
+    const dir=new T.Vector3(end.x-selected.x,0,end.z-selected.z);
+    if(dir.lengthSq()<1)dir.set(-Math.sin(s.yaw),0,-Math.cos(s.yaw));
+    dir.normalize();
+    const d0=Math.max(14,begin.distanceTo(end));
+    const floor=world.flightClearance||world.clearance||world.height;
+    const raw=world.clearance||world.height;
+    const side=new T.Vector3(-dir.z,0,dir.x),previous=new T.Vector3(),sample=new T.Vector3();
+    for(const extra of [0,6,13]){
+      const d=d0+extra;
+      const base=begin.clone().addScaledVector(dir,d);
+      const oldHeight=Math.max(end.y,begin.y+5.3,raw(base.x,base.z)+2.9);
+      for(const up of [0,1.6,3.4,5.7,8.2,11.0]){
+        const away=base.clone();away.y=oldHeight+up;
+        if(away.y-begin.y>d*.67)continue;
+        const lift=begin.clone().addScaledVector(dir,2.5);lift.y+=1.8;
+        // Keep the unmodified safe track as first choice. Adjust only for
+        // a known crown or surface and keep a bird-sized climb rate.
+        lift.y+=Math.min(.40,up*.034);
+        const curve=new T.CatmullRomCurve3([begin,lift,away],false,'centripetal');
+        const length=curve.getLength(),count=Math.ceil(length/.46);
+        let clear=true;previous.copy(begin);
+        for(let i=1;i<=count&&clear;i++){
+          curve.getPointAt(i/count,sample);
+          const along=Math.hypot(sample.x-begin.x,sample.z-begin.z);
+          const run=Math.hypot(sample.x-previous.x,sample.z-previous.z);
+          if((sample.y-previous.y)>1.08*Math.max(.001,run)||sample.y<previous.y-.38){clear=false;break;}
+          previous.copy(sample);
+          // Foot contact itself is not flight; after the first positive
+          // step, check the real body floor and both expanding wingtips.
+          const span=lerp(.31,1.14,smooth(along,.9,8));
+          for(const w of [-span,0,span]){
+            const h=floor(sample.x+side.x*w,sample.z+side.z*w,sample.y);
+            if(!(sample.y>h+.25)){clear=false;break;}
+          }
+        }
+        if(!clear)continue;
+        const tangent=curve.getTangentAt(1);
+        const exitPath=clamp(Math.atan2(tangent.y,Math.hypot(tangent.x,tangent.z)),.06,.25);
+        // Leave a positive corridor beyond the final sample, not a single
+        // safe point followed by a terrain-contact frame. Downward allowance
+        // accounts for the initial release into ordinary neutral flight.
+        for(const ahead of [.32,1.2,3.5,7.5,12,16]){
+          const x=away.x+dir.x*ahead,z=away.z+dir.z*ahead,y=away.y+Math.min(.24,Math.tan(exitPath))*ahead-.013*ahead*ahead;
+          for(const w of [-1.1,0,1.1]){
+            if(!(y>floor(x+side.x*w,z+side.z*w,y)+.55)){clear=false;break;}
+          }
+          if(!clear)break;
+        }
+        if(!clear)continue;
+        curve.pushYaw=Math.atan2(-dir.x,-dir.z);
+        curve.entrySpeed=3.4;
+        curve.releaseSpeed=15.3;
+        curve.pushDuration=2*length/(curve.entrySpeed+curve.releaseSpeed);
+        return curve;
+      }
+    }
+    return null;
+  }
   function push(s){
     if(!selected||stage!=='perched')return;
     if(stance&&(stance.moving||Math.max(Math.abs(openYaw-stance.leftYaw),Math.abs(openYaw-stance.rightYaw))>=.002)){
       s.perchLaunchPending=true;return;
     }
     s.perchLaunchPending=false;
+    const next=departureTrack(s);
+    if(!next){s.perchExitBlocked=true;return;}
+    s.perchExitBlocked=false;
     stage='push';pushTime=0;lookYaw=lookPitch=0;
-    const end=xyz(selected.exit),begin=xyz(s);
-    const dir=new T.Vector3(end.x-selected.x,0,end.z-selected.z);
-    if(dir.lengthSq()<1)dir.set(Math.sin(s.yaw),0,Math.cos(s.yaw));
-    dir.normalize();
-    const away=begin.clone().addScaledVector(dir,Math.max(14,begin.distanceTo(end)));
-    away.y=Math.max(end.y,begin.y+5.3,world.clearance(away.x,away.z)+2.9);
-    // Follow the inspected open side of the branch. Rise first so a push
-    // from a low lateral limb can't clip the crown when the wings reopen.
-    const lift=begin.clone().addScaledVector(dir,2.5);lift.y+=1.8;
-    track=new T.CatmullRomCurve3([begin,lift,away],false,'centripetal');
-    track.pushYaw=Math.atan2(-dir.x,-dir.z);
-    track.entrySpeed=3.4;
-    track.releaseSpeed=15.3;
-    track.pushDuration=2*track.getLength()/(track.entrySpeed+track.releaseSpeed);
+    track=next;
     track.startFold=s.perchFold||0;
     track.startGrip=s.perchGrip||0;
     s.phase=0;

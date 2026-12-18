@@ -166,7 +166,11 @@
   function sealMaterial(T) {
     const map=new T.TextureLoader().load(window.aerieAssetURL?.('acadia-seal-pelts.webp')||'acadia-seal-pelts.webp');
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    const mat=new T.MeshStandardMaterial({map,vertexColors:true,roughness:.77,metalness:0});
+    // The coastal compositing pass can paint over the dry seals on the
+    // ledge. Draw the opaque coat after the wash, still testing and writing
+    // depth; the swimmer shader clips submerged fragments at the sea.
+    const mat=new T.MeshStandardMaterial({map,vertexColors:true,roughness:.77,metalness:0,
+      transparent:true,opacity:1,depthTest:true,depthWrite:true});
     mat.name='Egg Rock · New England harbor seal pelts';
     mat.onBeforeCompile=shader=>{
       const pose=`
@@ -238,14 +242,14 @@
     const coats=new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage);
     g.setAttribute('sealMotion',poses);g.setAttribute('sealCoat',coats);
     const body=new T.InstancedMesh(g,sealMaterial(T),count);
-    body.name='Egg Rock · harbor seals';body.userData.prepareFlightMaterial=true;body.frustumCulled=false;body.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(body);
+    body.name='Egg Rock · harbor seals';body.userData.prepareFlightMaterial=true;body.frustumCulled=false;body.renderOrder=5;body.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(body);
     // The same silhouette and instance transforms serve both distances. At
     // 80 m individual vibrissae, eye rims and toes cover less than a pixel.
     const coarse=bodyGeometry(T,true);
     coarse.setAttribute('sealMotion',poses);coarse.setAttribute('sealCoat',coats);
     const distant=new T.InstancedMesh(coarse,body.material,count);
     distant.name='Egg Rock · distant harbor seals';distant.instanceMatrix=body.instanceMatrix;
-    distant.frustumCulled=false;group.add(distant);
+    distant.frustumCulled=false;distant.renderOrder=5;group.add(distant);
     const footprint=new T.PlaneGeometry(1,1);footprint.rotateX(-Math.PI/2);
     const occlusion=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
       vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',

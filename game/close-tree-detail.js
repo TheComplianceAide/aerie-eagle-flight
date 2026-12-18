@@ -95,9 +95,20 @@
           const t=(a-bough.first)/Math.max(3,bough.last-bough.first-2);
           const largeMaple=broad && bough.length>1650 && pos[(a+1)*3+1]>12500;
           const retain=(largeMaple?.70:broad?.79:.91)-t*(broad?.24:.15);
+          const mid=(a+1)*3,left=a*3,right=(a+2)*3;
+          const span=Math.hypot(pos[right]-pos[left],pos[right+1]-pos[left+1],pos[right+2]-pos[left+2]);
+          // Moosehead's close left bank fly-through exposed stand-in leaf
+          // sheets covering much of the screen. Only collapse broad portions
+          // that exceed physical spray width; rooted silhouettes, the fine
+          // shoots and the packed far crown remain unchanged.
+          const broadSheet=meta.region==='moosehead'&&span>(broad?410:625)&&bough.length>(broad?1000:1320);
+          const cap=broad?400:615;
+          const tapered=cap*(1-.44*t);
+          const keep=broadSheet?Math.min(retain,tapered/span):retain;
+          const fold=broadSheet?Math.min(320,span*.18)*Math.sin(Math.PI*t)*(.56+.44*Math.sin(bough.rootIndex*.37)):0;
           for(const edge of [a,a+2])for(let j=0;j<3;j++){
-            const center=pos[(a+1)*3+j];
-            pos[edge*3+j]=Math.round(center+(pos[edge*3+j]-center)*retain);
+            const center=pos[mid+j];
+            pos[edge*3+j]=Math.round(center+(pos[edge*3+j]-center)*keep+(j===1?fold:0));
           }
         }
       }

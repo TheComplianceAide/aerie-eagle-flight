@@ -56,6 +56,15 @@
       return fittedHeight&&rockWall.edge(x,z)>.97?(fittedHeight(x,z)??surveyed(x,z)):surveyed(x,z);
     }
     const landAt=window.aerieCanopyProfile(world).landAt;
+    // The exposed summit has an independently refitted half-metre lidar
+    // surface. A two-metre scenic relief patch can bridge the real cleft.
+    // Suppress only that supplemental bed, for both draw and collision,
+    // inside the inspected exposed spur. Preserve the surveyed floor itself.
+    const tableBacking=world.region==='dixville'?(x,z)=>{
+      const u=x+5,v=z-354;
+      const run=.8660254*u-.5*v,cross=.5*u+.8660254*v;
+      return 1-ramp(12.7,14,run)*(1-ramp(23,24.2,run))*ramp(-2.3,-1.1,cross)*(1-ramp(3.1,4.25,cross));
+    }:null;
     const [stone,grass,deposit,litter]=tiles;
     const level=world.waterLevel, region=world.region, sun=world.sunDirection||new T.Vector3(.35,.7,.55);
     const orientation=(Object.keys(profiles).indexOf(region)+1)*.754877666;
@@ -268,6 +277,10 @@
       }
       void main(){
         float distanceToEagle=distance(wp.xz,who);float alpha=mask.w*(1.-smoothstep(105.,153.,distanceToEagle));
+        ${tableBacking?`
+        vec2 spur=wp.xz-vec2(-5.,354.);
+        float run=dot(spur,vec2(.8660254,-.5)),spurAcross=dot(spur,vec2(.5,.8660254));
+        alpha*=1.-smoothstep(12.7,14.,run)*(1.-smoothstep(23.,24.2,run))*smoothstep(-2.3,-1.1,spurAcross)*(1.-smoothstep(3.1,4.25,spurAcross));`:''}
         // Keep appearance separate from the height and contact mask.
         ${world.landscape?'alpha=min(1.,alpha*(1.+.397*mask.x));':''}
         if(alpha<.012)discard;
@@ -1405,6 +1418,10 @@
         const idx=j*count+i,x=ox+i*spacing,z=oz+j*spacing,ix=Math.min(5,i>>2),iz=Math.min(5,j>>2),fx=i*.25-ix,fz=j*.25-iz;
         const a=iz*7+ix,m=masks[a],n=masks[a+1],o=masks[a+7],p=masks[a+8],v=[];
         for(let k=0;k<6;k++)v[k]=(m[k]*(1-fx)+n[k]*fx)*(1-fz)+(o[k]*(1-fx)+p[k]*fx)*fz;
+        // The coarse 8 m habitat samples can interpolate the ground veneer
+        // over narrow asphalt even where site() protects the road. Apply the
+        // surveyed shoulder mask again at the actual 2 m relief vertices.
+        if(world.roadReliefWeight)v[3]*=world.roadReliefWeight(x,z,spacing);
         const [u,w]=texCoords(x,z), detail=relief(u,w,v[0],v[1],v[2],1);
         const baseline=ground(x,z);
         const bench=(sediment||jointed)?stepRock(u,w,baseline,v,x,z):0;
@@ -1711,7 +1728,11 @@
         // Shorter stalks out on the exposed floodplain, with taller
         // clusters following the same pockets of moisture as the bed.
         const shortGrass=meadow&&(region==='surry'||region==='dixville');
-        const stalkScale=shortGrass?.49+.34*band:1;
+        const shortMeadow=region==='yosemite'&&meadow
+          ? ramp(0,48,Math.min(wx+1125,-573-wx,wz-850,1175-wz)) : 0;
+        // Keep the open Yosemite meadow's existing shoots sub-shrub scale.
+        // Woodland regeneration, root placement and the display shader stay unchanged.
+        const stalkScale=shortGrass?.49+.34*band:1-shortMeadow*(.72-.36*band);
         feet.push(wx,base,wz,meadow?stalkScale*Math.min(1.09,clump*(1.25+.47*band)):clump);
         // Carry the terrain triangle's horizon and metre-scale moisture
         // into the plant. Both ends of a tile sample the same terrain.
@@ -2081,7 +2102,8 @@
       const fx=u-i,fz=v-j,k=j*count+i;
       const tri=fx+fz<=1?[k,k+1,k+count,1-fx-fz,fx,fz]:[k+count+1,k+count,k+1,fx+fz-1,1-fx,1-fz];
       const val=(array,step,offset)=>array[tri[0]*step+offset]*tri[3]+array[tri[1]*step+offset]*tri[4]+array[tri[2]*step+offset]*tri[5];
-      return val(tile.mask,4,3)>.25?val(tile.pos,3,1):-Infinity;
+      const coat=val(tile.mask,4,3)*(tableBacking?.(x,z)??1);
+      return coat>.25?val(tile.pos,3,1):-Infinity;
     }
     forms=await window.makeFlightLandforms(T,world,group,site,bedAt,player,rockColor,plantColor,shade);
     function clearance(x,z){return Math.max(bedAt(x,z),forms.clearance(x,z));}

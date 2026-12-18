@@ -495,6 +495,17 @@ float roadStripe(float x,float a,float b,float px){
     return {z:p.z+(q.z-p.z)*v,y:p.y+(q.y-p.y)*v,tilt:p.tilt+(q.tilt-p.tilt)*v,
       outer:p.outer+(q.outer-p.outer)*v};
   }
+  function roadReliefWeight(x,z,cellSize){
+    if(x<345||x>808||z<292||z>435)return 1;
+    const road=realRoad(x);
+    if(!road)return 1;
+    // The overlay interpolates across one triangle. Leave enough of the
+    // mapped shoulder clear for that triangle, then blend into the bank.
+    const edge=Math.abs(z-road.z)-road.outer;
+    const guard=Math.SQRT2*cellSize;
+    const endBlend=edgeBlend(x,345,355)*(1-edgeBlend(x,798,808));
+    return 1-endBlend*(1-edgeBlend(edge,guard,guard+cellSize*1.5));
+  }
   const apron=[[635.0,387.1],[649.32,386.46],[663.65,385.33],[674.43,384.69],[688.92,383.08],[702.12,380.98],[714.35,379.05],[728.51,376.48],[742.68,374.06],[756.84,371.65],[771.65,368.27],[785.01,366.5],[804.16,363.6],[804.0,369.72],[791.61,371.97],[779.86,374.39],[772.61,377.12],[767.46,380.98],[763.44,382.59],[756.36,383.24],[750.56,383.08],[746.7,382.27],[741.87,381.47],[739.3,383.4],[733.82,386.78],[728.35,388.23],[722.08,390.16],[716.92,391.93],[709.04,393.22],[700.99,395.47],[695.84,397.4],[691.49,398.85],[688.92,398.05],[686.83,396.92],[684.9,395.15],[683.45,393.7],[682.0,393.54],[678.3,396.28],[674.11,399.66],[668.16,403.36],[663.81,404.97],[657.69,405.45],[658.34,402.07],[661.07,399.33],[665.1,397.24],[669.77,394.83],[673.95,391.29],[675.72,389.03],[673.63,387.91],[667.03,389.03],[659.14,389.68],[649.81,391.77],[640.63,392.73],[635.0,393.22]];
   const apronBounds=[635,343,804,428];
   function inApron(x,z){
@@ -778,6 +789,7 @@ float roadStripe(float x,float a,float b,float px){
     x,z,y:elevation(x,z),height,width,seed:(.17+i*.619)%1,conifer:!!fir,observedBalsams:true
   }));
   return {clearance,inClearing,ownsParkland,lawnTrees:[...lawnTrees.filter(t=>!ownsParkland(t.x,t.z)),...mappedTrees],
+    roadReliefWeight,
     openRoadAt:(x,z,radius)=>openRoadAt(x,z,radius)||ownsParkland(x,z)};
 };
 

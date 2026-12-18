@@ -191,15 +191,15 @@
     let fitted=0;
     const group=new T.Group();group.name='Hamnøy fishing village and Breisundet bridge';scene.add(group);
     const layers=[{name:'timber siding',map:'building-clapboard.webp'},{name:'ribbed metal roofs',map:'lakeside-metal.webp'},{name:'trim, decks and concrete'}];
-    for(const layer of layers)Object.assign(layer,{points:[],uv:[],colors:[]});
+    for(const layer of layers)Object.assign(layer,{points:[],uv:[],colors:[],road:[]});
     const pigment=new T.Color();
-    function face(layer,vertices,color,scaleU=1,scaleV=1){
-      const {points,uv,colors}=layers[layer],width=Math.hypot(...vertices[1].map((n,i)=>n-vertices[0][i]))*scaleU;
+    function face(layer,vertices,color,scaleU=1,scaleV=1,roadStation=null){
+      const {points,uv,colors,road}=layers[layer],width=Math.hypot(...vertices[1].map((n,i)=>n-vertices[0][i]))*scaleU;
       const height=Math.hypot(...vertices.at(-1).map((n,i)=>n-vertices[0][i]))*scaleV;
       const coords=[[0,0],[width,0],[width,height],[0,height]];
       pigment.setHex(color);
       for(const n of (vertices.length===4?[0,1,2,0,2,3]:[0,1,2])){
-        points.push(...vertices[n]);uv.push(...(layer===0?[coords[n][1],coords[n][0]]:coords[n]));colors.push(pigment.r,pigment.g,pigment.b);
+        points.push(...vertices[n]);if(layer===2)road.push(...(roadStation?[roadStation[Number(n===1||n===2)],n<2?0:1,1]:[0,0,0]));uv.push(...(layer===0?[coords[n][1],coords[n][0]]:coords[n]));colors.push(pigment.r,pigment.g,pigment.b);
       }
     }
     function box(P,x0,y0,z0,x1,y1,z1,color){
@@ -340,11 +340,13 @@
       for(const side of [-1,1])face(2,[A(side*1.65,bottom),B(side*1.65,bottom),B(side*1.65,top),A(side*1.65,top)],concrete);
       for(const P of [A,B])face(2,[P(-1.65,bottom),P(1.65,bottom),P(1.65,top),P(-1.65,top)],concrete);
     }
+    let roadDistance=0;
     for(const path of approaches){
       for(let i=1;i<path.length;i++){
         const [x,z]=path[i-1],[u,v]=path[i],L=Math.hypot(u-x,v-z),nx=-(v-z)/L,nz=(u-x)/L,n=Math.ceil(L/3);
         const vertex=(t,offset)=>{const px=x+(u-x)*t+offset*nx,pz=z+(v-z)*t+offset*nz;return [px,ground(px,pz)+.105,pz];};
-        for(let j=0;j<n;j++)face(2,[vertex(j/n,-edge),vertex((j+1)/n,-edge),vertex((j+1)/n,edge),vertex(j/n,edge)],0x555956);
+        for(let j=0;j<n;j++)face(2,[vertex(j/n,-edge),vertex((j+1)/n,-edge),vertex((j+1)/n,edge),vertex(j/n,edge)],0x555956,1,1,[roadDistance+j/n*L,roadDistance+(j+1)/n*L]);
+        roadDistance+=L;
       }
     }
     for(const layer of layers){
@@ -352,6 +354,54 @@
       for(const [key,arr,size] of [['position',layer.points,3],['color',layer.colors,3],['uv',layer.uv,2]])geometry.setAttribute(key,new T.Float32BufferAttribute(arr,size));
       geometry.computeVertexNormals();geometry.computeBoundingSphere();
       const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+      if(layer.road.length){
+        geometry.setAttribute('aeriePavement',new T.Float32BufferAttribute(layer.road,3));
+        const trial={value:1};
+        mat.userData.aeriePavementTrial=trial;
+        mat.customProgramCacheKey=()=>'hamnoy-road-aggregate-v2';
+        mat.onBeforeCompile=shader=>{
+          shader.uniforms.hamRoadOn=trial;
+          shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+            attribute vec3 aeriePavement;
+            varying vec3 pavementCoordinates;
+            varying vec2 pavementMetres;`).replace('#include <begin_vertex>',`#include <begin_vertex>
+            pavementCoordinates=aeriePavement;
+            pavementMetres=position.xz;`);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+            uniform float hamRoadOn;
+            varying vec3 pavementCoordinates;
+            varying vec2 pavementMetres;
+            // All frequencies are in metres. Derivative filtering prevents
+            // tiny aggregate from crawling in a moving or reflected camera.
+            float roadHash(vec2 a){
+              vec3 p=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));
+              p+=dot(p,p.yzx+19.19);
+              return fract((p.x+p.y)*p.z);
+            }
+            float roadNoise(vec2 p){
+              vec2 i=floor(p), f=fract(p);
+              vec2 g=f*f*(3.-2.*f);
+              return mix(mix(roadHash(i),roadHash(i+vec2(1.,0.)),g.x),
+                         mix(roadHash(i+vec2(0.,1.)),roadHash(i+vec2(1.,1.)),g.x),g.y);
+            }`).replace('#include <color_fragment>',`#include <color_fragment>
+            if(hamRoadOn>.5&&pavementCoordinates.z>.95){
+              vec2 p=pavementMetres;
+              float pixel=max(length(dFdx(p)),length(dFdy(p)));
+              float mineral=(roadNoise(p*28.6)-.46)*(1.-smoothstep(.009,.036,pixel));
+              float bonding=(roadNoise(p*3.72)-.50)*(1.-smoothstep(.07,.25,pixel));
+              float curing=roadNoise(p*.51)-.54;
+              float edge=1.-smoothstep(.008,.074,min(pavementCoordinates.y,1.-pavementCoordinates.y));
+              float shoulder=edge*(.71+.22*roadNoise(p*5.1));
+              // Worn binding changes softly along the travelled width;
+              // don't invent striping, hard seams, potholes or lane layout.
+              float across=pavementCoordinates.y-.5;
+              float polish=.05*exp(-11.*across*across);
+              float response=1.08+.42*mineral+.31*bonding+.23*curing+.18*shoulder-polish;
+              vec3 mineralStrength=mix(vec3(.79,.94,1.17),vec3(1.00,.99,.98),shoulder*.53);
+              diffuseColor.rgb*=response*mineralStrength;
+            }`);
+        };
+      }
       if(layer.map){mat.map=new T.TextureLoader().load(window.aerieAssetURL?.(layer.map)||layer.map);mat.map.colorSpace=T.SRGBColorSpace;mat.map.wrapS=mat.map.wrapT=T.RepeatWrapping;mat.map.anisotropy=4;}
       const mesh=new T.Mesh(geometry,mat);mesh.name='Hamnøy '+layer.name;mesh.receiveShadow=true;group.add(mesh);
     }

@@ -1917,7 +1917,16 @@ class Water extends Mesh {
     let g;
     if(survey.shore?.length){
       const vec=([x,z])=>new THREE.Vector2(x,-z);
-      const outline=new THREE.Shape(survey.shore.map(vec));
+      // The traced Surry reservoir polygon steps along its 3 m source cells.
+      // At the dam toe its dry-side edge sometimes stops over submerged
+      // terrain. Give this draw alone less than one cell of overlap so the
+      // existing measured slope occludes the pool at the physical wetline.
+      const renderedShore=region==='surry'?survey.shore.map(([x,z])=>{
+        if(x< -988||x> -655||z< -2702||z> -2673)return [x,z];
+        const advance=2.5*smoothstep(x,-988,-940)*(1-smoothstep(x,-719,-655));
+        return [x,z+advance];
+      }):survey.shore;
+      const outline=new THREE.Shape(renderedShore.map(vec));
       for(const hole of survey.shoreHoles||[]){
         const wetEdge=waterfront?window.makeWinnipesaukeeWaterfront.wetMargin(hole):hole;
         outline.holes.push(new THREE.Path(wetEdge.map(vec)));
@@ -1980,6 +1989,8 @@ class Water extends Mesh {
   }
   if(region==='yosemite'){
     chute('Bridalveil Fall',[[-1903,1825],[-1917,1803],[-1969,1744],[-1981,1730]],14);
+    // Use the open valley side instead of the generic short tangent toward Cathedral rocks.
+    waterfallViews.get('Bridalveil Fall').approach=[-2030,1474,-2052.7744,1571.372104,180.036011,24,2];
     window.addYosemiteFalls(chute,waterfallViews);
   }
   if(dixville)for(const b of window.dixvilleBrooks){
@@ -2398,6 +2409,7 @@ class Water extends Mesh {
   if(craterStructures){world.craterRim=craterStructures;world.hydrography=survey;world.blocksInfillTree=(x,z)=>{const area=craterAreaAt(x,z);return window.rimVillagePaving?.(x,z)||area!==castleArea&&area?.edge(x,z)>.40;};}
   const openRoad=craterStructures?.blocksLooseClutter||reineVillage?.blocks||resort?.openRoadAt||bankHabitat?.managedGround||dam?.park?.managedGround;
   if(openRoad)world.openRoadAt=openRoad;
+  if(resort)world.roadReliefWeight=resort.roadReliefWeight;
   if(waterfront||bankHabitat||resort||cityPark)world.blocksInfillTree=(x,z)=>
     lucknow?.noTree(x,z)||bankHabitat?.ownsTree(x,z)||waterfront?.blocksInfillTree(x,z)||cityPark?.ownsCanopy(x,z)||world.openRoadAt?.(x,z);
   world.geologyGround=shoreFloor?(x,z)=>Math.max(shoreFloor.ground(x,z),shoreFloor(x,z)):null;

@@ -1,7 +1,15 @@
 // Branches are solid wood. Leaf and needle sprays bend across two planes, so a
 // banking camera sees into a crown and the individual clusters occlude each other.
-window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false){
+window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false,altonBlades=false){
   const rolls=[],positions=[],uvs=[],normals=[],surface=[],indices=[];
+  const alton=altonBlades?{tips:[[],[],[]],wood:[],fans:[],profiles:null}:null;
+  const packing=altonBlades?{q:new T.Quaternion(),m:new T.Matrix4()}:null;
+  function altonTwig(a,b,r0,r1,shade){
+    const z=b.clone().sub(a),len=z.length();z.normalize();
+    const x=new T.Vector3(0,1,0).cross(z).normalize(),y=z.clone().cross(x).normalize();
+    const q=packing.q.setFromRotationMatrix(packing.m.makeBasis(x,y,z));
+    alton.wood.push(a.x,a.y,a.z,q.x,q.y,q.z,q.w,len,r0,r1,shade);
+  }
   let seed=(variant+11)*5171+form.charCodeAt(0)*67;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const vec=(x,y,z)=>new T.Vector3(x,y,z);
@@ -11,13 +19,13 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     const i=positions.length/3;positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);
     uvs.push(u,v);surface.push(tile,shade,flex);return i;
   }
-  function limb(a,b,r0,r1,shade,sides=5){
+  function limb(a,b,r0,r1,shade,sides=5,barkTile=12){
     const axis=b.clone().sub(a).normalize(),right=vec(0,1,0).cross(axis);
     if(right.lengthSq()<.00001)right.set(1,0,0);else right.normalize();
     const up=axis.clone().cross(right).normalize(),start=positions.length/3;
     for(let j=0;j<2;j++)for(let k=0;k<=sides;k++){
       const angle=k*tau/sides,n=right.clone().multiplyScalar(Math.cos(angle)).addScaledVector(up,Math.sin(angle));
-      vertex((j?b:a).clone().addScaledVector(n,j?r1:r0),n,k/sides,j,12,shade,.005);
+      vertex((j?b:a).clone().addScaledVector(n,j?r1:r0),n,k/sides,j,barkTile,shade,.005);
     }
     for(let k=0;k<sides;k++){const q=start+k;indices.push(q,q+sides+1,q+1,q+1,q+sides+1,q+sides+2);}
   }
@@ -26,6 +34,50 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
     const along=tip.clone().sub(base),across=side.clone().normalize();
     const normal=along.clone().cross(across).normalize();
     if(normal.y<0)normal.multiplyScalar(-1);
+    if(altonBlades&&tile>=2&&tile<=4){
+      // Variations from the accompanying editable Blender leaf unit file.
+      // These metre-space units are authored for the registered Alton tree,
+      // then folded back into this existing specimen's scaled coordinates.
+      const profiles=[{"pos":[[0.0,0.0,0.0],[0.016635,0.01743,0.000135],[0.024389,0.03984,-0.002936],[0.01482,0.06059,0.000977],[0.00169,0.083,0.0],[-0.01302,0.06059,-0.002319],[-0.023611,0.03984,-0.001787],[-0.016485,0.01743,-0.004119],[0.000284,0.0415,0.007719]],"norm":[[0.126599,0.180554,-0.975383],[-0.263992,0.122142,-0.95676],[-0.40422,0.001341,-0.914661],[-0.291368,-0.113594,-0.949843],[0.110727,-0.185362,-0.976412],[0.399701,-0.192657,-0.896171],[0.368195,0.022705,-0.929471],[0.382053,0.179659,-0.906509],[0.03358,-0.008457,-0.9994]],"uv":[[0.5,1.0],[0.845,0.79],[1.0,0.52],[0.79,0.27],[0.5,0.0],[0.21,0.27],[0.0,0.52],[0.155,0.79],[0.5,0.5]],"tri":[8,1,0,8,2,1,8,3,2,8,4,3,8,5,4,8,6,5,8,7,6,8,0,7]},{"pos":[[0.0,0.0,0.0],[0.019588,0.02226,-0.003944],[0.028096,0.05088,-0.005839],[0.015594,0.07738,-0.000555],[-0.001756,0.106,0.0],[-0.017466,0.07738,0.000538],[-0.028904,0.05088,-0.00054],[-0.019742,0.02226,-0.00281],[-0.000295,0.053,0.009858]],"norm":[[-0.029246,0.182628,-0.982747],[-0.410848,0.138831,-0.901072],[-0.482386,0.023556,-0.875642],[-0.387997,-0.136443,-0.911505],[-0.028574,-0.18355,-0.982595],[0.29982,-0.149047,-0.942281],[0.33796,0.049118,-0.939878],[0.327385,0.17549,-0.928452],[-0.058852,0.009376,-0.998223]],"uv":[[0.5,1.0],[0.845,0.79],[1.0,0.52],[0.79,0.27],[0.5,0.0],[0.21,0.27],[0.0,0.52],[0.155,0.79],[0.5,0.5]],"tri":[8,1,0,8,2,1,8,3,2,8,4,3,8,5,4,8,6,5,8,7,6,8,0,7]},{"pos":[[0.0,0.0,0.0],[0.014948,0.01533,-0.001321],[0.022088,0.03504,0.001021],[0.013831,0.05329,0.000767],[0.002554,0.073,0.0],[-0.011109,0.05329,-0.000935],[-0.020912,0.03504,-0.005382],[-0.014722,0.01533,-0.003177],[0.00043,0.0365,0.006789]],"norm":[[0.063261,0.181778,-0.981303],[-0.257702,0.18646,-0.948062],[-0.253883,0.050095,-0.965937],[-0.23848,-0.153563,-0.95893],[0.058758,-0.185853,-0.980819],[0.40313,-0.139069,-0.904514],[0.494939,0.008662,-0.868885],[0.417205,0.125151,-0.900154],[0.101215,0.004827,-0.994853]],"uv":[[0.5,1.0],[0.845,0.79],[1.0,0.52],[0.79,0.27],[0.5,0.0],[0.21,0.27],[0.0,0.52],[0.155,0.79],[0.5,0.5]],"tri":[8,1,0,8,2,1,8,3,2,8,4,3,8,5,4,8,6,5,8,7,6,8,0,7]}];
+      alton.profiles=profiles;
+      const offsets=alton.tips.map(a=>a.length/10),woodOffset=alton.wood.length/11;
+      const ratio=vec(4.876504421234131,14.,4.876504421234131);
+      const lift=vec(.0,1.,.0),aa=along.clone().multiply(ratio);
+      const lat=vec(across.x,across.y,across.z).multiply(ratio).normalize();
+      const rng=(n)=>.5+.5*Math.sin(n*12.873+variant*7.131+base.x*15.371+base.z*21.569+base.y*9.316);
+      const woodStart=base.clone();
+      const mainStem=base.clone().lerp(tip,.49);mainStem.y+=camber;
+      altonTwig(base,mainStem,.0017,.00080,shade*.89);
+      altonTwig(mainStem,tip,.00080,.00013,shade*.88);
+      for(let row=0;row<9;row++)for(const hand of [-1,1]){
+        const t=.055+(row+.25*rng(row*4+hand))*.102;
+        const origin=woodStart.clone().addScaledVector(along,t);
+        origin.y+=Math.sin(t*Math.PI)*camber;
+        const lateral=(.52+.51*rng(row*7+hand))*(.58+.43*Math.sin(t*Math.PI));
+        const end=origin.clone().addScaledVector(across,hand*width*lateral).addScaledVector(along,.068+.12*rng(row*3+hand));
+        end.y+=(rng(row+16+hand)-.59)*camber*1.64;
+        altonTwig(origin,end,.00067,.00007,shade*.78);
+        const twig=end.clone().sub(origin).multiply(ratio).normalize();
+        const leafAcross=twig.clone().cross(lift).normalize();
+        for(let k=0;k<12;k++){
+          const j=row*71+k*17+hand;
+          const point=origin.clone().lerp(end,.071+.078*k);
+          const axis=twig.clone().addScaledVector(leafAcross,((k%2?1:-1)*(.52+.61*rng(j)))+hand*.11);
+          axis.y+=.52*(rng(j+9)-.48);axis.normalize();
+          const edge=axis.clone().cross(lift).normalize();
+          const up=edge.clone().cross(axis).normalize();
+          const lean=(rng(j+32)-.49)*1.23;
+          edge.applyAxisAngle(axis,lean);up.applyAxisAngle(axis,lean);
+          const variantId=(row+k+variant+(hand===1?1:0))%profiles.length;
+          const age=1.04+.30*rng(j-5);
+          const q=packing.q.setFromRotationMatrix(packing.m.makeBasis(edge,axis,up));
+          alton.tips[variantId].push(point.x,point.y,point.z,q.x,q.y,q.z,q.w,age,shade*(.75+.33*rng(j+8)),bend);
+        }
+      }
+      alton.fans.push({ranges:offsets.map((first,i)=>[first,alton.tips[i].length/10]),wood:[woodOffset,alton.wood.length/11]});
+      // Use the original fan at ordinary/far view; local 3D foliage fades in.
+      tile+=15;
+    }
     const start=positions.length/3;
     for(let row=0;row<3;row++){
       const t=row*.5;
@@ -218,5 +270,6 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false)
   g.setAttribute('sprayRoll',new T.Float32BufferAttribute(rolls,3));
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('organ',new T.Float32BufferAttribute(surface,3));g.setIndex(indices);
+  if(alton)g.userData.altonData=alton;
   return g;
 };

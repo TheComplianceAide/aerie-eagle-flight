@@ -412,7 +412,15 @@ window.addRegionalWildlife=function(T,scene,w){
       const xx=x+radius*(Math.sin(ph)-Math.sin(seed))+paddle*Math.cos(a.awayAngle||0);
       const zz=z+radius*.65*(Math.sin(ph*.67+seed)-Math.sin(seed*1.67))+paddle*Math.sin(a.awayAngle||0);
       if(Number.isFinite(waterAt(xx,zz))){x=xx;z=zz;}
-      a.level=waterAt(x,z);y=a.level+L*.15+.014*Math.sin(t*2.5+seed);
+      a.level=waterAt(x,z);
+      // Newport's coastal eiders float on the existing moving ocean
+      // instead of its still datum. Preserve the same swim/drift positions,
+      // original wake/sound scheduling and a continuous flight transition.
+      if(region==='acadia'&&f.skin==='eider'&&Number.isFinite(a.level)){
+        const surface=waterAt(x,z,t);
+        if(Number.isFinite(surface))a.level+=(surface-a.level)*(1-mix);
+      }
+      y=a.level+L*.15+.014*Math.sin(t*2.5+seed);
       if(loon||auk){const dive=Math.max(escape,Math.max(0,Math.sin(t*.14+seed)-.77)/.23);y-=dive*(loon?2.7:1.5);behavior=dive>.2?'diving':'paddling';}
       else if(!mix)behavior='paddling';
     }else if(!sky||grassGoose){

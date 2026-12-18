@@ -1110,6 +1110,19 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       uniform vec4 ridgeArea;
       ${shadow?.source||'float sunInAir(vec3 p){return 1.;}'}
       ${driftLayer}
+      ${river?`
+      // Canyon terrain already computes horizon shadows, sky fill and
+      // reflected sandstone before the view pass. Keep airborne cloud
+      // and mist terms; do not relight the dry, steep lee twice.
+      float canyonCliffAuthority(vec3 point,vec2 slope,float path){
+        float stage=2.60+.0006*(point.x+920.);
+        float dry=smoothstep(7.,24.,point.y-stage);
+        float steep=smoothstep(.24,.61,length(slope));
+        float away=1.-smoothstep(-.09,.18,dot(slope,valleySun.xz));
+        float range=smoothstep(122.,235.,path)*(1.-smoothstep(1250.,3100.,path));
+        return dry*steep*away*range;
+      }
+      `:''}
       vec3 ridgeExposure(vec3 color,vec3 ray,float path,float sunlit,float late,vec2 eddy){
         vec2 uv=(origin.xz-ridgeArea.xy+path*ray.xz)*ridgeArea.zw;
         vec2 border=min(uv,1.-uv);
@@ -1327,7 +1340,12 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         vec3 returnLight=mix(vec3(dot(horizonLight,vec3(.23,.67,.10))),horizonLight,.68);
         result*=exp2(clamp(returnLight*3.4,vec3(-.53),vec3(.57))*aspect*(.36+.64*lee));`:''}
         vec3 extra=max(vec3(0.),result-.73);
-        return mix(color,result-extra*extra/(extra+.34),influence*mid);
+        vec3 shaded=mix(color,result-extra*extra/(extra+.34),influence*mid);
+        ${river?`
+        float cliff=canyonCliffAuthority(origin+ray*path,tilt,path);
+        shaded=mix(shaded,max(shaded,color),cliff);
+        `:''}
+        return shaded;
       }
 `:''}
       // Estimate the sunlit fraction of the air column inside the scene.
@@ -1525,6 +1543,10 @@ ${driftLayer?`
         vec3 loss=max(vec3(0.),1.-flux);
         float toe=level/(.18+level);
         vec3 gain=excess*(1.-peak)/(1.+excess*peak)-loss*toe;
+        ${river?`
+        float cliff=canyonCliffAuthority(endPoint,fall,path);
+        gain=mix(gain,max(vec3(0.),gain),cliff);
+        `:''}
         surface*=1.+groundWeight*gain;
         vec3 color=surface*surface;
         // Scattering weakens with altitude. The warm return belongs
@@ -2079,6 +2101,26 @@ ${driftLayer?`
         float cover=occlusion*.125;
         // Sun-facing facets keep a warm edge, while surfaces facing away
         // from the sun receive the blue sky and reflected light below.
+        ${world.region==='yellowstone'&&air&&ridges?`
+            // A single display-depth step can draw false lit stripes across Midway.
+            // Fit the same flat apron with wider samples; steep edges keep their normal.
+            vec3 pp=origin+viewToWorld*ray*eye;
+            vec2 close=min(pp.xz-vec2(-1440.,-7560.),vec2(-850.,-6950.)-pp.xz);
+            float inApron=smoothstep(0.,65.,min(close.x,close.y))*smoothstep(31.,70.,eye);
+            // Bounds enclose the current NAIP-traced native pool outlines; retain optical water.
+            vec2 pr=max(vec2(-1181.6,-7252.6)-pp.xz,pp.xz-vec2(-1104.2,-7166.6));
+            vec2 ex=max(vec2(-1056.1,-7387.2)-pp.xz,pp.xz-vec2(-992.6,-7319.7));
+            float dry=smoothstep(0.,15.,max(pr.x,pr.y))*smoothstep(0.,15.,max(ex.x,ex.y))
+              *smoothstep(18.,28.,length(pp.xz-vec2(-956.1,-7236.99)));
+            float water=dry*(1.-smoothstep(.045,.19,pixel.b-pixel.r));
+            if(inApron>0.&&water>0.){
+              float spread;
+              vec4 plane=reliefRing(p,sz,eye,18.,spread);
+              vec3 planar=normalize(vec3(plane.xy,1.+dot(plane.xy,ray.xy)));
+              float pinned=smoothstep(.70,.94,dot(planar,zenith))*plane.w*(1.-smoothstep(.15,.55,spread));
+              n=normalize(mix(n,planar,inApron*water*pinned));
+            }
+        `:''}
         float facing=dot(n,sunward);
         float top=dot(n,zenith);
         float openSky=smoothstep(-.53,.84,top);
@@ -2230,11 +2272,39 @@ ${driftLayer?`
     image.value=depth.value=lastImage.value=lastDepth.value=null;
     hasPrevious.value=false;
   }
+  // A depthless plume must not be relit using the distance and normal of the
+  // ridge behind it. Delay this localized transparent layer until after the
+  // opaque image is resolved, but let water mirrors see their usual plume.
+  const plumeScene=world.region==='yellowstone'?new T.Scene():null;
+  let plume=null,plumeSource=null;
   function render(scene,camera){
-    renderer.render(scene,camera);
-    if(unsupported||!camera.isPerspectiveCamera||renderer.getRenderTarget())return;
+    const overlay=!!plumeScene&&!unsupported&&camera.isPerspectiveCamera&&!renderer.getRenderTarget();
     renderer.getDrawingBufferSize(size);
     const w=size.x,h=size.y;
+    if(overlay&&w*h<=11200000&&w>=4&&h>=4){
+      plumeSource??=scene.getObjectByName('Yellowstone · windborne steam · faithful');
+      if(plumeSource&&!plume){
+        plume=plumeSource.clone(false);
+        plume.matrixAutoUpdate=false;
+        plumeScene.add(plume);
+      }
+    }
+    const late=overlay&&w*h<=11200000&&w>=4&&h>=4&&plumeSource?.visible&&plume;
+    function drawPlume(){
+      plume.matrix.copy(plumeSource.matrixWorld);
+      plume.matrixWorldNeedsUpdate=true;
+      const reset=renderer.info.autoReset,clear=renderer.autoClear;
+      renderer.info.autoReset=renderer.autoClear=false;
+      try{renderer.render(plumeScene,camera);}finally{renderer.info.autoReset=reset;renderer.autoClear=clear;}
+    }
+    if(late){
+      const original=renderer.renderBufferDirect;
+      renderer.renderBufferDirect=function(cam,sc,g,m,o,...tail){
+        if(o!==plumeSource||cam!==camera)return original.call(this,cam,sc,g,m,o,...tail);
+      };
+      try{renderer.render(scene,camera);}finally{renderer.renderBufferDirect=original;}
+    }else renderer.render(scene,camera);
+    if(unsupported||!camera.isPerspectiveCamera||renderer.getRenderTarget())return;
     // Keep one unfiltered resolve for subpixel coverage up to 1080p.
     // Above 16 MiB for that extra image and depth, use the spatial path.
     if(w*h>11200000||w<4||h<4){
@@ -2269,6 +2339,7 @@ ${driftLayer?`
       renderer.setRenderTarget(frame);
       if(allocate&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
         renderer.setRenderTarget(null);release();unsupported=true;
+        if(late)drawPlume();
         return;
       }
       // setRenderTarget binds both read and draw. Split them only during
@@ -2289,6 +2360,7 @@ ${driftLayer?`
     try{renderer.render(screen,view);}finally{
       renderer.info.autoReset=reset;renderer.autoClear=clear;
     }
+    if(late)drawPlume();
   }
   return {render,dispose(){ridges?.dispose();release();quad.dispose();material.dispose();}};
 };

@@ -124,6 +124,12 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     // A section of the bank is a finite ellipsoid in falling-rain space.
     // Integrate its chord to the first visible surface instead of stopping
     // a ray at a billboard. A tilted fall line stays anchored in reflections.
+    float cellThreadAverage(float rate,float chord){
+      // An unresolved periodic term averages across the view ray's chord;
+      // it is not one bright or dark stripe at the sampled midpoint.
+      float h=.5*rate*chord;
+      return abs(h)<.03?1.-h*h/6.:sin(h)/h;
+    }
     vec3 rainCell(vec3 origin,vec3 slope,vec2 center,vec2 size,float farAir){
       vec3 scale=vec3(1./size,.00094);
       vec3 rel=(origin-vec3(center,840.))*scale;
@@ -142,8 +148,11 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float along=q.y-center.y;
       float drift=along+25.*sin(.007*along+3.4*h)+8.*sin(.023*along-4.1*h)+calderaTime*2.8;
       float tuft=sin(.015*drift+.52*sin(.023*drift+1.44*h));
-      float silk=sin(.044*drift+.83*tuft+.42*h)+.61*sin(.089*drift+1.7*tuft);
-      float strands=.65+.185*tuft+.113*silk+.15*sin(.0063*drift+.48*h);
+      float chord=b-a,verticalRate=slope.z/1200.;
+      float silk=sin(.044*drift+.83*tuft+.42*h)*cellThreadAverage(.044*slope.y+.42*verticalRate,chord)+
+                 .61*sin(.089*drift+1.7*tuft)*cellThreadAverage(.089*slope.y,chord);
+      float strands=.65+.185*tuft*cellThreadAverage(.015*slope.y,chord)+.113*silk+
+                    .15*sin(.0063*drift+.48*h)*cellThreadAverage(.0063*slope.y+.48*verticalRate,chord);
       float billow=sin(along*.0047+1.2)+.39*sin(along*.016-.0029*q.x);
       float bottom=180.+183.*billow-152.*strands;
       float mist=smoothstep(bottom-265.,bottom+235.,q.z)*

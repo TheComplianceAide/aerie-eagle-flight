@@ -379,6 +379,16 @@
       }
       #endif
       if(barkUV.w>.5&&albedo.a<canopyAlphaCut)discard;
+      #if defined(MAINE_CROWN) && defined(CLOSE_TREE_DETAIL)
+      // A broad photo proxy can cross the shoulder lens even when the
+      // eagle's collision volume remains clear. Within close foreground
+      // replace that proxy with air rather than a flat canopy across the
+      // eye: smaller independent opaque shoots remain to read like twigs.
+      if(barkUV.w>.5 && distance(wp,cameraPosition)<1.62){
+        float blend=smoothstep(.77,1.62,distance(wp,cameraPosition));
+        if(COVERAGE_VALUE>=blend)discard;
+      }
+      #endif
       vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
       #ifndef CLOSE_SCANNED_BARK
       ${window.aerieCloseTreeDetail.normalShader}

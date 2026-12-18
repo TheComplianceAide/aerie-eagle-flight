@@ -221,7 +221,14 @@
           // wakes. The foam above the surface keeps its own brightness.
           groove=max(groove,nearFace*(.50+.33*holes+.14*lather.y));
           crestLight*=.63+.42*aerated;
-          coveSurf=cove*vec3(waterfall,crestLight*(.91+.63*film),max(groove,undercut*.83));
+          // Break selectively as the wave enters the measured coastal
+          // margin. Keep swell height, phase, and the existing wet film.
+          float surfZone=1.-smoothstep(7.,40.,bank);
+          float spillingSet=smoothstep(.43,.77,.40*reach+.22*aerated+.21*holes+.18*pulse+.27*eddy.x);
+          float caps=mix(.035+.27*spillingSet,.78+.22*spillingSet,surfZone);
+          float transmitted=mix(.20+.19*spillingSet,1.,surfZone);
+          coveSurf=cove*vec3(waterfall*caps,crestLight*(.91+.63*film)*transmitted,
+                            max(groove,undercut*.83)*mix(.67,1.,surfZone));
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
       .replace('gl_FragColor=vec4(radiance,alpha);',`

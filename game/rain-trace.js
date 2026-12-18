@@ -160,17 +160,19 @@ window.makeRainTrace=function makeRainTrace(T,scene,{world,terrain,water,cabin,s
         float h=fract(sin(dot(k,vec2(18.46,83.59)))*18347.19);
         vec2 d=cell-(k+vec2(h,fract(h*37.851)));
         float r=length(d),age=fract(stormTime*(1.34+.63*h)+fract(h*14.71));
-        float delta=r-1.13*age;
+        // The narrows shower leaves short impact packets, not a single broad
+        // graphic ring. Small/light and stronger drops spread differently.
+        float delta=r-${narrows?'(.33+.29*h)':'1.13'}*age;
         // The bright rim and darker trough share the same moving
         // centre as the tilt in the reflection. Broaden a subpixel rim
         // while conserving coverage, then fade the packet with its age.
-        float width=max(.036,1.94*footprint);
+        float width=max(${narrows?'.029,1.75':'.036,1.94'}*footprint);
         float strength=smoothstep(.015,.16,age)*(1.-smoothstep(.30,.94,age));
         float rim=exp(-.5*delta*delta/(width*width));
-        float back=delta+.11;
+        float back=delta+${narrows?'.071':'.11'};
         float inside=exp(-.5*back*back/(width*width));
-        ringSheen+=strength*(rim-.58*inside)*.036/width;
-        ringSlope+=d/max(.04,r)*sin(delta*26.)*exp(-delta*delta*110.)*(1.-age)*(1.-age);
+        ringSheen+=strength*(rim-${narrows?'.37':'.58'}*inside)*.036/width;
+        ringSlope+=d/max(.04,r)*sin(delta*${narrows?'37.':'26.'})*exp(-delta*delta*${narrows?'211.':'110.'})*(1.-age)*(1.-age);
       }
       slope+=ringSlope*.12*min(showers,1.)*(1.-smoothstep(.028,.23,footprint));
     }`);

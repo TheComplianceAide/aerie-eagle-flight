@@ -213,7 +213,16 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       m.mesh.setMatrixAt(index,matrix);
       const tint=m.grass?grassTone:rockTone;
       color.setRGB(stain*(.52+1.03*tint[0]),stain*(.52+1.03*tint[1]),stain*(.52+1.03*tint[2]));
-      if(!m.grass&&region!=='acadia'){
+      if(!m.grass&&region==='lofoten'){
+        // The scan already carries rock reflectance. Use relative local
+        // mineral hue and one modest measured exposure term, not a second
+        // multiplication by the ground's absolute color. Actual dusk
+        // light and relief shadows still apply in the material. Tidal
+        // stain retains the existing darker wet toe below the dry slope.
+        const mean=Math.max(.04,.2126*tint[0]+.7152*tint[1]+.0722*tint[2]);
+        const value=.87*stain*(.82+.18*o.exposure);
+        color.setRGB(value*(.76+.24*tint[0]/mean),value*(.76+.24*tint[1]/mean),value*(.76+.24*tint[2]/mean));
+      }else if(!m.grass&&region!=='acadia'){
         // The atlas already contains sunlit stone. Reintroduce local
         // reflectance before Three applies the world lighting.
         const beam=o.exposure;
