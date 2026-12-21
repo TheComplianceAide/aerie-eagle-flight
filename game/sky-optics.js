@@ -141,7 +141,7 @@ window.addAtmosphericOptics=function addAtmosphericOptics(T,scene,w){
       `:''}
       // All angles were evaluated on the celestial sphere, so the effect
       // follows a head turn and also falls at the correct place in the mirror.
-      return base+scatter*min(vec3(1.),max(vec3(.31),1.-.66*base))*fade*opticActive;
+      return base+scatter*${({swiss:'.34',alaska:'.52',lofoten:'.50',winnipesaukee:'.62',dixville:'.50',yosemite:'.55'})[w.region]}*min(vec3(1.),max(vec3(.31),1.-.66*base))*fade*opticActive;
     }`:'';
   function appendMain(source,addition){
     const start=source.search(/void\s+main\s*\(/),open=source.indexOf('{',start);

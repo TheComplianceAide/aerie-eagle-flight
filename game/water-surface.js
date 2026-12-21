@@ -2,19 +2,57 @@
 // drops below the pixel footprint. Keep low-angle reflections stable during flight.
 (() => {
   const waves=`
+    #define WATER_TRAINS ${window.matchMedia('(pointer: coarse)').matches?7:10}
     vec3 gravityWave(vec2 p,vec2 dir,float len,float amp,float t,float px,float phase){
       float k=6.2831853/len;
       float a=amp*(1.-smoothstep(.18,.52,px/len));
       float u=k*dot(p,dir)-sqrt(9.81*k)*t+phase;
       return vec3(a*sin(u),dir*a*k*cos(u));
     }
+    float waterHash(vec2 p){
+      vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float waterField(vec2 p){
+      vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
+      return mix(mix(waterHash(i),waterHash(i+vec2(1,0)),f.x),
+                 mix(waterHash(i+vec2(0,1)),waterHash(i+vec2(1,1)),f.x),f.y);
+    }
+    // A wind sea is many short-crested trains crossing at different angles, not
+    // a few ruled fronts. Ten components share one steepness; shorter waves
+    // spread further from the wind. No two wavelengths or bearings repeat, and
+    // each train is bent and gathered into groups by a slow drifting field.
+    // xyz is height and slope. waveVariance keeps the slope variance that is
+    // too small for this pixel, which the reflection sees as roughness.
+    float waveVariance=0.;
     vec3 waterWaves(vec2 p,float t,float px,float energy){
-      float bend=.48*sin(dot(p,vec2(.009,.015))-.07*t);
-      return energy*(gravityWave(p,vec2(.88,.475),14.1,.15,t,px,bend)
-        +gravityWave(p,vec2(.635,.773),6.7,.079,t,px,-.82+bend)
-        +gravityWave(p,vec2(-.14,.990),2.35,.035,t,px,1.8)
-        +gravityWave(p,vec2(.97,-.243),.77,.012,t,px,-.9-bend));
-    }`;
+      vec2 drift=p-vec2(.88,.475)*t*.55;
+      float broad=waterField(drift*.021),patchy=waterField(drift.yx*.057+11.3);
+      vec2 bent=p+vec2(broad,patchy)*9.5+vec2(waterField(p*.13+5.1),waterField(p.yx*.13+23.7))*2.1;
+      // Lulls and cat's-paws: gusts roughen one patch and leave the next glassy.
+      float gust=waterField(p*.0061-vec2(.88,.475)*t*.021)*.62+broad*.38;
+      float state=energy*mix(.36,1.36,smoothstep(.24,.76,gust));
+      vec3 total=vec3(0.);waveVariance=0.;
+      float len=15.7,turn=.13,ratio;
+      for(int i=0;i<WATER_TRAINS;i++){
+        float n=float(i);
+        ratio=n/9.;
+        // Alternate either side of the wind by a growing, irregular angle.
+        float side=(mod(n,2.)<.5?1.:-1.)*(.16+1.02*ratio)*(.62+.38*sin(n*4.7+.6))+turn;
+        vec2 dir=vec2(cos(side+.495),sin(side+.495));
+        float k=6.2831853/len,steep=.055-.012*ratio;
+        float group=.42+1.16*waterField(p*(.33/len)+vec2(n*7.3,-n*3.1)-dir*t*.05);
+        float seen=1.-smoothstep(.16,.50,px/len);
+        float slope=steep*group*state;
+        waveVariance+=.5*slope*slope*(1.-seen*seen);
+        float u=k*dot(bent,dir)-sqrt(9.81*k)*t+n*2.39;
+        // Crests are narrower than troughs.
+        float s=sin(u),c=cos(u);
+        total+=seen*slope*vec3((s-.5*slope*c*c)/k,dir*c*(1.+.32*s));
+        len*=.683;
+      }
+      return total;
+        }`;
 
   // The low sun has different cloud cover and the water has a different
   // wind fetch at each shore. Colors describe scattered light in deep water
@@ -252,8 +290,33 @@
           vec3 wave=waterWaves(p,time,footprint,energy);
           vec2 ripplePoint=p+v.xz*wave.x/max(.24,v.y);
           wave=waterWaves(ripplePoint,time,footprint,energy);
-          vec2 slope=slopes(ripplePoint,time,footprint,fetch,wind)-wave.yz;
+          vec2 slope=.62*slopes(ripplePoint,time,footprint,fetch,wind)-wave.yz;
         `);
+        // Waves smaller than the pixel still tilt the surface. They stretch a
+        // reflection toward the viewer, open the sun's image into a glitter
+        // path, and stop the far water turning into a flat mirror.
+        const optics=[
+          ['float fresnel=.0204+.9796*pow(1.-cosV,5.);',`
+            float roughness=sqrt(waveVariance+.0006+.0011*wind);
+            float fresnel=.0204+.9796*pow(1.-cosV,5.)/(1.+15.*pow(roughness,1.35));`],
+          ['vec3 reflectLight=texture2D(mirrorSampler,clamp(mirrorUV+jitter*(1.-.25*glancing),.002,.998),roughLod+.90*glancing).rgb;',`
+            vec2 mirrored=mirrorUV+jitter*(1.-.25*glancing);
+            float smear=min(.085,roughness*(.36+.72*(1.-cosV)));
+            vec3 reflectLight=texture2D(mirrorSampler,clamp(mirrored,.002,.998),roughLod+.90*glancing).rgb*.34;
+            reflectLight+=texture2D(mirrorSampler,clamp(mirrored+vec2(0.,smear*.45),.002,.998),roughLod+.8).rgb*.24;
+            reflectLight+=texture2D(mirrorSampler,clamp(mirrored-vec2(0.,smear*.40),.002,.998),roughLod+.8).rgb*.22;
+            reflectLight+=texture2D(mirrorSampler,clamp(mirrored+vec2(0.,smear*1.15),.002,.998),roughLod+1.5).rgb*.20;`],
+          ['float rough=.045+.045*fetch*seaState;',`
+            // The sun's half vector, compared in slope space.
+            vec2 glintSlope=h.xz/max(.08,h.y)-n.xz/n.y;
+            float rough=.034+1.35*roughness;`],
+          ['float spec=exp(-dot(h.xz-n.xz,h.xz-n.xz)/(rough*rough));',`
+            float spec=exp(-dot(glintSlope,glintSlope)/(rough*rough))*min(1.,.0042/(rough*rough)+.10);`]
+        ];
+        for(const [from,to] of optics){
+          if(!shader.includes(from))console.warn('Water optics: an expected term is missing in '+region+'.');
+          shader=shader.replace(from,to);
+        }
       }else{
         // On the glacial lakes a ridge blocks glints and direct light
         // reaching the gravel. It leaves the reflected sky and the diffuse
@@ -272,7 +335,9 @@
           vec3 wave=waterWaves(surface,time,pixel,${energy.toFixed(2)});
           surface+=viewRay.xz*wave.x/max(.24,viewRay.y);
           wave=waterWaves(surface,time,pixel,${energy.toFixed(2)});
-          vec4 noise=getNoise(surface*size);`).replace('vec3 surfaceNormal=normalize','slope-=wave.yz*(1.-.68*nearShore);\n          vec3 surfaceNormal=normalize')
+          vec4 noise=getNoise(surface*size);`).replace('vec3 surfaceNormal=normalize','slope=.66*slope-wave.yz*(1.-.68*nearShore);\n          vec3 surfaceNormal=normalize')
+          .replace('float rough=.057+.023*wind;','float rough=.050+.018*wind+1.1*sqrt(waveVariance);')
+          .replace('vec2 blur=vec2(.0009,.0017)*(1.+.45*wind);','vec2 blur=vec2(.0009,.0017)*(1.+.45*wind)+vec2(0.,.42*sqrt(waveVariance));')
           .replace('vec2 warp=surfaceNormal.xz*distortionScale*(.11+.64/max(5.,distance));', `
             vec2 screenSlope=(viewMatrix*vec4(surfaceNormal.x,0.,surfaceNormal.z,0.)).xy;
             vec2 warp=screenSlope*distortionScale*(.063+.49/max(5.,distance));`);

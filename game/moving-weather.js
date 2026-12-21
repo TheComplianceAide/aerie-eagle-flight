@@ -654,7 +654,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       cirrusWind: {value:new THREE.Vector2(wind.direction.x, wind.direction.z)},
       cirrusHeight: {value:9000 - (world.altitudeOffset || 0)},
       cirrusSun: {value:world.sunDirection}, cirrusLight: {value:sun.color},
-      cirrusDensity: {value:night ? .52 : .69}
+      cirrusDensity: {value:night ? .52 : .50}
     });
     if(bank)sky.uniforms.cloudStructure={value:bank};
     const source = sky.fragmentShader;
@@ -681,10 +681,15 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec2 point = cameraPosition.xz + sight.xz * path;
         vec2 crosswind = vec2(-cirrusWind.y, cirrusWind.x);
         vec2 uv = vec2(dot(point, cirrusWind) / ${span}.0, dot(point, crosswind) / 31500.) + cirrusOffset;
+        // Turbulence folds the ice as it falls. Without it the photographed
+        // field stretches into straight, parallel streaks near the horizon.
+        vec2 eddies = vec2(texture2D(cirrusMap, uv * 2.0 + vec2(.17, .59)).r,
+          texture2D(cirrusMap, uv.yx * 5.0 + vec2(.73, .11)).r) - .5;
+        uv += eddies.x * vec2(.030, -.052) + eddies.y * vec2(-.021, .044);
         float ice = texture2D(cirrusMap, uv).r;
         float horizon = smoothstep(.025, .16, sight.y);
         // Integer harmonic keeps the ice continuous when wind travel wraps.
-        float filaments = texture2D(cirrusMap,uv*3.+vec2(.41,.23)).r;
+        float filaments = .62*texture2D(cirrusMap,uv*3.+vec2(.41,.23)).r+.38*texture2D(cirrusMap,uv.yx*9.+vec2(.07,.67)).r;
         float crystal = smoothstep(.09,.92,ice*(.75+.5*filaments));
         float column = mix(ice,crystal,.74) * horizon * cirrusDensity / (.58 + .42 * sight.y);
         float forwardLight = pow(max(0., dot(sight, cirrusSun)), 4.);

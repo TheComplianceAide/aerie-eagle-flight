@@ -2264,10 +2264,11 @@ ${driftLayer?`
   });
   const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const pass=new T.Mesh(quad,material);pass.frustumCulled=false;screen.add(pass);
+  const photo=window.makePhotoFinish?.(T,renderer,world);
   let frame=null,previous=null,unsupported=false;
   let oldCamera=null,oldScene=null,oldFocal=0,oldNear=0,oldFar=0;
   function release(){
-    frame?.dispose();previous?.dispose();
+    frame?.dispose();previous?.dispose();photo?.release();
     previous=frame=oldCamera=oldScene=null;
     image.value=depth.value=lastImage.value=lastDepth.value=null;
     hasPrevious.value=false;
@@ -2347,7 +2348,7 @@ ${driftLayer?`
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
       gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
     }finally{renderer.setRenderTarget(null);}
-    if(air){
+    if(air||photo){
       viewToWorld.value.setFromMatrix4(camera.matrixWorld);
       origin.value.setFromMatrixPosition(camera.matrixWorld);
     }
@@ -2357,10 +2358,15 @@ ${driftLayer?`
     zenith.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
     const reset=renderer.info.autoReset,clear=renderer.autoClear;
     renderer.info.autoReset=renderer.autoClear=false;
-    try{renderer.render(screen,view);}finally{
+    try{
+      if(photo)renderer.setRenderTarget(photo.open(w,h));
+      renderer.render(screen,view);
+      photo?.render({lens,centre,viewToWorld,origin},frame.depthTexture);
+    }finally{
+      renderer.setRenderTarget(null);
       renderer.info.autoReset=reset;renderer.autoClear=clear;
     }
     if(late)drawPlume();
   }
-  return {render,dispose(){ridges?.dispose();release();quad.dispose();material.dispose();}};
+  return {render,dispose(){ridges?.dispose();release();photo?.dispose();quad.dispose();material.dispose();}};
 };

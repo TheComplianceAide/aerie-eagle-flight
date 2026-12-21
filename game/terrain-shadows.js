@@ -618,7 +618,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           vec4 broad=textureGrad(finishScan,.008+.484*fract(b),.484*dFdx(b),.484*dFdy(b));
           float seam=clamp((close.g-.44)*1.95+(broad.g-.44)*1.48+
                            (close.a-.5)*.85+(broad.a-.5)*.82,-.65,.85);
-          return 1.+seam*${pavement?'.33':outcrop?'.51':stone?'.77':'.39'}*(1.-smoothstep(85.,350.,distance(p,cameraPosition)));
+          return 1.+seam*${pavement?'.33':outcrop?'.51':stone?'.77':'.39'}*(1.-smoothstep(140.,760.,distance(p,cameraPosition)));
         }
       `:'';
       const cloud=s.architecturalSun&&s.fragmentShader.includes('#define AERIE_CLOUD_SHADE');
@@ -748,7 +748,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           // Damp surfaces reflect a wider patch of sky at grazing angles.
           float grazing=1.-abs(dot(plane,normalize(cameraPosition-p)));
           aged+=vec3(.033,.047,.062)*wet*grazing*grazing*builtStrength;`:''}
-          return mix(shade,aged,(1.-smoothstep(55.,208.,distance(p,cameraPosition)))*${roof?'1.':'.69'});
+          return mix(shade,aged,(1.-smoothstep(110.,640.,distance(p,cameraPosition)))*${roof?'1.':'.86'});
         }`:'';
       const horizon=shine?`
         ${courses}
