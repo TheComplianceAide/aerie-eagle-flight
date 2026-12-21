@@ -38,7 +38,7 @@
         float n=float(i);
         ratio=n/9.;
         // Alternate either side of the wind by a growing, irregular angle.
-        float side=(mod(n,2.)<.5?1.:-1.)*(.20+1.62*ratio)*(.70+.30*sin(n*4.7+.6))+turn;
+        float side=(mod(n,2.)<.5?1.:-1.)*(.52+1.42*ratio)*(.70+.30*sin(n*4.7+.6))+turn;
         vec2 dir=vec2(cos(side+.495),sin(side+.495));
         float k=6.2831853/len,steep=.048+.022*ratio;
         // The same field gathers a train into groups and breaks its crests, so
