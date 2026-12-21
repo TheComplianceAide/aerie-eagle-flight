@@ -58,6 +58,34 @@
   let updateTalus, updateForest, updateHabitat, updateUnderstory, updateMist;
   let frameSeconds=0, frameCount=0, fastWindows=0;
   let glance=0, arrivalGlance=0, arrivalLookDown=0, glanceTime=0, panoramaHold=0;
+  // The bird rides a little ahead of, above and beside the point the chase
+  // camera follows, as it does when one is filmed from a second aircraft.
+  const ride={x:0,y:0,z:0,vx:0,vy:0,vz:0,roll:0,pitch:0,yaw:0,weight:0,speed:17.5,climb:0};
+  function rideAir(s,dt,free){
+    ride.weight+=((free?1:0)-ride.weight)*easing(free?1.6:7,dt);
+    const h=Math.min(dt,.05),t=s.elapsed,w=ride.weight,glide=1-s.effort;
+    if(h>0){
+      const surge=clamp((s.airspeed-ride.speed)/h,-9,9),rise=clamp((s.verticalSpeed-ride.climb)/h,-14,14);
+      ride.speed=s.airspeed;ride.climb=s.verticalSpeed;
+      // Side: the wings pull into the turn before the camera follows. Up: a gust or
+      // a pull-up lifts the bird first. Fore and aft: strokes gain on the camera.
+      const aim=[clamp(-.15*s.bank-.07*s.rollRate,-.20,.20),clamp(.012*rise,-.12,.12)-.03*Math.abs(s.bank),-clamp(.035*surge,-.10,.10)];
+      ["x","y","z"].forEach((k,i)=>{
+        const v="v"+k;
+        ride[v]+=(26*(aim[i]-ride[k])-7.2*ride[v])*h;ride[k]+=ride[v]*h;
+      });
+    }
+    const wander=(a,b,c)=>.55*Math.sin(t*a+c)+.30*Math.sin(t*b+2.1*c)+.15*Math.sin(t*(a+b)*1.31+c*3.7);
+    // The breast rises through the downstroke and sinks as the wings recover.
+    const beat=-.046*s.effort*Math.cos(s.phase-.62);
+    const rough=1+1.6*Math.min(1,Math.abs(s.wingLoadLeft-s.wingLoadRight)+Math.abs(s.gust||0)*.4);
+    const x=w*(ride.x+.050*glide*wander(.47,1.03,.4)),y=w*(ride.y+beat+.042*glide*wander(.61,1.37,1.9)),z=w*(ride.z+.05*glide*wander(.33,.79,5.2));
+    const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
+    eagle.object.position.x+=x*cy+z*sy;eagle.object.position.y+=y;eagle.object.position.z+=z*cy-x*sy;
+    eagle.object.rotation.x+=w*(.030*s.effort*Math.sin(s.phase-.5)+.014*glide*wander(.71,1.61,3.3));
+    eagle.object.rotation.y+=w*.020*glide*wander(.39,.97,.9);
+    eagle.object.rotation.z+=w*rough*.032*glide*wander(.53,1.27,2.6);
+  }
   let cameraYaw, cameraPath, cameraBank, cameraFov, loadPromise, launchPending=false;
   let last = performance.now(), started = false, paused = false, touchFlap = false, pointerBrake = false;
   let graphicsLost=false;
@@ -87,6 +115,8 @@
     }));
     let nextAirSample=0, hazard=-1, recovery=false, wingCycle=false, returnBank=null;
     let poweredClimb=false, strokeLift=0, cruiseHeadwind=0;
+    // Level travel is a series of glides joined by short runs of easy strokes.
+    let restingSince=0, boutStrokes=0, bouts=0, strokes=0;
     const smooth = (a,b,x) => {const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
     const air={windX:2.4,windZ:-1.25,gust:0,gustLift:0};
     const leftAir={}, rightAir={};
@@ -296,14 +326,28 @@
       // first power stroke. Even a tap completes the stroke and returns the
       // arms to level. A running takeoff can hand its current phase through.
       const levelOnRecovery=Math.PI*1.5;
-      if(wantsStroke && !wingCycle){
+      // A bald eagle crossing open country glides for several seconds, loses a
+      // little height, and takes a few shallow strokes to win it back. Rising
+      // air, a dive, a brake or a hard bank postpones the strokes. A stick
+      // command replaces them with the player's own beat on the next tick.
+      const travelling=!wantsStroke&&!escape&&!input.turn&&Math.abs(s.climb)<.06&&brake<.05&&s.tuck<.1&&
+        s.stall<.1&&s.brakeSpread<.12&&Math.abs(s.bank)<.3&&s.airspeed<19.5&&!(s.perchFlare>0)&&!(s.perchGrip>0);
+      if(!travelling){boutStrokes=0;restingSince=s.elapsed;}
+      else if(!boutStrokes&&!wingCycle&&s.lift<.75&&s.elapsed-restingSince>4.6+2.3*Math.sin(bouts*2.17+1.1)){
+        boutStrokes=3+bouts%3;bouts++;
+      }
+      const easyStroke=boutStrokes>0;
+      if((wantsStroke||easyStroke) && !wingCycle){
         if(s.effort<.12)s.phase=levelOnRecovery;
         wingCycle=true;
       }
       if(wingCycle) {
-        const hz=2.17+.43*(1-smooth(10,23,s.airspeed));
+        // The loaded downstroke takes longer than the flexed recovery.
+        const hz=(2.17+.43*(1-smooth(10,23,s.airspeed)))*(1-.15*Math.sin(s.phase))*(wantsStroke?1:.93);
         const nextPhase=s.phase+Math.PI*2*hz*dt;
-        if(!wantsStroke && s.phase<levelOnRecovery && nextPhase>=levelOnRecovery){
+        const finished=s.phase<levelOnRecovery && nextPhase>=levelOnRecovery;
+        if(finished){strokes++;if(easyStroke&&!--boutStrokes)restingSince=s.elapsed;}
+        if(!wantsStroke && !boutStrokes && finished){
           s.phase=levelOnRecovery;
           wingCycle=false;
         }else s.phase=nextPhase%(Math.PI*2);
@@ -311,7 +355,8 @@
       // Shallow propulsive beats suffice at speed. Use deeper strokes when
       // forward speed is scarce, when climbing, and when supporting a bank.
       const amplitude=clamp(.68+.32*(1-smooth(12,23,s.airspeed))+
-        .09*Math.max(0,s.climb)+.07*Math.abs(s.bank),.68,1);
+        .09*Math.max(0,s.climb)+.07*Math.abs(s.bank),.68,1)*
+        (wantsStroke?1:.70)*(.955+.045*Math.sin(strokes*2.4));
       s.effort+=((wingCycle?amplitude:0)-s.effort)*easing(wingCycle?8.3:5.9,dt);
       s.strokeBeat=s.effort*Math.sin(s.phase);
       const downstroke=Math.max(0,Math.sin(s.phase));
@@ -1181,6 +1226,7 @@
     elapsed=s.elapsed;distance=s.distance;
     player.set(s.x,s.y,s.z);
     eagle.object.position.copy(player);eagle.object.rotation.set(s.pitch,s.yaw+(s.yawSlip||0),s.bank,"YXZ");
+    rideAir(s,dt,cameraMode==="chase"&&perching.stage==="free");
     s.gazeLanding=perching.stage==="approach"||perching.stage==="flare";
     s.gazeTurn=input.turn;
     s.gazeLook=input.look;
