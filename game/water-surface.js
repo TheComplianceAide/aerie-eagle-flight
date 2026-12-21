@@ -38,14 +38,17 @@
         float n=float(i);
         ratio=n/9.;
         // Alternate either side of the wind by a growing, irregular angle.
-        float side=(mod(n,2.)<.5?1.:-1.)*(.16+1.02*ratio)*(.62+.38*sin(n*4.7+.6))+turn;
+        float side=(mod(n,2.)<.5?1.:-1.)*(.20+1.62*ratio)*(.70+.30*sin(n*4.7+.6))+turn;
         vec2 dir=vec2(cos(side+.495),sin(side+.495));
-        float k=6.2831853/len,steep=.055-.012*ratio;
-        float group=.42+1.16*waterField(p*(.33/len)+vec2(n*7.3,-n*3.1)-dir*t*.05);
+        float k=6.2831853/len,steep=.048+.022*ratio;
+        // The same field gathers a train into groups and breaks its crests, so
+        // none runs on as a ruled line when the bird crosses the wind.
+        float gather=waterField(p*(.80/len)+vec2(n*7.3,-n*3.1)-dir*t*.05);
+        float group=.30+1.40*gather;
         float seen=1.-smoothstep(.16,.50,px/len);
         float slope=steep*group*state;
         waveVariance+=.5*slope*slope*(1.-seen*seen);
-        float u=k*dot(bent,dir)-sqrt(9.81*k)*t+n*2.39;
+        float u=k*dot(bent,dir)-sqrt(9.81*k)*t+n*2.39+4.2*gather;
         // Crests are narrower than troughs.
         float s=sin(u),c=cos(u);
         total+=seen*slope*vec3((s-.5*slope*c*c)/k,dir*c*(1.+.32*s));
@@ -290,7 +293,7 @@
           vec3 wave=waterWaves(p,time,footprint,energy);
           vec2 ripplePoint=p+v.xz*wave.x/max(.24,v.y);
           wave=waterWaves(ripplePoint,time,footprint,energy);
-          vec2 slope=.62*slopes(ripplePoint,time,footprint,fetch,wind)-wave.yz;
+          vec2 slope=.36*slopes(ripplePoint,time,footprint,fetch,wind)-wave.yz;
         `);
         // Waves smaller than the pixel still tilt the surface. They stretch a
         // reflection toward the viewer, open the sun's image into a glitter
@@ -335,7 +338,7 @@
           vec3 wave=waterWaves(surface,time,pixel,${energy.toFixed(2)});
           surface+=viewRay.xz*wave.x/max(.24,viewRay.y);
           wave=waterWaves(surface,time,pixel,${energy.toFixed(2)});
-          vec4 noise=getNoise(surface*size);`).replace('vec3 surfaceNormal=normalize','slope=.66*slope-wave.yz*(1.-.68*nearShore);\n          vec3 surfaceNormal=normalize')
+          vec4 noise=getNoise(surface*size);`).replace('vec3 surfaceNormal=normalize','slope=.42*slope-wave.yz*(1.-.68*nearShore);\n          vec3 surfaceNormal=normalize')
           .replace('float rough=.057+.023*wind;','float rough=.050+.018*wind+1.1*sqrt(waveVariance);')
           .replace('vec2 blur=vec2(.0009,.0017)*(1.+.45*wind);','vec2 blur=vec2(.0009,.0017)*(1.+.45*wind)+vec2(0.,.42*sqrt(waveVariance));')
           .replace('vec2 warp=surfaceNormal.xz*distortionScale*(.11+.64/max(5.,distance));', `

@@ -97,13 +97,14 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       // gently. The relit frame has the opposite balance, the look of a tone
       // mapped picture. Restore it against the mean light of the same layer,
       // so a bright sky can never leak a halo over a dark ridge.
+      float leafy=0.;
       if(!land||scenery){
         vec4 field=texture2D(around,at);
         vec2 layer=land?field.xy:field.zw;
         float value=pow(max(.0004,dot(light,vec3(.2126,.7152,.0722))),1./2.2);
         float mean=mix(value,layer.x/max(.0001,layer.y),smoothstep(.0,.12,layer.y));
         float broad=land?.40*pow((mean+.035)/.435,1.17):.62*pow(mean/.62,1.10);
-        float leafy=land?smoothstep(.0,.05,light.g-light.r)*smoothstep(-.06,.03,light.g-light.b):0.;
+        leafy=land?smoothstep(.0,.05,light.g-light.r)*smoothstep(-.06,.03,light.g-light.b):0.;
         float fine=pow(value/max(.02,mean),land?.72-.16*leafy:.74);
         light*=pow(clamp(broad*fine/value,.45,1.9),2.2);
       }
@@ -125,23 +126,23 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           float edge=max(length(px),length(py))/max(.0001,path*lens.z);
           float width=max(path*lens.z,quant);
           float tone=0.;vec3 slope=vec3(0.);
-          float metres=5.3,gain=.72;
-          for(int i=0;i<${small?3:5};i++){
-            float resolved=1.-smoothstep(.22,.62,width/metres);
+          float metres=9.1,gain=.40;
+          for(int i=0;i<${small?4:6};i++){
+            float resolved=1.-smoothstep(.30,.85,width/metres);
             if(resolved<=0.)break;
             vec4 n=grain3(point/metres+float(i)*17.3);
             tone+=resolved*gain*(n.x-.5);
             slope+=resolved*gain*n.yzw;
-            metres*=.41;gain*=.84;
+            metres*=.40;gain*=1.24;
           }
           slope-=face*dot(slope,face);
           float rake=dot(slope,sun)*(1.-smoothstep(9.,30.,edge));
           float lum=dot(light,vec3(.2126,.7152,.0722));
           // Snow, foam and painted walls keep a cleaner surface than soil and leaves.
           float body=near*(1.-.72*smoothstep(.42,.80,lum));
-          light*=exp2(clamp(body*(.52*tone-.17*rake),-.85,.70));
+          light*=exp2(clamp(body*(1.35*tone-.42*rake)*(1.-.45*leafy),-1.1,.75));
           // Dry and damp patches differ in hue as well as in brightness.
-          light*=1.+body*tone*vec3(.055,0.,-.075);
+          light*=1.+body*tone*vec3(.075,0.,-.10);
         }
         // Open shade is cool, not violet. Bound the skylight on dark ground.
         float bounded=${night?'0.':'1.-smoothstep(.10,.32,light.b)'};
@@ -152,7 +153,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         // No two crowns share a pigment, and neighbouring stands differ in age
         // and species. Read from the ground position, the variation is the
         // same on every representation of a tree, so no handoff can show.
-        float crop=smoothstep(.02,.15,(light.g-light.r)/max(.006,light.g))*smoothstep(-.22,.06,(light.g-light.b)/max(.006,light.g));
+        float crop=smoothstep(${world.region==='yellowstone'?'-.12,.03':'.02,.15'},(light.g-light.r)/max(.006,light.g))*smoothstep(${world.region==='yellowstone'?'.45,.80':'-.22,.06'},(light.g-light.b)/max(.006,light.g));
         crop*=1.-smoothstep(.34,.62,light.g);
         ${level===null?'':`crop*=smoothstep(.3,1.5,point.y-(${level.toFixed(4)})-quant);`}
         ${night?'crop=0.;':''}
@@ -167,7 +168,9 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           float leafLight=dot(light,vec3(.2126,.7152,.0722));
           vec3 sunLeaf=vec3(.98,1.06,.42),shadeLeaf=vec3(.80,1.05,.70);
           vec3 pigment=mix(shadeLeaf,sunLeaf,smoothstep(.012,.16,leafLight));
-          light=mix(light,leafLight*pigment/dot(pigment,vec3(.2126,.7152,.0722)),.74*mixWeight);
+          // A forest is one of the darkest things in daylight.
+          leafLight*=1.-.34*smoothstep(.03,.22,leafLight);
+          light=mix(light,leafLight*pigment/dot(pigment,vec3(.2126,.7152,.0722)),.80*mixWeight);
           light*=exp2(mixWeight*(.95*each+.62*stand));
           light*=1.+mixWeight*(.62*each+.55*stand)*vec3(.52,.06,-.44);
         }
