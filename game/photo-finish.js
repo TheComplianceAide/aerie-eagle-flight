@@ -12,7 +12,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   // Meteorological range in kilometres, height scale of the haze in metres,
   // exposure, contrast and colour strength.
   const looks={
-    acadia:[46,420,1.10,.20,.94],alaska:[58,900,1.03,.30,.98],canyon:[82,1300,1.03,.30,.95],
+    acadia:[46,420,1.10,.20,.94],alaska:[52,900,1.16,.24,.92],canyon:[70,1300,1.20,.22,.88],
     crater:[74,1100,1.05,.28,.95],dixville:[40,620,1.05,.26,.93],labrador:[44,560,1.04,.28,1.0],
     lofoten:[52,680,1.05,.26,.94],moosehead:[42,560,1.07,.27,.96],surry:[23,420,1.02,.32,1.0],
     swiss:[56,1000,1.03,.26,.90],winnipesaukee:[42,560,1.05,.26,.90],yellowstone:[56,700,1.01,.32,1.0],
@@ -50,6 +50,10 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
     }catch(error){console.warn('Distance haze is using a neutral sky colour in '+world.region+'.',error);}
   }
   const level=Number.isFinite(world.waterLevel)?world.waterLevel:null;
+  // The Colorado falls along its bend. Every other lake is level.
+  const river=world.region==='canyon';
+  const surface=river?'2.60+.0006*(point.x+920.)':level===null?null:level.toFixed(4);
+  const reach=river?2.15:0;
   const uniforms={
     graded:{value:null},depth:{value:null},bloom:{value:null},around:{value:null},horizon:{value:horizon},
     lens:{value:new T.Vector4()},centre:{value:new T.Vector2()},viewToWorld:{value:new T.Matrix3()},origin:{value:new T.Vector3()},
@@ -110,12 +114,12 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       }
       if(scenery){
         vec3 point=origin+ray*eye;
-        ${level===null||night?'':`// Suspended silt tints a lake. It does not glow through a reflection.
-        float lake=1.-smoothstep(.25,1.1,abs(point.y-(${level.toFixed(4)}))-eye*eye/(lens.x*16777216.));
+        ${surface===null||night?'':`// Suspended silt tints a lake. It does not glow through a reflection.
+        float lake=1.-smoothstep(.25,1.1,abs(point.y-(${surface}))-eye*eye/(lens.x*16777216.)-${reach.toFixed(2)});
         light=mix(light,vec3(dot(light,vec3(.2126,.7152,.0722))),.30*lake);`}
         float quant=eye*eye/(lens.x*16777216.);
         float near=smoothstep(4.6,9.,eye)*(1.-smoothstep(230.,620.,path))*(1.-smoothstep(.10,.5,quant));
-        ${level===null?'':`near*=smoothstep(.22,1.1,abs(point.y-(${level.toFixed(4)}))-quant);`}
+        ${surface===null?'':`near*=smoothstep(.22,1.1,abs(point.y-(${surface}))-quant-${reach.toFixed(2)});`}
         // Fit the visible face. At a silhouette the two sides disagree and the
         // relief fades out, so no needle or railing gains an outline.
         vec3 px=dFdx(point),py=dFdy(point);
@@ -144,10 +148,18 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           // Dry and damp patches differ in hue as well as in brightness.
           light*=1.+body*tone*vec3(.075,0.,-.10);
         }
+        float ice=0.;
+        ${world.region==='alaska'?`// Glacier ice scatters nearly all visible light. In shade it is a pale
+        // blue-white, far brighter than the rock around it.
+        ice=smoothstep(.66,.79,(light.b-light.r)/max(.004,light.b))*smoothstep(.10,.24,(light.b-light.g)/max(.004,light.b));
+        ice*=smoothstep(.3,1.5,point.y-(${surface})-quant)*smoothstep(.006,.03,light.b);
+        float shine=dot(light,vec3(.2126,.7152,.0722));
+        light=mix(light,min(vec3(.72),pow(shine,.80)*2.1*vec3(.78,.98,1.20)),ice);`:''}
         // Open shade is cool, not violet. Bound the skylight on dark ground.
         float bounded=${night?'0.':'1.-smoothstep(.10,.32,light.b)'};
-        ${level===null?'':`bounded*=smoothstep(.3,1.5,point.y-(${level.toFixed(4)})-quant);`}
+        ${surface===null?'':`bounded*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
         float warmest=max(light.r,light.g);
+        bounded*=1.-ice;
         light.b=mix(light.b,min(light.b,.86*warmest+.18*light.b),bounded);
         light.r=mix(light.r,max(light.r,.80*light.g),bounded);
         // No two crowns share a pigment, and neighbouring stands differ in age
@@ -155,8 +167,14 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         // same on every representation of a tree, so no handoff can show.
         float crop=smoothstep(${world.region==='yellowstone'?'-.12,.03':'.02,.15'},(light.g-light.r)/max(.006,light.g))*smoothstep(${world.region==='yellowstone'?'.45,.80':'-.22,.06'},(light.g-light.b)/max(.006,light.g));
         crop*=1.-smoothstep(.34,.62,light.g);
-        ${level===null?'':`crop*=smoothstep(.3,1.5,point.y-(${level.toFixed(4)})-quant);`}
+        ${surface===null?'':`crop*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
         ${night?'crop=0.;':''}
+        ${river?`// Navajo sandstone runs from cream to rust. It is never lime.
+        float stone=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});
+        light.g=mix(light.g,min(light.g,.64*light.r+.12*light.b),stone);
+        light=mix(light,light*(1.-.35*smoothstep(.45,.9,light.r)),stone);
+        crop=0.;`:''}
+        crop*=1.-ice;
         if(crop>.02&&path<5200.){
           vec3 rooted=vec3(point.x,.35*point.y,point.z);
           float crownScale=1.-smoothstep(.20,.60,max(path*lens.z,quant)/7.4);
@@ -183,6 +201,8 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         vec3 tau=km*(vec3(.62,.86,1.34)*${(3.912/range).toFixed(5)});
         vec3 through=exp(-tau);
         vec3 airlight=pow(texture2D(horizon,vec2(.5+atan(look.z,look.x)*.15915494,.5)).rgb,vec3(2.2));
+        // A long path mixes many bearings, so haze is paler than the sky behind it.
+        airlight=mix(airlight,vec3(dot(airlight,vec3(.2126,.7152,.0722)))*vec3(1.04,1.,.99),.42);
         float toSun=max(0.,dot(look,sun));
         airlight*=${night?'.62':'.80+.38*pow(toSun,7.)'};
         light=light*through+airlight*(1.-through);
