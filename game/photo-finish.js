@@ -16,7 +16,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
     crater:[74,1100,1.05,.28,.95],dixville:[40,620,1.05,.26,.93],labrador:[44,560,1.04,.28,1.0],
     lofoten:[52,680,1.05,.26,.94],moosehead:[42,560,1.07,.27,.96],surry:[23,420,1.02,.32,1.0],
     swiss:[56,1000,1.03,.26,.90],winnipesaukee:[42,560,1.05,.26,.90],yellowstone:[56,700,1.01,.32,1.0],
-    yosemite:[50,800,1.04,.28,.92]
+    yosemite:[50,800,1.20,.24,.94]
   };
   const [range,scale,exposure,contrast,colour]=looks[world.region]||[48,700,1.03,.28,.95];
   const night=world.region==='acadia';
@@ -192,6 +192,11 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           light*=exp2(mixWeight*(.95*each+.62*stand));
           light*=1.+mixWeight*(.62*each+.55*stand)*vec3(.52,.06,-.44);
         }
+        ${night?`// Moonlight is dim, faintly cool sunlight. Rock and forest keep little
+        // colour under it; the aurora keeps its own in the sky and the sea.
+        float sea=1.-smoothstep(.25,1.1,abs(point.y-(${surface}))-quant);
+        float moonlit=dot(light,vec3(.2126,.7152,.0722));
+        light=mix(light,moonlit*vec3(.80,1.,1.24),mix(.80,.50,sea))*mix(.36,.50,sea);`:''}
         // Rayleigh and aerosol extinction between the lens and the surface,
         // integrated through an exponential atmosphere.
         float rise=ray.y*eye/${scale.toFixed(1)};
@@ -204,7 +209,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         // A long path mixes many bearings, so haze is paler than the sky behind it.
         airlight=mix(airlight,vec3(dot(airlight,vec3(.2126,.7152,.0722)))*vec3(1.04,1.,.99),.42);
         float toSun=max(0.,dot(look,sun));
-        airlight*=${night?'.62':'.80+.38*pow(toSun,7.)'};
+        airlight*=${night?'.30':'.80+.38*pow(toSun,7.)'};
         light=light*through+airlight*(1.-through);
       }
       // Highlights spread through the glass before they reach the film.
