@@ -285,8 +285,8 @@
           float capillaryPatch=texture2D(normalSampler,p*.00091+drift*.012).r;
           capillaryPatch+=.42*(texture2D(normalSampler,vec2(p.y*.0017,-p.x*.0012)-drift*.008).g-.5);
           float rippled=smoothstep(.48,.72,capillaryPatch);
-          vec3 wave=waterWaves(p,time,footprint,.10+.52*rippled);
-          vec2 slope=slopes(p,time,footprint,fetch,wind)*(.06+.22*rippled)-wave.yz;
+          vec3 wave=waterWaves(p,time,footprint,.34+.56*rippled);
+          vec2 slope=slopes(p,time,footprint,fetch,wind)*(.03+.10*rippled)-wave.yz;
         `).replace('incident*shoaling','incident*.22*shoaling');
       }else if(atlas){
         shader=shader.replace('vec2 slope=slopes(p,time,footprint,fetch,wind);',`
