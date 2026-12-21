@@ -13,7 +13,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   // exposure, contrast and colour strength.
   const looks={
     acadia:[46,420,1.10,.20,.94],alaska:[52,900,1.16,.24,.92],canyon:[70,1300,1.20,.22,.88],
-    crater:[74,1100,1.05,.28,.95],dixville:[40,620,1.05,.26,.93],labrador:[44,560,1.04,.28,1.0],
+    crater:[74,1100,1.05,.28,.95],dixville:[40,620,1.26,.24,.86],labrador:[44,560,1.04,.28,1.0],
     lofoten:[52,680,1.05,.26,.94],moosehead:[42,560,1.07,.27,.96],surry:[23,420,1.02,.32,1.0],
     swiss:[56,1000,1.03,.26,.90],winnipesaukee:[42,560,1.05,.26,.90],yellowstone:[56,700,1.01,.32,1.0],
     yosemite:[50,800,1.20,.24,.94]
@@ -54,6 +54,8 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   const river=world.region==='canyon';
   const surface=river?'2.60+.0006*(point.x+920.)':level===null?null:level.toFixed(4);
   const reach=river?2.15:0;
+  // Bare geyser ground takes the most. Elsewhere roads and walls share the view.
+  const grit=world.region==='yellowstone'?1.35:.46;
   const uniforms={
     graded:{value:null},depth:{value:null},bloom:{value:null},around:{value:null},horizon:{value:horizon},
     lens:{value:new T.Vector4()},centre:{value:new T.Vector2()},viewToWorld:{value:new T.Matrix3()},origin:{value:new T.Vector3()},
@@ -144,9 +146,9 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           float lum=dot(light,vec3(.2126,.7152,.0722));
           // Snow, foam and painted walls keep a cleaner surface than soil and leaves.
           float body=near*(1.-.72*smoothstep(.42,.80,lum));
-          light*=exp2(clamp(body*(1.35*tone-.42*rake)*(1.-.45*leafy),-1.1,.75));
+          light*=exp2(clamp(body*${grit.toFixed(2)}*(tone-.31*rake)*(1.-.45*leafy),-1.1,.75));
           // Dry and damp patches differ in hue as well as in brightness.
-          light*=1.+body*tone*vec3(.075,0.,-.10);
+          light*=1.+body*tone*${(.7*grit).toFixed(2)}*vec3(.075,0.,-.10);
         }
         float ice=0.;
         ${world.region==='alaska'?`// Glacier ice scatters nearly all visible light. In shade it is a pale
@@ -156,7 +158,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         float shine=dot(light,vec3(.2126,.7152,.0722));
         light=mix(light,min(vec3(.72),pow(shine,.80)*2.1*vec3(.78,.98,1.20)),ice);`:''}
         // Open shade is cool, not violet. Bound the skylight on dark ground.
-        float bounded=${night?'0.':'1.-smoothstep(.10,.32,light.b)'};
+        float bounded=${night?'0.':'1.-smoothstep(.22,.55,light.b)'};
         ${surface===null?'':`bounded*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
         float warmest=max(light.r,light.g);
         bounded*=1.-ice;
