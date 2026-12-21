@@ -314,8 +314,9 @@
             // The sun's half vector, compared in slope space.
             vec2 facetSlope=h.xz/max(.08,h.y)-n.xz/n.y;
             float rough=.034+1.35*facetSpread;`],
-          ['float spec=exp(-dot(h.xz-n.xz,h.xz-n.xz)/(rough*rough));',`
-            float spec=exp(-dot(facetSlope,facetSlope)/(rough*rough))*min(1.,.0042/(rough*rough)+.10);`]
+          // Lac Berté's floatplane shades this term, so match only its shared part.
+          ['exp(-dot(h.xz-n.xz,h.xz-n.xz)/(rough*rough));',`
+            exp(-dot(facetSlope,facetSlope)/(rough*rough))*min(1.,.0042/(rough*rough)+.10);`]
         ];
         for(const [from,to] of optics){
           if(!shader.includes(from))console.warn('Water optics: an expected term is missing in '+region+'.');
