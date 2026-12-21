@@ -285,7 +285,8 @@
           float capillaryPatch=texture2D(normalSampler,p*.00091+drift*.012).r;
           capillaryPatch+=.42*(texture2D(normalSampler,vec2(p.y*.0017,-p.x*.0012)-drift*.008).g-.5);
           float rippled=smoothstep(.48,.72,capillaryPatch);
-          vec2 slope=slopes(p,time,footprint,fetch,wind)*(.09+.61*rippled);
+          vec3 wave=waterWaves(p,time,footprint,.10+.52*rippled);
+          vec2 slope=slopes(p,time,footprint,fetch,wind)*(.06+.22*rippled)-wave.yz;
         `).replace('incident*shoaling','incident*.22*shoaling');
       }else if(atlas){
         shader=shader.replace('vec2 slope=slopes(p,time,footprint,fetch,wind);',`
@@ -300,21 +301,21 @@
         // path, and stop the far water turning into a flat mirror.
         const optics=[
           ['float fresnel=.0204+.9796*pow(1.-cosV,5.);',`
-            float roughness=sqrt(waveVariance+.0006+.0011*wind);
-            float fresnel=.0204+.9796*pow(1.-cosV,5.)/(1.+15.*pow(roughness,1.35));`],
+            float facetSpread=sqrt(waveVariance+.0006+.0011*wind);
+            float fresnel=.0204+.9796*pow(1.-cosV,5.)/(1.+15.*pow(facetSpread,1.35));`],
           ['vec3 reflectLight=texture2D(mirrorSampler,clamp(mirrorUV+jitter*(1.-.25*glancing),.002,.998),roughLod+.90*glancing).rgb;',`
-            vec2 mirrored=mirrorUV+jitter*(1.-.25*glancing);
-            float smear=min(.085,roughness*(.36+.72*(1.-cosV)));
-            vec3 reflectLight=texture2D(mirrorSampler,clamp(mirrored,.002,.998),roughLod+.90*glancing).rgb*.34;
-            reflectLight+=texture2D(mirrorSampler,clamp(mirrored+vec2(0.,smear*.45),.002,.998),roughLod+.8).rgb*.24;
-            reflectLight+=texture2D(mirrorSampler,clamp(mirrored-vec2(0.,smear*.40),.002,.998),roughLod+.8).rgb*.22;
-            reflectLight+=texture2D(mirrorSampler,clamp(mirrored+vec2(0.,smear*1.15),.002,.998),roughLod+1.5).rgb*.20;`],
+            vec2 facetUV=mirrorUV+jitter*(1.-.25*glancing);
+            float facetReach=min(.085,facetSpread*(.36+.72*(1.-cosV)));
+            vec3 reflectLight=texture2D(mirrorSampler,clamp(facetUV,.002,.998),roughLod+.90*glancing).rgb*.34;
+            reflectLight+=texture2D(mirrorSampler,clamp(facetUV+vec2(0.,facetReach*.45),.002,.998),roughLod+.8).rgb*.24;
+            reflectLight+=texture2D(mirrorSampler,clamp(facetUV-vec2(0.,facetReach*.40),.002,.998),roughLod+.8).rgb*.22;
+            reflectLight+=texture2D(mirrorSampler,clamp(facetUV+vec2(0.,facetReach*1.15),.002,.998),roughLod+1.5).rgb*.20;`],
           ['float rough=.045+.045*fetch*seaState;',`
             // The sun's half vector, compared in slope space.
-            vec2 glintSlope=h.xz/max(.08,h.y)-n.xz/n.y;
-            float rough=.034+1.35*roughness;`],
+            vec2 facetSlope=h.xz/max(.08,h.y)-n.xz/n.y;
+            float rough=.034+1.35*facetSpread;`],
           ['float spec=exp(-dot(h.xz-n.xz,h.xz-n.xz)/(rough*rough));',`
-            float spec=exp(-dot(glintSlope,glintSlope)/(rough*rough))*min(1.,.0042/(rough*rough)+.10);`]
+            float spec=exp(-dot(facetSlope,facetSlope)/(rough*rough))*min(1.,.0042/(rough*rough)+.10);`]
         ];
         for(const [from,to] of optics){
           if(!shader.includes(from))console.warn('Water optics: an expected term is missing in '+region+'.');
