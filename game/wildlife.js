@@ -10,6 +10,7 @@ window.addRegionalWildlife=function(T,scene,w){
     crater:[-3209,1679],lofoten:[923,2104],acadia:[636,-789],
     winnipesaukee:[1210,1854],moosehead:[648,-662],surry:[-1142,-3101]};
   const tau=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const freeboard={loon:.12,'double-crested-cormorant':.05,'european-shag':.05};
   const sCurve=f=>{f=clamp(f,0,1);return f*f*(3-2*f);};
   function randomAt(x,z){
     let seed=(Math.imul(x|0,196613)^Math.imul(z|0,393241)^Math.imul(region.charCodeAt(0),2654435761))>>>0;
@@ -420,7 +421,8 @@ window.addRegionalWildlife=function(T,scene,w){
         const surface=waterAt(x,z,t);
         if(Number.isFinite(surface))a.level+=(surface-a.level)*(1-mix);
       }
-      y=a.level+L*.15+.014*Math.sin(t*2.5+seed);
+      // Height of the body's centre above water: divers ride low, gulls high.
+      y=a.level+L*(freeboard[a.skin]??.15)+.014*Math.sin(t*2.5+seed);
       if(loon||auk){const dive=Math.max(escape,Math.max(0,Math.sin(t*.14+seed)-.77)/.23);y-=dive*(loon?2.7:1.5);behavior=dive>.2?'diving':'paddling';}
       else if(!mix)behavior='paddling';
     }else if(!sky||grassGoose){
@@ -451,7 +453,6 @@ window.addRegionalWildlife=function(T,scene,w){
       y+=peak*mix*(.65+.35*Math.sin(theta*.5));
       y=Math.max(y,floor+mix*(.7+L));bank=-mix*Math.atan2(.58*R*(tau/f.period)**2,9.81);
       pitch=behavior==='takeoff'?.18:behavior==='landing'?.14:.03*Math.cos(theta);
-      if(f.skin==='barred-owl')pitch-=1.04*mix;
     }
     a.x=x;a.y=y;a.z=z;a.heading=heading;a.bank=bank;a.pitch=pitch;
     a.mode=mix>.025?1:swim?-1:0;a.behavior=behavior;

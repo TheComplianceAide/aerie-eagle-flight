@@ -177,6 +177,12 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
   }
   const SIDE_X = new THREE.Vector3(1, 0, 0);
 
+  // ---- standing still is never quite still --------------------------------------------
+  // A perched eagle moves its weight from foot to foot and re-seats its wings.
+  const ROUSE = 1.5;                       // seconds: stand the plumage up, shake, lay it flat
+  // Timed from a hash so that other behaviour keeps the random sequence it had.
+  let shiftAt = 0, shiftSide = 0, shiftNow = 0, shifts = 0, seatT = -1;
+
   // ---- wind at the perch ------------------------------------------------------------
   let windSource = null, windAt = -1;
   const windSample = {}, wind = new THREE.Vector3(), windMean = new THREE.Vector3(), windLocal = new THREE.Vector3();
@@ -188,7 +194,7 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
   let rainSource = null, rainAt = -1, rainTarget = 0, rain = 0, wet = 0, rainShakeAt = Infinity, dryShakeAt = Infinity, airShakeT = -1;
 
   // ---- state --------------------------------------------------------------------------
-  let lowL = 0, lowR = 0, lowN = 1, fastL = 0, fastR = 0, fastN = 1, turbulence = 0, rouseT = -1, rouseAt = rand(60, 150);
+  let lowL = 0, lowR = 0, lowN = 1, fastL = 0, fastR = 0, fastN = 1, turbulence = 0, rouseT = -1, rouseAt = rand(25, 70);
   // Perched behaviour: peering (head bobs that give motion parallax) and a
   // tail wag after a rouse.
   let peerT = -1, peerAt = rand(8, 20), peerAxis = 0, wagT = -1, perchedFor = 0, settleWagAt = -1;
@@ -364,7 +370,8 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
   function rearm(time) {
     blinkAt = time + rand(1.5, 4); eyes.forEach(e => { e.active = false; e.membrane = 0; });
     lidBlinkAt = time + rand(20, 50); lidT = -1; saccadeCooldown = 0; drowsy = 0;
-    rouseAt = time + rand(60, 150); peerAt = time + rand(8, 20); shakeAt = time + rand(20, 45); preenAt = time + rand(40, 80);
+    shiftAt = time + 7; shiftSide = shiftNow = 0; seatT = -1;
+    rouseAt = time + rand(25, 70); peerAt = time + rand(8, 20); shakeAt = time + rand(20, 45); preenAt = time + rand(40, 80);
     rouseT = peerT = wagT = shakeT = preenT = airShakeT = -1; perchedFor = 0; settleWagAt = -1;
     rain = rainTarget = wet = 0; rainAt = -1; rainShakeAt = dryShakeAt = Infinity;
     intent.target = intent.aim = null; intent.kind = intent.name = ''; intent.weight = intent.tail = intent.wing = intent.feet = intent.side = 0;
@@ -491,13 +498,36 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
     fluff = Math.max(fluff, clamp(-windLocal.z / 7, 0, 1) * folded * (.5 + .5 * windGust));
     // Each gust front lifts the plumage for a moment as it passes the perch.
     fluff = Math.max(fluff, .3 * windGust * (.75 + .25 * Math.sin(time * 6.1)));
+    let rouseShake = 0;
     if (rouseT >= 0) {
       rouseT += step;
-      const k = clamp(rouseT / .9, 0, 1), env = Math.sin(Math.PI * k);
-      chest.rotation.z += .09 * env * Math.sin(rouseT * 2 * Math.PI * 9);
-      chest.rotation.y += .05 * env * Math.sin(rouseT * 2 * Math.PI * 9 + 1.2);
-      fluff = Math.max(fluff, env);
+      const k = clamp(rouseT / ROUSE, 0, 1), puff = smooth(0, .28, k) * (1 - smooth(.72, 1, k));
+      rouseShake = smooth(.24, .36, k) * (1 - smooth(.62, .76, k));
+      chest.rotation.z += .075 * rouseShake * Math.sin(rouseT * 2 * Math.PI * 9);
+      chest.rotation.y += .045 * rouseShake * Math.sin(rouseT * 2 * Math.PI * 9 + 1.2);
+      // The wings come loose from the flanks and rattle with the shake.
+      if (folded > .9) wings.forEach(w => { w.shoulder.rotation.z += w.sign * (.11 * puff + .05 * rouseShake * w.sign * Math.sin(rouseT * 2 * Math.PI * 9 + .5)); });
+      fluff = Math.max(fluff, puff);
       if (k >= 1) { rouseT = -1; wagT = 0; }
+    }
+    // Weight goes from one foot to the other and stays there a while; now and then
+    // the wings are lifted a little and laid back.
+    const settled = perched && !air.perchLaunchPending && !air.perchStep?.moving && perchedFor > 3;
+    if (settled && time > shiftAt) {
+      const n = ++shifts * 3;
+      shiftSide = shiftSide ? (hash(n) < .3 ? 0 : -shiftSide) : (hash(n) < .5 ? -1 : 1);
+      shiftAt = time + 6 + 11 * hash(n + 1);
+      if (hash(n + 2) < .4 && rouseT < 0) seatT = 0;
+    }
+    shiftNow += ((settled ? shiftSide : 0) - shiftNow) * (1 - Math.exp(-step * 3));
+    chest.position.x += .007 * shiftNow * folded;
+    chest.position.y -= .002 * Math.abs(shiftNow) * folded;
+    chest.rotation.z -= .030 * shiftNow * folded;
+    if (seatT >= 0) {
+      seatT += step;
+      const k = clamp(seatT / .75, 0, 1), env = Math.sin(Math.PI * k) ** 2;
+      wings.forEach(w => { w.shoulder.rotation.z += w.sign * .09 * env * folded; w.wrist.rotation.z += w.sign * .05 * env * folded; });
+      if (k >= 1) seatT = -1;
     }
     // On a windy perch the tail pumps to hold balance: down as a gust
     // arrives, then small corrections while it blows.
@@ -539,6 +569,7 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
       fluff = Math.max(fluff, .25 * env);
       if (k >= 1) preenT = -1;
     }
+    if (rouseShake) neck.quaternion.multiply(scanQ.setFromAxisAngle(FORWARD, .26 * rouseShake * Math.sin(rouseT * 2 * Math.PI * 9 + .8)));
     // Head shake: a few rapid turns about the bill axis, decaying (about 9 Hz).
     if (shakeT >= 0) {
       shakeT += step;
@@ -560,6 +591,8 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
     headRoll += (wantRoll - headRoll) * (1 - Math.exp(-step / .12));
     neck.quaternion.multiply(headRollQ.setFromAxisAngle(FORWARD, headRoll));
     neckBase.position.y -= clamp(h, -.010, .010) * .6 * freeFlight;
+    // At rest the neck is drawn in and the head sits back over the shoulders.
+    neckBase.position.y += .020 * folded; neckBase.position.z += .014 * folded;
     // Peering: two or three quick head translations, side to side or up and
     // down, while the gaze direction holds.
     if (peerT >= 0) {
