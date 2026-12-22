@@ -34,13 +34,14 @@ window.addReadableWindWater=function(T,scene,world){
       float x=dot(p,down),z=dot(p,across),t=windFrontClock;
       // The short crests run across the breeze. They have a different phase
       // speed from the moving air that raises them, and fade below pixel size.
-      float warp=1.3*sin(z*.19+windFrontPhase)+.6*sin(z*.57+x*.09);
+      float warp=1.3*sin(z*.19+windFrontPhase)+.6*sin(z*.57+x*.09)
+        +2.3*sin(z*.083+x*.047-t*.06)+1.2*sin(x*.31-z*.27+t*.11);
       float longWave=cos(x*4.7+z*.32+warp-t*2.77)*(1.-smoothstep(.16,.68,px));
       float shortWave=cos(x*13.4-z*1.31-warp-t*5.61)*(1.-smoothstep(.055,.23,px));
       // Narrow cat's paws blossom in wavelets along the leading edge.
       // Vary the group envelope without moving the larger wave pattern.
       float groups=.52+.48*sin(x*.34+z*.59-t*1.03+warp)*sin(z*.17-x*.116+t*.51);
-      return front*(.73+.64*groups)*(down*(.115*longWave+.056*shortWave)+across*.031*shortWave);
+      return ${['acadia','crater','surry'].includes(world.region)?'front':'.5*front'}*(.73+.64*groups)*(down*(.115*longWave+.056*shortWave)+across*.031*shortWave);
     }`;
   // Wind lanes run the length of a basin. Use metres in the prevailing
   // wind frame so a bank or zoom never drags the surface along with it.
@@ -49,6 +50,9 @@ window.addReadableWindWater=function(T,scene,world){
   // Mountain lakes have short fetch. Keep broken, nearly isotropic
   // gusts rather than the long wind lanes visible on open coasts.
   const alpine=world.region==='swiss'||world.region==='alaska';
+  // Open-water optics already carry these lakes' gusts as roughness. Tilting
+  // metres-wide patches as well smears the clouds into brush strokes from height.
+  const optical=!['acadia','crater','surry'].includes(world.region);
   const openWater=`
     // Short crossing wind seas with a world-space footprint.
     vec3 wavelets(sampler2D source,vec2 p,float px,float t){
@@ -239,7 +243,7 @@ window.addReadableWindWater=function(T,scene,world){
         vec3 lanes=basinWind(normalSampler,p,time);
         float openReach=lanes.z*(.28+.72*fetch)*smoothstep(.5,54.,bank)*min(1.,1.32*seaState);
         slope=slope*(mix(.50,1.,localExposure(p))+.73*front)*(.62+.65*lanes.z)
-          +catspawSlope(p,footprint,front)+lanes.xy*(.24+.76*fetch)*seaState;
+          +catspawSlope(p,footprint,front)+lanes.xy*(.24+.76*fetch)*seaState${optical?'*.10*(1.-smoothstep(.3,1.6,footprint))':''};
           vec3 capillaryWaves=wavelets(normalSampler,p,footprint,time);
           vec2 shoreUV=(p-bankOrigin)/bankSpan;
           float boulders=(1.-texture2D(localBank,shoreUV).a)*local.y;
@@ -247,7 +251,7 @@ window.addReadableWindWater=function(T,scene,world){
           float runUp=1.-smoothstep(.55,4.+5.*coast,bank);
           float swash=sin(angle+2.1*capillaryWaves.x+1.3*boulders);
           float edgeDetail=(1.-smoothstep(.14,.98,footprint))*runUp;
-          slope+=capillaryWaves.xy*(.32+.71*lanes.z+.65*front)*edgeEnergy;
+          slope+=capillaryWaves.xy*(.32+.71*lanes.z+.65*front)*edgeEnergy${optical?'*.35':''};
           slope+=edgeDetail*away*(.034+.072*coast)*(swash+.6*boulders);
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
         .replace('wind=.53+.22*sin(q.x*.0037-q.y*.009+t*.035)+.15*sin(q.y*.030+q.x*.0013+t*.071);',
