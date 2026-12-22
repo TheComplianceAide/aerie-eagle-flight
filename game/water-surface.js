@@ -300,6 +300,14 @@
         // reflection toward the viewer, open the sun's image into a glitter
         // path, and stop the far water turning into a flat mirror.
         const optics=[
+          // A slope toward the eye moves a reflection far up or down, a slope
+          // across the view hardly moves it sideways at a low angle. Follow
+          // the reflected ray, or crests along the view smear into rays. The
+          // night coast and the storm lake were tuned with the older offset.
+          ...(region==='acadia'||region==='crater'?[]:[['vec2 jitter=screenSlope*(.19+.13*(1.-cosV));',`
+            vec3 facetBend=reflect(-v,n)-vec3(-v.x,v.y,-v.z);
+            vec3 facetAim=mat3(viewMatrix)*vec3(facetBend.x,-facetBend.y,facetBend.z);
+            vec2 jitter=vec2(-facetAim.x*.12,facetAim.y*.21);`]]),
           ['float fresnel=.0204+.9796*pow(1.-cosV,5.);',`
             float facetSpread=sqrt(waveVariance+.0006+.0011*wind);
             float fresnel=.0204+.9796*pow(1.-cosV,5.)/(1.+15.*pow(facetSpread,1.35));`],

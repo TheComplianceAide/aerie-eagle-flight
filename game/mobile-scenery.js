@@ -18,13 +18,15 @@
 })();
 (() => {
   // A planar lake mirror redraws the whole scene. On a phone it updates on every
-  // other display frame at half resolution; the rippled water hides both.
+  // other display frame at half resolution; the rippled water hides both. A slow
+  // computer takes the alternate frames too, once photo-finish.js asks.
   const phone = matchMedia('(pointer: coarse)').matches;
-  let displayFrame = 0;
-  if (phone) { const count = () => { displayFrame++; requestAnimationFrame(count); }; requestAnimationFrame(count); }
+  let displayFrame = 0, counting = false;
+  const count = () => { displayFrame++; requestAnimationFrame(count); };
   window.aerieReflectionScale = phone ? .5 : 1;
   window.aerieSkipReflection = mirror => {
-    if (!phone) return false;
+    if (!phone && !window.aerieHalfMirror) return false;
+    if (!counting) { counting = true; requestAnimationFrame(count); }
     const last = mirror.userData.reflectedFrame;
     if (last !== undefined && displayFrame - last < 2 && displayFrame >= last) return true;
     mirror.userData.reflectedFrame = displayFrame;

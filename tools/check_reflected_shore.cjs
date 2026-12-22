@@ -46,6 +46,34 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     // open water only after classifying the reflected shoreline. The
     // nighttime coast keeps its separate aurora reflection.
     const glsl=mat.fragmentShader;
+    const restoresSky=()=>{
+      assert.equal(mat.uniforms.mirrorSampler,tex);
+      assert.equal(mat.uniforms.reachWind,wind);
+      assert.equal(glsl.match(/uniform sampler2D/g).length,fragmentShader.match(/uniform sampler2D/g).length);
+      assert.match(sky.material.fragmentShader,/gl_FragColor.a=skyCoverage;/);
+      const camera=new T.PerspectiveCamera(),mirror=camera.clone();
+      mirror.userData.lakeReflection=true;
+      for(const view of [camera,mirror,mirror,camera]){
+        sky.onBeforeRender(null,scene,view);
+        assert.equal(sky.material.uniforms.skyCoverage.value,view===mirror?0:1);
+      }
+      assert.deepEqual(calls,[camera,mirror,mirror,camera]);
+    };
+    if(name==='atlas-worlds'&&!['acadia','crater','surry'].includes(region)){
+      // Atlas lakes mirror the sky through a surface of random slopes. One
+      // function owns the open water, with no screen derivative of its own.
+      assert.equal(glsl.match(/=coxOpenWater\(/g)?.length,1);
+      assert.equal(glsl.match(/=coxGustField\(/g)?.length,1);
+      assert.doesNotMatch(glsl,/=(?:windCrests|facetLight|lakeReach|reflectedRidge|inletReturn|surfaceMirror)\(/);
+      const open=glsl.slice(glsl.indexOf('vec3 coxOpenWater('),glsl.indexOf('return below*(1.-share)'));
+      assert.match(open,/textureMatrix\*vec4\(/);
+      assert.doesNotMatch(open,/dFdx|dFdy|fwidth|texture2D\(|gl_FragCoord/);
+      assert.ok(glsl.indexOf('=coxGustField(')<glsl.indexOf('=coxOpenWater('));
+      assert.equal(tex.value.generateMipmaps,false);
+      assert.equal(tex.value.minFilter,T.LinearFilter);
+      restoresSky();
+      return;
+    }
     // Reuse the planar reflection on the visible face of each crest.
     // Differentiate before any distance branch, including during a roll.
     const start=glsl.indexOf('vec3 windCrests(');

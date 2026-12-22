@@ -768,7 +768,7 @@
       bounds:{minX:-5400,maxX:5450,minZ:-11350,maxZ:5730},
       spawn,launches,landmarks,height,elevation:surfaceElevation,castleSurface:features.castleSurface,
       clearance:(x,z)=>Math.max(height(x,z),features.clearance(x,z)),riverSurfaceAt:river.at,channelWater:river.at,
-      trees:forest.trees,treeGrid:forest.treeGrid,skyTexture,sunDirection:sun,forestLightSpan:16000,
+      trees:forest.trees,treeGrid:forest.treeGrid,skyTexture,skyTurn:.565,sunDirection:sun,forestLightSpan:16000,
       atmosphericOptics:{phenomenon:'Steam glory at Grand Prismatic Spring',setEnabled:features.setGlory},
       groundCover(x,z){
         if(dry(x,z)||midwayCover(x,z)<.5||Number.isFinite(river.at(x,z))||features.managed(x,z))return -.8;

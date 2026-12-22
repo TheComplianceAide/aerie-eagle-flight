@@ -1,6 +1,120 @@
+// Shared by the terrain materials and the close veneer over them.
+window.aerieGroundCover=`
+  ${window.matchMedia('(pointer: coarse)').matches?'#define AERIE_COVER_LIGHT':''}
+  // Detail below the resolution of the survey photographs: plants, stones and
+  // crumbs placed from world metres by hashing, so nothing repeats. The result
+  // multiplies linear light and averages one, so the surveyed colour survives.
+  vec4 aerieCoverCell(vec2 cell){
+    cell=mod(cell,4096.);
+    vec4 h=fract(cell.xyxy*vec4(.1031,.1030,.0973,.1099));
+    h+=dot(h,h.wzxy+33.33);
+    return fract((h.xxyz+h.yzzw)*h.zywx);
+  }
+  float aerieCoverSeed(vec2 cell){
+    cell=mod(cell,4096.);
+    vec3 h=fract(cell.xyx*.1031);
+    h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z);
+  }
+  float aerieCoverNoise(vec2 p){
+    vec2 i=floor(p),f=p-i;
+    f=f*f*(3.-2.*f);
+    return mix(mix(aerieCoverSeed(i),aerieCoverSeed(i+vec2(1.,0.)),f.x),
+               mix(aerieCoverSeed(i+vec2(0.,1.)),aerieCoverSeed(i+vec2(1.,1.)),f.x),f.y);
+  }
+  // One jittered object per cell. x: cover, y: its shadow on the ground,
+  // z: lit side against far side, w: individual tone.
+  vec4 aerieCoverScatter(vec2 q,float size,float density,float soft,vec2 sunward,float reach,float ragged){
+    vec2 base=floor(q/size-.5);
+    vec4 result=vec4(0.);
+    for(int j=0;j<2;j++){
+      for(int i=0;i<2;i++){
+        vec2 cell=base+vec2(float(i),float(j));
+        vec4 r=aerieCoverCell(cell);
+        if(r.w<density){
+          vec2 rel=q-(cell+.22+.56*r.xy)*size;
+          float radius=size*(.17+.20*r.z);
+          float body=1.-smoothstep(radius-soft,radius+soft,length(rel)*ragged);
+          float along=clamp(-dot(rel,sunward),0.,reach);
+          float shade=1.-smoothstep(.8*radius-soft,.8*radius+soft,length(rel+sunward*along)*ragged);
+          result.y=max(result.y,shade);
+          if(body>result.x){
+            result.x=body;
+            result.z=clamp(dot(rel,sunward)/radius,-1.,1.);
+            result.w=fract(r.x*13.7+r.y*5.3);
+          }
+        }
+      }
+    }
+    result.y*=1.-result.x;
+    return result;
+  }
+  vec3 aerieGroundCover(vec2 q,vec3 albedo,vec3 sun,float span,float strength){
+    if(strength<.01||span>.45)return vec3(1.);
+    float high=max(albedo.r,max(albedo.g,albedo.b)),low=min(albedo.r,min(albedo.g,albedo.b));
+    float chroma=(high-low)/max(high,.001);
+    // Snow grows and sheds nothing.
+    strength*=1.-smoothstep(.48,.72,low)*(1.-smoothstep(.10,.28,chroma));
+    float leaf=smoothstep(-.16,.08,(albedo.g-max(albedo.r,albedo.b))/max(albedo.g,.001));
+    float straw=smoothstep(.20,.52,(albedo.g-albedo.b)/max(albedo.r,.001));
+    float grassy=max(leaf,.85*straw)*smoothstep(.12,.30,chroma);
+    float pale=smoothstep(.14,.45,dot(albedo,vec3(.23,.65,.12)));
+    vec2 sunward=sun.xz/max(.001,length(sun.xz));
+    float reach=clamp(.11*length(sun.xz)/max(.05,sun.y),.03,.24);
+    // Patches a few metres across where growth is thick or thin.
+    float patchy=aerieCoverNoise(q/2.7);
+    float ragged=.60+.80*aerieCoverNoise(q*8.6);
+    vec3 tone=vec3(1.);
+    // Bends the lattice so that clumps never stand in rows.
+    vec2 wander=vec2(aerieCoverNoise(q*1.9),aerieCoverNoise(q*1.9+31.7))-.5;
+    // Uneven growth and drainage, still legible after single plants merge.
+    float broad=1.-smoothstep(.22,.45,span);
+    float knot=aerieCoverNoise(q.yx/.83+19.7)-.5;
+    tone*=1.+broad*(knot*.30+(patchy-.5)*.16)*mix(vec3(1.),vec3(1.25,1.,.55),grassy);
+    float tufts=1.-smoothstep(.09,.24,span);
+    if(tufts>.002){
+      float density=mix(.10,.92,grassy)*(.45+1.1*patchy);
+      vec4 tuft=aerieCoverScatter(q+.34*wander,.58,density,max(.012,.6*span),sunward,reach,ragged);
+      vec3 crown=mix(vec3(.66,.78,.66),vec3(1.40,1.34,1.00),tuft.w);
+      // a few clumps stand dry among the green ones
+      crown=mix(crown,vec3(1.75,1.34,.90),step(.84,tuft.w))*(1.+.32*tuft.z);
+      vec3 stone=vec3(mix(.72,1.36,tuft.w)*(1.+.42*tuft.z));
+      vec3 local=mix(vec3(1.),mix(stone,crown,grassy),tuft.x*.85);
+      local*=1.-tuft.y*mix(.44,.28,pale);
+      tone*=mix(vec3(1.),local/mix(.975,.955,grassy),tufts);
+    }
+#ifndef AERIE_COVER_LIGHT
+    float grit=1.-smoothstep(.030,.085,span);
+    if(grit>.002){
+      vec4 chip=aerieCoverScatter(q+17.3,.21,mix(.72,.62,grassy),max(.005,.6*span),sunward,.3*reach,ragged);
+      float value=mix(mix(.58,1.55,chip.w),mix(.78,1.34,chip.w),grassy)*(1.+.26*chip.z);
+      float local=mix(1.,value,chip.x*mix(1.,.72,pale))*(1.-chip.y*mix(.42,.28,pale));
+      tone*=mix(1.,local/mix(.99,.965,grassy),grit);
+    }
+    float crumb=1.-smoothstep(.016,.050,span);
+    if(crumb>.002){
+      // Leaves and dry stems lie along the wind. Soil and rock break evenly.
+      vec2 lay=wander.x>0.?vec2(.83*q.x+.56*q.y,.83*q.y-.56*q.x):vec2(.34*q.x-.94*q.y,.34*q.y+.94*q.x);
+      vec2 st=grassy>.5?(lay+.3*wander)*vec2(9.,27.):q*17.;
+      float here=aerieCoverNoise(st),there=aerieCoverNoise(st+vec2(.42,.42));
+      tone*=1.+crumb*mix(mix(1.,.8,grassy),.65,pale)*((here-there)*.55+(here-.5)*.45);
+    }
+#endif
+    return mix(vec3(1.),vec3(clamp(tone.x,.34,1.85),clamp(tone.y,.34,1.85),clamp(tone.z,.34,1.85)),strength);
+  }
+  // Plants and pebbles sit on dry, gently sloped ground near the eye. Every
+  // ground layer calls this with world metres, so their details coincide.
+  vec3 aerieCoveredGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility){
+    vec2 fx=dFdx(p.xz),fy=dFdy(p.xz);
+    // Grazing views stretch a pixel along one axis. Keep some of the detail.
+    float span=max(sqrt(abs(fx.x*fy.y-fx.y*fy.x)),.3*max(length(fx),length(fy)));
+    float near=eligibility*(1.-smoothstep(90.,160.,distance(p,cameraPosition)))*smoothstep(.58,.84,n.y);
+    return albedo*aerieGroundCover(p.xz,albedo,sun,span,near);
+  }
+`;
 // Terrain normals, horizon visibility and the photographed material all use metres
 // in the world's east/up/south coordinates. The lake mirror uses the same shader.
-window.aerieGroundLight=`
+window.aerieGroundLight=window.aerieGroundCover+`
   uniform vec4 groundNearRect,groundFarRect,groundNearWindow,groundScanRect;
   uniform vec3 groundScanMetres;
   vec3 aerieTerrainNormal(vec2 encoded){

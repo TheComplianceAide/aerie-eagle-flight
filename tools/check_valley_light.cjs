@@ -249,7 +249,8 @@ test('nearby cumulus occludes the upper cloud deck before local precipitation',a
   const towers=source.indexOf('lit=brokenCumulus(lit,sight);');
   assert.ok(deck>=0&&towers>deck);
   assert.equal(source.match(/weatherLight =/g)?.length,1);
-  assert.match(source,/reach\*side\*\(1\.-silverSky\)/);
+  // The towers sit on the photograph as it is; no recolouring of clear air.
+  assert.doesNotMatch(source,/clearSky|silverSky/);
   assert.doesNotMatch(source,/upper weather deck/);
   const marker=source.indexOf('/* before local precipitation */');
   const composite=source.indexOf('gl_FragColor.rgb = scatterCirrus(');

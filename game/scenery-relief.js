@@ -148,6 +148,78 @@ window.aerieSceneryRelief=(()=>{
     }
     uniform vec2 reachWind;
     uniform mat4 textureMatrix;
+    // The wind reaches a lake in slicks and cat's paws, tens to hundreds of
+    // metres long and drawn out downwind. From height this is most of what
+    // gives water its shape, so it outlasts the individual waves.
+    float coxGustField(vec2 p,float t,float px){
+      vec2 down=normalize(reachWind+vec2(.0001));
+      vec2 q=vec2(dot(p,down)-1.8*t,dot(p,vec2(-down.y,down.x)));
+      float broad=surfaceNoise(q*vec2(.0021,.0057));
+      float middle=surfaceNoise(q*vec2(.0083,.022)+broad*2.3+vec2(7.1,3.3));
+      float fine=surfaceNoise(q*vec2(.037,.089)+middle*1.9);
+      float sum=.50*mix(broad,.5,smoothstep(60.,230.,px))+.34*mix(middle,.5,smoothstep(14.,48.,px))
+        +.16*mix(fine,.5,smoothstep(2.5,11.,px));
+      return smoothstep(.26,.74,sum);
+    }
+    // Smith's share of facets that neighbouring waves do not hide, for a ray
+    // whose height above the level surface is y.
+    float coxHidden(float y,float rough){
+      float a=y/(rough*sqrt(max(.0001,1.-y*y)));
+      return a<1.6?(1.-1.259*a+.396*a*a)/(3.535*a+2.181*a*a):0.;
+    }
+    // Open water as optics has it: the sky and land mirrored by a surface of
+    // random slopes, the light returned from below, and the sun on the facets
+    // that happen to face it. mss is the mean square slope of the waves that
+    // are too small for this pixel; the larger ones are already in the normal.
+    vec3 coxOpenWater(sampler2D image,vec2 uv,vec3 eye,vec3 normal,float mss,float shore,
+                      float range,vec3 below,vec3 sun,float light,out vec3 mirrored,out float share){
+      float sigma=sqrt(.5*mss);
+      vec3 level=vec3(-eye.x,eye.y,-eye.z);
+      vec3 ray=reflect(-eye,normal);
+      // At a low angle we mostly see the faces turned toward us, so a ruffled
+      // patch mirrors sky from well above the horizon and looks darker.
+      ray.y=max(ray.y,0.)+mss/max(max(eye.y,sigma),.02);
+      // A tilted face sweeps the sky widely but barely moves a bank that rises
+      // close behind the water. Mirror coverage tells the two apart.
+      float land=textureLod(image,clamp(uv,.002,.998),3.).a;
+      float depth=14.+2.*shore;
+      float turn=mix(1.,depth/(depth+range),land);
+      ray=normalize(mix(level,normalize(ray),turn));
+      // A slope toward the eye moves the image twice as far up or down, while a
+      // slope across the view hardly moves it sideways at a low angle. Spread
+      // the image in elevation only, the way reflections stretch on a lake.
+      float spread=2.*sigma*turn;
+      vec4 low=textureMatrix*vec4(ray.x,max(.004,ray.y-1.3*spread),ray.z,0.);
+      vec4 middle=textureMatrix*vec4(ray.x,max(.004,ray.y),ray.z,0.);
+      vec4 high=textureMatrix*vec4(ray.x,ray.y+1.3*spread,ray.z,0.);
+      vec2 a=low.xy/max(.05,low.w),b=middle.xy/max(.05,middle.w),c=high.xy/max(.05,high.w);
+      float texels=length((c-a)*vec2(textureSize(image,0)))*.25;
+      float lod=clamp(log2(max(1.,texels))-.35+.5*smoothstep(.2,4.,range*.001),0.,6.);
+      mirrored=.34*textureLod(image,clamp(b,.002,.998),lod).rgb
+        +.23*(textureLod(image,clamp(mix(a,b,.46),.002,.998),lod).rgb
+             +textureLod(image,clamp(mix(b,c,.46),.002,.998),lod).rgb)
+        +.10*(textureLod(image,clamp(a,.002,.998),lod).rgb+textureLod(image,clamp(c,.002,.998),lod).rgb);
+      // Mean Fresnel reflectance over Gaussian slopes (Bruneton et al. 2010).
+      float facing=clamp(max(dot(eye,normal),eye.y*.5),0.,1.);
+      share=.0204+.9796*pow(1.-facing,5.*exp(-2.69*sigma))/(1.+22.7*pow(sigma,1.5));
+      // Cox and Munk: the density of the one slope that throws the sun into the
+      // eye. It draws a glitter path out toward the viewer under a low sun.
+      vec3 bisector=normalize(eye+sun);
+      vec2 miss=bisector.xz/max(.05,bisector.y)-normal.xz/max(.3,normal.y);
+      float width=mss+.0005;
+      float density=exp(-dot(miss,miss)/width)/(3.14159*width);
+      float turned=.0204+.9796*pow(1.-clamp(dot(eye,bisector),0.,1.),5.);
+      float rough=sqrt(width);
+      float seen=1./(1.+coxHidden(max(eye.y,.01),rough)+coxHidden(max(sun.y,.01),rough));
+      float up=max(.3,bisector.y);
+      float shine=turned*density*seen/(4.*max(eye.y,.035)*up*up*up*up);
+      float high_sun=smoothstep(.04,.45,sun.y);
+      vec3 glint=mix(vec3(1.,.46,.17),vec3(1.,.93,.82),high_sun)*mix(2.,5.,high_sun)
+        *shine*light*smoothstep(0.,.03,sun.y);
+      // Bright facets saturate the picture; keep the colour of the sun as they do.
+      glint/=1.+max(glint.r,max(glint.g,glint.b))*.85;
+      return below*(1.-share)+mirrored*share+glint;
+    }
     // Close water. Let broad wind lanes carry short, irregular cats' paws.
     // Surface position, drift and wave speed are all measured in metres.
     // Sample the mirror once for the resulting face, including in still water.
@@ -952,7 +1024,10 @@ window.aerieSceneryRelief=(()=>{
       m.uniforms.reachWind=window.getCanopyWind(T,scene).uniforms.canopyDownwind;
       let s=m.fragmentShader;
       const rainCell=atlas&&m.uniforms.stormTime&&s.includes('float showers=dropsNow(rainPass(p))');
-      if(atlas)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
+      // The night coast, the storm over Crater Lake and Surry's pool were each
+      // tuned on top of the layers below, so they keep them.
+      const ownSea=id==='acadia'||id==='crater'||id==='surry';
+      if(atlas&&ownSea)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,p,time,footprint,depthWindPatch);
         vec2 lakeBreaks=waveFace.xy;
         slope=slope*mix(.48,1.24,depthWindPatch)+lakeBreaks*${ocean?'1.15':'.87'};
@@ -1163,6 +1238,52 @@ window.aerieSceneryRelief=(()=>{
         // Let the sharp rings dissolve first in the roughest water.
         radiance+=rainDetail*(1.-.73*breaking)*clamp(ringSheen,-.19,.57)*vec3(.095,.124,.143);
         `:''}
+        gl_FragColor=vec4(radiance,alpha);`);
+      // Short waves ride in the gusts and die in the slicks. Sheltered water
+      // sees less wind than the open fetch of a large lake.
+      const breeze={dixville:.55,yosemite:.7,labrador:.85,lofoten:.85,moosehead:.9}[id]??1;
+      const unresolved=s.includes('float waveVariance')?'waveVariance':'0.';
+      // The new open water goes straight after the basic sum, so that the gust
+      // front, the backwash, the rain and the weather still lie on top of it.
+      const summed=/vec3 radiance=mix\(body\*[^;]*;/;
+      if(atlas&&!ownSea&&!(summed.test(s)&&s.includes('vec3 n=normalize(vec3(slope.x,1.,slope.y));')))
+        throw new Error('Open water shader anchor missing');
+      if(atlas&&!ownSea)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
+        float coxGust=coxGustField(p,time,footprint);
+        slope*=mix(1.,mix(.38,.92,coxGust),smoothstep(0.,11.,bank));
+        vec3 n=normalize(vec3(slope.x,1.,slope.y));`).replace(summed,sum=>sum+`
+        float coxMss=.0008+${unresolved}*mix(.15,.8,coxGust)
+          +${breeze.toFixed(2)}*(.35+.65*fetch)*(.0018+.020*coxGust);
+        vec3 coxSky;float coxShare;
+        vec3 coxWater=coxOpenWater(mirrorSampler,mirrorUV,v,n,coxMss,bank,viewDistance,
+          body*.8*mix(.65,1.,visibleSun),sunDirection,visibleSun*daylight,coxSky,coxShare);
+        radiance=mix(radiance,coxWater,smoothstep(1.5,11.,bank));${ocean?`
+        // Swell still breaks white along the open shore.
+        float coxRunup=bank-3.5*sin(.61*time+.075*dot(p,vec2(.52,.85)))+2.4*(surfaceNoise(p*.31)-.5);
+        float coxSpill=(1.-smoothstep(1.2,7.,abs(coxRunup-4.2)))*smoothstep(.22,.72,coxGust+.25*fetch);
+        float coxTrain=1.-smoothstep(0.,.15+min(.10,.075*footprint),
+                                     abs(fract(.108*bank-.105*time+.23*surfaceNoise(p*.073))-.53));
+        float coxSurf=coxSpill*coxTrain*(.18+.48*surfaceNoise(p*.39))*shoreExposure*(1.-smoothstep(1.7,4.,footprint));
+        radiance=mix(radiance,clamp(.22*skyVeil+.46*reflectLight,vec3(.038),vec3(.76)),coxSurf);`:''}`);
+      if(atlas&&rainCell)s=s.replace('gl_FragColor=vec4(radiance,alpha);',`
+        float bankClear=exp(-waterDepth*.22)*(1.-smoothstep(55.,125.,bank));
+        vec3 surfacelets=nearRippleTrain(normalSampler,p,time,footprint,coxGust);
+        vec3 tilting=coxSky;float mirrorF=coxShare;
+        float drenched=waterHeld(rainPass(p),28.);
+        float squall=max(showers,drenched*.84)*(1.-smoothstep(54.,175.,viewDistance));
+        vec2 crossing=vec2(-stormDir.y,stormDir.x);
+        vec2 run=vec2(dot(p,stormDir)-1.24*stormTime,dot(p,crossing));
+        vec2 eddies=texture2D(normalSampler,run*vec2(.003,.009)).rg-.5;
+        float scud=texture2D(normalSampler,run*vec2(.012,.039)+eddies*.12).r;
+        float breaking=smoothstep(.30,.66,scud+eddies.g*.29);
+        float choppy=clamp(.48+.5*surfacelets.z+.82*dot(slope,stormDir),0.,1.);
+        vec3 stormBed=vec3(.019,.055,.069)*(.51+.54*daylight);
+        vec3 silver=clamp(skyVeil,vec3(.085),vec3(.58))*vec3(.77,.94,1.);
+        vec3 runLight=mix(stormBed,silver,.66*breaking*choppy);
+        vec3 roughened=mix(runLight,tilting,.11+.63*mirrorF);
+        radiance=mix(radiance,roughened,squall*.82*(1.-.42*bankClear));
+        // Let the sharp rings dissolve first in the roughest water.
+        radiance+=rainDetail*(1.-.73*breaking)*clamp(ringSheen,-.19,.57)*vec3(.095,.124,.143);
         gl_FragColor=vec4(radiance,alpha);`);
       if(classic)s=s.replace('vec3 surfaceNormal=normalize',`
         float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,worldPosition.xz,time,pixel,depthWindPatch);

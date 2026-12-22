@@ -5,7 +5,9 @@
 //    is really behind them, blue first, and valleys hold more air than summits;
 //  - gives soil, rock and foliage the grain that the regional surveys blur out
 //    at close range. It is anchored in the world and lit by the same sun;
-//  - spreads the brightest light through the lens, and
+//  - spreads the brightest light through the lens,
+//  - stops down for broad sunlit ground, on the face itself and, gently, over
+//    the whole frame, so a view tuned across water also holds beside pale rock, and
 //  - sets the exposure on a film curve with a soft shoulder and a real black.
 // Every world uses the same pass. Only the clarity of its air and its exposure differ.
 window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
@@ -21,6 +23,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   const [range,scale,exposure,contrast,colour]=looks[world.region]||[48,700,1.03,.28,.95];
   const night=world.region==='acadia';
   const small=matchMedia('(pointer: coarse)').matches;
+  const snowy=world.region==='alaska'||world.region==='swiss';
   // The band of sky just above the horizon, averaged by bearing. Haze over a
   // long path converges on this colour, not on one fog tint for the whole map.
   const strip=new Uint8Array(64*4);strip.fill(160);
@@ -36,10 +39,12 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       const context=canvas.getContext('2d',{willReadFrequently:true});
       context.drawImage(picture,0,0,64,64);
       const pixels=context.getImageData(0,27,64,4).data;
+      // Some domes turn their panorama to the sun. Haze must turn with it.
+      const turn=Math.round(((((world.skyTurn||0)%1)+1)%1)*64);
       for(let x=0;x<64;x++){
         const total=[0,0,0];let weight=0;
         for(let k=-4;k<=4;k++)for(let y=0;y<4;y++){
-          const at=(y*64+(x+k+64)%64)*4,w=1-Math.abs(k)/5;
+          const at=(y*64+(x+turn+k+64)%64)*4,w=1-Math.abs(k)/5;
           for(let c=0;c<3;c++)total[c]+=w*(pixels[at+c]/255)**2.2;
           weight+=w;
         }
@@ -58,7 +63,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   const grit=world.region==='yellowstone'?1.35:.46;
   const uniforms={
     graded:{value:null},depth:{value:null},bloom:{value:null},around:{value:null},horizon:{value:horizon},
-    lens:{value:new T.Vector4()},centre:{value:new T.Vector2()},viewToWorld:{value:new T.Matrix3()},origin:{value:new T.Vector3()},
+    adapted:{value:null},lens:{value:new T.Vector4()},centre:{value:new T.Vector2()},viewToWorld:{value:new T.Matrix3()},origin:{value:new T.Vector3()},
     sun:{value:world.sunDirection},seed:{value:0}
   };
   const triangle=new T.BufferGeometry();
@@ -68,12 +73,12 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   const finish=new T.ShaderMaterial({...flat,uniforms,fragmentShader:`
     varying vec2 at;
     uniform sampler2D graded,bloom,around,horizon;
-    uniform highp sampler2D depth;
+    uniform highp sampler2D depth,adapted;
     uniform vec4 lens;
     uniform vec2 centre;
     uniform mat3 viewToWorld;
     uniform vec3 origin,sun;
-    uniform float seed;
+    uniform float seed,grainOctaves;
     float key(vec3 p){
       p=fract(p*vec3(.1031,.11369,.13787));
       p+=dot(p,p.yzx+19.19);
@@ -103,6 +108,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       // gently. The relit frame has the opposite balance, the look of a tone
       // mapped picture. Restore it against the mean light of the same layer,
       // so a bright sky can never leak a halo over a dark ridge.
+      float held=1.;
       float leafy=0.;
       if(!land||scenery){
         vec4 field=texture2D(around,at);
@@ -113,6 +119,11 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         leafy=land?smoothstep(.0,.05,light.g-light.r)*smoothstep(-.06,.03,light.g-light.b):0.;
         float fine=pow(value/max(.02,mean),land?.72-.16*leafy:.74);
         light*=pow(clamp(broad*fine/value,.45,1.9),2.2);
+        ${night?'':`// A wide face in full sun is exposed for its own surface. Half of
+        // the reading is broad, which keeps its texture without a rim at its edge.
+        if(land)held=1.-.34*smoothstep(.45,.82,.5*(mean+value))${snowy?`
+          // Snow and ice are meant to print white and keep most of theirs.
+          *(1.-.7*smoothstep(.75,.98,light.b/max(.004,light.r)))`:''};`}
       }
       if(scenery){
         vec3 point=origin+ray*eye;
@@ -134,7 +145,9 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           float tone=0.;vec3 slope=vec3(0.);
           float metres=9.1,gain=.40;
           for(int i=0;i<${small?4:6};i++){
-            float resolved=1.-smoothstep(.30,.85,width/metres);
+            // A slow device fades out the finest octaves; kept is 1 otherwise.
+            float kept=min(1.,grainOctaves-float(i));
+            float resolved=(1.-smoothstep(.30,.85,width/metres))*kept;
             if(resolved<=0.)break;
             vec4 n=grain3(point/metres+float(i)*17.3);
             tone+=resolved*gain*(n.x-.5);
@@ -217,17 +230,20 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       // Highlights spread through the glass before they reach the film.
       light+=texture2D(bloom,at).rgb*${night?'.34':'.20'};
       vec2 off=(at-.5)*vec2(1.06,1.);
-      light*=${exposure.toFixed(3)}*(1.-.42*dot(off,off));
+      light*=${exposure.toFixed(3)}*held*(1.-texelFetch(adapted,ivec2(0),0).r)*(1.-.42*dot(off,off));
       float y=dot(light,vec3(.2126,.7152,.0722));
       // Chlorophyll photographs yellower and duller than a display green.
       float leaf=clamp((light.g-max(light.r,light.b))/max(.02,light.g),0.,1.);
       light=mix(light,vec3(y)*vec3(1.05,1.02,.80),.50*leaf);
       light=max(vec3(0.),mix(vec3(y),light,${colour.toFixed(3)}));
       vec3 film=pow(light,vec3(1./2.2));
-      // A gentle S: open middle tones, dense shadows and a rolled highlight.
-      film=mix(film,film*film*(3.-2.*film),${contrast.toFixed(3)});
-      vec3 over=max(vec3(0.),film-.80);
-      film-=over*over/(over+.42);
+      // A gentle S: open middle tones and dense shadows. Above white it runs
+      // straight, so a brighter surface can never print darker.
+      vec3 inside=min(film,vec3(1.));
+      film=mix(inside,inside*inside*(3.-2.*inside),${contrast.toFixed(3)})+(film-inside)*${(1-contrast).toFixed(3)};
+      // A long shoulder leaves sunlit stone and snow some texture.
+      vec3 over=max(vec3(0.),film-.76);
+      film-=over*over/(over+.36);
       film=max(vec3(0.),film-.032)/(1.-.032);
       float dust=key(vec3(gl_FragCoord.xy,seed))+key(vec3(gl_FragCoord.yx+31.7,seed+3.))-1.;
       film+=dust*(.0035+.014*(1.-smoothstep(.05,.75,dot(film,vec3(.33)))));
@@ -263,12 +279,30 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       }
       gl_FragColor=total/9.;
     }`});
+  // One number for the frame: how much of the land stands in full sun. The eye
+  // stops down for it over a second or two. It only ever darkens, by a third
+  // of a stop at most, so a turning view cannot pump or flicker.
+  const meter=new T.ShaderMaterial({...flat,uniforms:{source:{value:null},previous:{value:null},rate:{value:1}},fragmentShader:`
+    uniform sampler2D source;uniform highp sampler2D previous;uniform float rate;
+    void main(){
+      float sunlit=0.,ground=0.;
+      for(int j=0;j<9;j++)for(int i=0;i<16;i++){
+        vec2 cell=texture2D(source,(vec2(i,j)+.5)/vec2(16.,9.)).xy;
+        sunlit+=cell.y*smoothstep(.42,.74,cell.x/max(.0001,cell.y));
+        ground+=cell.y;
+      }
+      // A view that is nearly all sky keeps its exposure.
+      float stop=${night?'0.':snowy?'.10':'.20'}*smoothstep(.10,.55,sunlit/max(14.4,ground));
+      gl_FragColor=vec4(mix(texture2D(previous,vec2(.5)).r,stop,rate),0.,0.,1.);
+    }`});
   const scene=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1),mesh=new T.Mesh(triangle,finish);
   mesh.frustumCulled=false;scene.add(mesh);
-  let target=null,glow=null,mean=null,frames=0;
+  let target=null,glow=null,mean=null,pupil=null,frames=0,metered=0;
+  const stood=new T.Vector3();
   function release(){
-    target?.dispose();glow?.forEach(g=>g.dispose());mean?.forEach(g=>g.dispose());target=glow=mean=null;
-    uniforms.graded.value=uniforms.depth.value=uniforms.bloom.value=uniforms.around.value=null;
+    target?.dispose();glow?.forEach(g=>g.dispose());mean?.forEach(g=>g.dispose());pupil?.forEach(g=>g.dispose());
+    target=glow=mean=pupil=null;metered=0;
+    uniforms.graded.value=uniforms.depth.value=uniforms.bloom.value=uniforms.around.value=uniforms.adapted.value=null;
   }
   // The relit frame is drawn here instead of onto the canvas.
   function open(w,h){
@@ -278,16 +312,49 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       const pair=()=>[0,1].map(()=>new T.WebGLRenderTarget(Math.max(2,Math.ceil(w/8)),Math.max(2,Math.ceil(h/8)),
         {type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,generateMipmaps:false}));
       glow=pair();mean=pair();
+      pupil=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:false,generateMipmaps:false}));
     }
     return target;
   }
   function draw(material,output){
     mesh.material=material;renderer.setRenderTarget(output);renderer.render(scene,view);
   }
+  // A device that cannot hold its frame rate gives up every other redraw of a
+  // lake mirror, then the finest ground grain. The grain fades at one octave a
+  // second and the grade never changes, so neither step shows as a jump.
+  const steps=small?[[4,false],[2,false]]:[[6,false],[4,true],[2,true]];
+  const slowBelow=small?40:28;
+  let step=0,firstDrawn=0,lastDrawn=0,timed=0,drawn=0,slow=0,quick=0,raised=false,settled=false;
+  window.aerieHalfMirror=false;
+  uniforms.grainOctaves={value:steps[0][0]};
+  if(small)console.warn('Aerie detail: touch device, drawing 4 of 6 octaves of ground grain and a narrower glow.');
+  function setStep(next,fps){
+    step=next;
+    const [octaves,half]=steps[step];
+    window.aerieHalfMirror=half;
+    console.warn('Aerie detail: '+Math.round(fps)+' frames a second in '+world.region+', now at step '+step+' of '+(steps.length-1)+
+      ' ('+octaves+' octaves of ground grain'+(half?', lake mirrors redrawn on alternate frames':'')+').');
+  }
+  function pace(){
+    const now=performance.now(),gap=(now-lastDrawn)/1000,shown=uniforms.grainOctaves,most=Math.min(gap,.1);
+    lastDrawn=now;firstDrawn||=now;
+    shown.value+=Math.max(-most,Math.min(most,steps[step][0]-shown.value));
+    // Start-up, pauses, hidden tabs and single hitches say nothing about the device.
+    if(now-firstDrawn<12000||gap>1||document.hidden){timed=drawn=0;return;}
+    timed+=gap;drawn++;
+    if(timed<3)return;
+    const fps=drawn/timed;timed=drawn=0;
+    slow=fps<slowBelow?slow+1:0;quick=fps>55?quick+1:0;
+    // Nine seconds, long enough for game.js to have lowered the resolution first.
+    if(slow>=3&&step<steps.length-1){slow=0;settled||=raised;setStep(step+1,fps);}
+    // Half a minute of headroom earns one more try at the finer step.
+    else if(quick>=10&&step>0&&!settled){quick=0;raised=true;setStep(step-1,fps);}
+  }
   function render(shared,depth){
+    pace();
     readHorizon();
     const [a,b]=glow,w=a.width,h=a.height,u=spread.uniforms;
-    u.source.value=target.texture;u.threshold.value=night?.18:.50;u.stride.value.set(1/w,0);draw(spread,a);
+    u.source.value=target.texture;u.threshold.value=night?.18:.62;u.stride.value.set(1/w,0);draw(spread,a);
     u.threshold.value=0;
     for(const reach of small?[1]:[1,2.3]){
       u.source.value=a.texture;u.stride.value.set(0,reach/h);draw(spread,b);
@@ -300,11 +367,21 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       u.source.value=mean[1].texture;u.stride.value.set(0,reach/h);draw(spread,mean[0]);
     }
     u.source.value=null;
+    // Adapt smoothly in flight. A new world, a restart or a long pause starts
+    // already adapted, as a camera set up for that view would.
+    const now=performance.now(),seconds=(now-metered)/1000;
+    const cut=!metered||seconds>.5||stood.distanceToSquared(shared.origin.value)>3600;
+    metered=now;stood.copy(shared.origin.value);
+    meter.uniforms.source.value=mean[0].texture;meter.uniforms.previous.value=pupil[1].texture;
+    meter.uniforms.rate.value=cut?1:1-Math.exp(-seconds/1.6);
+    draw(meter,pupil[0]);
+    meter.uniforms.source.value=meter.uniforms.previous.value=null;
+    uniforms.adapted.value=pupil[0].texture;pupil.reverse();
     uniforms.graded.value=target.texture;uniforms.bloom.value=a.texture;uniforms.around.value=mean[0].texture;
     uniforms.centre.value.copy(shared.centre.value);
     uniforms.viewToWorld.value.copy(shared.viewToWorld.value);uniforms.origin.value.copy(shared.origin.value);
     uniforms.seed.value=(frames=(frames+1)%61)*1.37;
     draw(finish,null);
   }
-  return {open,render,release,dispose(){release();triangle.dispose();finish.dispose();survey.dispose();spread.dispose();horizon.dispose();}};
+  return {open,render,release,dispose(){release();triangle.dispose();finish.dispose();survey.dispose();meter.dispose();spread.dispose();horizon.dispose();}};
 };

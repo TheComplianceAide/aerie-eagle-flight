@@ -380,6 +380,8 @@
   }
   window.installWorldBuildings=async (T,scene,world,renderer)=>{
     const region=world.region, parts={};
+    // Before the weather and light passes visit the scene.
+    for(const seal of scene.userData.buildingFittings?.seals||[])seal();
     const original=new Map();
     scene.traverse(o=>{if(o.isMesh)original.set(o,[o.material,o.geometry]);});
     if(settlements.has(region)) parts.settlements=await window.installParkSettlements(T,scene,world);

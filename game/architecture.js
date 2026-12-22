@@ -112,10 +112,52 @@ window.makeBuildingFittings=function(T,scene){
   glass.userData.aerieOpening='instanced';
   // Different towns can have more than one joinery builder. Share the
   // currently visible groups with the local sun and skylight passes.
-  const fittings=scene.userData.buildingFittings??={active:new Set(),loaders:[]};
+  const fittings=scene.userData.buildingFittings??={active:new Set(),loaders:[],seals:[]};
   const pieces={timber:[unit,opaque],frame:[frame,opaque],pane:[panel,glass]};
-  const transform=new T.Matrix4(),tint=new T.Color();
+  const transform=new T.Matrix4(),tint=new T.Color(),trimTint=new T.Color();
+  // Joinery only streams near the eagle, which left a town a few hundred
+  // metres off with blank walls. Every window also keeps one flat pane.
+  const block=900,paneNear=320,paneFar=matchMedia('(pointer: coarse)').matches?1000:1600;
+  const waiting=new Map(),distant=[];
+  let distantGlass=null;
+  function keep(x,y,z,dx,dz,w,h,trim,lit){
+    const key=Math.floor(x/block)+'|'+Math.floor(z/block);
+    let values=waiting.get(key);if(!values)waiting.set(key,values=[]);
+    // Set back from the sash plane so the streamed joinery covers it.
+    values.push(x+.03*dz,y,z-.03*dx,dx,dz,w,h,trim,lit);
+  }
+  function distantMaterial(){
+    // Depth steps are coarse at range, so pull the pane clear of its wall.
+    // One-sided: the offset must not show windows on the far side.
+    const material=new T.MeshStandardMaterial({roughness:.3,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+        // Hand over to the streamed sash up close. Shrink away before a
+        // pane is small enough to sparkle.
+        vec3 paneSite=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;
+        float paneRange=distance(cameraPosition,paneSite);
+        float paneSize=step(${paneNear}.,paneRange)*(1.-smoothstep(${Math.round(paneFar*.6)}.,${paneFar}.,paneRange));
+        gl_Position=mix(projectionMatrix*viewMatrix*vec4(paneSite,1.),gl_Position,paneSize);`);
+    };
+    material.customProgramCacheKey=()=>'distant-panes-'+paneFar;
+    return scene.userData.buildingLight.glaze(material,.9);
+  }
+  function seal(){
+    for(const values of waiting.values()){
+      const mesh=new T.InstancedMesh(panel,distantGlass??=distantMaterial(),values.length/9);
+      for(let i=0;i<mesh.count;i++){
+        const [x,y,z,dx,dz,w,h,trim,lit]=values.slice(i*9,i*9+9);
+        transform.set(dx*w,0,-dz,x, 0,h,0,y, dz*w,0,dx,z, 0,0,0,1);
+        // Glass and painted casing average out at this size.
+        mesh.setMatrixAt(i,transform);mesh.setColorAt(i,tint.setHex(lit).lerp(trimTint.setHex(trim),.13));
+      }
+      mesh.name='Exterior distant panes';mesh.computeBoundingSphere();scene.add(mesh);distant.push(mesh);
+    }
+    waiting.clear();
+  }
+  fittings.seals.push(seal);
   function register(x,z,draw){
+    draw(()=>{},keep);
     const a=Math.floor(x/size),b=Math.floor(z/size),key=a+'|'+b;
     let cell=cells.get(key);if(!cell){cell={x:(a+.5)*size,z:(b+.5)*size,draw:[]};cells.set(key,cell);}
     cell.draw.push(draw);
@@ -146,8 +188,13 @@ window.makeBuildingFittings=function(T,scene){
   }
   let lastX=Infinity,lastZ=Infinity;
   function load(pos){
+    if(waiting.size){seal();lastX=lastZ=Infinity;}
     if(Math.hypot(lastX-pos.x,lastZ-pos.z)<45)return;
     lastX=pos.x;lastZ=pos.z;
+    for(const mesh of distant){
+      const {center,radius}=mesh.boundingSphere,range=Math.hypot(lastX-center.x,lastZ-center.z);
+      mesh.visible=range-radius<paneFar+45&&range+radius>paneNear-45;
+    }
     for(const cell of cells.values()){
       const distance=Math.max(Math.abs(lastX-cell.x)-size*.5,Math.abs(lastZ-cell.z)-size*.5,0);
       if(distance<reach){

@@ -151,14 +151,14 @@
       vec4 source=texture2D(landscapeSheet,groundWallRect.xy+uv*groundWallRect.zw*vec2(1.,.5));
       float support=texture2D(landscapeSheet,groundWallRect.xy+vec2(uv.x,.5+.5*uv.y)*groundWallRect.zw).r;
       float d=(source.a-.24)/.70,front=3600.*d*d;
-      float face=smoothstep(.085,.55,1.-n.y)*smoothstep(.1,.57,dot(n,-normalize(q)));
+      float face=smoothstep(.085,.55,1.-n.y)*smoothstep(.30,.72,dot(n,-normalize(q)));
       float confidence=support*face*(1.-smoothstep(14.,52.,abs(front-depth)))*smoothstep(.002,.065,min(edge.x,edge.y));
       if(confidence<=.002)return ground;
       vec4 survey=aerieTerrainField(p.xz);
       float sky=.48+.44*clamp((survey.a-.52)/.48,0.,1.);
       vec3 illumination=landscapeSky*sky+landscapeBeam*survey.b*max(0.,dot(n,sun));
       vec3 rhyolite=pow(max(source.rgb,vec3(.002)),vec3(2.2))*illumination;
-      return mix(ground,rhyolite*vec3(1.86,1.42,.86),smoothstep(.02,.66,confidence)*.88);
+      return mix(ground,rhyolite*vec3(1.66,1.43,1.10),smoothstep(.02,.66,confidence)*.88);
     }
     vec3 kineoWall(vec3 ground,vec3 p,vec3 n,vec3 sun){
       vec3 stone=kineoPhoto(ground,p,n,sun);
@@ -422,6 +422,97 @@
       stone*=1.-.21*coast-.33*wet;
       return mix(ground,stone,weight);
     }
+    float aerieSheer(vec3 n){return 1.-smoothstep(.42,.74,n.y);}
+    float aerieCragHash(vec3 i){
+      vec3 q=fract(i*vec3(.1031,.1130,.0973));q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float aerieCragNoise(vec3 p){
+      vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
+      vec4 a=vec4(aerieCragHash(i),aerieCragHash(i+vec3(1,0,0)),aerieCragHash(i+vec3(0,1,0)),aerieCragHash(i+vec3(1,1,0)));
+      vec4 b=vec4(aerieCragHash(i+vec3(0,0,1)),aerieCragHash(i+vec3(1,0,1)),aerieCragHash(i+vec3(0,1,1)),aerieCragHash(i+vec3(1,1,1)));
+      vec4 k=mix(a,b,f.z);
+      return mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y);
+    }
+    // One set of unevenly spaced joints. x: lit or shaded flank, y: open crack, z: block tone.
+    // a is the coordinate across the set, measured in mean spacings.
+    vec3 aerieCragJoints(float a,float along,float height,float spacing,float px){
+      float see=1.-smoothstep(.12,.45,px/spacing);
+      if(see<=0.)return vec3(0.);
+      float i=floor(a);
+      float h0=aerieCragHash(vec3(i,spacing,1.)),h1=aerieCragHash(vec3(i+1.,spacing,1.));
+      float c0=i+.8*(h0-.5),c1=i+1.+.8*(h1-.5);
+      bool upper=abs(a-c1)<abs(a-c0);
+      float d=upper?a-c1:a-c0,k=upper?h1:h0,id=upper?i+1.:i;
+      // Each crack opens and closes up its length.
+      float t=height/(spacing*2.6)+k*7.,row=floor(t),f=t-row;
+      float there=smoothstep(.34,.66,mix(aerieCragHash(vec3(id*13.7,row,5.)),
+                    aerieCragHash(vec3(id*13.7,row+1.,5.)),f*f*(3.-2.*f)));
+      float deep=(.3+.7*fract(k*7.31))*there;
+      float width=max(.02+.035*fract(k*3.7),px/spacing);
+      float crack=(1.-smoothstep(0.,width,abs(d)))*deep*min(1.,.06/width)*1.4;
+      float flank=-sign(d)*(1.-smoothstep(0.,.5,abs(d)))*deep*along;
+      float block=i-1.+step(c0,a)+step(c1,a);
+      float tone=aerieCragHash(vec3(block,spacing,7.))-.5;
+      return vec3(flank,crack,tone)*see;
+    }
+    // Steep rock breaks along beds and joints. Water leaves dark tracks on it.
+    // All of it is fixed in the world, in metres, and fades before it can shimmer.
+    vec3 aerieCrag(vec3 ground,vec3 p,vec3 n,vec3 sun,float woody,float protect){
+      float px=length(fwidth(p));
+      // Snow, ice and water keep their own surface.
+      float weight=.85*aerieSheer(n)*(1.-.85*clamp(woody,0.,1.))*smoothstep(.2,.95,protect)*
+                   smoothstep(.6,4.,p.y-landscapeLevel);
+      if(weight<.01)return ground;
+      weight*=1.-.7*smoothstep(.02,.22,(ground.g-max(ground.r,ground.b))/(ground.g+.004));
+      float bedM=AERIE_CRAG.x,jointM=AERIE_CRAG.z;
+      float broad=aerieCragNoise(p/53.),fine=aerieCragNoise(p/17.+7.1);
+      // Beds of uneven thickness. A shadow under each lip and light on the tread above.
+      float bed=(p.y+dot(p.xz,AERIE_CRAG_DIP)+(broad-.5)*bedM*1.5+(fine-.5)*bedM*.6)/bedM;
+      float lip=floor(bed+.5),lipKey=aerieCragHash(vec3(lip,9.,2.));
+      float s=bed-lip-.5*(lipKey-.5);
+      float seen=1.-smoothstep(.12,.45,px/bedM);
+      float live=smoothstep(.44,.60,aerieCragNoise(vec3(p.x/37.,lip*7.31,p.z/37.)))*(.4+.6*fract(lipKey*5.7));
+      float edge=max(.012,px/bedM);
+      float over=smoothstep(-edge,edge,s);
+      float high=clamp(sun.y*2.5,0.,1.);
+      float ledge=(.45*over*(1.-smoothstep(.02,.12,s))*high
+                  -(1.-over)*(1.-smoothstep(.02,.24,-s))*(.55+.25*high))*live*seen*1.35;
+      // Two crossing upright sets at two sizes, then slanting fractures.
+      float wander=(broad-.5)*1.7+(fine-.5)*.8;
+      vec2 facing=normalize(n.xz+vec2(.00001));
+      vec2 one=vec2(.96,.28),two=vec2(-.28,.96);
+      // A set nearly parallel to the face would smear across it.
+      float cutOne=1.-smoothstep(.55,.92,abs(dot(facing,one)));
+      float cutTwo=1.-smoothstep(.55,.92,abs(dot(facing,two)));
+      vec3 joints=vec3(0.);
+      if(cutOne>0.){
+        float run=dot(p.xz,one),along=dot(one,sun.xz);
+        joints+=cutOne*(aerieCragJoints((run+.11*p.y)/jointM+wander,along,p.y,jointM,px)
+                       +aerieCragJoints((run-.06*p.y)/(jointM*3.3)+wander*.4,along,p.y,jointM*3.3,px));
+      }
+      if(cutTwo>0.){
+        float run=dot(p.xz,two),along=dot(two,sun.xz);
+        joints+=cutTwo*(aerieCragJoints((run+.11*p.y)/(jointM*1.37)-wander,along,p.y,jointM*1.37,px)
+                       +aerieCragJoints((run-.06*p.y)/(jointM*4.1)-wander*.4,along,p.y,jointM*4.1,px));
+      }
+      joints+=.6*aerieCragJoints((dot(p.xz,vec2(.55,.45))+.85*p.y)/(jointM*2.3)+wander*.6,
+                                 .5*sun.y,p.x+p.z,jointM*2.3,px);
+      float grit=(aerieCragNoise(p/vec3(13.,8.,13.))-.5)*(1.-smoothstep(2.,6.,px))
+                +.8*(aerieCragNoise(p/vec3(4.7,3.1,4.7)+1.3)-.5)*(1.-smoothstep(.7,2.2,px));
+      float tone=(broad-.5)*.34+(fine-.5)*.22+grit*.42+(aerieCragHash(vec3(floor(bed),3.,11.))-.5)*.16*seen;
+      float light=1.+AERIE_CRAG.y*ledge+AERIE_CRAG.w*(.34*joints.x-.55*joints.y+.13*joints.z)+tone;
+      float drip=.55*aerieCragNoise(p/vec3(23.,190.,23.))+
+                 .45*mix(.5,aerieCragNoise(p/vec3(6.3,96.,6.3)+3.7),1.-smoothstep(1.4,4.,px));
+      float sharp=1.-smoothstep(5.,14.,px);
+      float stain=smoothstep(.54,.66,drip+.22*(fine-.5))*AERIE_CRAG_STAIN*sharp;
+      // Put back the light the shadows take on average, so a wall keeps its exposure.
+      float level=1.+.05*seen+.10*AERIE_CRAG_STAIN*sharp;
+      // Iron warms some panels and leaves others grey.
+      float warm=clamp((broad-.5)*2.4,-1.,1.);
+      vec3 rock=ground*clamp(light,.34,1.6)*level*mix(vec3(1.),vec3(.48,.50,.56),stain)*(1.+warm*vec3(.07,0.,-.10));
+      return mix(ground,rock,weight);
+    }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {
       float d=distance(p,cameraPosition);
       vec2 uv=landscapeUV(p.xz);
@@ -471,6 +562,9 @@
       vec3 grain=mix(mix(floorDetail,leaves,woody),rock,cliff);
       float textureContrast=clamp(.83*grain.r+.47*grain.b+.20*grain.g,-.68,.77);
       vec3 raw=observation.rgb;
+      // One texel of an overhead picture runs tens of metres down a wall. Keep its broad colour only.
+      float sheer=aerieSheer(n)*(1.-woody);
+      if(sheer>.01)raw=mix(raw,textureLod(landscapeSheet,clamp(uv,.0005,.9995)*landscapeScale,3.5).rgb,sheer);
       float photoY=landscapeLuma(raw);
       float incidence=max(0.,dot(n,sun));
       vec3 light=landscapeSky*(.47+.50*exposed+.19*max(0.,n.y))+
@@ -493,6 +587,8 @@
       // Use the broader photograph for its color as the view opens.
       float distanceBlend=smoothstep(650.,2700.,d);
       regional=mix(regional,min(regional,.34),distanceBlend);
+      // The wall's own side-projected rock holds its detail.
+      regional*=1.-.55*sheer;
       vec3 ground=mix(native,photo,regional*protection);
       // Features below the map's sampling interval retain their original
       // materials. Cavity, crowns and lithology remain visible at ridge distance.
@@ -916,21 +1012,35 @@
         vec3 underwood=standSurface(ground,p,n,sun,exposed);
         ground=mix(ground,underwood,openLand*trees*.95);
       }
+      // Below the survey's resolution, add the plants and stones it cannot hold.
+      ground=aerieCoveredGround(ground,p,n,sun,smoothstep(.1,.9,p.y-landscapeLevel)*smoothstep(.25,.85,protection));
       return jointLight(ground,p,n,sun,exposed,trees,coverage*protection,d);
     }
   `;
 
   // These markers are carried through the world builders' derived materials.
   // Their renderers use either display-referred inputs or linear radiance.
+  // Bed height and strength, joint spacing and strength, water staining, dip per metre.
+  const crags={
+    yosemite:[34,.55,17,.85,.70,.03,.02],canyon:[9,.55,15,.50,.30,0,0],moosehead:[21,.80,9,1,.50,.07,-.05],
+    lofoten:[27,.80,15,.90,.55,.17,.09],swiss:[13,1,18,.70,.65,.09,-.06],acadia:[6,.80,6,.90,.30,.05,.03]
+  };
+  function cragSource(region){
+    const [bed,ledge,joint,crack,stain,dipX,dipZ]=crags[region]||[18,.70,12,.80,.45,.06,.04];
+    const f=x=>x.toFixed(3);
+    return '#define AERIE_CRAG vec4('+[bed,ledge,joint,crack].map(f)+')\n#define AERIE_CRAG_STAIN '+f(stain)+
+      '\n#define AERIE_CRAG_DIP vec2('+f(dipX)+','+f(dipZ)+')\n';
+  }
+
   const calls = {
     atlas: 'c=landscapeGround(c,wp,normal,sun,max(veg,dense),1.-.73*snow);',
-    uplands: 'earth=landscapeGround(earth,wp,n,sun,smoothstep(.014,.09,ortho.g-.93*ortho.r),1.);',
-    alaska: 'base=pow(max(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));',
-    swiss: 'rgb=pow(max(landscapeGround(pow(max(rgb,vec3(0.)),vec3(2.2)),wp,n,sun,vegetation,(1.-.76*snow)*(1.-.78*wallCoverage)),vec3(0.)),vec3(1./2.2));',
-    canyon: `color=pow(max(landscapeGround(pow(max(color,vec3(0.)),vec3(2.2)),wp,normal,sun,0.,1.-wet),vec3(0.)),vec3(1./2.2));
+    uplands: 'earth=aerieCrag(landscapeGround(earth,wp,n,sun,smoothstep(.014,.09,ortho.g-.93*ortho.r),1.),wp,n,sun,0.,1.);',
+    alaska: 'base=pow(max(aerieCrag(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));',
+    swiss: 'rgb=pow(max(aerieCrag(landscapeGround(pow(max(rgb,vec3(0.)),vec3(2.2)),wp,n,sun,vegetation,(1.-.76*snow)*(1.-.78*wallCoverage)),wp,n,sun,vegetation,1.-.76*snow),vec3(0.)),vec3(1./2.2));',
+    canyon: `color=pow(max(aerieCrag(landscapeGround(pow(max(color,vec3(0.)),vec3(2.2)),wp,normal,sun,0.,1.-wet),wp,normal,sun,0.,1.-wet),vec3(0.)),vec3(1./2.2));
       vec3 eveningStone=overlook.rgb*pow(max(indirect+sunward,vec3(.01)),vec3(.78));
       color=mix(color,eveningStone,mappedBed*.34);`,
-    yellowstone: 'rgb=landscapeGround(rgb,wp,normal,sun,plant,1.-.63*chalk);'
+    yellowstone: 'rgb=aerieCrag(landscapeGround(rgb,wp,normal,sun,plant,1.-.63*chalk),wp,normal,sun,plant,1.-.63*chalk);'
   };
   const lightSlot = {alaska:'lightMap',swiss:'karstLight',canyon:'terrainField',yellowstone:null};
 
@@ -1104,7 +1214,12 @@
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
       const floorLight=region==='labrador'?'#define BERTE_HEATH\n':'';
-      const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'');
+      const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'')+cragSource(region);
+      if(marker[1]==='atlas'){
+        const haze='float dep=1.-exp(';
+        if(fragment.includes(haze))fragment=fragment.replace(haze,'c=aerieCrag(c,wp,normal,sun,max(veg,dense),1.-.73*snow);\n        '+haze);
+        else console.warn('Cliff detail has no place in an atlas material in '+region+'.');
+      }
       mat.fragmentShader=uniforms+(['acadia','dixville'].includes(region)?'#define DISTANT_ENCLOSED_VALLEY\n':'')+window.aerieWoodland.standGLSL+geology+window.aerieDistanceScenery.slopeSource+(packed?pack.lightReader:'')+fieldShader+window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+window.aerieSceneryRelief.terrain(region)+window.aerieGroundLight+(region==='moosehead'?kineoField:'')+surface+fragment.replace(marker[0],calls[marker[1]]);
       mat.needsUpdate=true;
     }

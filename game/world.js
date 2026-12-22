@@ -429,7 +429,9 @@ class Water extends Mesh {
   const directional = new THREE.DirectionalLight(0xffc489,2.35);
   directional.position.copy(sun).multiplyScalar(3000);
   scene.add(hemisphere,directional);
-  const skyMap = texture('sky.jpg');
+  // Fair-weather cumulus for an alpine afternoon. The desert bend keeps the
+  // sunset panorama this world used to share with it.
+  const skyMap = texture('atlas-winnipesaukee-sky.webp');
   skyMap.wrapS = THREE.RepeatWrapping;
   // Panorama longitude wraps at the antimeridian. Regular bilinear sampling
   // avoids choosing a coarse mip on the single derivative-discontinuous column.
@@ -440,12 +442,16 @@ class Water extends Mesh {
     uniforms:{panorama:{value:skyMap}, sun:{value:sun}},
     vertexShader:`varying vec3 ray;void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
     fragmentShader:`uniform sampler2D panorama;uniform vec3 sun;varying vec3 ray;
-      void main(){vec3 d=normalize(ray);float u=(atan(d.z,d.x)-atan(sun.z,sun.x))*.159154943+.650;
-        float v=asin(clamp(d.y,-1.,1.))*.318309886+.5-.043;
+      // The photographed glow sits at u=.189. Keep it on the light's bearing.
+      void main(){vec3 d=normalize(ray);float u=(atan(d.z,d.x)-atan(sun.z,sun.x))*.159154943+.189;
+        float v=asin(clamp(d.y,-1.,1.))*.318309886+.5;
         vec3 c=texture2D(panorama,vec2(u,clamp(v,.015,.998))).rgb;
+        // Cover the ghost of a removed object that stands on this horizon.
+        float ghost=(1.-smoothstep(.009,.016,abs(fract(u)-.132)))*(1.-smoothstep(.522,.533,v));
+        c=mix(c,texture2D(panorama,vec2(u+.022,clamp(v,.015,.998))).rgb,ghost);
         float angle=distance(d,sun);
-        c*=vec3(1.04,.953,.952);c+=vec3(.20,.082,.024)*exp(-6.0*angle);
-        c+=vec3(.46,.37,.24)*(1.-smoothstep(.004,.009,angle));
+        c+=vec3(.20,.15,.085)*exp(-7.0*angle);
+        c+=vec3(.75,.68,.52)*(1.-smoothstep(.004,.009,angle));
         gl_FragColor=vec4(c,1.);
       }`
   }));
@@ -798,7 +804,7 @@ class Water extends Mesh {
   lakeLanding.shadeGround();
   return {lakeLanding,blockVegetationAt:lakeLanding.managed,landformMesh,strandMesh,strandSurvey,glacierMesh,frundenHut:hut,rockSurface,
     treeGrid:{cells:treeCells,size:32,cell:(x,z)=>Math.floor(x/32)*1024+Math.floor(z/32)},
-    waterfalls,height,elevation,clearance,spawn,launches,trees,skyTexture:skyMap,sunMask:visibility,sunDirection:sun,waterLevel:0,lakeLevel:0,lakePolygon:shore,altitudeOffset:survey.heightOffset,
+    waterfalls,height,elevation,clearance,spawn,launches,trees,skyTexture:skyMap,skyTurn:.189-.5-Math.atan2(sun.z,sun.x)/(2*Math.PI),sunMask:visibility,sunDirection:sun,waterLevel:0,lakeLevel:0,lakePolygon:shore,altitudeOffset:survey.heightOffset,
     bounds:{minX:-3700,maxX:3700,minZ:-3700,maxZ:3700},
     landmarks:[...lakeLanding.landmarks,{name:'Western gravel beach',x:-647,z:466},{name:'Lakeshore meadow',x:-688,z:497,discoveryRadius:42},{name:'Oeschinensee',x:30,z:260},{name:'Fründen Falls',x:472,z:922},
       {name:'Eastwall Cascade',x:947,z:641,approach:[985,700,841,539,24,0,18]},{name:'Fründenschnuer',x:978,z:264},{name:'Fründenhütte',x:1284,z:1918,approach:[1340,1876,1284,1918,69,0,12]},

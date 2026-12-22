@@ -168,7 +168,9 @@
         float gy=max(.003,dot(geographic,vec3(.24,.61,.15)));
         vec3 matched=geographic*(y/gy)*clamp(sqrt(gy/y),.74,1.32);
         float pigment=clamp(exp2(.87*bands.r+.73*bands.g+.53*bands.b),.62,1.63);
-        result=mix(result,mix(result,matched,.54-.32*stone)*pigment,local*(.95-.34*stone));
+        // Ortho bands run into vertical streaks on a sheer face.
+        float sheerFace=1.-smoothstep(.42,.74,normal.y);
+        result=mix(result,mix(result,matched,.54-.32*stone)*pigment,local*(.95-.34*stone)*(1.-.8*sheerFace));
       }
       // Look both ways along the solar azimuth across the surveyed slope.
       // Opposing normals indicate a recess or an exposed rib. Integrating

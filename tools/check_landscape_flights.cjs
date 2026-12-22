@@ -92,7 +92,7 @@ async function main(){
    if(!pose&&args.includes('--only-after')&&fs.existsSync(path.join(out,id+'-before.json')))pose=JSON.parse(fs.readFileSync(path.join(out,id+'-before.json'))).pose;
    for(const side of (failureTest||missingWoodland||args.includes('--only-after')?['after']:args.includes('--only-before')?['before']:['before','after'])){
     const hash=require('node:crypto').createHash('sha256');
-    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','woodland.js','distant-scenery.js','stand-depth.js','scenery-relief.js','approach-botany.js','approach-canopy.js','approach-ledges.js','approach-surface.js','moosehead-crowns.js','forest.js','regional-forest.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js','flight-ground.js','flight-crown-survey.js','ground-light.js','landscape-sheet.js']){
+    for(const file of ['game.js','landscape.js','landscape-canopy.js','forest-relief.js','flight-object-forms.js','flight-crown-meshes.js','woodland.js','forest-views.js','distant-scenery.js','stand-depth.js','scenery-relief.js','approach-botany.js','approach-canopy.js','approach-ledges.js','approach-surface.js','moosehead-crowns.js','forest.js','regional-forest.js','flight-outcrops.js','range-loader.js','atlas-worlds.js','canopy-stream.js','flight-ground.js','flight-crown-survey.js','ground-light.js','landscape-sheet.js']){
      if(fs.existsSync(path.join(roots[side],file)))hash.update(fs.readFileSync(path.join(roots[side],file)));
     }
     const page=await ctx.newPage(),record={region,side,touch,engineHash:hash.digest('hex'),errors:[],warnings:[],missing:[],landscapeRequests:[]};

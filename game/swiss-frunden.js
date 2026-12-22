@@ -159,7 +159,7 @@
           float ripple=sin(dot(uv,vec2(2.43,-.71))+clock*1.87)*.012*(1.-smoothstep(.16,1.8,footprint));
           vec3 normal=normalize(vec3(wave+ripple,1.,.43*wave-ripple));
           vec3 V=normalize(cameraPosition-p),ray=reflect(-V,normal);
-          vec2 dir=vec2((atan(ray.z,ray.x)-atan(sun.z,sun.x))*.159154943+.65,asin(clamp(ray.y,-1.,1.))*.318309886+.457);
+          vec2 dir=vec2((atan(ray.z,ray.x)-atan(sun.z,sun.x))*.159154943+.189,asin(clamp(ray.y,-1.,1.))*.318309886+.5);
           vec3 sky=texture2D(skyMap,dir).rgb;
           // Rock walls surround each meltpool. Below their local skyline they reflect muted moraine.
           float rim=.25+.16*sin(atan(ray.z,ray.x)+1.0);

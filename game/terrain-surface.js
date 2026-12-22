@@ -149,6 +149,7 @@
       ${nightRock?'uniform sampler2D tideSky;':''}
       ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
+      ${window.aerieGroundCover??''}
       // Project the view onto the tangent of the surveyed hillside.
       // A view normal to the face leaves the height scan in registration.
       // Clamp grazing incidence to keep the trace inside the sample patch.
@@ -1320,6 +1321,10 @@
         // Pale summer grass under the low sun retains its green midtones.
         vec3 heath=mix(vec3(.65,.80,1.04),vec3(.86,.91,.99),embedded);
         surface=mix(surface,surface*heath,resolved*(1.-mask.y));`:''}
+        // The same plants and stones as the terrain beneath, so both layers
+        // register. This layer is already display colour.
+        surface=pow(max(aerieCoveredGround(pow(max(surface,vec3(0.)),vec3(2.2)),wp,normalize(smoothN),sun,
+          smoothstep(.1,.9,wp.y-waterline)),vec3(0.)),vec3(1./2.2));
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
