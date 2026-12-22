@@ -41,7 +41,7 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
   const maritime=region==='milford';
   const lakeCrowns=region==='moosehead'?window.mooseheadCrowns(T,scene,clock):null;
   const lakeFar=lakeCrowns?.material(false,false,true);
-  const transitionBand=lakeCrowns?'80.,110.':'85.,175.';
+  const transitionBand='66.,84.';
   const crownTransition=window.aerieCrownTransition;
   const leaf=texture(maritime?'island-branches.webp':'hardwood-branches.webp');
   const uniforms={...wind.uniforms,
@@ -263,7 +263,7 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
     for(let x=i-3;x<=i+3;x++)for(let z=j-3;z<=j+3;z++){
       const batch=cells.get(x+':'+z);if(!batch)continue;
       for(const t of batch){
-        if(Math.hypot(player.x-t.x,player.y-t.y-t.height*.5,player.z-t.z)>(lakeCrowns?130:195)||count>=stems.instanceMatrix.count)continue;
+        if(Math.hypot(player.x-t.x,player.y-t.y-t.height*.5,player.z-t.z)>100||count>=stems.instanceMatrix.count)continue;
         next.push(t);t.selectedNear=true;
         if(!t.nearAttribute.getX(t.nearSlot)){
           t.nearAttribute.setX(t.nearSlot,1);t.nearAttribute.addUpdateRange(t.nearSlot,1);t.nearAttribute.needsUpdate=true;

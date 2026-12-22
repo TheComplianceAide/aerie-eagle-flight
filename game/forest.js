@@ -327,7 +327,7 @@ window.addForest = function addForest(THREE, scene, world) {
             const nativeRange=lakeCrowns?Math.min(145,Math.max(70,t.height*6.2)):Math.min(mobile?360:620,Math.max(145,t.height*(mobile?17:26)));
             // The scanned crown is complete at 126 m. Drawing a second
             // full tree inside it darkens its gaps and doubles the branches.
-            const nearRange=stands&&hidden.woodlandPairs?.[slot]?Math.min(126,nativeRange):nativeRange;
+            const nearRange=stands&&hidden.woodlandPairs?.[slot]?Math.min(84,nativeRange):nativeRange;
             if(d2<(nearRange+18)**2 && b.near.count<b.near.instanceMatrix.count){
               promoted.push(index);nearFlags[index]=1;
               if(hidden.getX(slot)!==nearRange){hidden.setXY(slot,nearRange,t.height);hidden.needsUpdate=true;}

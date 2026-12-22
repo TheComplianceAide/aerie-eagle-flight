@@ -4,9 +4,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   if(!textures||(!grid?.cell&&!survey))return null;
   const firs=world.firTrees?new WeakSet(world.firTrees):null;
   const reach=touch?1020:1680,span=320,extent=Math.ceil(reach/span)+1;
-  const base=window.aerieWoodland.geometry(T);
+  let base=window.aerieWoodland.geometry(T);
   const boughs=scene.userData.hardwoodBoughs;
-  const material=window.aerieWoodland.material(T,world,params,surveyGLSL,textures,reach,!!boughs);
+  let material=window.aerieWoodland.material(T,world,params,surveyGLSL,textures,reach,!!boughs);
   // The close botanically modelled tree controls its own replacement mask.
   // Its original tree remains present until the close tree is actually drawn.
   world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
@@ -36,7 +36,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   function specimen(needle,height,phase,species){
     const name=(typeof species==='string'?species:species?.name||'').toLowerCase();
     if(needle){
-      if(name.includes('pine'))return phase<.36?7:6;
+      // Yellowstone's unlabelled stems are mostly lodgepole, as its mapped ones are.
+      if(name.includes('pine')||!name&&world.region==='yellowstone'&&phase<.87)return phase<.36?7:6;
       if(height<9)return phase<.48?5:phase<.83?4:6;
       if(name.includes('spruce'))return phase<.61?4:phase<.9?5:6;
       if(name.includes('fir')||name.includes('hemlock'))return phase<.58?4:6;
@@ -168,7 +169,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     window.addStandInterior(world,survey,left,top,span,touch,roots,append);
     if(!roots.length)return null;
     const geo=new T.InstancedBufferGeometry();
-    for(const name of ['position','uv','section'])geo.setAttribute(name,base.attributes[name]);
+    for(const name of Object.keys(base.attributes))geo.setAttribute(name,base.attributes[name]);
     geo.setIndex(base.index);
     geo.setAttribute('treeRoot',new T.InstancedBufferAttribute(new Float32Array(roots),4));
     geo.setAttribute('crownSize',new T.InstancedBufferAttribute(new Float32Array(forms),4));
@@ -318,9 +319,33 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     else a.skyline.needsUpdate=true;
     if(surrounded)fixedLight.add(mesh);
   }
+  // The region's own tree models arrive after the first blocks are planted.
+  // From then on every root shows a picture of a real model from the
+  // direction it is seen. A region without models keeps the scanned sections.
+  let pictured=false;
+  function showViews(){
+    const views=world.forestViews;
+    if(pictured||!views)return;
+    pictured=world.forestCards=true;
+    const oldBase=base,oldMaterial=material;
+    base=window.aerieForestViews.geometry(T);
+    material=window.aerieForestViews.material(T,world,params,surveyGLSL,views,reach);
+    world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
+    for(const mesh of blocks.values()){
+      if(!mesh)continue;
+      const geo=mesh.geometry;
+      for(const name of Object.keys(oldBase.attributes))geo.deleteAttribute(name);
+      for(const name of Object.keys(base.attributes))geo.setAttribute(name,base.attributes[name]);
+      geo.setIndex(base.index);mesh.material=material;world.receiveWeather?.(mesh);
+      if(world.region==='surry')scene.userData.keeneAir?.(mesh);
+    }
+    branchEye.set(Infinity,Infinity,Infinity);
+    oldBase.dispose();oldMaterial.dispose();
+  }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
   return {
     update(camera){
+      showViews();
       const x=Math.floor(camera.position.x/span),z=Math.floor(camera.position.z/span);
       if(x===lastX&&z===lastZ)return refreshSprays(camera.position);
       lastX=x;lastZ=z;const keep=new Set();
@@ -348,6 +373,6 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       }
     },
     colourAtlas:textures[0],reach,
-    dispose(){if(sprays){scene.remove(sprays);sprays.geometry.dispose();sprays.dispose();}for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();}
+    dispose(){if(sprays){scene.remove(sprays);sprays.geometry.dispose();sprays.dispose();}for(const mesh of blocks.values())free(mesh);blocks.clear();base.dispose();material.dispose();world.forestViews?.dispose();world.forestViews=null;}
   };
 };

@@ -8,7 +8,7 @@ window.aerieWoodland=(()=>{
     float woodlandWeight(vec3 root,float reach,float paired){
       float phase=fract(dot(root.xz,vec2(.0713,.0449)));
       float d=distance(cameraPosition,root);
-      return mix(1.,smoothstep(36.,126.,d),paired)*(1.-smoothstep(reach*(.57+.07*phase),reach*(.86+.11*phase),d));
+      return mix(1.,smoothstep(60.,80.,d),paired)*(1.-smoothstep(reach*(.57+.07*phase),reach*(.86+.11*phase),d));
     }`;
   // Both the full branch mesh and the sliced scans use this same profile.
   // The root picks a persistent growth habit. Neighbouring trees share a

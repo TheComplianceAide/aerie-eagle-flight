@@ -82,7 +82,7 @@
           cover=0.;
           ${fir?`if(promoted.x>0.)cover=crownDetail(distance(cameraPosition,root+vec3(0.,promoted.y*.5,0.)),promoted.x*.78,promoted.x);
             float limit=sqrt(reachSquared*1.06);cover=max(cover,smoothstep(.76*limit,limit,distanceToTree));`:''}
-          ${hardwood?'cover=nearResident*crownDetail(distance(cameraPosition,root+vec3(0.,form.y*.5-.12,0.)),80.,110.);':''}
+          ${hardwood?'cover=nearResident*crownDetail(distance(cameraPosition,root+vec3(0.,form.y*.5-.12,0.)),66.,84.);':''}
           if(cover>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec3 direction=delta/max(.1,distanceToTree);
           vec3 right=normalize(vec3(direction.z+.00001,0.,-direction.x)),up=cross(direction,right);

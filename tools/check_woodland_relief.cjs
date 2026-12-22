@@ -408,7 +408,7 @@ test('only matched spruce retire at the surveyed crown, including a stationary l
   const params={landscapeSun:{value:new T.Vector3(1,.5,0)},landscapeStation:{value:new T.Vector3()}};
   world.landscape={woodland:makeLandscapeCanopy(T,scene,world,params,'',true,[null,null],null)};
   update(eye,1);
-  assert.deepEqual([200,204,50].map(range),[0,390,126]);
+  assert.deepEqual([200,204,50].map(range),[0,390,84]);
   world.landscape=null;
   update(eye,2);
   assert.deepEqual([200,204,50].map(range),[390,390,390]);

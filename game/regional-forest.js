@@ -226,6 +226,9 @@
       geo.instanceCount=instances=written;mesh.visible=!!written;dirty=false;residents=next;
     }
     return eye=>{
+      // The pictured forest covers these slopes. This layer would plant paler
+      // cards among them.
+      if(world.forestCards){mesh.visible=false;return;}
       const stream=world.canopyStream,now=performance.now(),seconds=now*.001;
       material.uniforms.streamTime.value=seconds;
       if(seconds>=retireAt)dirty=true;

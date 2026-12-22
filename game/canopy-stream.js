@@ -618,6 +618,52 @@
       if(barkUV.w>.5&&sampleCanopyColor().a<canopyAlphaCut+.06)discard;
       gl_FragColor=vec4(1.);
     }`;
+  // Yellowstone ships no tree pack of its own. Its forest is made from the shared
+  // forms every world loads: 0 is the slender broadleaf (aspen), 1 to 3 conifers.
+  // Lodgepole pine in a closed stand sheds its shaded boughs, so forms 1 and 2
+  // keep their dead limbs and lose the leaves low down.
+  function yellowstoneForms(T,specimens,map){
+    const form=m=>pictureForm(T,specimens.find(r=>r.m===m&&r.l===1),map,m);
+    // Spruce and fir stay clothed to the ground, so picture them before pruning.
+    const spruce=[form(3),form(2)];
+    for(const record of specimens){
+      const bole={1:.40,2:.50}[record.m];
+      if(!bole)continue;
+      const {position,surface}=record.geometry.attributes,index=record.geometry.index.array,kept=[];
+      for(let i=0;i<index.length;i+=3){
+        const a=index[i],b=index[i+1],c=index[i+2];
+        if(surface.getX(a)%2===0&&position.getY(a)+position.getY(b)+position.getY(c)<3*bole)continue;
+        kept.push(a,b,c);
+      }
+      record.geometry.setIndex(new T.BufferAttribute(new index.constructor(kept),1));
+    }
+    return [{sheet:'shared-spruce-fir',family:'spruce',models:spruce},
+      {sheet:'shared-lodgepole',family:'pine',models:[form(1),form(2)]},
+      {sheet:'shared-aspen',family:'broad',models:[form(0)]}];
+  }
+  // The distant pictures are taken from packed units and a single sheet, as the
+  // regional packs are stored. The shared forms use one quarter per surface.
+  function pictureForm(T,record,map,cell){
+    const {position,uv,normal,surface}=record.geometry.attributes,used=new Map();
+    const order=Array.from(record.geometry.index.array,from=>{if(!used.has(from))used.set(from,used.size);return used.get(from);});
+    const n=used.size,points=new Int16Array(3*n),sheet=new Uint16Array(2*n),normals=new Int8Array(3*n),wood=new Uint8Array(n);
+    for(const [from,to] of used){
+      const quarter=surface.getX(from);
+      // Conifer bark repeats about four times round a limb; squeeze it into one.
+      const u=Math.min(1,uv.getX(from)*(quarter===3?.235:1)),v=Math.min(1,uv.getY(from));
+      sheet[2*to]=Math.round((.006+.988*u+quarter%2)*4096);
+      sheet[2*to+1]=Math.round((.006+.988*v+(quarter>>1))*4096);
+      for(let a=0;a<3;a++){points[3*to+a]=Math.round(position.array[3*from+a]*22000);normals[3*to+a]=normal.array[3*from+a];}
+      wood[to]=quarter%2;
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setIndex(new T.BufferAttribute(new (n>65535?Uint32Array:Uint16Array)(order),1));
+    geometry.setAttribute('position',new T.BufferAttribute(points,3));
+    geometry.setAttribute('uv',new T.BufferAttribute(sheet,2));
+    geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true));
+    geometry.setAttribute('surface',new T.BufferAttribute(wood,1));
+    return {geometry,map,cell};
+  }
   // UVs, normal, vertex positions and material selector are packed together on disk.
   // Decode once per flight. Each level shares one indexed draw call per specimen.
   function readGeometries(T,buffer,packed=false){
@@ -1005,6 +1051,19 @@
           }
           specimens.push(...models);nextModel+=meta.cells.length;loadedRegional.push(meta.id);
         }
+        const park=surveyRegion==='yellowstone'?yellowstoneForms(T,specimens,color):null;
+        // Photograph this region's own trees for the forest beyond the models.
+        if(!world.forestViews&&window.aerieForestViews){
+          const families=new Map();
+          for(const record of specimens){
+            const kind=modelSources.get(record.m);
+            if(!kind||record.l!==1||kind.sheet==='moosehead-mature')continue;
+            if(!families.has(kind.sheet))families.set(kind.sheet,{sheet:kind.sheet,family:kind.family,models:[]});
+            families.get(kind.sheet).models.push({...record,cell:kind.cell});
+          }
+          try{world.forestViews=window.aerieForestViews.bake(T,renderer,park||[...families.values()],mobile);}
+          catch(error){console.warn('Distant forest keeps its scanned sections:',error);}
+        }
         const batchInputs=new Map(),lakeBatches=new Map();
         const lakeCrowns=surveyRegion==='moosehead'?window.mooseheadCrowns(T,scene,common.clock):null;
         for(const record of specimens){
@@ -1160,7 +1219,8 @@
       const mature=maine&&regionalSpecies.get('Mature Maine forest');
       const matureCell=mature?window.mooseheadMatureCanopy.cellFor(s.name,variation,t.height):-1;
       const model=veteran?veteranRoot.model:matureCell>=0?mature.base+matureCell:authored&&(!pilot||variation%13!==0)?authored.base+cell
-        :pilot?sitkaModel(seed,h):shrub?4:s.family==='needle'?1+((seed>>>8)%3):0;
+        :pilot?sitkaModel(seed,h):shrub?4:s.family!=='needle'?0
+        :surveyRegion!=='yellowstone'?1+((seed>>>8)%3):/pine/i.test(s.name)?1+((seed>>>8)&1):3;
       const env=new Uint8Array(45),phase=(seed%1039)*.0178;
       for(let ring=0;ring<5;ring++){
         for(let az=0;az<8;az++){
