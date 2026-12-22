@@ -353,10 +353,84 @@ window.aerieForestViews=(()=>{
     return texture;
   }
 
+  // Crater's scans photograph as blunt columns of large flat sprays. Its conifers
+  // are grown instead from small tufts of the same needles: drooping whorls that
+  // narrow to a thin leader.
+  function conical(T,record,sheet){
+    const source=record.geometry.attributes,index=record.geometry.index.array,unit=1/22000;
+    const at=i=>[source.position.getX(i)*unit,source.position.getY(i)*unit,source.position.getZ(i)*unit];
+    const leaves=[];let bark=-1;
+    for(let t=0;t<index.length;t+=3){
+      if(source.surface.getX(index[t])%2>=1){bark=index[t];continue;}
+      const a=at(index[t]),b=at(index[t+1]),c=at(index[t+2]);
+      leaves.push({t,mid:[0,1,2].map(k=>(a[k]+b[k]+c[k])/3)});
+    }
+    if(!leaves.length||bark<0)return null;
+    const tufts=Array.from({length:12},(_,n)=>{
+      const seed=leaves[Math.floor((n+.5)*leaves.length/12)].mid;
+      const faces=leaves.map(f=>({f,d:Math.hypot(f.mid[0]-seed[0],f.mid[1]-seed[1],f.mid[2]-seed[2])}))
+        .sort((a,b)=>a.d-b.d).slice(0,8).map(v=>v.f);
+      const mid=[0,1,2].map(k=>faces.reduce((v,f)=>v+f.mid[k],0)/faces.length);
+      const verts=faces.flatMap(f=>[index[f.t],index[f.t+1],index[f.t+2]]);
+      const span=Math.max(1e-4,...verts.map(i=>Math.hypot(...at(i).map((v,k)=>v-mid[k]))));
+      return {mid,verts,span};
+    });
+    const out={position:[],normal:[],uv:[],surface:[]};
+    const emit=(i,x,y,z,nx,ny,nz)=>{
+      out.position.push(x/unit,y/unit,z/unit);out.normal.push(nx,ny,nz);
+      out.uv.push(source.uv.getX(i),source.uv.getY(i));out.surface.push(source.surface.getX(i));
+    };
+    let seed=7;
+    const rand=()=>(seed=(seed*48271)%2147483647)/2147483647;
+    const spray=(y,reach,turn)=>{
+      const tuft=tufts[Math.floor(rand()*tufts.length)],c=Math.cos(turn),n=Math.sin(turn),k=reach*.74/tuft.span;
+      for(const i of tuft.verts){
+        const q=at(i),along=reach*.52+(q[0]-tuft.mid[0])*k*1.2,side=(q[2]-tuft.mid[2])*k;
+        const nx=source.normal.getX(i),nz=source.normal.getZ(i);
+        // Boughs hang: the further from the stem, the lower.
+        emit(i,c*along-n*side,Math.min(.996,y+(q[1]-tuft.mid[1])*k*.45-.42*Math.max(0,along-reach*.25)),n*along+c*side,
+          c*nx-n*nz,source.normal.getY(i),n*nx+c*nz);
+      }
+    };
+    // Pines carry a fuller, rounder head than the hemlock and fir spires.
+    const pine=/pine|whitebark/.test(sheet),girth=pine?.24:/fir/.test(sheet)?.17:.20,taper=pine?.55:.82;
+    const whorls=25;
+    for(let level=0;level<whorls;level++){
+      const f=level/(whorls-1),y=.11+.85*f+(rand()-.5)*.016;
+      const reach=girth*Math.pow(1-f,taper)+.040,arms=f>.84?4:5;
+      for(let arm=0;arm<arms;arm++)
+        spray(y,reach*(.70+.52*rand()),level*2.4+arm*6.2832/arms+(rand()-.5)*.7);
+    }
+    for(let tip=0;tip<6;tip++)spray(.955+.008*tip,.042-.0042*tip,tip*2.1);
+    for(let step=0;step<8;step++){
+      const y0=step*.123,y1=y0+.123,r0=.018*(1-y0)+.005,r1=.018*(1-y1)+.005;
+      for(let side=0;side<4;side++){
+        const a=side*1.5708,b=a+1.5708;
+        const ring=(y,r,g)=>emit(bark,Math.cos(g)*r,y,Math.sin(g)*r,Math.cos(g),0,Math.sin(g));
+        ring(y0,r0,a);ring(y0,r0,b);ring(y1,r1,b);
+        ring(y0,r0,a);ring(y1,r1,b);ring(y1,r1,a);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    for(const [name,n] of [['position',3],['normal',3],['uv',2],['surface',1]])
+      geometry.setAttribute(name,new T.BufferAttribute(new Float32Array(out[name]),n));
+    geometry.setIndex(new T.BufferAttribute(Uint32Array.from({length:out.surface.length},(_,i)=>i),1));
+    return {...record,geometry};
+  }
+
   function bake(T,renderer,sources,touch){
-    const picks=renderer.capabilities.isWebGL2&&choose(sources);
+    let picks=renderer.capabilities.isWebGL2&&choose(sources);
     if(!picks)return null;
-    const tile=touch?64:128,sheet=tile*across,over=2;
+    // Crater has no hardwoods, so its four conifer pictures fill one row of
+    // larger tiles, for about an eighth more memory than two rows of the usual size.
+    const crater=sources.every(s=>s.sheet.startsWith('crater-'));
+    if(crater)picks=picks.slice(4).map(pick=>{
+      const record=conical(T,pick.record,pick.source.sheet);
+      return record?{...pick,record,size:measure(record),made:true}:pick;
+    });
+    // Four tiles of eight views must still fit the widest texture the device takes.
+    const rows=picks.length/4,sheetLimit=renderer.capabilities.maxTextureSize>>5;
+    const tile=crater?Math.min(touch?96:192,sheetLimit):(touch?64:128),sheet=tile*across,over=2;
     // A little room round each model for the young trees at its foot.
     for(const {size} of picks)size.reach*=1.08;
     const make=(w,h,mips)=>{
@@ -365,10 +439,12 @@ window.aerieForestViews=(()=>{
       target.texture.anisotropy=mips?Math.min(4,renderer.capabilities.getMaxAnisotropy()):1;
       return target;
     };
-    const colour=make(sheet*4,sheet*2,true),surface=make(sheet*4,sheet*2,true);
-    const shape=picks.map(({source,size})=>new T.Vector4(size.reach,Math.max(.05,size.radius),size.top,source.family==='broad'?0:1));
+    const colour=make(sheet*4,sheet*rows,true),surface=make(sheet*4,sheet*rows,true);
+    // The shader always reads eight kinds; a single row answers for both fours.
+    const eight=Array.from({length:8},(_,k)=>picks[k%picks.length]);
+    const shape=eight.map(({source,size})=>new T.Vector4(size.reach,Math.max(.05,size.radius),size.top,source.family==='broad'?0:1));
     // Species colour, and in w the gain that evens out the scans' exposures.
-    const hue=picks.map(({name})=>new T.Vector4(...hueOf(name),1));
+    const hue=eight.map(({name})=>new T.Vector4(...hueOf(name),1));
     const forms=picks.map(({source,record})=>source.sheet+'/'+record.cell);
     function photograph(){
     const shot=make(sheet*over,sheet*over,false);
@@ -432,10 +508,10 @@ window.aerieForestViews=(()=>{
     try{
       renderer.autoClear=false;renderer.info.autoReset=false;renderer.shadowMap.autoUpdate=false;renderer.setClearColor(0,0);
       for(const target of [colour,surface]){renderer.setRenderTarget(target);renderer.clear(true,true,false);}
-      picks.forEach(({source,record,size},index)=>{
+      picks.forEach(({source,record,size,made},index)=>{
         const needle=source.family!=='broad';
         // Only spires grow a single leader. Pines and cedars round off.
-        const spire=needle&&(!['pine','cedar'].includes(source.family)||/lodgepole/.test(source.sheet));
+        const spire=!made&&needle&&(!['pine','cedar'].includes(source.family)||/lodgepole/.test(source.sheet));
         const stand=grove(T,record,size,index,spire);
         model.geometry=stand;
         uniforms.photo.value=record.map;uniforms.reach.value=size.reach;
@@ -452,6 +528,7 @@ window.aerieForestViews=(()=>{
           target.viewport.set(0,0,target.width,target.height);
         });
         hue[index].w=exposure(renderer,colour,surface,index,sheet,tile,needle);
+        if(rows===1)hue[index+4].w=hue[index].w;
         // A shader that failed would leave an empty sheet, and every distant
         // tree would silently disappear.
         if(!index){
@@ -472,7 +549,7 @@ window.aerieForestViews=(()=>{
     try{photograph();}catch(error){discard();throw error;}
     // Render targets come back empty when a phone reclaims the graphics context.
     renderer.domElement.addEventListener('webglcontextrestored',photograph);
-    return {colour:colour.texture,surface:surface.texture,shoots,shape,hue,forms,tile,dispose:discard};
+    return {colour:colour.texture,surface:surface.texture,shoots,shape,hue,forms,tile,rows,dispose:discard};
   }
 
   function geometry(T){
@@ -542,7 +619,7 @@ window.aerieForestViews=(()=>{
           // Favour the closest picture, so a crown is not three faint ones.
           forestMix*=forestMix;forestMix/=forestMix.x+forestMix.y+forestMix.z;
           forestA=onView(forestCellA,d,q,form.x);forestB=onView(forestCellB,d,q,form.x);forestC=onView(forestCellC,d,q,form.x);
-          forestPage=vec2(mod(float(kind),4.),floor(float(kind)/4.));
+          forestPage=vec2(mod(float(kind),4.),${views.rows===1?'0.':'floor(float(kind)/4.)'});
           // Normals follow the crown as it is squeezed.
           forestAxisX=turned*vec3(spin[0].x,0.,spin[0].y)*tall/wide;forestAxisZ=vec3(spin[1].x,0.,spin[1].y)*tall/wide;
           vec3 p=q+vec3(0.,.5,0.);
@@ -580,11 +657,11 @@ window.aerieForestViews=(()=>{
         varying vec4 forestStand;varying vec3 forestAxisX,forestAxisZ;varying float forestVisible,forestRange;varying vec3 forestBough;
         flat varying vec2 forestCellA,forestCellB,forestCellC,forestPage;
         vec2 forestSheet(vec2 cell,vec2 at){
-          return (forestPage+(cell+.5+.5*clamp(at,vec2(-.985),vec2(.985)))/${across.toFixed(1)})/vec2(4.,2.);
+          return (forestPage+(cell+.5+.5*clamp(at,vec2(-.985),vec2(.985)))/${across.toFixed(1)})/vec2(4.,${views.rows}.);
         }
         void main(){
           vec2 a=forestSheet(forestCellA,forestA),b=forestSheet(forestCellB,forestB),c=forestSheet(forestCellC,forestC);
-          vec2 ddx=dFdx(forestA)*.5/${across.toFixed(1)}/vec2(4.,2.),ddy=dFdy(forestA)*.5/${across.toFixed(1)}/vec2(4.,2.);
+          vec2 ddx=dFdx(forestA)*.5/${across.toFixed(1)}/vec2(4.,${views.rows}.),ddy=dFdy(forestA)*.5/${across.toFixed(1)}/vec2(4.,${views.rows}.);
           vec3 inside=vec3(step(max(abs(forestA.x),abs(forestA.y)),.985),step(max(abs(forestB.x),abs(forestB.y)),.985),
                            step(max(abs(forestC.x),abs(forestC.y)),.985))*forestMix;
           vec4 leaf=textureGrad(forestColour,a,ddx,ddy)*inside.x+textureGrad(forestColour,b,ddx,ddy)*inside.y+textureGrad(forestColour,c,ddx,ddy)*inside.z;
@@ -611,7 +688,7 @@ window.aerieForestViews=(()=>{
           float heap=.40*(lump.x+lump.y+lump.z)+.26*(sprig.x+sprig.y+sprig.z);
           float rim=1.-smoothstep(.45,.97,leaf.a);
           // No gaps across a conifer's leader, or its tip floats free as crumbs.
-          float aerieLeader=forestStand.w*smoothstep(.60,.84,body.z);
+          float aerieLeader=forestStand.w*${world.region==='crater'?'.7*smoothstep(.78,.94,body.z)':'smoothstep(.60,.84,body.z)'};
           // Close by, a texel spans several pixels. Draw the twigs it cannot hold,
           // in shade and light and along the edge of the crown.
           float fine=(1.-smoothstep(.65,1.5,footprint))*forestStand.w;

@@ -146,7 +146,11 @@ window.addForest = function addForest(THREE, scene, world) {
     sizesByTree[offset+3]=.83+.25*random(index+97);
     cells.get(k).push(index);
   });
+  // At a few pixels the scanned fir reads as a lime block on Crater's skyline.
+  // Its far picture is narrowed to a point there.
+  const spire=world.region==='crater';
   const farVertex = `
+    ${spire?'varying vec2 farAt;':''}
     ${squall?.glsl||''}
     ${wind.glsl}
     uniform float firTime;
@@ -178,6 +182,7 @@ window.addForest = function addForest(THREE, scene, world) {
       vec3 right = normalize(vec3(viewDir.z,0.,-viewDir.x)+vec3(.00001,0.,0.));
       vec3 up = normalize(cross(viewDir,right));
       vec2 size = (blend.x*captureSizes[first]+blend.y*captureSizes[middle]+blend.z*captureSizes[last])*dimensions.xy;
+      ${spire?'farAt=vec2(position.x,uv.y);size.x*=.76;':''}
       vec3 wp = rootPosition+c+right*(position.x*size.x)+up*(position.y*size.y);
       vec2 field=plantFront(rootPosition.xz),motion=plantMotion(rootPosition.xz,field,firTime,.13);
       wp.xz+=motion*.22*max(0.,wp.y-rootPosition.y)*uv.y;
@@ -193,6 +198,7 @@ window.addForest = function addForest(THREE, scene, world) {
       #include <fog_vertex>
     }`;
   const farFragment = `
+    ${spire?'varying vec2 farAt;':''}
     uniform sampler2D captures;
     varying vec2 uvFirst,uvMiddle,uvLast;
     varying vec3 farTaper;
@@ -201,6 +207,7 @@ window.addForest = function addForest(THREE, scene, world) {
     #include <common>
     #include <fog_pars_fragment>
     void main(){
+      ${spire?'if(abs(farAt.x)>.04+.54*(1.-farAt.y))discard;':''}
       vec4 sampleA=texture2D(captures,uvFirst);
       vec4 sampleB=texture2D(captures,uvMiddle);
       vec4 sampleC=texture2D(captures,uvLast);

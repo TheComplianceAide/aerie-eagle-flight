@@ -904,6 +904,37 @@
   }
   // UVs, normal, vertex positions and material selector are packed together on disk.
   // Decode once per flight. Each level shares one indexed draw call per specimen.
+  // Crater's conifers stood as ragged columns with blunt tops. Draw each crown in
+  // to a cone of tiers that narrows to its leader.
+  function spireCrown(geometry,pine){
+    const p=geometry.attributes.position.array,surface=geometry.attributes.surface.array,bins=20;
+    let top=1;for(let i=1;i<p.length;i+=3)top=Math.max(top,p[i]);
+    const bin=i=>Math.max(0,Math.min(bins-1,Math.floor(p[3*i+1]/top*bins)));
+    const sum=Array.from({length:bins},()=>[0,0,0,0]);
+    for(let i=0;i<surface.length;i++){if(surface[i]===3)continue;const q=sum[bin(i)];q[0]+=p[3*i];q[1]+=p[3*i+2];q[2]++;}
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]===3)continue;const q=sum[bin(i)];
+      q[3]=Math.max(q[3],Math.hypot(p[3*i]-q[0]/q[2],p[3*i+2]-q[1]/q[2]));
+    }
+    const at=(k,t)=>{
+      const u=Math.max(0,Math.min(bins-1,t*bins-.5)),a=Math.floor(u),b=Math.min(bins-1,a+1),f=u-a;
+      const read=n=>sum[n][2]?(k===3?sum[n][3]:sum[n][k]/sum[n][2]):null;
+      const x=read(a),y=read(b);
+      return (x??y??0)*(1-f)+(y??x??0)*f;
+    };
+    // Each form's own wider layers set the cone's base, so it keeps its spread.
+    const wide=sum.map(q=>q[3]).filter(r=>r>0).sort((a,b)=>a-b),spread=wide[Math.floor(wide.length*.85)]||1;
+    const taper=pine?.55:.8;
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]===3)continue;
+      const t=p[3*i+1]/top,x=at(0,t),z=at(1,t),outer=at(3,t);
+      const cone=spread*(1.2*Math.pow(Math.max(0,1-t),taper)+.08)*(1+.24*Math.sin(t*84));
+      const k=Math.min(1.12,cone/Math.max(1,outer));
+      p[3*i]=Math.max(-32767,Math.min(32767,Math.round(x+(p[3*i]-x)*k)));
+      p[3*i+2]=Math.max(-32767,Math.min(32767,Math.round(z+(p[3*i+2]-z)*k)));
+    }
+  }
+
   function readGeometries(T,buffer,packed=false){
     const length=new DataView(buffer).getUint32(0,true),header=new TextDecoder().decode(new Uint8Array(buffer,4,length));
     return JSON.parse(header).map(record=>{
@@ -1384,6 +1415,7 @@
               window.aerieCloseTreeDetail.boughCards(rec.geometry);
               window.aerieCloseTreeDetail.shedLimbs(rec.geometry,kindOf==='broad');
             }
+            if(meta.id.startsWith('crater-'))spireCrown(rec.geometry,meta.id==='crater-whitebark');
             if(meta.species==='Sitka alder')window.aerieCloseTreeDetail.ragged(rec.geometry);
             if(scene.userData.hardwoodBoughs&&meta.id!=='moosehead-mature'&&kindOf==='broad')shapeBroadleaf(rec);
             if(rec.l===0){
