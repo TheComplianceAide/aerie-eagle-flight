@@ -140,11 +140,13 @@ window.aerieForestViews=(()=>{
 
   function grove(T,record,size,kind,needle){
     const source=record.geometry.attributes,index=record.geometry.index.array,count=source.position.count;
-    const copies=young.length+1,crest=leader(source,index,needle),extra=crest.surface.length;
+    // A made form is pictured alone: saplings would vanish at the handover.
+    const saplings=record.made?[]:young;
+    const copies=saplings.length+1,crest=leader(source,index,needle),extra=crest.surface.length;
     const total=count*copies+extra;
     const position=new Float32Array(total*3),normal=new Float32Array(total*3),uv=new Float32Array(total*2),surface=new Float32Array(total);
     const faces=new Uint32Array(index.length*copies+extra);
-    [[1,0,0],...young].forEach(([scale,bearing,out],copy)=>{
+    [[1,0,0],...saplings].forEach(([scale,bearing,out],copy)=>{
       const turn=copy?bearing*2.1+kind:0,c=Math.cos(turn),s=Math.sin(turn);
       // A young tree stays inside the picture of its parent.
       let away=copy?out*size.radius:0;
@@ -355,79 +357,13 @@ window.aerieForestViews=(()=>{
 
   // Crater's scans photograph as blunt columns of large flat sprays. Its conifers
   // are grown instead from small tufts of the same needles: drooping whorls that
-  // narrow to a thin leader.
-  function conical(T,record,sheet){
-    const source=record.geometry.attributes,index=record.geometry.index.array,unit=1/22000;
-    const at=i=>[source.position.getX(i)*unit,source.position.getY(i)*unit,source.position.getZ(i)*unit];
-    const leaves=[];let bark=-1;
-    for(let t=0;t<index.length;t+=3){
-      if(source.surface.getX(index[t])%2>=1){bark=index[t];continue;}
-      const a=at(index[t]),b=at(index[t+1]),c=at(index[t+2]);
-      leaves.push({t,mid:[0,1,2].map(k=>(a[k]+b[k]+c[k])/3)});
-    }
-    if(!leaves.length||bark<0)return null;
-    const tufts=Array.from({length:12},(_,n)=>{
-      const seed=leaves[Math.floor((n+.5)*leaves.length/12)].mid;
-      const faces=leaves.map(f=>({f,d:Math.hypot(f.mid[0]-seed[0],f.mid[1]-seed[1],f.mid[2]-seed[2])}))
-        .sort((a,b)=>a.d-b.d).slice(0,8).map(v=>v.f);
-      const mid=[0,1,2].map(k=>faces.reduce((v,f)=>v+f.mid[k],0)/faces.length);
-      const verts=faces.flatMap(f=>[index[f.t],index[f.t+1],index[f.t+2]]);
-      const span=Math.max(1e-4,...verts.map(i=>Math.hypot(...at(i).map((v,k)=>v-mid[k]))));
-      return {mid,verts,span};
-    });
-    const out={position:[],normal:[],uv:[],surface:[]};
-    const emit=(i,x,y,z,nx,ny,nz)=>{
-      out.position.push(x/unit,y/unit,z/unit);out.normal.push(nx,ny,nz);
-      out.uv.push(source.uv.getX(i),source.uv.getY(i));out.surface.push(source.surface.getX(i));
-    };
-    let seed=7;
-    const rand=()=>(seed=(seed*48271)%2147483647)/2147483647;
-    const spray=(y,reach,turn)=>{
-      const tuft=tufts[Math.floor(rand()*tufts.length)],c=Math.cos(turn),n=Math.sin(turn),k=reach*.74/tuft.span;
-      for(const i of tuft.verts){
-        const q=at(i),along=reach*.52+(q[0]-tuft.mid[0])*k*1.2,side=(q[2]-tuft.mid[2])*k;
-        const nx=source.normal.getX(i),nz=source.normal.getZ(i);
-        // Boughs hang: the further from the stem, the lower.
-        emit(i,c*along-n*side,Math.min(.996,y+(q[1]-tuft.mid[1])*k*.45-.42*Math.max(0,along-reach*.25)),n*along+c*side,
-          c*nx-n*nz,source.normal.getY(i),n*nx+c*nz);
-      }
-    };
-    // Pines carry a fuller, rounder head than the hemlock and fir spires.
-    const pine=/pine|whitebark/.test(sheet),girth=pine?.24:/fir/.test(sheet)?.17:.20,taper=pine?.55:.82;
-    const whorls=25;
-    for(let level=0;level<whorls;level++){
-      const f=level/(whorls-1),y=.11+.85*f+(rand()-.5)*.016;
-      const reach=girth*Math.pow(1-f,taper)+.040,arms=f>.84?4:5;
-      for(let arm=0;arm<arms;arm++)
-        spray(y,reach*(.70+.52*rand()),level*2.4+arm*6.2832/arms+(rand()-.5)*.7);
-    }
-    for(let tip=0;tip<6;tip++)spray(.955+.008*tip,.042-.0042*tip,tip*2.1);
-    for(let step=0;step<8;step++){
-      const y0=step*.123,y1=y0+.123,r0=.018*(1-y0)+.005,r1=.018*(1-y1)+.005;
-      for(let side=0;side<4;side++){
-        const a=side*1.5708,b=a+1.5708;
-        const ring=(y,r,g)=>emit(bark,Math.cos(g)*r,y,Math.sin(g)*r,Math.cos(g),0,Math.sin(g));
-        ring(y0,r0,a);ring(y0,r0,b);ring(y1,r1,b);
-        ring(y0,r0,a);ring(y1,r1,b);ring(y1,r1,a);
-      }
-    }
-    const geometry=new T.BufferGeometry();
-    for(const [name,n] of [['position',3],['normal',3],['uv',2],['surface',1]])
-      geometry.setAttribute(name,new T.BufferAttribute(new Float32Array(out[name]),n));
-    geometry.setIndex(new T.BufferAttribute(Uint32Array.from({length:out.surface.length},(_,i)=>i),1));
-    return {...record,geometry};
-  }
-
   function bake(T,renderer,sources,touch){
     let picks=renderer.capabilities.isWebGL2&&choose(sources);
     if(!picks)return null;
     // Crater has no hardwoods, so its four conifer pictures fill one row of
     // larger tiles, for about an eighth more memory than two rows of the usual size.
     const crater=sources.every(s=>s.sheet.startsWith('crater-'));
-    if(crater)picks=picks.slice(4).map(pick=>{
-      const record=conical(T,pick.record,pick.source.sheet);
-      return record?{...pick,record,size:measure(record),made:true}:pick;
-    });
+    if(crater)picks=picks.slice(4);
     // Four tiles of eight views must still fit the widest texture the device takes.
     const rows=picks.length/4,sheetLimit=renderer.capabilities.maxTextureSize>>5;
     const tile=crater?Math.min(touch?96:192,sheetLimit):(touch?64:128),sheet=tile*across,over=2;
@@ -508,10 +444,10 @@ window.aerieForestViews=(()=>{
     try{
       renderer.autoClear=false;renderer.info.autoReset=false;renderer.shadowMap.autoUpdate=false;renderer.setClearColor(0,0);
       for(const target of [colour,surface]){renderer.setRenderTarget(target);renderer.clear(true,true,false);}
-      picks.forEach(({source,record,size,made},index)=>{
+      picks.forEach(({source,record,size},index)=>{
         const needle=source.family!=='broad';
         // Only spires grow a single leader. Pines and cedars round off.
-        const spire=!made&&needle&&(!['pine','cedar'].includes(source.family)||/lodgepole/.test(source.sheet));
+        const spire=!record.made&&needle&&(!['pine','cedar'].includes(source.family)||/lodgepole/.test(source.sheet));
         const stand=grove(T,record,size,index,spire);
         model.geometry=stand;
         uniforms.photo.value=record.map;uniforms.reach.value=size.reach;
@@ -597,6 +533,8 @@ window.aerieForestViews=(()=>{
           float turned=fract(phase*53.73)<.5?-1.:1.;
           wide*=.90+.24*fract(phase*23.17);
           vec2 sway=(vec2(fract(phase*61.31),fract(phase*83.93))-.5)*.10*tall;
+          // Crater's near trees stand exactly where their pictures did.
+          ${world.region==='crater'?'turned=1.;sway=vec2(0.);':''}
           vec3 eye=cameraPosition-treeRoot.xyz;forestRange=length(eye-vec3(0.,.5*tall,0.));
           vec3 body=vec3(turned*dot(eye.xz,spin[0])/wide,eye.y/tall,dot(eye.xz,spin[1])/wide);
           vec3 d=normalize(body-vec3(0.,.5,0.));
@@ -688,7 +626,7 @@ window.aerieForestViews=(()=>{
           float heap=.40*(lump.x+lump.y+lump.z)+.26*(sprig.x+sprig.y+sprig.z);
           float rim=1.-smoothstep(.45,.97,leaf.a);
           // No gaps across a conifer's leader, or its tip floats free as crumbs.
-          float aerieLeader=forestStand.w*${world.region==='crater'?'.7*smoothstep(.78,.94,body.z)':'smoothstep(.60,.84,body.z)'};
+          float aerieLeader=forestStand.w*${world.region==='crater'?'0.':'smoothstep(.60,.84,body.z)'};
           // Close by, a texel spans several pixels. Draw the twigs it cannot hold,
           // in shade and light and along the edge of the crown.
           float fine=(1.-smoothstep(.65,1.5,footprint))*forestStand.w;

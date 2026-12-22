@@ -46,7 +46,7 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
   const rgb=c=>new T.Color(c);
   const cream=rgb(0xd8cfb9),bronze=rgb(0x443e34),glass=rgb(0xd9e5e3),white=rgb(0xf5f4ee),iron=rgb(0x343735);
   const palettes={
-    red:[0xdeb19b,0x393b35],dark:[0xc99b88,0x353b38],stone:[0xc5b197,0x713e42],
+    red:[0xc69a8c,0x393b35],dark:[0xaf8a7e,0x353b38],stone:[0xc5b197,0x713e42],
     market:[0xd5aa99,0x34413c],copper:[0xd7a190,0x78654f],news:[0xceaa8c,0x39533f],
     coffee:[0xecbaa6,0x35463a],cream:[0xd5cab2,0x5e5949],sweet:[0xd6ad96,0xbb7882],
     stage:[0xcfb197,0x443c31],square:[0xdfb29c,0x633e35],colony:[0xe0b2a0,0x4c4943],
@@ -58,8 +58,9 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
   // Recesses follow the openings in the rectified source photograph. Each
   // group stores the window centers, width and the lower and upper UV limits.
   const openings={
-    colonial:[[[.092,.228,.430,.569,.767,.903],.073,.674,.799],[[.091,.229,.431,.567,.769,.903],.071,.440,.557]],
-    exchange:[[[.131,.326,.505,.658,.856],.076,.613,.799],[[.131,.326,.505,.658,.856],.076,.365,.534]],
+    colonial:[[[.092,.228,.430,.569,.767,.903],.079,.674,.801],[[.091,.229,.431,.567,.769,.903],.079,.433,.559]],
+    // Measured on the glass itself: narrower recesses left blue panes on the wall.
+    exchange:[[[.135,.333,[.492,.060],.653,.854],.113,.622,.779],[[.135,.333,[.492,.060],.653,.854],.113,.367,.522]],
     chamberlain:[[[.10,.19,.455,.58,.765,.887],.069,.65,.747],[[.10,.194,.455,.58,.768,.883],.07,.324,.473],[[.10,.193,.453,.58,.77,.887],.067,.068,.163]],
     pour:[[[.15,.418,.671,.851],.091,.441,.61],[[.126,.414,.678,.85],.093,.028,.199]],
     ashuelot:[[[.147,.313,.47,.626,.782,.926],.058,.68,.82],[[.158,.263,.765,.87],.080,.381,.514],[[.163,.261,.765,.873],.073,.046,.177]],
@@ -89,11 +90,22 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
         face(mat,tint,[xy(a,lo,d),xy(b,lo,d),xy(b,hi,d),xy(a,hi,d)],[[a,lo],[b,lo],[b,hi],[a,hi]]);
       }
       const bands=[...bays].sort((a,b)=>a[2]-b[2]);let floor=0;
-      for(const [centers,w,lo,hi] of bands){
+      for(const [centers,wide,lo,hi] of bands){
         patch(kind,0,1,floor,lo,overlay);let edge=0;
-        for(const mid of centers){
-          const a=mid-w/2,b=mid+w/2;
+        for(const centre of centers){
+          const [mid,w]=Array.isArray(centre)?centre:[centre,wide],a=mid-w/2,b=mid+w/2;
           patch(kind,edge,a,lo,hi,overlay);patch(kind+'Pane',a,b,lo,hi,depth+.024);
+          // Timber sashes stand in front of the photographed glass.
+          if(kind==='exchange'){
+            const du=.07/(u1-u0),dv=.07/(y1-y0),paint=rgb(0x3b3029),light=rgb(0x756a5d),rail=lo+(hi-lo)*.50;
+            const bars=[[a,a+du,lo,hi,paint,.075],[b-du,b,lo,hi,paint,.075],
+              [a+du,b-du,lo,lo+dv,paint,.075],[a+du,b-du,hi-dv,hi,paint,.075],
+              [a+du,b-du,rail,rail+dv,light,.085]];
+            // The wide openings hold a pair of sashes.
+            if(w*(u1-u0)>1.3)bars.push([mid-du*.9,mid+du*.9,lo+dv,hi-dv,paint,.095]);
+            for(const [x0,x1,v0,v1,finish,d] of bars)
+              face('smooth',finish,[xy(x0,v0,depth+d),xy(x1,v0,depth+d),xy(x1,v1,depth+d),xy(x0,v1,depth+d)]);
+          }
           for(const x of [a,b]){
             face('smooth',rgb(0x5a554d),[xy(x,lo,depth),xy(x,hi,depth),xy(x,hi,overlay),xy(x,lo,overlay)],
               [[x,lo],[x,hi],[x+.003,hi],[x+.003,lo]]);
@@ -115,7 +127,8 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
         for(const x of [a,b])face(kind,tint,[xy(x,lo,back),xy(x,hi,back),xy(x,hi,front),xy(x,lo,front)],
           [[x,lo],[x,hi],[x+.003,hi],[x+.003,lo]]);
       }
-      for(const [centers,w,lo] of bands)for(const mid of centers){
+      for(const [centers,wide,lo] of bands)for(const centre of centers){
+        const [mid,w]=Array.isArray(centre)?centre:[centre,wide];
         course(mid-w*.57,mid+w*.57,lo-.014,lo+.001,.155);
       }
       if(kind==='colonial'){
@@ -127,11 +140,12 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
         course(.012,.988,.331,.352,.34);
         // The two striped awnings have sloping fabric, closed returns and a
         // hanging hem. The original two photographed stripe patterns supply their UVs.
+        const canvas=rgb(0xf1f4d2); // the photographed stripes are green, not blue
         for(const [a,b] of [[.005,.247],[.376,.626]]){
           const root=overlay+.035,lip=overlay+1.65;
-          face(kind,white,[xy(a,.181,lip),xy(b,.181,lip),xy(b,.277,root),xy(a,.277,root)],[[a,.181],[b,.181],[b,.277],[a,.277]]);
-          face(kind,white,[xy(a,.161,lip),xy(b,.161,lip),xy(b,.181,lip),xy(a,.181,lip)],[[a,.161],[b,.161],[b,.181],[a,.181]]);
-          for(const x of [a,b])face(kind,white,[xy(x,.164,root),xy(x,.164,lip),xy(x,.277,root)],[[x,.19],[x+.012,.19],[x,.277]]);
+          face(kind,canvas,[xy(a,.181,lip),xy(b,.181,lip),xy(b,.277,root),xy(a,.277,root)],[[a,.181],[b,.181],[b,.277],[a,.277]]);
+          face(kind,canvas,[xy(a,.161,lip),xy(b,.161,lip),xy(b,.181,lip),xy(a,.181,lip)],[[a,.161],[b,.161],[b,.181],[a,.181]]);
+          for(const x of [a,b])face(kind,canvas,[xy(x,.164,root),xy(x,.164,lip),xy(x,.277,root)],[[x,.19],[x+.012,.19],[x,.277]]);
           obstruction(u0+a*(u1-u0),u0+b*(u1-u0),root,lip,y0+.277*(y1-y0));
         }
       }
@@ -151,10 +165,16 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
     }
     function awning(l,r,y,cloth,striped,depth=1.10){
       const bays=striped?Math.max(2,Math.round((r-l)/.36)):1;
+      // Sewn widths and a darker valance with piping, so the cloth reads as cloth.
       for(let i=0;i<bays;i++){
         const s=l+(r-l)*i/bays,e=l+(r-l)*(i+1)/bays,tint=striped&&i%2?cream:cloth;
         face('smooth',tint,[point(s,y,.12),point(e,y,.12),point(e,y-.43,depth),point(s,y-.43,depth)]);
-        rect('smooth',tint,s,e,y-.60,y-.43,depth);
+        rect('smooth',tint.clone().multiplyScalar(.78),s,e,y-.60,y-.43,depth);
+      }
+      rect('smooth',cream,l,r,y-.452,y-.437,depth+.008);
+      for(let u=l+1.15;u<r-.4;u+=1.15){
+        const seam=cloth.clone().multiplyScalar(.68);
+        face('smooth',seam,[point(u,y+.008,.12),point(u+.025,y+.008,.12),point(u+.025,y-.422,depth),point(u,y-.422,depth)]);
       }
       for(const u of [l,r])face('smooth',cloth,[point(u,y,.13),point(u,y-.44,depth),point(u,y-.43,.13)]);
       obstruction(l,r,0,depth,y);
@@ -342,7 +362,33 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
         obstruction(l,r,-depth,near,height+rise);
       }
       const door=Math.min(1.32,span*.15),mark=m+span*.16;
+      // Window frames are painted pale or anodised dark, shop by shop.
+      const joinery=(sign??Math.round(l))%2?bronze:cream,ashlar=rgb(0xa9a294),shade=body.clone().multiplyScalar(.74);
       box('smooth',trim,l+.12,r-.12,.10,shopTop-.08,.05,.135);
+      // Stone piers close each shopfront, with a plinth and a cap.
+      for(const [a,b] of [[l+.02,l+.27],[r-.27,r-.02]]){
+        box('smooth',ashlar,a,b,.05,shopTop-.10,.06,.27);
+        box('smooth',ashlar,a-.02,b+.02,.05,.42,.06,.33);
+        box('smooth',cream,a-.02,b+.02,shopTop-.30,shopTop-.08,.06,.34);
+      }
+      if(style==='stone'){
+        // Sawn blocks: bed joints and staggered perpends.
+        const joint=rgb(0x7d776b);
+        for(let y=shopTop+.30,row=0;y<height-.45;y+=.36,row++){
+          rect('smooth',joint,l+.03,r-.03,y,y+.018,.051);
+          for(let u=l+.5+(row%2)*.42;u<r-.3;u+=.84)rect('smooth',joint,u,u+.018,y+.018,Math.min(y+.36,height-.45),.051);
+        }
+      }else if(upper<=1.3&&height-shopTop>1.2){
+        // A blank parapet wall carries a soldier course and framed panels.
+        box('brick',shade,l+.02,r-.02,shopTop+.03,shopTop+.27,.047,.09);
+        box('smooth',ashlar,l,r,height-.66,height-.54,.047,.16);
+        const low=shopTop+.46,high=height-.84,bays=Math.max(1,Math.round(span/4.2));
+        if(high-low>.45)for(let k=0;k<bays;k++){
+          const a=l+span*k/bays+.34,b=l+span*(k+1)/bays-.34;
+          for(const y of [low,high-.09])box('brick',shade,a,b,y,y+.09,.047,.11);
+          for(const x of [a,b-.09])box('brick',shade,x,x+.09,low+.09,high-.09,.047,.11);
+        }
+      }
       const display=['coffee','burger','perch','kings','sweet','pour'].includes(style)?'cafeDisplay':'shopDisplay';
       function windowUV(a,b,low,hi){
         const u0=(a-l)/span,u1=(b-l)/span,v0=(low-.56)/2.23,v1=(hi-.56)/2.23;
@@ -356,14 +402,34 @@ window.makeKeeneFrontages=function(T,{layout,face,clearRoof}) {
         for(let j=0;j<panes;j++){
           const a=start+(stop-start)*j/panes+.035,b=start+(stop-start)*(j+1)/panes-.035;
           rect(display,glass,a,b,.56,2.79,.147,windowUV(a,b,.56,2.79));
-          rect('smooth',cream,a,b,2.41,2.46,.171);
+          box('smooth',joinery,a,b,2.39,2.47,.147,.215);
+          for(const x of [a,b])box('smooth',joinery,x-.045,x+.045,.55,2.82,.147,.235);
+          if(b-a>1.5){
+            box('smooth',joinery,(a+b)*.5-.022,(a+b)*.5+.022,.56,2.39,.147,.205);
+            box('smooth',joinery,a+(b-a)*.25-.018,a+(b-a)*.25+.018,2.47,2.79,.147,.19);
+            box('smooth',joinery,a+(b-a)*.75-.018,a+(b-a)*.75+.018,2.47,2.79,.147,.19);
+          }
+          // Raised panels in the painted bulkhead below the glass.
+          box('smooth',trim,a+.14,b-.14,.17,.40,.24,.268);
+          box('smooth',trim.clone().multiplyScalar(.55),a+.19,b-.19,.215,.355,.268,.272);
         }
-        box('smooth',trim,start,stop,.32,.53,.10,.24);
+        box('smooth',trim,start,stop,.10,.50,.10,.24);
+        box('smooth',ashlar,start,stop,.49,.57,.10,.31);
+        box('smooth',joinery,start,stop,2.79,2.90,.10,.26);
       }
       box('smooth',bronze,mark-door*.5,mark+door*.5,.11,2.74,.06,.153);
       rect(display,glass,mark-door*.40,mark+door*.40,.48,2.55,.166,windowUV(mark-door*.40,mark+door*.40,.48,2.55));
       box('smooth',cream,mark+door*.28,mark+door*.32,.90,1.38,.16,.21);
+      for(const x of [mark-door*.47,mark+door*.47])box('smooth',joinery,x-.055,x+.055,.11,2.74,.153,.24);
+      for(const [y,h] of [[.11,.34],[2.55,.12]])box('smooth',joinery,mark-door*.42,mark+door*.42,y,y+h,.153,.205);
+      box('smooth',iron,mark-door*.55,mark+door*.55,.02,.11,.05,.50);
       const band=Math.min(shopTop-.03,3.68);
+      if(sign!=null&&style!=='pour'){
+        // The lettering sits on a framed wooden board under a small cornice.
+        box('smooth',trim,l+.16,r-.16,band-.76,band+.05,.10,.20);
+        box('smooth',cream,l+.12,r-.12,band+.05,band+.11,.10,.31);
+        box('smooth',cream,l+.16,r-.16,band-.81,band-.76,.10,.25);
+      }
       if(style==='pour'){
         const f=l+span*.47, red=rgb(0x8f4034);
         for(const stem of [l+.17,l+span*.20,f-.11])box('smooth',red,stem-.10,stem+.10,.18,3.38,.13,.22);

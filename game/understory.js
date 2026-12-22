@@ -445,6 +445,16 @@
           result.push([x,sy,z,h,grow()*6.283,grow(),7,1.1]);
         }
       }
+      // Where alder closes the Alaska flat and where the stony crests stay bare:
+      // the same field, lattice for lattice, that paints the ground beneath.
+      const part=v=>v-Math.floor(v);
+      const lattice=(x,y)=>{let a=part(x*.1031),b=part(y*.1031),c=a;const d=a*(b+33.33)+b*(c+33.33)+c*(a+33.33);a+=d;b+=d;c+=d;return part((a+b)*c);};
+      const smoothNoise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,w=y-j,f=u*u*(3-2*u),g=w*w*(3-2*w);
+        return (lattice(i,j)*(1-f)+lattice(i+1,j)*f)*(1-g)+(lattice(i,j+1)*(1-f)+lattice(i+1,j+1)*f)*g;};
+      const zoneAt=(x,z)=>smoothNoise(x/120+.7*smoothNoise(x/53,z/53),z/44+.9*smoothNoise(x/71+5,z/71+5))*.68
+        +smoothNoise(x/29+9,z/29+9)*.32+(smoothNoise(x/7.5+3,z/7.5+3)-.5)*.16;
+      // Most plants on a bare crest are dropped, by place, so the seeded sequence is kept.
+      const bare=(x,z)=>region==='alaska'&&zoneAt(x,z)<.50&&lattice(x*3.7,z*3.7)<.78;
       // Yellowstone plants its own basin floor, without these clumps on a 12 m grid.
       for(let i=0;i<(region==='yellowstone'?0:10);i++){
         const cx=(ix+rand())*size,cz=(iz+rand())*size;
@@ -471,6 +481,7 @@
           if((suitable<.055&&!alpineHerb)||habitat.wet(x,z,survey(x,z)))continue;
           const y=habitat.surface(x,z),slope=Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y);
           if(slope>(kind===3?1.27:1.05)||!Number.isFinite(y))continue;
+          const stony=bare(x,z)&&!clustered;
           const mat=region==='lofoten'?heathMat(x,z,y,slope):1;
           if(region==='lofoten'&&rand()>.05+.95*mat){
             // open turf carries a short sward between the mats
@@ -485,7 +496,10 @@
           if(clustered){
             const h=special.height*(.62+.81*rand())*(1-.22*community.rock)*(.55+.45*mat);
             result.push([x,y-.025,z,h,rand()*6.283,rand(),8+special.index,1]);
-          }else result.push([x,y-.025,z,baseHeights[kind]*scale*(.57+rand()*.93)*(.55+.45*mat)*(region==='alaska'?1+thicket:1),rand()*6.283,rand(),kind,records[kind].span]);
+          }else{
+            const tuft=[x,y-.025,z,baseHeights[kind]*scale*(.57+rand()*.93)*(.55+.45*mat)*(region==='alaska'?1+thicket:1),rand()*6.283,rand(),kind,records[kind].span];
+            if(!stony)result.push(tuft);
+          }
         }
       }
       // A low pass over the outwash: sedge, cotton grass, dwarf willow and
@@ -501,9 +515,18 @@
             if(bounds&&(x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ))continue;
             if(world.glacierDistance?.(x,z)>0||world.blockVegetationAt?.(x,z)||habitat.wet(x,z,survey(x,z)))continue;
             const y=habitat.surface(x,z);
-            if(!Number.isFinite(y)||y<1.2||Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y)>1.05)continue;
+            if(!Number.isFinite(y)||y<1.2||Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y)>1.05||bare(x,z))continue;
             result.push([x,y-.025,z,h,turn,flower+vary*.999,kind,records[kind].span,true]);
           }
+        }
+        // Waist to head high scrub fills the hollows, up to a ragged edge.
+        for(let i=0;i<(coarse?14:26);i++){
+          const x=(ix+next())*size,z=(iz+next())*size,h=.75+1.05*next(),turn=next()*6.283,vary=next();
+          if(zoneAt(x,z)<.535||bounds&&(x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ))continue;
+          if(world.glacierDistance?.(x,z)>0||world.blockVegetationAt?.(x,z)||habitat.wet(x,z,survey(x,z)))continue;
+          const y=habitat.surface(x,z);
+          if(!Number.isFinite(y)||y<1.8||Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y)>1.05)continue;
+          result.push([x,y-.05,z,h,turn,vary*.999,6,records[6].span,true]);
         }
       }
       // The summer-drying El Capitan opening carries actual sedges and grass

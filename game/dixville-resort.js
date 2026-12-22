@@ -325,6 +325,15 @@ window.finishBalsamsGround=function(material,texture){
         float local=1.-smoothstep(40.,190.,d);
         lawn*=1.+.050*stripe+local*(.26*(lum(sward.rgb)-.32)+.08*(sward.a-.50));
         paved*=1.+local*.20*(lum(grit.rgb)-.32);
+        // Between the pool and the pond the photograph holds a glazed roof and
+        // rows smeared out over the water, which read as a stain. Mow it instead.
+        vec2 poolAt=xz-vec2(-191.1,-243.);
+        poolAt=vec2(dot(poolAt,vec2(.61,.792)),dot(poolAt,vec2(-.792,.61)));
+        float below=smoothstep(18.4,20.,poolAt.x)*(1.-smoothstep(.72,1.,length((poolAt-vec2(30.,6.))/vec2(36.,52.))));
+        below=max(below,(1.-smoothstep(3.6,5.6,wp.y-shoreLevel))*(1.-smoothstep(.8,1.,length((xz-vec2(-196.,-214.))/vec2(96.,62.)))));
+        vec3 plain=vec3(.360,.400,.208)*(.82+.36*fieldGrain(xz*.13+5.))
+          *(1.+.050*stripe+local*(.26*(lum(sward.rgb)-.32)+.08*(sward.a-.50)));
+        lawn=mix(lawn,plain,below);grass=max(grass,below);
         c=mix(c,mix(paved,lawn,grass),park.a);
         // The photograph's pool rim and shaded water read as a pale halo
         // round turf. Draw its surveyed deck and basin with plain edges.
@@ -345,8 +354,8 @@ window.finishBalsamsGround=function(material,texture){
     if(balsamsRim>0.){
       float clump=fieldGrain(xz*.57),patchy=fieldGrain(xz*.12+3.);
       float fine=1.-smoothstep(25.,140.,d),stones=mix(.5,fieldGrain(xz*1.9+9.),fine);
-      vec3 sedge=mix(vec3(.21,.23,.10),vec3(.40,.32,.14),smoothstep(.3,.7,clump))*(.78+.44*patchy);
-      vec3 rubble=vec3(.29,.27,.23)*(.45+1.1*stones)*mix(.55,1.,smoothstep(.15,.38,balsamsRise));
+      vec3 sedge=mix(vec3(.19,.21,.10),vec3(.30,.26,.13),smoothstep(.3,.7,clump))*(.78+.44*patchy);
+      vec3 rubble=vec3(.225,.215,.19)*(.45+1.1*stones)*mix(.55,1.,smoothstep(.15,.38,balsamsRise));
       c=mix(c,mix(sedge,rubble,1.-smoothstep(.34,.80,balsamsRise+.55*(patchy-.5)+.25*(clump-.5))),balsamsRim);
       balsamsKeep=max(balsamsKeep,balsamsRim);
     }

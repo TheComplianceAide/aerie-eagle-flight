@@ -1100,42 +1100,8 @@
           surface=mix(surface,exposed,dance*.78);
         }
         `:''}
-        ${localStone&&region==='moosehead'?`
-        // Carry the Kineo wall's fracture scan onto the close relief.
-        // The photograph encodes tone, two slopes and sky openness.
-        vec2 bounds=abs(wp.xz-vec2(108.,-970.))/vec2(840.,740.);
-        float headland=1.-smoothstep(.72,1.29,length(bounds));
-        float scarp=headland*catchLight*smoothstep(.11,.60,1.-smoothN.y);
-        if(scarp>.001){
-          float run=dot(wp.xz,vec2(.27,-.963));
-          float dip=.085*run+2.35*sin(run*.032)+.93*sin(run*.091+wp.y*.029);
-          vec2 face=vec2(run,wp.y+dip);
-          vec2 broadFace=face/vec2(74.,16.);
-          broadFace+=vec2(.10*sin(wp.y*.047+run*.031),.14*sin(run*.057-wp.y*.011));
-          vec2 narrow=vec2(face.x+.17*face.y,face.y-.072*run)/vec2(27.2,5.94);
-          vec4 plate=texture2D(localStone,broadFace);
-          vec4 splitRock=texture2D(localStone,narrow+vec2(.32,-.17));
-          vec4 faceSample=mix(plate,splitRock,.51);
-          vec3 tiltRock=normalize(smoothN);
-          vec3 axisRock=normalize(vec3(tiltRock.z,.001,-tiltRock.x));
-          vec3 slopeRock=normalize(cross(tiltRock,axisRock));
-          vec2 slopes=(faceSample.gb-.5)*2.;
-          vec3 facetRock=normalize(tiltRock+2.3*slopes.x*axisRock+2.6*slopes.y*slopeRock);
-          float valueRock=clamp((faceSample.r-.23)*1.64,.0,1.);
-          float ledgeLight=smoothstep(-.30,.70,facetRock.y+.46*(faceSample.a-.5));
-          float faceSun=smoothstep(-.23,.83,dot(facetRock,sun));
-          float trapped=1.-smoothstep(.13,.41,min(plate.r,splitRock.r));
-          vec3 toneRock=mix(vec3(.135,.157,.196),vec3(.635,.573,.493),valueRock);
-          vec3 ambientRock=vec3(.47,.55,.71)*(.32+.91*ledgeLight);
-          vec3 sunRock=vec3(1.,.85,.61)*faceSun*(.16+.72*lightInfo.x);
-          vec3 slab=toneRock*(ambientRock+sunRock)*(.52+.63*faceSample.a);
-          // Exposed ledges borrow warm light from across the lake.
-          float lip=smoothstep(-.05,.81,facetRock.y+.53*slopes.y+.27*slopes.x);
-          vec3 ochre=vec3(.34,.256,.157)*lip*faceSample.a;
-          slab+=ochre*(.47+.53*faceSun)+vec3(.036,.041,.052)*valueRock;
-          slab*=1.-.65*trapped;
-          surface=mix(surface,slab,.91*scarp);
-        }
+        ${region==='moosehead'?`
+        alpha*=1.-smoothstep(.12,.30,1.-smoothN.y)*step(-1090.,wp.x)*step(wp.x,750.)*step(-2300.,wp.z)*step(wp.z,-40.);
         `:''}
         {
           // Two oblique joint sets split the exposed bed into plates.

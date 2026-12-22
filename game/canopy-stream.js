@@ -904,35 +904,84 @@
   }
   // UVs, normal, vertex positions and material selector are packed together on disk.
   // Decode once per flight. Each level shares one indexed draw call per specimen.
-  // Crater's conifers stood as ragged columns with blunt tops. Draw each crown in
-  // to a cone of tiers that narrows to its leader.
-  function spireCrown(geometry,pine){
-    const p=geometry.attributes.position.array,surface=geometry.attributes.surface.array,bins=20;
-    let top=1;for(let i=1;i<p.length;i+=3)top=Math.max(top,p[i]);
-    const bin=i=>Math.max(0,Math.min(bins-1,Math.floor(p[3*i+1]/top*bins)));
-    const sum=Array.from({length:bins},()=>[0,0,0,0]);
-    for(let i=0;i<surface.length;i++){if(surface[i]===3)continue;const q=sum[bin(i)];q[0]+=p[3*i];q[1]+=p[3*i+2];q[2]++;}
-    for(let i=0;i<surface.length;i++){
-      if(surface[i]===3)continue;const q=sum[bin(i)];
-      q[3]=Math.max(q[3],Math.hypot(p[3*i]-q[0]/q[2],p[3*i+2]-q[1]/q[2]));
-    }
-    const at=(k,t)=>{
-      const u=Math.max(0,Math.min(bins-1,t*bins-.5)),a=Math.floor(u),b=Math.min(bins-1,a+1),f=u-a;
-      const read=n=>sum[n][2]?(k===3?sum[n][3]:sum[n][k]/sum[n][2]):null;
-      const x=read(a),y=read(b);
-      return (x??y??0)*(1-f)+(y??x??0)*f;
+  // Crater's mountain hemlock, red fir and whitebark are built here from whole
+  // photographed boughs. Near trees and their distant pictures are then one
+  // shape, with needle detail instead of torn pieces of the scanned cards.
+  function madeConifer(T,record,cell,sheet){
+    const pine=/whitebark/.test(sheet),fir=/fir/.test(sheet),far=record.l===2;
+    // The same seed for every level, so a level change keeps every bough.
+    let seed=(cell*7919+(pine?131:fir?53:17))*48271%2147483647;
+    const rand=()=>(seed=seed*48271%2147483647)/2147483647;
+    const P=[],N=[],U=[],S=[],I=[];
+    let reachMost=.1;
+    const vert=(x,y,z,nx,ny,nz,u,v,slot)=>{
+      const n=127/Math.hypot(nx,ny,nz);
+      reachMost=Math.max(reachMost,Math.hypot(x,z));
+      P.push(Math.round(x*22000),Math.round(Math.min(1,y)*22000),Math.round(z*22000));
+      N.push(Math.round(nx*n),Math.round(ny*n),Math.round(nz*n));
+      U.push(Math.round(u*8192),Math.round(v*8192));S.push(slot);
+      return S.length-1;
     };
-    // Each form's own wider layers set the cone's base, so it keeps its spread.
-    const wide=sum.map(q=>q[3]).filter(r=>r>0).sort((a,b)=>a-b),spread=wide[Math.floor(wide.length*.85)]||1;
-    const taper=pine?.55:.8;
-    for(let i=0;i<surface.length;i++){
-      if(surface[i]===3)continue;
-      const t=p[3*i+1]/top,x=at(0,t),z=at(1,t),outer=at(3,t);
-      const cone=spread*(1.2*Math.pow(Math.max(0,1-t),taper)+.08)*(1+.24*Math.sin(t*84));
-      const k=Math.min(1.12,cone/Math.max(1,outer));
-      p[3*i]=Math.max(-32767,Math.min(32767,Math.round(x+(p[3*i]-x)*k)));
-      p[3*i+2]=Math.max(-32767,Math.min(32767,Math.round(z+(p[3*i+2]-z)*k)));
+    // A strip through the given pairs of points, textured along one atlas tile.
+    const strip=(pairs,column,row,normal,slot)=>{
+      let last=null;
+      pairs.forEach(([t,a,b])=>{
+        const u=(column+.0664+.8672*t)/8;
+        const now=[vert(...a,...normal,u,(row+.0664)/8,slot),vert(...b,...normal,u,(row+.9336)/8,slot)];
+        if(last)I.push(last[0],last[1],now[1],last[0],now[1],now[0]);
+        last=now;
+      });
+    };
+    const girth=(pine?.19:fir?.165:.185)*(.84+.32*rand()),taper=pine?.55:.82;
+    const foot=pine?.17+.08*rand():.06+.09*rand(),phase=rand()*6.28,whorls=40;
+    for(let level=0;level<whorls;level++){
+      const f=level/(whorls-1),arms=f<.82?6:4;
+      const y=foot+(.945-foot)*f+(rand()-.5)*.012;
+      // Fuller and thinner whorls in turn make the tiers.
+      const tier=1+.24*Math.sin(level*1.38+phase);
+      const droop=.46-.95*Math.max(0,Math.min(1,(f-.5)/.5));
+      for(let arm=0;arm<arms;arm++){
+        const angle=level*2.39996+arm*6.2832/arms+(rand()-.5)*.75;
+        const length=(girth*Math.pow(1-f,taper)+.020)*tier*(.70+.48*rand());
+        const column=Math.floor(rand()*8),row=2*Math.floor(rand()*4),roll=(rand()-.5)*.7;
+        if(far&&level%2)continue;
+        const c=Math.cos(angle),n=Math.sin(angle),half=length*(far?.50:.38);
+        const at=t=>[c*length*t,y-droop*length*(t*(1.15-.5*t))+length*.10*t*t,n*length*t];
+        const steps=far?[0,1]:[0,.55,1];
+        strip(steps.map(t=>{const q=at(t);return [t,
+          [q[0]-n*half,q[1]+roll*half*.5,q[2]+c*half],[q[0]+n*half,q[1]-roll*half*.5,q[2]-c*half]];}),
+          column,row,[c*.45,.90,n*.45],2);
+        // A second spray hangs under the bough, so it has depth seen level.
+        strip(steps.map(t=>{const q=at(t);return [t,[q[0],q[1]+length*.13,q[2]],[q[0],q[1]-length*(far?.36:.27),q[2]]];}),
+          (column+3)%8,row,[c*.80-n*.25,.36,n*.80+c*.25],2);
+      }
     }
+    for(let k=0;k<3;k++){
+      const c=Math.cos(k*1.047+phase)*.018,n=Math.sin(k*1.047+phase)*.018,y0=.9;
+      strip([0,1].map(t=>[t,[-c,y0+.1*t,-n],[c,y0+.1*t,n]]),(cell+k)%8,2*(k%4),[-n,.012,c],2);
+    }
+    // The stem, in one of the bark tiles.
+    const sides=far?3:6,rings=far?3:8;
+    let below=null;
+    for(let step=0;step<=rings;step++){
+      const t=step/rings,y=-.004+.97*t,r=.017*Math.pow(1-t,.8)+.0022;
+      const ring=Array.from({length:sides+1},(_,side)=>{
+        const a=side/sides*6.2832;
+        return vert(Math.cos(a)*r,y,Math.sin(a)*r,Math.cos(a),0,Math.sin(a),(.05+.9*side/sides)/8,(1.05+.9*t)/8,3);
+      });
+      if(below)for(let side=0;side<sides;side++)
+        I.push(below[side],below[side+1],ring[side+1],below[side],ring[side+1],ring[side]);
+      below=ring;
+    }
+    const geometry=new T.InstancedBufferGeometry();
+    geometry.setIndex(new T.BufferAttribute(new Uint16Array(I),1));
+    geometry.setAttribute('position',new T.BufferAttribute(new Int16Array(P),3));
+    geometry.setAttribute('normal',new T.BufferAttribute(new Int8Array(N),3,true));
+    geometry.setAttribute('surface',new T.BufferAttribute(new Uint8Array(S),1));
+    geometry.setAttribute('uv',new T.BufferAttribute(new Uint16Array(U),2));
+    geometry.userData.madeConifer=true;
+    record.geometry.dispose();
+    Object.assign(record,{geometry,v:S.length,i:I.length,r:Array(record.r?.length||9).fill(reachMost),made:true});
   }
 
   function readGeometries(T,buffer,packed=false){
@@ -1143,7 +1192,7 @@
           slot.chunk.mesh.setVisibleAt(slot.id,true);live.set(t.id,slot);
         }
         const c=slot.chunk,id=slot.id,base=id*8;
-        const yaw=(t.seed%104729)/104729*TAU;
+        const yaw=t.turn??(t.seed%104729)/104729*TAU;
         const width=t.h*clamp((t.env[13]/255*1.7)/Math.max(.10,form.r[0]),.24,1.65);
         matrix.makeRotationY(-yaw).scale(sizes.set(width,t.h,width)).setPosition(t.x,t.y,t.z);
         c.mesh.setMatrixAt(id,matrix);
@@ -1407,18 +1456,18 @@
           regionalSpecies.set(meta.species,entry);
           for(const rec of models){
             const cell=rec.m,kindOf=meta.families?.[cell]||meta.family;
+            if(meta.id.startsWith('crater-'))madeConifer(T,rec,cell,meta.id);
             // Broadleaves too: some forms stand on two leaning stubs below the bole.
-            if(kindOf!=='brush'){
+            else if(kindOf!=='brush'){
               window.aerieCloseTreeDetail.straighten(rec.geometry,meta.species==='Black cottonwood'?2.2:1);
               window.aerieCloseTreeDetail.groundBole(rec.geometry);
               // Before the reshaping and the close shoots, which both sort by atlas row.
               window.aerieCloseTreeDetail.boughCards(rec.geometry);
               window.aerieCloseTreeDetail.shedLimbs(rec.geometry,kindOf==='broad');
             }
-            if(meta.id.startsWith('crater-'))spireCrown(rec.geometry,meta.id==='crater-whitebark');
             if(meta.species==='Sitka alder')window.aerieCloseTreeDetail.ragged(rec.geometry);
             if(scene.userData.hardwoodBoughs&&meta.id!=='moosehead-mature'&&kindOf==='broad')shapeBroadleaf(rec);
-            if(rec.l===0){
+            if(rec.l===0&&!rec.made){
               // Close shoots are optional. Their builder validates its private
               // arrays before attaching them; retain the source form on error.
               const source={...rec.geometry.attributes},index=rec.geometry.index,v=rec.v,i=rec.i;
@@ -1671,6 +1720,19 @@
         }
         env[ring*9+8]=env[ring*9];
       }
+      let drawn=model,turn;
+      const views=world.region==='crater'&&kind==='stand'&&t.span?world.forestViews:null;
+      if(views){
+        const form=Math.round(t.form),[sheet,pick]=views.forms[form%views.forms.length].split('/');
+        const entry=[...regionalSpecies.values()].find(e=>e.id===sheet);
+        if(entry){
+          // The card's own arithmetic, so nothing changes shape at the handover.
+          const spread=Math.max(.1,views.shape[form].y);
+          const wide=clamp(t.span*.74/(2*views.shape[form].y),h*.20,h*1.55)*(.90+.24*((t.phase*23.17)%1));
+          drawn=entry.base+Number(pick);turn=TAU*(1-(t.phase*17.319)%1);
+          env[13]=clamp(Math.round(255*spread*wide/(1.7*h)),1,255);
+        }
+      }
       let leafTone=(seed%997)/997;
       if(surveyRegion==='dixville'){
         // Continue the original range's autumn pigment patches across the LOD boundary.
@@ -1679,7 +1741,7 @@
         leafTone=(variant+.12+.73*leafTone)/4;
       }
       const gain=t.photoGain||(.90+(seed%997)/997*.19);
-      return {id:(kind==='survey'?'s':'')+key(t.x,t.z),leafTone,x:t.x,y:y-Math.min(.16,h*.025),z:t.z,h,seed,model,env,kind,veteran,
+      return {id:(kind==='survey'?'s':'')+key(t.x,t.z),leafTone,x:t.x,y:y-Math.min(.16,h*.025),z:t.z,h,seed,model:drawn,turn,env,kind,veteran,
         species:veteran?veteranDefinition.species:s.name||s.family,broad:s.family==='broad',
         color:s.tint.map((v,i)=>clamp(v*gain*(t.photoTint?.[i]??1),.25,2.4)),radius:Math.min(radius,oval),shrub};
     }
@@ -1770,8 +1832,8 @@
       const stands=world.landscape?.woodland;
       let waiting=false;
       if(stands?.stems&&surveyRegion!=='canyon'&&!inSurvey(surveyRegion,ix,iz))
-        waiting=!stands.stems(ix*CELL,iz*CELL,(ix+1)*CELL,(iz+1)*CELL,(x,y,z,height,width,form)=>
-          (world.mountMajorFocus?.veneer(x,z)??1)<.5||add({x,y,z,height,width:width*(form>=4?.78:.86),conifer:form>=4},'stand'));
+        waiting=!stands.stems(ix*CELL,iz*CELL,(ix+1)*CELL,(iz+1)*CELL,(x,y,z,height,width,form,phase)=>
+          (world.mountMajorFocus?.veneer(x,z)??1)<.5||add({x,y,z,height,width:width*(form>=4?.78:.86),conifer:form>=4,form,span:width,phase},'stand'));
       return {ix,iz,id,rows,links:indexObstacles(rows),survey:!!survey,stands,waiting};
     }
     function fetchSurvey(ix,iz,now){
@@ -1809,7 +1871,7 @@
       if(group.batch){group.batch.queue.push({tree:t,form:group.form,record,low:lo,high:hi});return;}
       const j=group.used++,attrs=group.g.attributes;
       attrs.anchor.setXYZ(j,t.x,t.y,t.z);
-      attrs.traits.setXYZW(j,t.h,(t.seed%104729)/104729*TAU,record,hi);
+      attrs.traits.setXYZW(j,t.h,t.turn??(t.seed%104729)/104729*TAU,record,hi);
       attrs.tone.setXYZW(j,t.color[0],t.color[1],t.color[2],t.leafTone);
       attrs.coverageLow.setX(j,lo);
       if(group.radial){

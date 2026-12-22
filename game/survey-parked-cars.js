@@ -145,7 +145,7 @@ function shell(name,detail,size,crisp){
   const flank=(u,i,side,lift)=>{const p=section(u)[i];return [p[0],p[1],side*(p[2]+lift)];};
   if(detail)for(const side of [-1,1]){
     for(const u of s.seams){
-      const d=.0065/L*1.4;
+      const d=crisp?.0055/L:.0065/L*1.4;
       for(let i=2;i<5;i++)quad(TRIM,HEX.tyre,flank(u-d,i,side,.006),flank(u+d,i,side,.006),flank(u+d,i+1,side,.006),flank(u-d,i+1,side,.006));
     }
     for(const u of s.seams.slice(1)){
@@ -204,14 +204,14 @@ function shell(name,detail,size,crisp){
       for(const side of [-1,1])for(let i=from;i<to;i++)
         quad(part,colour,lift(a[i],y,0,side),lift(b[i],y,0,side),lift(b[i+1],y,0,side),lift(a[i+1],y,0,side));
     };
-    const fine=.014/L;
+    const fine=(crisp?.008:.014)/L;
     for(const u of [s.front,s.cowl,...(s.bed?[]:[s.deck,s.rear])])across(u,fine,TRIM,HEX.tyre,.009,7,10);
     across(.462,fine*.5,TRIM,HEX.tyre,.008,7,10);
     if(!s.bed&&s.deck>-.47)across(-.462,fine*.5,TRIM,HEX.tyre,.008,7,10);
     for(const side of [-1,1])for(const [u0,u1] of [[s.front,s.cowl],...(s.bed?[]:[[s.deck,s.rear]]),[s.cowl+.012,.462]]){
       const screen=u0!==s.cowl+.012;
       run(u0,u1,10,(u,v)=>{
-        const a=section(u)[8],b=section(v)[8],wide=screen?.026:.007;
+        const a=section(u)[8],b=section(v)[8],wide=screen?(crisp?.022:.026):(crisp?.004:.007);
         quad(TRIM,HEX.tyre,lift(a,.009,-wide,side),lift(b,.009,-wide,side),lift(b,.009,wide*.4,side),lift(a,.009,wide*.4,side));
       });
     }
@@ -275,15 +275,93 @@ function sheen(part,crisp){
       vec3 carClear=mix(vec3(.62,.66,.70),vec3(.20,.29,.44),smoothstep(carRoof,.95,carRay.y));
       carEnv=mix(carStreet,mix(carFront,carClear,carOpen),smoothstep(-.035,.05,carRay.y));
       if(carKind>3.5)outgoingLight+=carEnv*.22;`:''}
-      if(carKind<.5)outgoingLight=outgoingLight*(1.-.55*carFresnel)+carEnv*(${crisp?'.085':'.045'}+.8*carFresnel);
+      if(carKind<.5)outgoingLight=outgoingLight*(1.-.55*carFresnel)+carEnv*(${crisp?'.125':'.045'}+.8*carFresnel);
       else if(carKind<1.5){
         vec3 carMirror=mix(carEnv,vec3(dot(carEnv,vec3(.2126,.7152,.0722))),.45);
         outgoingLight=vec3(.004,.006,.008)+carMirror*(${crisp?'.13':'.075'}+.85*carFresnel);
       }
       else if(carKind>2.5&&carKind<3.5)outgoingLight+=carEnv*.16;
     }
+    ${crisp?cabin:''}
     #include <opaque_fragment>`;
 }
+// Seats, dash and wheel stand inside the shell and move as the eagle passes.
+// The far window shows the street through the car.
+const cabin=`{
+      float carKind=floor(carSurface+.5);
+      vec3 carView=normalize(cameraPosition-carWorld);
+      vec3 carNormal=inverseTransformDirection(normal,viewMatrix);
+      if(dot(carNormal,carView)<0.)carNormal=-carNormal;
+      vec3 carRay=reflect(-carView,carNormal);
+      float carFresnel=.04+.96*pow(1.-clamp(dot(carNormal,carView),0.,1.),5.);
+      float carTurn=atan(carRay.z,carRay.x+.00001);
+      float carRoof=.24+.07*sin(carTurn*5.+1.)+.04*step(.3,sin(carTurn*11.));
+      float carCloud=smoothstep(.35,.85,.5+.34*sin(carTurn*3.+carRay.y*9.)+.22*sin(carTurn*7.-carRay.y*17.+2.)+.10*sin(carTurn*19.+carRay.y*31.));
+      vec3 carAir=mix(vec3(.24,.36,.56),vec3(.74,.76,.79),carCloud);
+      carAir=mix(vec3(.60,.65,.71),carAir,smoothstep(carRoof,.55,carRay.y));
+      vec3 carLow=mix(vec3(.052,.046,.040),vec3(.19,.17,.15),step(.35,sin(carTurn*13.+2.)));
+      vec3 carSeen=mix(carLow,carAir,smoothstep(carRoof-.015,carRoof+.015,carRay.y));
+      carSeen=mix(vec3(.060,.058,.055),carSeen,smoothstep(-.06,.03,carRay.y));
+      vec3 p=carLocal,d=normalize(carSight);
+      float px=max(.002,length(fwidth(carLocal)));
+      if(carKind>.5&&carKind<1.5){
+        float belt=carCabin.z,rear=carCabin.x,fore=carCabin.y,half_=carCabin.w;
+        vec3 inside=vec3(.011,.012,.013);float nearest=1e3;
+        // Far side: a window above the waist, trim below it.
+        if(abs(d.z)>.02){
+          float t=(-sign(d.z)*half_*.86-p.z)/d.z;vec3 q=p+d*t;
+          if(t>.05){
+            nearest=t;
+            bool open_=q.y>belt+.04&&q.y<belt+.46&&q.x>rear+.12&&q.x<fore-.22&&abs(q.x-mix(rear,fore,.52))>.07;
+            inside=open_?vec3(.11,.12,.12):vec3(.016,.016,.018);
+          }
+        }
+        if(d.y<-.02){
+          float t=(belt-.05-p.y)/d.y;vec3 q=p+d*t;
+          if(t>0.&&t<nearest&&abs(q.z)<half_*.84){
+            if(q.x>fore-.50&&q.x<fore+.35){nearest=t;inside=vec3(.020,.021,.023)*(1.+1.4*step(.42,q.x-fore+.50));}
+            else if(q.x<rear+.34){nearest=t;inside=vec3(.045,.043,.040);}
+          }
+        }
+        for(int row=0;row<2;row++){
+          float at=mix(rear,fore,row==0?.55:.17);
+          if(abs(d.x)<.02)continue;
+          float t=(at-p.x)/d.x;if(t<=0.||t>=nearest)continue;
+          vec3 q=p+d*t;float side=abs(abs(q.z)-half_*.41);
+          bool back=side<.23&&q.y<belt+.13-max(0.,side-.13)*1.2&&q.y>belt-.55;
+          bool head=length(vec2(side,(q.y-belt-.26)*1.15))<.115;
+          if(back||head){nearest=t;inside=vec3(.058,.052,.046)*(.65+.9*smoothstep(belt-.3,belt+.2,q.y))*(1.-.45*step(.17,side));}
+        }
+        if(abs(d.x)>.02){
+          float t=(mix(rear,fore,.80)-p.x)/d.x;vec3 q=p+d*t;
+          float wheel_=abs(length(vec2(q.z+half_*.41,(q.y-belt+.02)*1.15))-.17);
+          if(t>0.&&t<nearest&&wheel_<.026)inside=vec3(.006);
+        }
+        float mirror=clamp(.19+.9*carFresnel,0.,1.);
+        vec3 glass=inside*(1.-mirror)+carSeen*mirror;
+        // The tinted band across the head of the screens.
+        glass*=1.-.45*smoothstep(belt+.40,belt+.52,p.y)*step(.6,abs(carNormal.y));
+        outgoingLight=glass;
+      }else if(carKind<.5){
+        outgoingLight+=carSeen*(.035+.30*carFresnel)*smoothstep(-.02,.20,carRay.y);
+        float flank=smoothstep(.55,.80,abs(carNormalL.z));
+        // The pressed shoulder line catches the sky and shades the door below.
+        float crease=p.y-(carCabin.z-.11+.018*p.x);
+        outgoingLight+=vec3(.20,.22,.25)*flank*clamp((.011-abs(crease))/px+.5,0.,1.)*min(1.,.03/px);
+        outgoingLight*=1.-.22*flank*smoothstep(0.,.02,-crease)*(1.-smoothstep(.07,.20,-crease));
+        if(abs(p.z)>carCabin.w*.70){
+          float hub=min(length(p.xy-vec2(carWheels.x,carWheels.z)),length(p.xy-vec2(carWheels.y,carWheels.z)))-carWheels.z;
+          float well=clamp((.062-hub)/px+.5,0.,1.),lip=clamp((.125-hub)/px+.5,0.,1.)-well;
+          outgoingLight=mix(outgoingLight,vec3(.004,.004,.005),well);
+          outgoingLight=mix(outgoingLight,vec3(.014,.015,.016)+carSeen*.045,max(0.,lip));
+        }
+      }else if(carKind>3.5){
+        // Ribbed reflectors behind a clear lens.
+        float rib=.5+.5*cos(p.z*190.),eye_=1.-smoothstep(.022,.036,length(vec2(fract(p.z*5.6)-.5,(fract(p.y*9.)-.5)*.6)*.18));
+        outgoingLight=outgoingLight*(.85+.35*rib)+carSeen*.22;
+        outgoingLight=mix(outgoingLight,outgoingLight*.35+carSeen*.30,eye_*.7);
+      }
+    }`;
 function worldVertex(shader){
   shader.vertexShader='varying vec3 carWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
     vec4 carAt=vec4(transformed,1.);
@@ -327,6 +405,12 @@ function carGeometry(T,size,detail,crisp){
   g.setAttribute('color',new T.Float32BufferAttribute(colour,3));
   g.setAttribute('carPart',new T.Float32BufferAttribute(part,1));
   g.setAttribute('streetHeight',new T.Float32BufferAttribute(height,1));
+  if(crisp){
+    const s=STYLES[size.name],L=size.len,belt=s.belt*size.roofH/(s.height+.024);
+    const cab=[s.glass[0]*L,s.glass[1]*L,belt,size.w],wheel=[s.axles[0]*L,s.axles[1]*L,s.wheel];
+    g.setAttribute('carCab',new T.Float32BufferAttribute(height.flatMap(()=>cab),4));
+    g.setAttribute('carWheel',new T.Float32BufferAttribute(height.flatMap(()=>wheel),3));
+  }
   return smooth(g,crisp&&detail>1?.9:.74);
 }
 function bodyMaterial(T,crisp){
@@ -336,14 +420,31 @@ function bodyMaterial(T,crisp){
     shader.vertexShader='attribute float carPart;varying float carSurface;\n'+shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
       carSurface=carPart;
       if(carPart>.5)vColor.rgb=color.rgb;`);
-    shader.fragmentShader='varying vec3 carWorld;varying float carSurface;\n'+shader.fragmentShader
+    if(crisp){
+      // The sight line in the car's own metres, for the cabin and panel work.
+      shader.vertexShader=`attribute vec4 carCab;attribute vec3 carWheel;
+        varying vec4 carCabin;varying vec3 carWheels,carLocal,carSight,carNormalL;
+        `+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+        {
+          mat4 carFrame=modelMatrix;
+          #ifdef USE_INSTANCING
+            carFrame=modelMatrix*instanceMatrix;
+          #endif
+          vec3 from_=(carFrame*vec4(transformed,1.)).xyz-cameraPosition;
+          carSight=vec3(dot(carFrame[0].xyz,from_)/dot(carFrame[0].xyz,carFrame[0].xyz),
+            dot(carFrame[1].xyz,from_)/dot(carFrame[1].xyz,carFrame[1].xyz),
+            dot(carFrame[2].xyz,from_)/dot(carFrame[2].xyz,carFrame[2].xyz));
+          carLocal=transformed;carNormalL=objectNormal;carCabin=carCab;carWheels=carWheel;
+        }`);
+    }
+    shader.fragmentShader=(crisp?'varying vec4 carCabin;varying vec3 carWheels,carLocal,carSight,carNormalL;\n':'')+'varying vec3 carWorld;varying float carSurface;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=carSurface<.5?.34:carSurface<1.5?.12:carSurface<2.5?.8:.3;`)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=carSurface<.5?.12:carSurface>2.5&&carSurface<3.5?.65:0.;`)
       .replace('#include <opaque_fragment>',sheen('floor(carSurface+.5)',crisp));
   };
-  m.customProgramCacheKey=()=>'parked-car-body-buildingGlass-car'+(crisp?'-crisp':'');
+  m.customProgramCacheKey=()=>'parked-car-body-buildingGlass-car'+(crisp?'-crisp-cabin':'');
   return m;
 }
 // Soft shade on the road: darkest between the tyres, gone within 30 cm of the body.
@@ -357,17 +458,17 @@ function shadeMaterial(T,crisp){
       void main(){
         vec2 q=abs(spot)-box.xy+vec2(.34);
         float edge=length(max(q,0.))+min(max(q.x,q.y),0.)-.34;
-        float body=1.-smoothstep(-.22,.30,edge);
+        float body=1.-smoothstep(${crisp?'-.30,.50':'-.22,.30'},edge);
         float core=(1.-smoothstep(box.y-.62,box.y-.12,abs(spot.y)))*(1.-smoothstep(box.x-.95,box.x-.2,abs(spot.x)));
         vec2 tyre=vec2(min(abs(spot.x-box.z),abs(spot.x-box.w)),abs(abs(spot.y)-box.y+.13));
         float touch=1.-smoothstep(.04,.30,length(tyre*vec2(1.,1.5)));
-        float a=clamp(${crisp?'.54*body*body+.38*core+.44*touch,0.,.88':'.44*body*body+.30*core+.38*touch,0.,.82'})*(1.-smoothstep(180.,420.,range));
+        float a=clamp(${crisp?'.64*body*body+.42*core+.48*touch,0.,.93':'.44*body*body+.30*core+.38*touch,0.,.82'})*(1.-smoothstep(180.,420.,range));
         if(a<.004)discard;
         gl_FragColor=vec4(.004,.005,.008,a);
       }`});
 }
-function shadeGeometry(T,size){
-  const s=STYLES[size.name],x=size.len*.5+.34,z=size.w+.34,position=[],box=[];
+function shadeGeometry(T,size,crisp){
+  const s=STYLES[size.name],pad=crisp?.56:.34,x=size.len*.5+pad,z=size.w+pad,position=[],box=[];
   for(const [a,b] of [[-x,-z],[-x,z],[x,z],[-x,-z],[x,z],[x,-z]]){
     position.push(a,.028,b);box.push(size.len*.5,size.w,s.axles[0]*size.len,s.axles[1]*size.len);
   }
@@ -377,7 +478,7 @@ function shadeGeometry(T,size){
   g.computeBoundingSphere();
   return g;
 }
-const NEAR=48,HOLD=6;
+const NEAR=48,MID=130,HOLD=6;
 function makeFleet(T,crisp){
   const groups=new Map(),pieces={body:bodyMaterial(T,crisp),shade:shadeMaterial(T,crisp)};
   return {
@@ -397,31 +498,37 @@ function makeFleet(T,crisp){
           const mesh=new T.InstancedMesh(geometry,material,cars.length);
           mesh.name=name+' · '+size.name+' '+label;mesh.frustumCulled=false;parent.add(mesh);return mesh;
         };
-        const shade=make(shadeGeometry(T,size),pieces.shade,'contact');shade.renderOrder=2;
+        const shade=make(shadeGeometry(T,size,crisp),pieces.shade,'contact');shade.renderOrder=2;
         // It runs while the first shade is projected, ahead of the car buffers.
         if(!sets.length)shade.add(driver);
-        const near=make(carGeometry(T,size,2,crisp),pieces.body,'near'),far=make(carGeometry(T,size,0),pieces.body,'far');
+        const near=make(carGeometry(T,size,2,crisp),pieces.body,'near'),far=make(carGeometry(T,size,0,crisp),pieces.body,'far');
         cars.forEach((car,i)=>{shade.setMatrixAt(i,car.matrix);far.setMatrixAt(i,car.matrix);far.setColorAt(i,car.colour);near.setColorAt(i,car.colour);});
         near.count=0;
+        // A middle shell keeps glass, pillars and mirrors along the street.
+        const mid=crisp?make(carGeometry(T,size,1,crisp),pieces.body,'mid'):null;
+        if(mid){cars.forEach((car,i)=>{mid.setMatrixAt(i,car.matrix);mid.setColorAt(i,car.colour);});mid.count=0;}
         far.userData.shadowStalls=cars.map(car=>car.matrix);
-        for(const mesh of [near,far])mesh.userData.streetLightReceiver=true;
-        sets.push({near,far,cars});
+        for(const mesh of mid?[near,mid,far]:[near,far])mesh.userData.streetLightReceiver=true;
+        sets.push({near,mid,far,cars});
       }
       driver.update=camera=>{
         eye.setFromMatrixPosition(camera.matrixWorld);
         if(eye.distanceToSquared(last)<4)return;
         last.copy(eye);
-        for(const {near,far,cars} of sets){
-          let n=0,f=0;
+        for(const {near,mid,far,cars} of sets){
+          const meshes=[near,mid,far],count=[0,0,0];
           for(const car of cars){
-            car.near=eye.distanceTo(world.copy(car.at).applyMatrix4(parent.matrixWorld))<NEAR+(car.near?HOLD:0);
-            const mesh=car.near?near:far,i=car.near?n++:f++;
-            mesh.setMatrixAt(i,car.matrix);mesh.setColorAt(i,car.colour);
+            const range=eye.distanceTo(world.copy(car.at).applyMatrix4(parent.matrixWorld));
+            car.near=range<NEAR+(car.near?HOLD:0);
+            car.mid=!!mid&&range<MID+(car.mid?HOLD:0);
+            const tier=car.near?0:car.mid?1:2,i=count[tier]++;
+            meshes[tier].setMatrixAt(i,car.matrix);meshes[tier].setColorAt(i,car.colour);
           }
-          for(const [mesh,count] of [[near,n],[far,f]]){
-            mesh.count=count;mesh.visible=count>0;
+          meshes.forEach((mesh,tier)=>{
+            if(!mesh)return;
+            mesh.count=count[tier];mesh.visible=count[tier]>0;
             mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
-          }
+          });
         }
       };
       groups.clear();

@@ -9,6 +9,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     roofing: {file:'lakeside-metal.webp', roughness:.87},
     roofPhoto: {file:'atlas-surry-city-detail.webp', roughness:.91},
     streetPhoto: {file:'keene-downtown-ortho.webp', roughness:.91},
+    flatDeck: {file:'keene-downtown-ortho.webp', roughness:.93},
     carPaint: {roughness:.24,metalness:.16},
     grassMedian: {file:'shore-meadow.webp',roughness:.95},
     autoGlass: {roughness:.18,metalness:.22},
@@ -68,7 +69,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
           inside=dir.y<0.?vec3(.10,.070,.046)*(.8+.4*step(.5,fract(hit.x*2.6))):vec3(.075,.072,.066);
           if(dir.y>0.&&abs(fract(hit.z/1.5)-.5)<.07&&abs(fract(hit.x/1.4)-.5)<.24)inside=vec3(.85,.70,.46);
         }else inside=vec3(.088,.072,.056);
-        inside*=mix(1.,.45,clamp(hit.z/hi.z,0.,1.))*(1.+.7*exp(-hit.z*1.4))*1.7;
+        inside*=mix(1.,.45,clamp(hit.z/hi.z,0.,1.))*(1.+.7*exp(-hit.z*1.4))*1.05;
         // Goods in the window stand well in front of the shelves.
         float near=.5/dir.z;
         if(near<far){
@@ -93,18 +94,18 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         float lean=paneHash(${shop?'room*3.+floor(X/1.25)':'seed*71.'})-.5;
         vec3 ray=reflect(look,normalize(face_+vec3(lean*.035,lean*.02,-lean*.03)));
         float turn=atan(ray.z,ray.x+1e-5);
-        float roof=.13+.05*sin(turn*7.+1.)+.045*step(.35,sin(turn*19.))+.02*sin(paneAt.x*.37+paneAt.z*.53);
+        float roof=.12+.055*step(.3,sin(turn*7.+1.))+.035*step(.35,sin(turn*19.));
         float bayX=fract(turn*13.),bayY=fract(ray.y*17.);
         float holes=step(.52,bayX)*step(.42,bayY);
         vec3 fronts=mix(vec3(.105,.052,.035),vec3(.16,.14,.11),step(.2,sin(turn*5.+.7)));
         fronts=mix(fronts,vec3(.022,.028,.036),holes);
-        vec3 sky=mix(vec3(.55,.60,.66),vec3(.15,.25,.45),smoothstep(roof,.75,ray.y));
+        vec3 sky=mix(vec3(.55,.59,.63),vec3(.27,.32,.41),smoothstep(roof,.75,ray.y));
         vec3 street=mix(fronts,sky,smoothstep(roof-.008,roof+.008,ray.y));
         // Looking down, a pane returns the flags, then the roadway beyond.
         float reachOut=${shop?'Y':'(Y+3.6)'}*length(ray.xz)/max(.02,-ray.y);
         vec3 ground=mix(vec3(.23,.215,.19),vec3(.070,.069,.068),smoothstep(3.2,4.4,reachOut));
         street=mix(ground,street,max(smoothstep(-.12,-.05,ray.y),smoothstep(14.,22.,reachOut)));
-        float mirror=.11+.85*pow(1.-clamp(-dot(look,face_),0.,1.),4.);
+        float mirror=${shop?'.19':'.11'}+.80*pow(1.-clamp(-dot(look,face_),0.,1.),4.);
         ${shop?'':`bool works=W>1.8;
         if(works){street=mix(street,vec3(.14,.20,.21),.75);inside*=.6;}`}
         ${shop?`
@@ -178,7 +179,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     const points=ring.map(p=>new T.Vector2(...p));
     for(const triangle of T.ShapeUtils.triangulateShape(points,[])){
       const corners=triangle.map(i=>ring[i]);
-      const uv=corners.map(([x,z])=>kind==='streetPhoto'?[(x-1640)/640,1-(z-4210)/720]:kind==='roofPhoto'?[.5+(x-1930)/2900,.5-(z-4400)/2900]:[x/tile,z/tile]);
+      const uv=corners.map(([x,z])=>kind==='streetPhoto'||kind==='flatDeck'?[(x-1640)/640,1-(z-4210)/720]:kind==='roofPhoto'?[.5+(x-1930)/2900,.5-(z-4400)/2900]:[x/tile,z/tile]);
       face(kind,tint,corners.map(([x,z])=>[x,y,z]),uv);
     }
   }
@@ -516,6 +517,44 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     }
     for(let j=0;j<3;j++)box(0,4.07+j*.35,3.65,.53,0,.30-.09*j,sill);
   }
+  // Edge metal round a flat roof, then pipes, fans and small units on it.
+  function flatRoof(ring,cx,cz,top,parapet){
+    const metal=color(0x8d918f),dull=color(0x6f7270),dark=color(0x2c302f),casing=color(0xb4b6ae);
+    const chance=k=>{const v=Math.sin(cx*12.9898+cz*78.233+k*37.719)*43758.5453;return v-Math.floor(v);};
+    const rim=top+(parapet?.595:.11);
+    let twice=0;
+    for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];}
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length],w=Math.hypot(b[0]-a[0],b[1]-a[1]);if(w<.6)continue;
+      const turn=twice>0?1:-1,nx=-(b[1]-a[1])/w*turn,nz=(b[0]-a[0])/w*turn;
+      const c=[a[0]+nx*.30,a[1]+nz*.30],d=[b[0]+nx*.30,b[1]+nz*.30];
+      if(!parapet)wall('smooth',metal,[a[0]-nx*.02,a[1]-nz*.02],[b[0]-nx*.02,b[1]-nz*.02],top-.16,rim);
+      horizontal('smooth',metal,[a,b,d,c],rim);
+      if(!parapet)wall('smooth',dull,c,d,top,rim);
+    }
+    if(Math.abs(twice)<150)return;
+    const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),lo=[Math.min(...xs),Math.min(...zs)],hi=[Math.max(...xs),Math.max(...zs)];
+    const count=Math.min(22,Math.round(Math.abs(twice)/90));
+    for(let i=0;i<count;i++){
+      const x=lo[0]+(hi[0]-lo[0])*chance(i*3+1),z=lo[1]+(hi[1]-lo[1])*chance(i*3+2),kind=chance(i*3+3);
+      const unit=kind>.68,fan=!unit&&kind>.36;
+      const half=unit?[1.05,.66]:fan?[.5,.5]:[.17,.17],tall=unit?.95:fan?.46:.55;
+      const clear=rectangle(x,z,.9884,-.1520,half[0]+.9,half[1]+.9);
+      if(!clear.every(([u,v])=>inside(ring,u,v)))continue;
+      const box=rectangle(x,z,.9884,-.1520,...half);
+      for(let j=0;j<4;j++)wall('smooth',unit?casing:fan?metal:dull,box[j],box[(j+1)%4],top,top+tall);
+      horizontal('smooth',unit?casing:fan?metal:dark,box,top+tall);
+      if(unit||fan){
+        const r=unit?.42:.30,ringAt=Array.from({length:10},(_,j)=>[x+r*Math.cos(j*.6283),z+r*Math.sin(j*.6283)]);
+        horizontal('smooth',dark,ringAt,top+tall+.012);
+      }
+      if(unit)for(const y of [.22,.36,.50,.64])wall('smooth',dull,
+        [box[0][0]-.006,box[0][1]-.012],[box[1][0]-.006,box[1][1]-.012],top+y,top+y+.06);
+      // A dark foot where the curb is flashed into the membrane.
+      horizontal('smooth',dark,rectangle(x,z,.9884,-.1520,half[0]+.12,half[1]+.12),top+.012);
+      clearRoof(box,top+tall);
+    }
+  }
   function inside(ring,x,z){
     let hit=false;
     for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -588,7 +627,8 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     }else {
       if(Math.max(Math.abs(x-1930),Math.abs(z-4400))<1360){
         const closePhoto=ring.every(([x,z])=>x>1642&&x<2278&&z>4212&&z<4928);
-        horizontal(closePhoto?'streetPhoto':'roofPhoto',color(0xdedbd6),ring,top);
+        horizontal(closePhoto?'flatDeck':'roofPhoto',color(0xdedbd6),ring,top);
+        if(closePhoto)flatRoof(ring,x,z,top,facade);
       }else horizontal('roofing', roofTint, ring, top, 5);
       if(facade){
         // Low parapets and dark coping give the Main Street roofline its depth.
@@ -804,11 +844,68 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     if(name==='brick'){
       // Weathered downtown brick is a dull red-brown; the clean scan read as orange.
       mat.onBeforeCompile=shader=>{
-        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-          diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),diffuseColor.rgb,.68)*vec3(.88,.92,.95);`);
+        shader.vertexShader='varying vec3 brickAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\nbrickAt=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader=`varying vec3 brickAt;
+          float fireHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+          float fireNoise(vec2 p){
+            vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+            return mix(mix(fireHash(i),fireHash(i+vec2(1.,0.)),f.x),
+                       mix(fireHash(i+vec2(0.,1.)),fireHash(i+1.),f.x),f.y);
+          }
+        `+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),diffuseColor.rgb,.68)*vec3(.88,.92,.95);
+          // Kiln batches and repointing leave each wall patchy at arm's span.
+          vec2 lay=vec2(brickAt.x+brickAt.z,brickAt.y);
+          diffuseColor.rgb*=(.84+.32*fireNoise(lay*vec2(.9,2.1)))*(.90+.20*fireNoise(lay*.23+5.));`);
       };
-      mat.customProgramCacheKey=()=>'keene-weathered-brick-1';
+      mat.customProgramCacheKey=()=>'keene-weathered-brick-2';
     }
+    if(name==='flatDeck'){
+      // The aerial picture gives each roof only its tone. Laps, gravel,
+      // patches and ponding stains are laid out in metres.
+      mat.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 deckAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\ndeckAt=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader=`varying vec3 deckAt;
+          float deckHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+          float deckNoise(vec2 p){
+            vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+            return mix(mix(deckHash(i),deckHash(i+vec2(1.,0.)),f.x),
+                       mix(deckHash(i+vec2(0.,1.)),deckHash(i+1.),f.x),f.y);
+          }
+        `+shader.fragmentShader.replace('#include <map_fragment>',`{
+          vec3 photo=textureLod(map,vMapUv,4.5).rgb;
+          float tone=.86*clamp(dot(photo,vec3(.2126,.7152,.0722)),.05,.42);
+          vec2 m=vec2(deckAt.x*.9884-deckAt.z*.1520,deckAt.x*.1520+deckAt.z*.9884);
+          float px=max(.002,length(fwidth(m)));
+          float gravel=step(.5,deckNoise(floor(m/17.)*7.3));
+          vec3 ink=mix(vec3(tone),photo,.1)*mix(1.,.80,gravel)*vec3(1.03,1.,.95);
+          float lap=abs(fract(m.x/1.9+.5)-.5)*1.9,cross=abs(fract((m.y+7.3*floor(m.x/1.9))/8.5+.5)-.5)*8.5;
+          float seam=clamp((.05-min(lap,cross))/px+.5,0.,1.)*min(1.,.10/px);
+          ink*=mix(1.-.46*seam,1.,gravel);
+          ink*=mix(1.,.88+.20*deckHash(vec2(floor(m.x/1.9),3.)),1.-gravel);
+          float grit=(deckNoise(m*22.)-.5)*clamp(1.6-px*22.,0.,1.)+(deckNoise(m*5.5)-.5)*clamp(1.6-px*5.5,0.,1.);
+          ink*=1.+grit*mix(.10,.55,gravel);
+          ink*=.82+.34*deckNoise(m*.33);
+          ink*=1.-.36*smoothstep(.56,.74,deckNoise(m*.19+11.)+.12*deckNoise(m*1.3));
+          vec2 patchCell=floor(m/vec2(5.3,4.1)),inPatch=fract(m/vec2(5.3,4.1));
+          if(deckHash(patchCell+4.)>.86&&inPatch.x>.2&&inPatch.x<.62&&inPatch.y>.25&&inPatch.y<.66)ink*=.74;
+          diffuseColor.rgb*=ink;
+        }`);
+      };
+      mat.customProgramCacheKey=()=>'keene-flat-deck-1';
+    }
+    if(name==='shopLettering'){
+      // Sign boards are read at a slant; keep a finer mip than usual.
+      mat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+          'diffuseColor*=texture2D(map,vMapUv,-.9);');
+      };
+      mat.customProgramCacheKey=()=>'keene-shop-lettering-1';
+    }
+    // The site mineral scan drew slanted scratches across upright walls.
+    if(!['asphalt','linePaint','grassMedian'].includes(name))mat.userData.plainFinish=true;
     if(name==='shingle')scene.userData.buildingLight.finish(mat,'slate',3);
     if(name==='walk'){
       // Plain cast slabs in street metres: a tooled joint round each, slight
@@ -933,7 +1030,16 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     // A clear coat mirrors the street and sky strongly at a glancing angle.
     if(name==='carPaint')scene.userData.buildingLight.glaze(mat,.78);
     if(name==='shopDisplay'||name==='cafeDisplay'||name==='townPane')windowPane(mat,name!=='townPane');
-    else if(layout[name].glazing||['glass','upperSash'].includes(name))scene.userData.buildingLight.glaze(mat,.80);
+    else if(layout[name].glazing||['glass','upperSash'].includes(name)){
+      if(name.endsWith('Pane')){
+        mat.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.72);`);
+        };
+        mat.customProgramCacheKey=()=>'keene-quiet-pane-1';
+      }
+      scene.userData.buildingLight.glaze(mat,name.endsWith('Pane')?.42:.80);
+    }
     if(name==='roofing'){mat.bumpMap=mat.map;mat.bumpScale=name==='roofing'?.045:.026;}
   }
   // Car bodies are pressed steel and glass with rounded corners. Share normals
@@ -967,7 +1073,9 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     if(kind==='carPaint'||kind==='autoGlass')roundShell(geo);
     const mesh=new T.Mesh(geo,materials[kind]);mesh.name='Keene '+kind;
     mesh.userData.streetLightReceiver=true;
-    if(/brick|roof|shingle|siding|masonry|churchBoards|streetPhoto|colonySlate/i.test(kind))mesh.userData.structureCaster=true;
+    if(/brick|roof|shingle|siding|masonry|churchBoards|streetPhoto|colonySlate|flatDeck/i.test(kind))mesh.userData.structureCaster=true;
+    // Named apart from the pitched roofs, which are given slate courses.
+    if(kind==='flatDeck')mesh.userData.builtScenery=true;
     const vertices=geo.attributes.position,relative=new Float32Array(vertices.count);
     for(let v=0;v<vertices.count;v++)relative[v]=vertices.getY(v)-height(vertices.getX(v),vertices.getZ(v));
     geo.setAttribute('streetHeight',new T.BufferAttribute(relative,1));scene.add(mesh);

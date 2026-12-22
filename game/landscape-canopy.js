@@ -404,7 +404,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         if(!mesh)continue;
         const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
         for(let k=0;k<a.length;k+=4){
-          if(b[k+3]>=1.999&&a[k]>=x0&&a[k]<x1&&a[k+2]>=z0&&a[k+2]<z1)fn(a[k],a[k+1],a[k+2],b[k],b[k+1],b[k+2]);
+          if(b[k+3]>=1.999&&a[k]>=x0&&a[k]<x1&&a[k+2]>=z0&&a[k+2]<z1)fn(a[k],a[k+1],a[k+2],b[k],b[k+1],b[k+2],a[k+3]);
         }
       }
       return complete;

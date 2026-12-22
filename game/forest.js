@@ -182,7 +182,14 @@ window.addForest = function addForest(THREE, scene, world) {
       vec3 right = normalize(vec3(viewDir.z,0.,-viewDir.x)+vec3(.00001,0.,0.));
       vec3 up = normalize(cross(viewDir,right));
       vec2 size = (blend.x*captureSizes[first]+blend.y*captureSizes[middle]+blend.z*captureSizes[last])*dimensions.xy;
-      ${spire?'farAt=vec2(position.x,uv.y);size.x*=.76;':''}
+      ${spire?`farAt=vec2(position.x,uv.y);
+      // A skyline of equal trees reads as a fence: open gaps, gather clumps and
+      // vary the heights, each tree still rooted where it was surveyed.
+      float aerieSeed=fract(sin(dot(rootPosition.xz,vec2(12.9898,78.233)))*43758.5453);
+      float aerieClump=sin(rootPosition.x*.061+1.9*sin(rootPosition.z*.023))*sin(rootPosition.z*.053+1.7*sin(rootPosition.x*.019));
+      if(aerieSeed<.34-.62*aerieClump){gl_Position=vec4(2.,2.,2.,1.);return;}
+      float aerieTall=max(.38,(.42+1.15*fract(aerieSeed*7.31))*(1.+.36*aerieClump));
+      c*=aerieTall;size*=vec2(.76*mix(1.,aerieTall,.6),aerieTall);`:''}
       vec3 wp = rootPosition+c+right*(position.x*size.x)+up*(position.y*size.y);
       vec2 field=plantFront(rootPosition.xz),motion=plantMotion(rootPosition.xz,field,firTime,.13);
       wp.xz+=motion*.22*max(0.,wp.y-rootPosition.y)*uv.y;
@@ -221,6 +228,9 @@ window.addForest = function addForest(THREE, scene, world) {
       if (coverage < .16 || farTaper.z > .57*(1.-rim)+.43*coverage) discard;
       vec3 color=(sampleA.rgb*opacity.x+sampleB.rgb*opacity.y+sampleC.rgb*opacity.z)/coverage;
       gl_FragColor=vec4(color*tint,1.);
+      ${spire?`// After the relight, which otherwise lifts these to a lime fringe
+      // above slopes that stand in their own shade.
+      gl_FragColor.rgb*=vec3(.23,.21,.30);`:''}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>

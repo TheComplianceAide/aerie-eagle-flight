@@ -21,7 +21,7 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
   scene.traverse(obj => {
     if(!obj.isMesh || !obj.name.startsWith('Keene '))return;
     const material=obj.material;
-    if(/^Keene (asphalt|walk|linePaint)$|^Keene parked cars · .* (near|far)$/.test(obj.name))paved.add(material);
+    if(/^Keene (asphalt|walk|linePaint|flatDeck)$|^Keene parked cars · .* (near|far)$/.test(obj.name))paved.add(material);
     if(obj.isInstancedMesh){
       receivers.add(material);
       // Parked cars swap between meshes by distance; one of them lists every stall.
