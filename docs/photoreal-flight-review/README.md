@@ -1,30 +1,46 @@
 # Photoreal pass across all thirteen worlds
 
-Randy asked for every world to look like a photograph, and for an eagle that stops flying like a toy. This folder holds the evidence. Each pair is the same launch, camera and moment in 0.42.2 and in this branch.
+Randy asked for every world to look like a photograph wherever you fly in it, and for an eagle that stops flying like a toy. This folder holds the evidence. Nothing here is released: the live game is unchanged.
 
-![All thirteen worlds, before on the left and after on the right](all-worlds-before-after.webp)
+## Opening views: 0.42.2 on the left, this branch on the right
+
+![All thirteen worlds, before and after](all-worlds-before-after.webp)
+
+## Low, close and off the opening path: this branch
+
+These are the views that used to give the game away.
+
+![A second view in each world](close-views.webp)
 
 ## What you will notice
 
-- **Distance.** Far ridges fade into the colour of the sky behind them, blue light first. Before, they were cut out against the horizon.
-- **Forest.** Leaves are green and olive instead of teal. Neighbouring crowns and stands differ in shade. The crunchy outlines are gone.
-- **Water.** Crossing waves with gusts and calm patches replace a few long parallel ones. The difference is modest from high up and in worlds whose water was already good, such as Switzerland.
-- **Sky.** High cloud curls instead of streaking. The Swiss halo and the other sun effects are about half as strong.
-- **Rock, ice and ground.** Alaska's glacier is pale ice instead of violet rock. Horseshoe Bend is sandstone instead of lime. Yellowstone's bare ground has grit.
-- **Buildings.** Weathering, runoff and roof seams stay visible about three times farther away. No building model was replaced.
-- **Night.** Acadia is moonlit. The electric blue is gone and the aurora keeps its colour.
-- **The eagle.** It trims each wing separately, flexes its hands, rides small bumps in the air, and joins its glides with short runs of wingbeats.
+- **Rock.** Switzerland's falls, Dixville Notch, the canyon and Alaska's shore have bedding, joints and stains instead of blurred paint.
+- **Trees.** Near conifers are dense, with needles and proper tops. Broken limbs, bright outlines and sprigs hanging in the air are gone from every view checked.
+- **Water.** Lakes reflect the far shore, waterlines are wet, and shallow water shows its bed.
+- **Ground.** Meadows have standing grass, beaches have wet sand, and Yellowstone's basin has crust and runoff.
+- **Towns.** Keene's street has worn asphalt, plain walks and neutral shade. The Weirs has shingle roofs and a real shore.
+- **Alaska.** The glacier is white ice with blue only in its cracks.
+- **The eagle.** Each wing moves on its own, the hands flex, and glides are joined by short runs of wingbeats.
 
 ![Twelve moments of the same glide, before and after](eagle-glide-before-after.webp)
 
-## Close to the water
+One fault from the old game is also fixed: if a phone took the graphics away and gave them back, the last lighting steps could stay off until a reload. Losing and restoring the graphics in Lofoten now returns the full picture.
 
-![Low over the water at Oeschinensee and Reinefjorden, before and after](low-water-before-after.webp)
+## What still looks like a game
 
-## What this does not show
+- **Keene:** parked cars and shop fronts are plain models, and some flat roofs look like stretched photographs.
+- **Near trees:** at wingtip distance the spruces look alike, and some foliage reads as flat pieces.
+- **Alaska:** the front of the ice is still shallow, and the low ground is evenly mottled.
+- **Dixville Notch:** the slab across the road is softer and browner than the near wall.
+- **Crater Lake:** the trees along the far ridge are light green and evenly spaced, and a hemlock may change shape as you close in.
+- **Switzerland:** by the falls, one stretch of the near shoreline is jagged.
+- **Lofoten:** the far meadow shows a faint repeating pattern.
+- **Moosehead:** has no yellow birch any more. The model was broken, and spruce and fir stand in its place.
 
-- The pictures were rendered on a machine without a graphics card, at 640 × 360. **Frame rate has not been measured on a real computer or phone.** The new pass adds full-screen work to every frame.
-- They are still pictures. Water and eagle motion in play need a person to look at them.
-- Up close, some tree models, rocks and buildings still look like game models. This pass changes how they are lit, coloured and photographed, not their shape.
-- One view per world was compared. Low flight in the final build was checked in Switzerland, Lofoten and Moosehead only. Other launches were not.
-- At low height, waves still look stretched toward the edges of the screen in some directions.
+## What was not checked
+
+- **Frame rate has not been measured on a real computer or phone.** The pictures come from a machine without a graphics card. Near trees and the lighting steps both cost more than before.
+- These are still pictures at two views a world. Other launches and motion need a person to fly them.
+- The side-by-side browser check (`tools/check_landscape_flights.cjs`) could not run here. The old build alone took longer to load than its time limit.
+- `tools/check_lodge_grounds.cjs` fails on Alaska, exactly as it does in 0.42.2. The other checks that run without a browser pass.
+- The eagle strip is from the first round of this work. The wings were refined again afterwards.
