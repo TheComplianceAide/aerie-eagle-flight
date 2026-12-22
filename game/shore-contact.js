@@ -125,7 +125,9 @@ window.addShoreContact=function addShoreContact(T,renderer,scene,world,camera){
             float cover=wetted*(1.-(1.-column)*(1.-waterSky));
             vec3 skyward=max(reflectLight,skyVeil*.55);
             // A meniscus climbs each stone; it catches the sky in short broken arcs.
-            float lip=wetted*(1.-smoothstep(0.,.006+soft,film))*resolved*(.30+.70*smoothstep(-.10,.14,grain.x));
+            // It is millimetres wide, so it covers only that share of a pixel.
+            // Without this it becomes a ruled pale outline along a distant bank.
+            float lip=wetted*(1.-smoothstep(0.,.006+soft,film))*(.006/(.006+soft))*resolved*smoothstep(-.02,.14,grain.x);
             radiance=mix(radiance,skyward*(.74+.26*daylight),lip*.50);
             cover=max(cover,lip*.58);
             // Bubbles gather between the stones on the advancing front and
@@ -135,7 +137,9 @@ window.addShoreContact=function addShoreContact(T,renderer,scene,world,camera){
             vec2 fizz=texture2D(normalSampler,drift).rg-.5;
             float lace=1.-smoothstep(.02,.11,abs(fizz.x-fizz.y));
             float band=wetted*(1.-smoothstep(.004,.020+.055*surge,film));
-            float froth=band*smoothstep(.34,.80,.52*lace+.48*(1.-cobble)+.24*(packet-.5))*(.30+.70*rising)*mix(.62,.95,coast)*resolved;
+            // A sheltered shore carries few bubbles; surf beaches carry many.
+            float bandWidth=.020+.055*surge;
+            float froth=band*(bandWidth/(bandWidth+soft))*smoothstep(.34,.80,.52*lace+.48*(1.-cobble)+.24*(packet-.5))*(.30+.70*rising)*mix(.30,.95,coast)*resolved;
             radiance=mix(radiance,vec3(.80,.86,.86)*(.42+.58*daylight)*(.80+.20*visibleSun),froth);
             cover=max(cover,froth);
             // Ground the last wave left wet returns the sky at a low angle.

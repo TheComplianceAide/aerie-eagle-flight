@@ -349,7 +349,7 @@ window.aerieSceneryRelief=(()=>{
       float swell=clamp(3.6*roller.x+1.87*streak.y,-1.,1.);
       float chop=smoothstep(.08,.92,.30+.48*gust+1.25*group.y);
       vec2 tilt=along*(.092*swell)+side*(.084*roller.y+.071*streak.x);
-      float retreat=1.-smoothstep(1.,29.,shore);
+      float retreat=(1.-smoothstep(1.,12.,shore))*smoothstep(.28,.72,surfaceNoise(pos*.19+vec2(0.,t*.11)));
       tilt+=bankDir*retreat*.052*sin(shore*.81+t*2.8+5.2*roller.x)*(1.-smoothstep(.5,2.7,px));
       // Short crossing runs catch skylight at the edge of a gust.
       // They use the same metre scale and filtered wave field as the
@@ -1280,9 +1280,11 @@ window.aerieSceneryRelief=(()=>{
             skim*=clamp(1.+.68*surfacelets.z+.51*(faceLight-.5),.42,1.52);
             float curl=shoreBeat(surface,max(.0,washLine),time);
             float crest=max(.0,curl+.43*grains.x);
-            float toe=1.-smoothstep(.01,.22+pixel*.62,abs(washLine-.16));
+            // Fade by pixel coverage, or the lip stays one pixel wide at any range.
+            float toe=(1.-smoothstep(.01,.22+pixel*.62,abs(washLine-.16)))*(.22/(.22+pixel*.62));
             float wake=exp(-.48*max(.0,washLine))*crest*crest;
-            skim+=vec3(.47,.54,.51)*(.19*wake+.36*toe*crest)*(.48+.52*lakeSun);
+            // A sheltered mountain lake shows a broken wet glint, not surf lines.
+            skim+=vec3(.47,.54,.51)*(.05*wake+.30*toe*crest*strand)*(.48+.52*lakeSun);
             vec3 cobbles=textureGrad(pebbleBed,surface*.46,footprintX*.46,footprintY*.46).rgb;
             vec3 shingle=mix(shelf*.41,cobbles*cobbles*vec3(.42,.51,.56),.68);
             float gleam=1.-smoothstep(.0,1.58,-washLine);

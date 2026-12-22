@@ -132,7 +132,10 @@ window.addHabitat = function addHabitat(THREE,scene,world,region) {
         float beat=shoreBeat(bankPosition,max(0.,edgeDistance),habitatClock);
         float run=.53+.47*sin(dot(bankPosition,vec2(.031,.043))+habitatClock*.43);
         float resolved=1.-smoothstep(.22,1.8,pixel);
-        slope=mix(slope,slope*.57-edgeNormal*beat*(.073+.085*run)*resolved,nearShore);
+        // Wavelets turn parallel to a beach only in the last few metres, and
+        // arrive as short crests rather than ruled lines along the whole bank.
+        float lapping=(1.-smoothstep(2.,13.,edgeDistance))*smoothstep(-.07,.12,chop.x+.8*capillary.y);
+        slope=mix(slope,slope*.57,nearShore)-edgeNormal*beat*(.073+.085*run)*resolved*lapping;
       }
       ${riverMouth}
     `;

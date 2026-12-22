@@ -1871,6 +1871,13 @@ class Water extends Mesh {
           float wet=local.y*(1.-smoothstep(heightLimit*.45,heightLimit,above))*(1.-smoothstep(100.,160.,d));
           float damp=(1.-smoothstep(.25,zone*1.25,local.x))*(.66+.20*sin(wave-.85));
           c*=1.-wet*(.21*damp+.24*front);
+          // Capillary water keeps a dark, ragged strip above a quiet lake even
+          // between washes. Surf beaches already darken with each wave above.
+          float soakEdge=local.x+.34*sin(dot(xz,vec2(.71,.43)))*sin(dot(xz,vec2(-.23,.57)))+.9*above;
+          // The enclosing test stops at 1.25 zones, so fade out before it.
+          float soak=local.y*(1.-smoothstep(.35,1.25,soakEdge))*(1.-smoothstep(zone*.85,zone*1.22,local.x))
+                     *(1.-smoothstep(.16,.42,above))*(1.-smoothstep(.10,.35,shoreExposure))*(1.-smoothstep(130.,240.,d));
+          c*=1.-soak*vec3(.34,.31,.29);
           float glancing=pow(1.-clamp(dot(normal,viewDir),0.,1.),3.);
           c=mix(c,vec3(.17,.24,.28)*(.64+.36*skyView),wet*front*(.06+.28*glancing));
         }
