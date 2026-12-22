@@ -29,19 +29,30 @@ window.addReadableWindWater=function(T,scene,world){
       float wake=mix(loading,pressure.y,near);
       return (1.-smoothstep(360.,1260.,range))*clamp(.80*loading+.20*wake+.42*(loading-wake),0.,1.);
     }
+    float catsGrain(vec2 p){
+      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      vec4 h=fract(vec4(dot(i,vec2(.1031,.1137)),dot(i+vec2(1.,0.),vec2(.1031,.1137)),
+                        dot(i+vec2(0.,1.),vec2(.1031,.1137)),dot(i+1.,vec2(.1031,.1137))));
+      h=fract(h*(h+33.33)*(h+19.19));
+      return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    }
     vec2 catspawSlope(vec2 p,float px,float front){
+      if(front<.002||px>.68)return vec2(0.);
       vec2 down=windFrontDirection,across=vec2(-down.y,down.x);
       float x=dot(p,down),z=dot(p,across),t=windFrontClock;
       // The short crests run across the breeze. They have a different phase
       // speed from the moving air that raises them, and fade below pixel size.
       float warp=1.3*sin(z*.19+windFrontPhase)+.6*sin(z*.57+x*.09)
         +2.3*sin(z*.083+x*.047-t*.06)+1.2*sin(x*.31-z*.27+t*.11);
-      float longWave=cos(x*4.7+z*.32+warp-t*2.77)*(1.-smoothstep(.16,.68,px));
-      float shortWave=cos(x*13.4-z*1.31-warp-t*5.61)*(1.-smoothstep(.055,.23,px));
+      // A cat's paw is a patch of short crooked crests, never a comb: bend each
+      // within a length or two, cross two headings and break the rows off.
+      vec2 crook=vec2(catsGrain(p*.83+vec2(t*.11,0.)),catsGrain(p*1.07+17.3-vec2(0.,t*.09)))-.5;
+      float longWave=(cos(x*4.7+z*.32+warp+7.*crook.x-t*2.77)*.72
+        +cos(x*3.3+z*4.1-warp*.6+9.*crook.y-t*3.0)*.62)*(1.-smoothstep(.16,.68,px));
+      float shortWave=cos(x*13.4-z*5.1-warp+11.*crook.y-t*5.61)*(1.-smoothstep(.055,.23,px));
       // Narrow cat's paws blossom in wavelets along the leading edge.
-      // Vary the group envelope without moving the larger wave pattern.
-      float groups=.52+.48*sin(x*.34+z*.59-t*1.03+warp)*sin(z*.17-x*.116+t*.51);
-      return ${['acadia','crater','surry'].includes(world.region)?'front':'.5*front'}*(.73+.64*groups)*(down*(.115*longWave+.056*shortWave)+across*.031*shortWave);
+      float groups=smoothstep(.18,.86,catsGrain(vec2(x*.71-t*.9,z*.47)+crook*1.4));
+      return ${world.region==='acadia'?'front':'.5*front'}*(.73+.64*groups)*(down*(.115*longWave+.056*shortWave)+across*.031*shortWave);
     }`;
   // Wind lanes run the length of a basin. Use metres in the prevailing
   // wind frame so a bank or zoom never drags the surface along with it.
@@ -52,7 +63,7 @@ window.addReadableWindWater=function(T,scene,world){
   const alpine=world.region==='swiss'||world.region==='alaska';
   // Open-water optics already carry these lakes' gusts as roughness. Tilting
   // metres-wide patches as well smears the clouds into brush strokes from height.
-  const optical=!['acadia','crater','surry'].includes(world.region);
+  const optical=world.region!=='acadia';
   const openWater=`
     // Short crossing wind seas with a world-space footprint.
     vec3 wavelets(sampler2D source,vec2 p,float px,float t){
@@ -239,6 +250,8 @@ window.addReadableWindWater=function(T,scene,world){
       const stamp=rockContacts(m.uniforms);if(stamp)wetEdges.push(stamp);
       // Atlas lakes, fjords, and open coasts. Keep nearby submerged gravel visible.
       shader=shader.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
+        // Swash, lace and backwash belong to surf coasts, not to sheltered lakes.
+        float waSurfCoast=${optical?'smoothstep(.1,.36,coast)':'1.'};
         float front=windOnWater(p)*mix(.76,1.,fetch)*${world.region==='surry'?'.18':'1.'};
         vec3 lanes=basinWind(normalSampler,p,time);
         float openReach=lanes.z*(.28+.72*fetch)*smoothstep(.5,54.,bank)*min(1.,1.32*seaState);
@@ -252,7 +265,7 @@ window.addReadableWindWater=function(T,scene,world){
           float swash=sin(angle+2.1*capillaryWaves.x+1.3*boulders);
           float edgeDetail=(1.-smoothstep(.14,.98,footprint))*runUp;
           slope+=capillaryWaves.xy*(.32+.71*lanes.z+.65*front)*edgeEnergy${optical?'*.35':''};
-          slope+=edgeDetail*away*(.034+.072*coast)*(swash+.6*boulders);
+          slope+=edgeDetail*away*(.034+.072*coast)*(swash+.6*boulders)*waSurfCoast;
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
         .replace('wind=.53+.22*sin(q.x*.0037-q.y*.009+t*.035)+.15*sin(q.y*.030+q.x*.0013+t*.071);',
           'wind=.52+clamp((texture2D(normalSampler,p*.00017).r-.498)*2.4,-.31,.32);')
@@ -271,7 +284,7 @@ window.addReadableWindWater=function(T,scene,world){
           // Even in deep water, broad fields of capillary waves return a
           // slightly brighter blue cone of sky outside the sun path.
           body+=skyVeil*openReach*vec3(.038,.063,.095)*(1.-shallow)*(.40+.60*daylight);`)
-        .replace('float rough=.045+.045*fetch*seaState;', 'float rough=.045+.045*fetch*seaState+.033*front;')
+        .replace(/float rough=(?:\.045\+\.045\*fetch\*seaState|\.034\+1\.35\*facetSpread)/, '$&+.033*front')
         .replace('float line=sin(bank',`
           radiance*=1.-front*(.18+.13*smoothstep(1.,24.,bank));
           // Backwash follows the existing wave packet as it breaks on rock.
@@ -280,125 +293,49 @@ window.addReadableWindWater=function(T,scene,world){
           vec3 thin=vec3(.035,.151,.135)*illumination;
           float wrack=clamp(.34+1.65*capillaryWaves.x-1.04*capillaryWaves.y,0.,1.);
           float nearBed=runUp*(1.-smoothstep(.35,1.45,footprint));
-          radiance=mix(radiance,thin,nearBed*(.20+.36*wrack)*(.28+.72*cosV));
+          radiance=mix(radiance,thin,nearBed*(.20+.36*wrack)*(.28+.72*cosV)*waSurfCoast);
           radiance*=1.-.58*boulders*(.38+.62*wrack);
           float lace=smoothstep(.47,.93,swash+wrack*.42);
           float lineEdge=(.14+.86*group)*edgeDetail*edgeEnergy;
           float shoreLace=clamp(lineEdge*(.16+.74*coast)*(lace*(.18+.79*wrack)+
-              boulders*wrack*(.42+.55*swash)),0.,.85);
+              boulders*wrack*(.42+.55*swash)),0.,.85)*waSurfCoast;
           vec3 washLight=vec3(.52,.68,.71)*(.26+.74*illumination);
           radiance=mix(radiance,washLight,shoreLace);
           radiance+=vec3(.031,.054,.070)*edgeEnergy*lanes.z*
-                    (.12+.88*capillaryWaves.z)*(.42+scatter)*(.3+.7*daylight);
+                    (.12+.88*capillaryWaves.z)*(.42+scatter)*(.3+.7*daylight)*waSurfCoast;
           float line=sin(bank`);
     }else if(mesh.isWater){
       // The Swiss and Alaskan lakes have a separate refraction and reflection shader.
       shader=shader.replace('vec3 surfaceNormal=normalize',`
         float front=windOnWater(worldPosition.xz);
         slope=slope*(mix(.55,1.,localExposure(worldPosition.xz))+.70*front)*(.51+.76*lanes.z)
-          +catspawSlope(worldPosition.xz,pixel,front)+lanes.xy*(1.-nearShore*.81);
+          +catspawSlope(worldPosition.xz,pixel,front)+lanes.xy*(1.-nearShore*.81)*.10*(1.-smoothstep(.3,1.6,pixel));
           vec3 shortWaves=wavelets(normalSampler,worldPosition.xz,pixel,time);
-          slope+=shortWaves.xy*(.33+.46*lanes.z+.48*front);
+          slope+=shortWaves.xy*(.33+.46*lanes.z+.48*front)*.35;
         vec3 surfaceNormal=normalize`)
         .replace('float wind=.72+.37*noise.r+.26*sin(surface.y*.0027+surface.x*.006);',
           'vec3 lanes=basinWind(normalSampler,worldPosition.xz,time);float wind=.37+.66*lanes.z+.19*noise.r;')
         .replace('swell+=train*','swell+=(1.-smoothstep(3.,16.,pixel))*train*')
-        .replace('float rough=.057+.023*wind;', 'float rough=.057+.023*wind+.033*front;')
+        .replace(/float rough=(?:\.057\+\.023\*wind|\.050\+\.018\*wind\+1\.1\*sqrt\(waveVariance\))/, '$&+.033*front')
         .replace('vec3 outgoingLight=mix(scattered,reflectionSample,reflectance)',
-          `// Glacial flour scatters turquoise light in the sunlit layer.
-          // Mineral clouds move on a different scale to the wave slopes.
-          // Warping this sample by a normal smears sky-coloured streaks
-          // along the entire depth of the lake from the high launch.
-          vec2 driftFlour=mat2(.8,.6,-.6,.8)*worldPosition.xz;
-          float sediment=texture2D(normalSampler,driftFlour*.00019).g;
-          vec3 scatterTint=${world.region==='swiss'?'vec3(.29,1.11,1.10)':'vec3(.74,1.04,1.06)'};
-          scattered*=mix(scatterTint,vec3(1.),nearShore)*(.54+.80*sediment);
-          scattered*=.83+.36*shortWaves.z;
+          `// The flour colour itself is set with the open-water optics.
           reflectance=brokenMirror(reflectance,theta,lanes.z,pixel);
           vec3 outgoingLight=(1.-.30*front)*mix(scattered,reflectionSample,reflectance)`);
     }else if(world.region==='canyon' && m.uniforms.bankRadiance && m.uniforms.photo){
       // Colorado River water shares survey tiles with the dry canyon walls.
-      shader=shader.replace('vec3 refl=reflect(-eye,wn);',`
+      // The river draws its own silt, current and bank light. Gusts only
+      // roughen it and darken it. A lost anchor must not pass unnoticed.
+      const graft=(anchor,text)=>{
+        if(!shader.includes(anchor))console.error('Canyon river wind has no anchor: '+anchor);
+        shader=shader.replace(anchor,text);
+      };
+      graft('vec3 refl=reflect(-eye,wn);',`
         float front=windOnWater(here);
         vec2 roughWater=catspawSlope(here,max(length(dFdx(here)),length(dFdy(here))),front);
         wn=normalize(vec3(wn.xz*(1.+.45*front)+roughWater,wn.y).xzy);
-        vec3 refl=reflect(-eye,wn);`)
-        // Rotating the full world position by a changing flow direction
-        // stretched the Colorado into stripes on the outside of the bend.
-        // Carry the texture with two overlapping local parcels instead.
-        .replace('float currentStrip=channelNoise(vec2(dot(here,dir)*.018-clock*.011,dot(here,across)*.139));',`
-          vec2 stretch=vec2(.029,.081);
-          vec2 shearUV=vec2(reach*.31,.15*flowUv.y);
-          float currentStrip=mix(channelNoise(p0*stretch+shearUV),channelNoise(p1*stretch+shearUV),weight);
-          currentStrip=mix(currentStrip,.48,smoothstep(3.,9.,waterFootprint));`)
-        .replace('color=mix(color,river,wet);',`
-          // Light scattered back up through the measured Colorado channel
-          // remains visible in the shadow of the walls.
-          float plume=channelNoise(here*.038+vec2(reach,channel));
-          float suspendedLoad=channel*smoothstep(.18,3.4,mix(bankMeters,surveyDepth,surveyWeight));
-          river+=vec3(.006,.080,.088)*(.45+.55*openSky)*suspendedLoad*(.57+.72*plume)*(1.-fres);
-          // A high bank reflects in the channel even when the water
-          // itself is shaded. Keep the red gravel visible at both edges.
-          float bankMirror=(.08+.34*pow(1.-clamp(eye.y,0.,1.),2.))*
-                 (.61+.39*openSky)*(1.-.46*front);
-          vec3 greenRun=mix(vec3(.023,.117,.120),vec3(.107,.232,.165),sunVisibility);
-          vec3 depthView=mix(greenRun*(.76+.47*plume),reflected,bankMirror);
-          river=mix(river,depthView,.52*suspendedLoad*(1.-fres));
-          // The Colorado carries fine sediment along the fast inside seam.
-          // Sample both moving parcels in world space. Shear stretches the
-          // plume locally along the flow, even where the channel doubles back.
-          vec2 leeDrift=dir*13.0;
-          float farSilt=channelNoise(here*.006+vec2(1.2*surge,.61*drift));
-          float ahead=mix(channelNoise((p0+leeDrift)*.050),channelNoise((p1+leeDrift)*.050),weight);
-          float behind=mix(channelNoise((p0-leeDrift)*.050),channelNoise((p1-leeDrift)*.050),weight);
-          float silk=.50*drift+.25*(ahead+behind);
-          float brown=smoothstep(.32,.76,.50*farSilt+.50*silk+.12*sheltered);
-          float protection=smoothstep(2.,15.,bankMeters)*smoothstep(65.,260.,dist);
-          float deepChannel=mix(smoothstep(1.,39.,bankMeters),smoothstep(.8,5.7,surveyDepth),surveyWeight);
-          vec3 emerald=mix(vec3(.13,.535,.395),vec3(.013,.328,.317),deepChannel);
-          vec3 loadColor=mix(emerald,vec3(.46,.47,.249),.48*brown)*(.69+.31*sunVisibility+.39*openSky);
-          vec3 wallReturn=reflected*vec3(1.11,.97,.81);
-          float cliffShare=clamp(.14+.42*bankMirror+.54*fres+.18*(1.-sweep),.12,.81);
-          vec3 eddyLight=mix(loadColor,wallReturn,cliffShare);
-          // In the shade the upper layer still sees the blue sky.
-          // Show its return between dark, deeper runs of water.
-          // Filter along the flow in local metres, so the crest
-          // stretches around a bend while its short axis stays crisp.
-          vec2 stripe=dir*4.1;
-          vec2 eddyUV=here*.119+vec2(.56*surge,.39*silk);
-          float centre=channelNoise(eddyUV);
-          float roll=channelNoise(eddyUV+stripe*.119)+channelNoise(eddyUV-stripe*.119);
-          float train=.42*centre+.29*roll;
-          train=mix(train,.5,smoothstep(1.4,6.2,waterFootprint));
-          float turbulence=smoothstep(.26,.71,.27*drift+.25*silk+.48*train);
-          eddyLight+=vec3(.017,.081,.092)*turbulence*(.36+.64*openSky);
-          river=mix(river,eddyLight,.72*protection);
-          river*=1.+.51*protection*(train-.5)*(1.-smoothstep(3.,15.,waterFootprint));
-          float nearRun=(1.-smoothstep(38.,169.,dist))*smoothstep(.85,6.,bankMeters);
-          // Advected samples avoid a jump in phase when the bend changes heading.
-          float fleckRun=mix(channelNoise(p0*vec2(1.35,1.92)),channelNoise(p1*vec2(1.35,1.92)),weight);
-          float ripple=clamp(.5+1.5*a.r+.92*b.g+.31*(fleckRun-.5),0.,1.);
-          float lowSun=clamp(.35+.65*sunVisibility,0.,1.);
-          float rippling=nearRun*(1.-smoothstep(.16,.81,waterFootprint));
-          river=mix(river,loadColor*(.42+.33*silk),.35*rippling*(1.-fres));
-          river*=1.+rippling*(.59*(ripple-.5)+.6*(silk-.5));
-          river+=vec3(.104,.123,.115)*lowSun*smoothstep(.72,.97,ripple)*rippling;
-          color=mix(color,river*(1.-.24*front),wet);`)
-        .replace('color=mix(color,reachLight,highBend);',`
-          // Sediment shears across a bend. The same two parcels supply
-          // the colour and the small cross-current, including at a wrap.
-          vec2 delta=dir*11.;
-          float left=channelNoise((p0-delta)*.031)+channelNoise((p0+delta)*.031);
-          float right=channelNoise((p1-delta)*.031)+channelNoise((p1+delta)*.031);
-          float bar=smoothstep(.20,.79,.37*parcel+.19*surge+.22*mix(left,right,weight));
-          float edge=smoothstep(.27,.80,.68*bar+.32*sweep);
-          float grain=1.-smoothstep(3.,13.,waterFootprint);
-          vec3 siltLight=mix(vec3(.018,.149,.154),vec3(.258,.433,.234),edge);
-          vec3 runningGlint=wallBack*vec3(1.24,1.03,.82);
-          vec3 thread=mix(siltLight*(.53+.47*openSky+.39*sunVisibility),runningGlint,.22+.43*softFresnel);
-          thread*=.86+.24*bar+.42*(turnLight-.44)*grain;
-          reachLight=mix(reachLight,thread,.85*runDepth*(1.-split.w));
-          color=mix(color,reachLight,highBend);`);
+        vec3 refl=reflect(-eye,wn);`);
+      graft('color=mix(color,river,clamp(wet,0.,1.));',
+        'color=mix(color,river*(1.-.18*front),clamp(wet,0.,1.));');
     }else if(mesh.name==='Ashuelot River below Surry Dam'){
       shader=shader.replace('vec3 N=normalize(vec3(slope.x,1.,slope.y));',`
         float front=windOnWater(wp.xz);
@@ -452,15 +389,6 @@ window.addReadableWindWater=function(T,scene,world){
     }else return;
     if(mesh.isWater){
       shader=openWater+shader;
-      // Let trains pass through one another in finite groups. Long, evenly
-      // spaced crests otherwise turn the lake into a ruled surface when banked.
-      shader=shader.replace('float bend=.48*sin(dot(p,vec2(.009,.015))-.07*t);',`
-        vec2 station=p;
-        p+=vec2(2.4*sin(station.y*.044+station.x*.012-t*.11)+1.4*sin(station.x*.022-station.y*.071+t*.09),
-                2.1*sin(station.x*.052-station.y*.016+t*.13));
-        float group=.5+.5*sin(station.y*.059-station.x*.027+t*.12)*sin(dot(station,vec2(.018,.035))-.08*t);
-        energy*=.39+.54*group;
-        float bend=1.03*sin(dot(p,vec2(.009,.015))-.07*t);`);
     }
     m.fragmentShader=optics+'\n'+shader;
     Object.assign(m.uniforms,uniforms);

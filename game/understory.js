@@ -172,7 +172,9 @@
       if(cover<0)return -1;
       if(photo){
         const local=downtown&&x>1640&&x<2280&&z>4210&&z<4930;
-        const green=local?downtown((x-1640)/640,(z-4210)/720):photo(.5+x/(2*half),.5+z/(2*half));
+        // The survey pixels are about 24 m wide; break their ruled edges.
+        const bx=x+8*Math.sin(z*.089+1.7*Math.sin(x*.043)),bz=z+8*Math.sin(x*.097-1.9*Math.sin(z*.051));
+        const green=local?downtown((x-1640)/640,(z-4210)/720):photo(.5+bx/(2*half),.5+bz/(2*half));
         if(local)return clamp((green-.43)*2,0,1);
         cover=Math.max(cover*.73,green*.86);
       }
@@ -185,6 +187,22 @@
       return Math.max(cover,land===1?.45:land===9?.82:land===2||land===3||land===11?.55:0);
     }
     world.vegetationAt=suitability;
+    // Coastal heath grows as ragged mats: deep in wet hollows, thin on knolls
+    // and steep ground, with turf and stone open between them.
+    const matCorner=(i,j)=>{const n=Math.imul(i,374761393)^Math.imul(j,668265263);return (Math.imul(n^(n>>>13),1274126177)>>>0)/4294967296;};
+    function matNoise(x,z){
+      const i=Math.floor(x),j=Math.floor(z),a=x-i,b=z-j,u=a*a*(3-2*a),v=b*b*(3-2*b);
+      const top=matCorner(i,j)+(matCorner(i+1,j)-matCorner(i,j))*u,low=matCorner(i,j+1)+(matCorner(i+1,j+1)-matCorner(i,j+1))*u;
+      return top+(low-top)*v-.5;
+    }
+    function heathMat(x,z,y,slope){
+      const s=habitat.surface,hollow=(s(x-8,z)+s(x+8,z)+s(x,z-8)+s(x,z+8))*.25-y;
+      // turned axes, so the lattice of the noise does not show
+      const u=.8*x+.6*z,v=.8*z-.6*x;
+      const patch=matNoise(u/23,v/17)+.6*matNoise(v/7.3+31,u/6.1)+.35*matNoise(x/2.6,z/2.6+77);
+      const t=Math.max(0,Math.min(1,(patch+.3*matNoise(x*.9+5,z*.9)+.6*hollow-.45*slope+.16)/.55));
+      return t*t*(3-2*t);
+    }
     const group=new T.Group();group.name='Scanned ground vegetation';scene.add(group);
     const records=window.aeriePlants,clock={value:0};
     const nearMap=loader.load('understory-leaves.webp'),standMap=loader.load('understory-stands.webp');
@@ -196,6 +214,7 @@
     const coarse=matchMedia('(pointer: coarse)').matches,reach=coarse?80:106,near=coarse?13:20;
     const vertex=(far)=>`
       ${wind.glsl}
+      ${region==='alaska'?'varying vec2 bloomAt;':''}
       attribute vec4 planting;attribute vec4 trait;
       uniform float clock,lightSpan;uniform vec3 sun;uniform sampler2D terrainLight;
       varying vec2 coord;varying float illum,variation,edge,viewIndex,kind;
@@ -232,18 +251,36 @@
         float shadow=${lightMap?'texture2D(terrainLight,vec2(root.x,-root.z)/lightSpan+.5).r':'1.'};
         illum*=mix(.67,1.09,shadow)*(.71+.29*tip);
         variation=trait.y;
+        ${region==='alaska'?(far?'bloomAt=uv;':'bloomAt=vec2(.5,position.y);'):''}
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`;
     function material(far){
       return new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:vertex(far),fragmentShader:`
         uniform sampler2D leaves,stands;uniform float dryness;
+        ${region==='alaska'?'varying vec2 bloomAt;':''}
         varying vec2 coord;varying float illum,variation,edge,viewIndex,kind;
         void main(){
           vec4 tex=texture2D(${far?'stands':'leaves'},coord);
           float noise=fract(dot(gl_FragCoord.xy,vec2(.754877666,.569840296)));
-          if(tex.a<.32||${far?'noise':'1.-noise'}>edge)discard;
-          vec3 c=tex.rgb*(.87+.24*variation);
-          float lum=dot(c,vec3(.27,.62,.11));c=mix(c,lum*vec3(1.30,1.04,.67),dryness*(.6+.38*variation));
+          ${region==='alaska'?`
+          // Cotton grass heads and fireweed spikes, marked in the whole part.
+          float flower=floor(variation),bloom=0.,pick=fract(variation*37.);
+          if(flower==2.){${far?`
+            for(int k=0;k<4;k++){
+              vec2 head=vec2(.30+.40*fract(pick+float(k)*.618),.56+.26*fract(pick*7.+float(k)*.382));
+              bloom=max(bloom,1.-step(.082,length((bloomAt-head)*vec2(1.,1.25))));
+            }`:'bloom=step(.80,bloomAt.y);'}
+          }
+          if(flower==3.){${far?`
+            float spike=1.-step(1.,length((bloomAt-vec2(.5,.66))*vec2(8.5,4.6)));
+            bloom=spike*step(.38,fract(sin(dot(floor(bloomAt*vec2(17.,21.)+pick),vec2(12.9,78.2)))*43758.5));`:'bloom=step(.66,bloomAt.y);'}
+          }`:''}
+          if(${region==='alaska'?'(tex.a<.32&&bloom<.5)':'tex.a<.32'}||${far?'noise':'1.-noise'}>edge)discard;
+          vec3 c=tex.rgb*(.87+.24*${region==='alaska'?'fract(variation)':'variation'});${region==='lofoten'?`
+          float brown=smoothstep(1.02,1.35,c.r/max(c.g,.001));
+          c=mix(c,dot(c,vec3(.27,.62,.11))*mix(vec3(.92,1.10,.62),vec3(1.20,.96,.76),smoothstep(.45,.85,variation)),.85*brown);`:''}
+          float lum=dot(c,vec3(.27,.62,.11));c=mix(c,lum*vec3(1.30,1.04,.67),dryness*(.6+.38*${region==='alaska'?'fract(variation)':'variation'}));${region==='alaska'?`
+          if(bloom>.5)c=flower==2.?vec3(.72,.73,.66):vec3(.46,.11,.30);`:''}
           gl_FragColor=vec4(c*illum,1.);
           #include <colorspace_fragment>
         }`});
@@ -254,6 +291,7 @@
       return new Type(bytes.buffer);
     }
     const nearMat=material(false),farMat=material(true);
+    window.aerieLens?.material(nearMat,.8,1.6);window.aerieLens?.material(farMat,.8,1.6);
     function batch(geom,mat,capacity){
       const geometry=new T.InstancedBufferGeometry();geometry.setIndex(geom.index);
       for(const [name,attribute] of Object.entries(geom.attributes))geometry.setAttribute(name,attribute);
@@ -270,7 +308,7 @@
       g.setAttribute('uv',new T.Uint16BufferAttribute(typed(r.u,Uint16Array),2,true));
       g.setIndex(new T.BufferAttribute(typed(r.i,Uint16Array),1));return batch(g,nearMat,coarse?100:220);
     });
-    const far=batch(new T.PlaneGeometry(1,1),farMat,coarse?3800:7200);
+    const far=batch(new T.PlaneGeometry(1,1),farMat,region==='alaska'?(coarse?4800:9600):coarse?3800:7200);
     // A close softstem bulrush clump has cylindrical stems, small terminal
     // seed clusters and keeled blades. The base stays buried while a gust
     // bends the culm and twists the lighter blades further downwind.
@@ -351,6 +389,7 @@
         #include <colorspace_fragment>
       }`});
     const lakesideRushes=['moosehead','winnipesaukee','surry','dixville','labrador'].includes(region);
+    window.aerieLens?.material(rushMat,.8,1.6);
     const rush=lakesideRushes?batch(rushGeometry(),rushMat,reedMarsh?(coarse?135:235):(coarse?180:330)):null;
     const distantRush=reedMarsh?batch(rushGeometry(true),rushMat,coarse?235:470):null;
     const size=12,tiles=new Map(),bounds=world.bounds;
@@ -406,10 +445,14 @@
           result.push([x,sy,z,h,grow()*6.283,grow(),7,1.1]);
         }
       }
-      for(let i=0;i<10;i++){
+      // Yellowstone plants its own basin floor, without these clumps on a 12 m grid.
+      for(let i=0;i<(region==='yellowstone'?0:10);i++){
         const cx=(ix+rand())*size,cz=(iz+rand())*size;
         const community=regional.zone(cx,cz,observed(cx,cz));
         if(community.cover<.07||rand()>community.cover*density)continue;
+        // The same field draws the thickets on the ground beneath.
+        const thicket=region==='alaska'?Math.sin(cx*.061+Math.sin(cz*.037)*1.8)*Math.sin(cz*.053+Math.sin(cx*.029)*1.6):1;
+        if(thicket<.12)continue;
         let kind=0,draw=rand()*100;while(kind<6&&draw>=weights[kind])draw-=weights[kind++];
         // Wind-clipped alpine openings carry blades and cushions. Shaded moist
         // stands carry ferns or low woody growth. Marsh ground favours sedges.
@@ -428,10 +471,39 @@
           if((suitable<.055&&!alpineHerb)||habitat.wet(x,z,survey(x,z)))continue;
           const y=habitat.surface(x,z),slope=Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y);
           if(slope>(kind===3?1.27:1.05)||!Number.isFinite(y))continue;
+          const mat=region==='lofoten'?heathMat(x,z,y,slope):1;
+          if(region==='lofoten'&&rand()>.05+.95*mat){
+            // open turf carries a short sward between the mats
+            // the last entry marks a tuft too small to draw at a distance
+            for(let k=0;k<4;k++){
+              const sx=x+(rand()-.5)*2.4,sz=z+(rand()-.5)*2.4;
+              if(world.blockVegetationAt?.(sx,sz)||habitat.wet(sx,sz,survey(sx,sz)))continue;
+              result.push([sx,habitat.surface(sx,sz)-.025,sz,.11+.11*rand()+.08*mat,rand()*6.283,rand(),rand()<.65?0:1,records[0].span,true]);
+            }
+            continue;
+          }
           if(clustered){
-            const h=special.height*(.62+.81*rand())*(1-.22*community.rock);
+            const h=special.height*(.62+.81*rand())*(1-.22*community.rock)*(.55+.45*mat);
             result.push([x,y-.025,z,h,rand()*6.283,rand(),8+special.index,1]);
-          }else result.push([x,y-.025,z,baseHeights[kind]*scale*(.57+rand()*.93),rand()*6.283,rand(),kind,records[kind].span]);
+          }else result.push([x,y-.025,z,baseHeights[kind]*scale*(.57+rand()*.93)*(.55+.45*mat)*(region==='alaska'?1+thicket:1),rand()*6.283,rand(),kind,records[kind].span]);
+        }
+      }
+      // A low pass over the outwash: sedge, cotton grass, dwarf willow and
+      // fireweed stand thickly within a few tens of metres of the eagle.
+      if(region==='alaska'){
+        let more=(seed^0x5bd1e995)>>>0;const next=()=>((more=(Math.imul(more,1664525)+1013904223)>>>0)/4294967296);
+        for(let i=0;i<(coarse?8:15);i++){
+          const cx=(ix+next())*size,cz=(iz+next())*size,what=next();
+          const kind=what<.30?0:what<.50?1:what<.68?2:what<.74?4:what<.95?6:5;
+          const flower=kind===1?2:kind===4?3:0,tall=[.36,.55,.22,.5,.85,.55,.72][kind];
+          for(let j=0;j<6;j++){
+            const x=cx+(next()-.5)*3.2,z=cz+(next()-.5)*3.2,h=tall*(.65+.7*next()),turn=next()*6.283,vary=next();
+            if(bounds&&(x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ))continue;
+            if(world.glacierDistance?.(x,z)>0||world.blockVegetationAt?.(x,z)||habitat.wet(x,z,survey(x,z)))continue;
+            const y=habitat.surface(x,z);
+            if(!Number.isFinite(y)||y<1.2||Math.hypot(habitat.surface(x+1,z)-y,habitat.surface(x,z+1)-y)>1.05)continue;
+            result.push([x,y-.025,z,h,turn,flower+vary*.999,kind,records[kind].span,true]);
+          }
         }
       }
       // The summer-drying El Capitan opening carries actual sedges and grass
@@ -465,7 +537,7 @@
         if(Math.max(Math.abs(u),Math.abs(v))!==ring)continue;
         for(const p of patch(mx+u,mz+v)){
           const d=(eye.x-p[0])**2+(eye.y-p[1])**2+(eye.z-p[2])**2;
-          if(d>reach*reach)continue;
+          if(d>reach*reach||p[8]&&d>(region==='alaska'?44+30*(p[5]%1):26+18*p[5])**2)continue;
           if(p[6]>=8){
             const canPlace=d<(growth.near+6)**2;
             const overflow=canPlace&&!put(growth.geometries[p[6]-8],p);

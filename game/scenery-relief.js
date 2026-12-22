@@ -129,7 +129,8 @@ window.aerieSceneryRelief=(()=>{
     swiss:'vec3(.006,.090,.092)',
     crater:'vec3(.003,.016,.052)',
     dixville:'vec3(.012,.025,.019)',
-    labrador:'vec3(.010,.027,.034)',
+    // Peat-brown water returns very little light, and none of it teal.
+    labrador:'vec3(.0066,.0072,.0052)',
     lofoten:'vec3(.004,.036,.051)',
     surry:'vec3(.012,.021,.016)',
     moosehead:'vec3(.008,.024,.023)',
@@ -148,6 +149,8 @@ window.aerieSceneryRelief=(()=>{
     }
     uniform vec2 reachWind;
     uniform mat4 textureMatrix;
+    uniform float coxClock;
+    uniform vec3 coxSunColor;
     // The wind reaches a lake in slicks and cat's paws, tens to hundreds of
     // metres long and drawn out downwind. From height this is most of what
     // gives water its shape, so it outlasts the individual waves.
@@ -167,6 +170,43 @@ window.aerieSceneryRelief=(()=>{
       float a=y/(rough*sqrt(max(.0001,1.-y*y)));
       return a<1.6?(1.-1.259*a+.396*a*a)/(3.535*a+2.181*a*a):0.;
     }
+    // One facet to a cell. A share of the cells flash, each to its own beat.
+    float coxFlash(vec2 g,float fill){
+      g.x+=fract(floor(g.y)*.618);
+      vec2 id=mod(floor(g),4096.),f=fract(g)-.5;
+      vec3 h=fract(vec3(id.xyx)*vec3(.1031,.1030,.0973));
+      h+=dot(h,h.yxz+33.33);h=fract((h.xxy+h.yzz)*h.zyx);
+      float edge=.5+.5*cos(3.14159*fill);
+      float beat=.5+.5*sin(6.28318*h.z+coxClock*(6.+10.*h.x));
+      // Short level dashes of unequal size, not a field of equal dots.
+      float spot=1.-smoothstep(.12,.3+.24*h.y,length((f-(h.xy-.5)*.4)*vec2(1.3,.75)));
+      return spot*smoothstep(edge-.06,edge+.06,beat);
+    }
+    // A sun path is never a sheet of light: it is separate flashes, crowded
+    // into fine grain far off and lone twinkles close by. The cells hold to
+    // the water and grow with the pixel; the mean follows the Cox and Munk share.
+    vec3 coxGlitter(float mean,vec3 eye,float range,vec3 sun){
+      // Metres across a pixel. The derivative comes before the early return.
+      float pix=range*.75*length(fwidth(eye));
+      if(mean<.004)return vec3(0.);
+      vec2 toward=normalize(sun.xz+vec2(.00001,0.));
+      vec2 at=cameraPosition.xz-eye.xz*range;
+      vec2 q=vec2(dot(at,toward)-.3*coxClock,dot(at,vec2(-toward.y,toward.x)));
+      float level=max(0.,log2(pix*2.6/.22)),fine=floor(level),blend=level-fine;
+      // Longer along the sight line, so a low view still shows round dashes.
+      float stretch=exp2(floor(log2(clamp(.6/max(eye.y,.03),1.,8.))+.5));
+      vec2 cell=vec2(stretch,1.)*.22*exp2(fine);
+      float far=smoothstep(30.,700.,range);
+      float fill=mix(.24,.82,far)*(1.-exp(-mean*.9));
+      float flash=mix(coxFlash(q/cell,fill),coxFlash(q/(cell*2.)+17.3,fill),blend);
+      float power=min(3.4,mean/(.27*fill+.0001));
+      // The hue is the sun light's own, held deeper for a low sun because the
+      // tone curve pales anything this bright.
+      vec3 hue=pow(coxSunColor/max(.001,max(coxSunColor.r,max(coxSunColor.g,coxSunColor.b))),
+        vec3(mix(1.8,1.,smoothstep(.04,.3,sun.y))));
+      // Stray flashes die away at the margin, so the path has no edge.
+      return hue*(flash*power*smoothstep(0.,.025,fill)+(.025+.06*far)*min(mean,1.4));
+    }
     // Open water as optics has it: the sky and land mirrored by a surface of
     // random slopes, the light returned from below, and the sun on the facets
     // that happen to face it. mss is the mean square slope of the waves that
@@ -175,7 +215,12 @@ window.aerieSceneryRelief=(()=>{
                       float range,vec3 below,vec3 sun,float light,out vec3 mirrored,out float share){
       float sigma=sqrt(.5*mss);
       vec3 level=vec3(-eye.x,eye.y,-eye.z);
-      vec3 ray=reflect(-eye,normal);
+      // A ripple drawn a few pixels long at a low angle can fold the mirror
+      // into thin loops of sky. There most of its tilt turns into blur.
+      float along=range*.0018/max(eye.y,.03);
+      float keep=clamp(.3/max(along,.001),.1,1.);
+      float lost=dot(normal.xz,normal.xz)*(1.-keep)*(1.-keep);
+      vec3 ray=mix(level,reflect(-eye,normal),keep);
       // At a low angle we mostly see the faces turned toward us, so a ruffled
       // patch mirrors sky from well above the horizon and looks darker.
       ray.y=max(ray.y,0.)+mss/max(max(eye.y,sigma),.02);
@@ -188,7 +233,7 @@ window.aerieSceneryRelief=(()=>{
       // A slope toward the eye moves the image twice as far up or down, while a
       // slope across the view hardly moves it sideways at a low angle. Spread
       // the image in elevation only, the way reflections stretch on a lake.
-      float spread=2.*sigma*turn;
+      float spread=2.*sqrt(sigma*sigma+.5*lost)*turn;
       vec4 low=textureMatrix*vec4(ray.x,max(.004,ray.y-1.3*spread),ray.z,0.);
       vec4 middle=textureMatrix*vec4(ray.x,max(.004,ray.y),ray.z,0.);
       vec4 high=textureMatrix*vec4(ray.x,ray.y+1.3*spread,ray.z,0.);
@@ -206,19 +251,20 @@ window.aerieSceneryRelief=(()=>{
       // eye. It draws a glitter path out toward the viewer under a low sun.
       vec3 bisector=normalize(eye+sun);
       vec2 miss=bisector.xz/max(.05,bisector.y)-normal.xz/max(.3,normal.y);
-      float width=mss+.0005;
-      float density=exp(-dot(miss,miss)/width)/(3.14159*width);
+      // Ruffled water scatters the path wider. A floor keeps a slick from
+      // cutting it into a slab with a hard rim.
+      float width=2.2*mss+${id==='moosehead'?'.016':'.011'};
+      // Steep facets are commoner than a bell curve has them. They scatter
+      // the lone twinkles beyond the bright core of the path.
+      float off=dot(miss,miss)/width;
+      float density=(.82*exp(-off)+.06*exp(-.33*off))/(3.14159*width);
       float turned=.0204+.9796*pow(1.-clamp(dot(eye,bisector),0.,1.),5.);
       float rough=sqrt(width);
       float seen=1./(1.+coxHidden(max(eye.y,.01),rough)+coxHidden(max(sun.y,.01),rough));
       float up=max(.3,bisector.y);
       float shine=turned*density*seen/(4.*max(eye.y,.035)*up*up*up*up);
-      float high_sun=smoothstep(.04,.45,sun.y);
-      vec3 glint=mix(vec3(1.,.46,.17),vec3(1.,.93,.82),high_sun)*mix(2.,5.,high_sun)
-        *shine*light*smoothstep(0.,.03,sun.y);
-      // Bright facets saturate the picture; keep the colour of the sun as they do.
-      glint/=1.+max(glint.r,max(glint.g,glint.b))*.85;
-      return below*(1.-share)+mirrored*share+glint;
+      float mean=mix(2.,5.,smoothstep(.04,.45,sun.y))*shine*light*smoothstep(0.,.03,sun.y)${id==='moosehead'?'*.28':''};
+      return below*(1.-share)+mirrored*share+coxGlitter(mean,eye,range,sun);
     }
     // Close water. Let broad wind lanes carry short, irregular cats' paws.
     // Surface position, drift and wave speed are all measured in metres.
@@ -966,7 +1012,12 @@ window.aerieSceneryRelief=(()=>{
         for(const n of ['approachGround','standFieldBounds','standFieldUV'])shader.uniforms[n]=params[n];
         shader.vertexShader='attribute float streetHeight;varying vec3 streetPoint;varying float aboveStreet;\n'+
           shader.vertexShader.replace('#include <project_vertex>',
-            '#include <project_vertex>\nstreetPoint=(modelMatrix*vec4(transformed,1.)).xyz;aboveStreet=streetHeight;');
+            `#include <project_vertex>
+            vec4 streetAt=vec4(transformed,1.);
+            #ifdef USE_INSTANCING
+              streetAt=instanceMatrix*streetAt;
+            #endif
+            streetPoint=(modelMatrix*streetAt).xyz;aboveStreet=streetHeight;`);
         shader.fragmentShader='uniform sampler2D approachGround;varying vec3 streetPoint;varying float aboveStreet;\n'+fieldSource+shader.fragmentShader;
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
           float localWeight;vec4 stand=localStandField(streetPoint.xz,localWeight);
@@ -1022,11 +1073,15 @@ window.aerieSceneryRelief=(()=>{
         mirror.minFilter=T.LinearMipmapLinearFilter;
       }
       m.uniforms.reachWind=window.getCanopyWind(T,scene).uniforms.canopyDownwind;
+      // Glints twinkle on the water's clock and take the hue of the sun light.
+      let sunLight=null;scene.traverse(o=>{if(!sunLight&&o.isDirectionalLight)sunLight=o;});
+      if(!m.uniforms.time||!sunLight)console.warn('Sun glitter: no water clock or sun light in '+id+'.');
+      m.uniforms.coxClock=m.uniforms.time||{value:0};
+      m.uniforms.coxSunColor={value:sunLight?sunLight.color:new T.Color(1,.62,.36)};
       let s=m.fragmentShader;
       const rainCell=atlas&&m.uniforms.stormTime&&s.includes('float showers=dropsNow(rainPass(p))');
-      // The night coast, the storm over Crater Lake and Surry's pool were each
-      // tuned on top of the layers below, so they keep them.
-      const ownSea=id==='acadia'||id==='crater'||id==='surry';
+      // The night coast was tuned on top of the layers below, so it keeps them.
+      const ownSea=id==='acadia';
       if(atlas&&ownSea)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,p,time,footprint,depthWindPatch);
         vec2 lakeBreaks=waveFace.xy;
@@ -1241,23 +1296,85 @@ window.aerieSceneryRelief=(()=>{
         gl_FragColor=vec4(radiance,alpha);`);
       // Short waves ride in the gusts and die in the slicks. Sheltered water
       // sees less wind than the open fetch of a large lake.
-      const breeze={dixville:.55,yosemite:.7,labrador:.85,lofoten:.85,moosehead:.9}[id]??1;
+      const breeze={surry:.5,crater:.8,dixville:.55,yosemite:.7,labrador:.85,lofoten:.85,moosehead:.9}[id]??1;
       const unresolved=s.includes('float waveVariance')?'waveVariance':'0.';
       // The new open water goes straight after the basic sum, so that the gust
       // front, the backwash, the rain and the weather still lie on top of it.
       const summed=/vec3 radiance=mix\(body\*[^;]*;/;
       if(atlas&&!ownSea&&!(summed.test(s)&&s.includes('vec3 n=normalize(vec3(slope.x,1.,slope.y));')))
         throw new Error('Open water shader anchor missing');
+      // Inland water has no surf: the air is still under a bank and the bed
+      // shows through the shallows. Sea coasts keep their swash and swell.
+      const inland=!ocean&&id!=='milford';
+      // Absorption per metre. Humic lakes swallow blue as well as red.
+      const murk={winnipesaukee:'.44,.13,.15',crater:'.42,.07,.04',yosemite:'.45,.10,.09',
+        moosehead:'.48,.22,.34',labrador:'.55,.32,.58',surry:'.60,.34,.60'}[id]??'.50,.26,.40';
+      if(atlas&&!ownSea&&inland){
+        const train=/float incident=mix\([^;]*;/;
+        if(!train.test(s))throw new Error('Shore train anchor missing');
+        // A swell parallel to the bank ruled a lake with evenly spaced lines.
+        s=s.replace(train,line=>line+'\n        incident*=.10;');
+      }
       if(atlas&&!ownSea)s=s.replace('vec3 n=normalize(vec3(slope.x,1.,slope.y));',`
         float coxGust=coxGustField(p,time,footprint);
-        slope*=mix(1.,mix(.38,.92,coxGust),smoothstep(0.,11.,bank));
+        slope*=mix(1.,mix(.38,.92,coxGust),smoothstep(0.,11.,bank));${inland?`
+        // Cat's paws stand out sharply from the glassy water between them.
+        slope*=mix(1.,.80+.75*coxGust*coxGust,smoothstep(4.,30.,bank));
+        // Where the wind leaves a bank the water starts glassy and the waves
+        // grow downwind; on the windward side they arrive almost to the stones.
+        float coxLee=smoothstep(-.35,.55,dot(away,normalize(reachWind+vec2(.0001))));
+        float coxShelter=mix(3.,24.,coxLee)*(.35+1.3*surfaceNoise(p*.047+7.3));
+        float coxCalm=mix(.14,1.,smoothstep(0.,coxShelter,bank));
+        slope*=coxCalm;
+        // Wind ripples a few tens of centimetres long: steep enough to show
+        // from a low glide, thickest in the gusts, mip-filtered to flat far off.
+        vec2 coxDrift=normalize(reachWind+vec2(.0001));
+        float coxBend=surfaceNoise(p*.11);
+        vec2 coxWarp=vec2(coxBend,coxBend*coxBend)*.55;
+        vec2 coxNear=texture2D(normalSampler,p*.173+coxWarp-coxDrift*time*.085).rg-.498;
+        vec2 coxFiner=texture2D(normalSampler,mat2(.62,.78,-.78,.62)*p*.461-coxWarp.yx+vec2(.071,-.094)*time).rg-.498;
+        // Fade before the tiles of the picture line up into a weave far off.
+        slope+=(coxNear*1.1+coxFiner*.9)*(.16+2.1*coxGust*coxGust)*coxCalm*${breeze.toFixed(2)}
+          *(1.-smoothstep(.12,.55,footprint));`:`
+        float coxCalm=1.;`}${id==='labrador'&&s.includes('float reach=berteEdge')?`
+        // Ripples are small in the lee of the narrows: the moored aircraft
+        // and the banks stay legible in broken reflection.
+        slope*=mix(1.,.17,reach);`:''}
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`).replace(summed,sum=>sum+`
-        float coxMss=.0008+${unresolved}*mix(.15,.8,coxGust)
-          +${breeze.toFixed(2)}*(.35+.65*fetch)*(.0018+.020*coxGust);
+        float coxMss=.0008+(${unresolved}*mix(.15,.8,coxGust)
+          +${breeze.toFixed(2)}*(.35+.65*fetch)*(.0018+.020*coxGust))*coxCalm;${id==='labrador'&&s.includes('float reach=berteEdge')?`
+        // The narrows lie in the lee of the spruce, so the banks stay mirrored;
+        // falling drops add a fine roughness of their own.
+        coxMss*=mix(1.,.07,reach);${rainCell?'coxMss+=.00045*showers;':''}`:''}${inland?`
+        // A littoral shelf of uneven depth, seen down through the water and
+        // lit from above: down and back up, each channel fading at its own rate.
+        vec3 coxBelow=${openWaterTint[id]??'vec3(.010,.022,.022)'}*(.35+.60*daylight);
+        if(bank<28.){
+          float coxDeep=.03+bank*(.05+.11*surfaceNoise(p*.061+2.9))
+            +max(0.,bank-7.)*.30*surfaceNoise(p*.027+11.)+max(0.,bank-16.)*.25;
+          vec3 coxRay=refract(-v,n,.75019);
+          float coxSlant=1./max(.4,-coxRay.y);
+          vec3 coxClear=exp(-coxDeep*(coxSlant+1.25)*vec3(${murk}))*(1.-smoothstep(18.,28.,bank));
+          vec2 coxFloor=p+coxRay.xz*min(coxDeep*coxSlant,4.);
+          // Sand tongues, silted cobble and beds of weed, not one gravel carpet.
+          // The stone photograph repeats every two metres, so from height only
+          // its mean is kept and unrepeated mottling varies the shelf.
+          float coxMottle=surfaceNoise(coxFloor*.55+8.3);
+          float coxSand=smoothstep(.46,.70,surfaceNoise(coxFloor*.13+vec2(4.1,9.7)));
+          float coxWeed=smoothstep(.46,.78,.62*surfaceNoise(coxFloor*.23)+.38*surfaceNoise(coxFloor*.71+5.7))
+            *smoothstep(.4,1.1,coxDeep);
+          vec3 coxStone=mix(viewDistance<330.?gravel:vec3(.17,.15,.11),vec3(.17,.15,.11),
+            smoothstep(.02,.12,footprint))*vec3(.52,.47,.38)*(.68+.64*mix(coxMottle,.5,smoothstep(.4,1.6,footprint)));
+          coxStone=mix(coxStone,vec3(.105,.080,.044),coxSand*.8);
+          coxStone=mix(coxStone,vec3(.030,.036,.014),coxWeed*.65);
+          vec3 coxLight=vec3(1.,.84,.64)*max(sunDirection.y,0.)*1.3*visibleSun+skyVeil*.95;
+          coxBelow=mix(coxBelow,coxStone*coxLight*daylight,coxClear);
+        }`:`
+        vec3 coxBelow=body*.8*mix(.65,1.,visibleSun);`}
         vec3 coxSky;float coxShare;
         vec3 coxWater=coxOpenWater(mirrorSampler,mirrorUV,v,n,coxMss,bank,viewDistance,
-          body*.8*mix(.65,1.,visibleSun),sunDirection,visibleSun*daylight,coxSky,coxShare);
-        radiance=mix(radiance,coxWater,smoothstep(1.5,11.,bank));${ocean?`
+          ${id==='lofoten'?'mix(vec3(.003,.027,.036),vec3(.010,.058,.058),exp(-waterDepth*.24)*(1.-smoothstep(8.,60.,bank)))*mix(.65,1.,visibleSun)':'coxBelow'},sunDirection,visibleSun*daylight,coxSky,coxShare);
+        radiance=mix(radiance,coxWater,${inland?'1.':'smoothstep(1.5,11.,bank)'});${ocean?`
         // Swell still breaks white along the open shore.
         float coxRunup=bank-3.5*sin(.61*time+.075*dot(p,vec2(.52,.85)))+2.4*(surfaceNoise(p*.31)-.5);
         float coxSpill=(1.-smoothstep(1.2,7.,abs(coxRunup-4.2)))*smoothstep(.22,.72,coxGust+.25*fetch);
@@ -1265,7 +1382,17 @@ window.aerieSceneryRelief=(()=>{
                                      abs(fract(.108*bank-.105*time+.23*surfaceNoise(p*.073))-.53));
         float coxSurf=coxSpill*coxTrain*(.18+.48*surfaceNoise(p*.39))*shoreExposure*(1.-smoothstep(1.7,4.,footprint));
         radiance=mix(radiance,clamp(.22*skyVeil+.46*reflectLight,vec3(.038),vec3(.76)),coxSurf);`:''}`);
-      if(atlas&&rainCell)s=s.replace('gl_FragColor=vec4(radiance,alpha);',`
+      // Rain on a small lake roughens it (coxMss above); it lays no colour on
+      // it. Rings show near the eye, and what stands in the water meets it.
+      if(atlas&&id==='labrador')s=s.replace('gl_FragColor=vec4(radiance,alpha);',`${rainCell?`
+        // Countless splash crowns scatter a little sky: pewter, not black.
+        radiance+=rainDetail*clamp(ringSheen,-.19,.57)*vec3(.028,.034,.040)
+          +showers*vec3(.006,.008,.012);`:''}
+        radiance*=1.-.6*(1.-smoothstep(.12,1.7,bank));${s.includes('float otterContact=0.')?`
+        // Overcast light: a close dark line at the floats, only a faint cast shade.
+        radiance*=(1.-.7*smoothstep(.12,.85,otterContact/.23))*(1.-.5*otterShade);`:''}
+        gl_FragColor=vec4(radiance,alpha);`);
+      if(atlas&&rainCell&&id!=='labrador')s=s.replace('gl_FragColor=vec4(radiance,alpha);',`
         float bankClear=exp(-waterDepth*.22)*(1.-smoothstep(55.,125.,bank));
         vec3 surfacelets=nearRippleTrain(normalSampler,p,time,footprint,coxGust);
         vec3 tilting=coxSky;float mirrorF=coxShare;
@@ -1285,88 +1412,68 @@ window.aerieSceneryRelief=(()=>{
         // Let the sharp rings dissolve first in the roughest water.
         radiance+=rainDetail*(1.-.73*breaking)*clamp(ringSheen,-.19,.57)*vec3(.095,.124,.143);
         gl_FragColor=vec4(radiance,alpha);`);
-      if(classic)s=s.replace('vec3 surfaceNormal=normalize',`
-        float depthWindPatch;vec3 waveFace=windBreaks(normalSampler,worldPosition.xz,time,pixel,depthWindPatch);
-        vec2 lakeBreaks=waveFace.xy;
-        slope=slope*mix(.46,1.23,depthWindPatch)+lakeBreaks;
-        vec3 packet=waveGroup(normalSampler,surface,time,pixel,depthWindPatch,edgeNormal,edgeDistance);
-        vec3 surfacelets=nearRippleTrain(normalSampler,surface,time,pixel,depthWindPatch);
-        slope+=packet.xy*.67+surfacelets.xy*.89;
+      // Swiss and Alaska: one body of glacial water under one mirror, with the
+      // optics of the other open lakes. Colour layers stacked over it painted
+      // blotches, so only the bank treatment follows.
+      if(classic){
+        const swiss=id==='swiss';
+        // Upwelling light from suspended rock flour, linear: open water, and the
+        // heavier pale load where meltwater arrives or the shelf is near.
+        const deep=swiss?'vec3(.006,.082,.090)':'vec3(.066,.101,.090)';
+        const pale=swiss?'vec3(.036,.178,.162)':'vec3(.120,.172,.150)';
+        // The bed pass under this shares the flour colour (linear).
+        m.uniforms.waterColor.value.setRGB(...(swiss?[.036,.170,.160]:[.110,.162,.142]));
+        // Cirque walls shelter Oeschinensee; the glacier sends wind down Mendenhall.
+        const breeze=swiss?'.55':'.5';
+        // The Fründen stream and the two braids under the east wall bring the
+        // melt in. The Alaskan water shader already maps its plume from the ice.
+        const plume=swiss?`
+        vec2 cxAt=worldPosition.xz;
+        float cxReach=min(length(cxAt-vec2(498.,739.)),
+                          min(length(cxAt-vec2(765.,476.)),length(cxAt-vec2(835.,421.))))
+          +110.*(surfaceNoise(cxAt*.0093-vec2(.011,.004)*time)-.5);
+        float cxPlume=exp(-cxReach*cxReach/36000.);`:'float cxPlume=flour;';
+        s=s.replace('vec3 surfaceNormal=normalize',`
+        float cxGust=coxGustField(worldPosition.xz,time,pixel);
+        // Resolved waves ride in the cat's paws and lie down in the slicks.
+        slope*=mix(1.,mix(.38,.92,cxGust),smoothstep(0.,11.,edgeDistance));
+        // Metre ripples break the near mirror and the glitter into facets.
+        vec3 packet=waveGroup(normalSampler,surface,time,pixel,cxGust,edgeNormal,edgeDistance);
+        vec3 surfacelets=nearRippleTrain(normalSampler,surface,time,pixel,cxGust);
+        slope+=surfacelets.xy*.6;
         vec3 surfaceNormal=normalize`).replace('gl_FragColor = vec4( outgoingLight, alpha );',`
-        vec4 sceneReturn=surfaceMirror(mirrorSampler,projection,eyeDirection,slope,edgeDistance,pixel,depthWindPatch);
-        vec3 mountain=sceneReturn.rgb;
-        // The same 49 m strip can include both a shallow fan and a
-        // near-vertical wall. Follow the surveyed bed for the path through
-        // water. Reserve the detailed refracted gravel at the waterline.
+        // The same 49 m strip can hold a shallow fan or a near-vertical wall.
         float fanDepth=max(.0,min(littoral.y,edgeDistance*(.095+.43*littoral.z)));
-        float transit=fanDepth/max(.67,sqrt(.4375+.5625*eyeDirection.y*eyeDirection.y));
-        float bankClear=nearShore*exp(-transit*${id==='swiss'?'.39':'.72'});
-        float deepBank=smoothstep(.0,5.,edgeDistance)*(1.-bankClear);
-        float column=smoothstep(18.,174.,distance);
-        // Gravel remains visible through very shallow water. A steep
-        // bank extinguishes the warm component within the first metres.
-        vec3 shelfImage=mix(outgoingLight,mountain,.48*(1.-eyeDirection.y));
-        outgoingLight=mix(outgoingLight,shelfImage*(.37+.56*bankClear),nearShore*column);
-        float flecks=surfaceNoise(surface*.083);
-        vec3 mineral=mix(${body},${bed}*(.73+.46*flecks),bankClear);
-        outgoingLight=mix(outgoingLight,mineral+reflectionSample*reflectance*.8,(1.-reflectance)*(.30+.34*bankClear)*(1.-column*.84));
-        outgoingLight+=reflectionSample*(depthWindPatch-.45)*.105;
-        // Mineral plumes in these lakes sit beneath the reflected ice and
-        // cliff faces. Keep shore refraction and the existing wakes intact.
-        float offshore=deepBank*smoothstep(2.,28.,distance);
-        float drift=surfaceNoise(surface*.0029+lakeBreaks*.17);
-        float current=surfaceNoise(surface*vec2(.006,.012)+vec2(drift*1.63,-time*.002));
-        float suspended=smoothstep(.23,.78,.61*drift+.39*current);
-        vec3 basinHue=${id==='alaska'?'mix(vec3(.016,.074,.090),vec3(.14,.25,.224),suspended)':'mix(vec3(.001,.046,.076),vec3(.009,.169,.156),suspended)'};
-        vec3 tinted=mix(scattered*vec3(.53,.95,1.07),basinHue,.59);
-        float mirrorReturn=clamp(reflectance+(.15+.36*(1.-depthWindPatch))*
-                          (1.-reflectance)*pow(1.-theta,1.6),0.,1.);
-        vec3 underIce=mix(tinted*vec3(.41,.83,.94),mountain,
-                            clamp(mirrorReturn+.044+.116*(1.-depthWindPatch),.0,.94));
-        vec2 nearSlope=halfVector.xz/max(.15,halfVector.y)-surfaceNormal.xz*.57;
-        float varianceLake=.004+.012*depthWindPatch+.012*smoothstep(.42,5.,pixel);
-        float flash=exp(-.5*dot(nearSlope,nearSlope)/varianceLake);
-        vec3 alpineBeam=sunColor*flash*lakeSun*(.43+.42*depthWindPatch);
-        outgoingLight=mix(outgoingLight,underIce,.83*offshore)+offshore*alpineBeam*.47;
-        ${id==='alaska'?`
-        // The pale glacial flour carried out of the calving front is
-        // submerged. It scatters through the upper water column without
-        // painting over reflections at a shallow viewing angle.
-        float siltCore=smoothstep(.04,.64,flour+.12*(drift-.5)+.065*(current-.5));
-        float underReturn=1.-smoothstep(.07,.48,reflectance);
-        vec3 siltTint=mix(vec3(.004,.059,.084),vec3(.115,.294,.29),.17*suspended+.83*siltCore);
-        float leeLight=.58+.37*lakeSun+.17*depthWindPatch;
-        vec3 lakeBed=siltTint*leeLight;
-        float lakeFresnel=clamp(.045+.86*pow(1.-clamp(eyeDirection.y,.0,1.),5.6),.0,1.);
-        vec3 siltReturn=mix(lakeBed,mountain,lakeFresnel+.041*underReturn);
-        outgoingLight=mix(outgoingLight,siltReturn,.85*offshore*smoothstep(20.,205.,distance));
-        `:''}
-        outgoingLight=reflectedRidge(outgoingLight,sceneReturn,eyeDirection,depthWindPatch,
-          edgeDistance,distance,packet.z,.93);
-        outgoingLight=lakeReach(outgoingLight,sceneReturn,basinHue*(.32+.71*lakeSun),
-                                eyeDirection,worldPosition.xz,time,pixel,edgeDistance,depthWindPatch,packet,.94,sunDirection,lakeSun);
-        // Cool ambient light under the overhanging banks, leaving
-        // reflected rock and refracted gravel visible at the edge.
-        float recess=exp(-.026*max(.0,edgeDistance))*deepBank;
-        outgoingLight*=1.-recess*vec3(.49,.39,.27);
-        float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
-        outgoingLight*=1.+offshore*(faceLight-.49)*.52;
-        outgoingLight+=offshore*alpineBeam*pow(faceLight,4.)*1.17;
-        float nearIce=(1.-smoothstep(.095,.54,pixel))*(1.-smoothstep(62.,211.,distance));
-        float flatIce=pow(1.-clamp(eyeDirection.y,0.,1.),5.);
+        ${plume}
+        float cxCloud=surfaceNoise(worldPosition.xz*vec2(.0031,.0052)+surfaceNoise(worldPosition.xz*.0017)*2.2);
+        ${swiss?`// A steep limestone bank drops away at once; a fan keeps a broad shelf.
+        float cxShelf=(.45+.35*cxCloud)*(1.-smoothstep(2.,mix(64.,14.,clamp(littoral.z*1.6,0.,1.))
+          *(.35+1.3*surfaceNoise(worldPosition.xz*.021)),edgeDistance));
+        float cxLoad=max(cxPlume,cxShelf);`:'float cxLoad=cxPlume;'}
+        vec3 cxBody=mix(${deep},${pale},clamp(cxLoad,0.,1.))*(.92+.16*cxCloud)*(.75+.25*lakeSun);
+        ${swiss?'':`// The braided delta bars show through where a hand's depth covers them.
+        cxBody=mix(cxBody,vec3(.165,.156,.128)*(.75+.25*lakeSun),.8*exp(-1.6*fanDepth));`}
+        // The imagery tint and the moored hulls still act on the upwelling light.
+        ${s.includes('vec3 mendPigment(')?'cxBody=mendPigment(cxBody,observedBase,.56*mendBoundary(surface)*observedField.a,.22);':''}
+        ${s.includes('float skiffShadow')?'cxBody*=1.-skiffShadow;':''}
+        float cxMss=.0006+.004*front+waveVariance*mix(.15,.8,cxGust)
+          +${breeze}*(.35+.65*smoothstep(4.,140.,edgeDistance))*(.0018+.020*cxGust);
+        vec3 mountain;float cxShare;
+        vec3 cxWater=coxOpenWater(mirrorSampler,projection,eyeDirection,surfaceNormal,cxMss,edgeDistance,
+          distance,cxBody,sunDirection,lakeSun,mountain,cxShare);
+        // The shallows keep their refracted bed; a passing gust darkens the face.
+        // Far off, where the refracted margin below fades out, wet gravel replaces
+        // the bed pass, which otherwise draws a bright line round the lake.
+        float cxFar=smoothstep(81.,196.,distance);
+        vec3 cxGravel=${swiss?'vec3(.078,.088,.078)':'vec3(.118,.124,.112)'}
+          *(.75+.25*lakeSun)*(.72+.56*surfaceNoise(worldPosition.xz*.11));
+        outgoingLight=mix(mix(outgoingLight,cxGravel,cxFar),cxWater,
+          mix(smoothstep(1.,11.,edgeDistance),smoothstep(-3.5,2.5,edgeDistance),cxFar));
+        ${swiss?'':`// Air carried into the lake by Nugget Creek stays on top.
+        outgoingLight=mix(outgoingLight,vec3(.53,.63,.62),entrained*.45);`}
         float iceF=pow(1.-clamp(dot(eyeDirection,surfaceNormal),0.,1.),5.);
-        outgoingLight=mix(outgoingLight,basinHue,nearIce*.31*(1.-iceF)*(1.-bankClear));
-        outgoingLight*=1.+nearIce*(.50*surfacelets.z+.58*(iceF-flatIce));
-        outgoingLight=mix(outgoingLight,mountain,nearIce*(.036+.47*iceF));
-        outgoingLight=facetLight(outgoingLight,mountain,sceneReturn.a,eyeDirection,basinHue,sunDirection,lakeSun,
-                                 waveFace,depthWindPatch,edgeDistance,pixel,worldPosition.xz,time,normalSampler);
-        outgoingLight=windCrests(outgoingLight,mirrorSampler,worldPosition.xz,time,pixel,
-                                 edgeDistance,eyeDirection,waveFace,packet,surfacelets,depthWindPatch,sunDirection,lakeSun,
-                                 cameraPosition.y-worldPosition.y,sceneReturn);
-        outgoingLight=inletReturn(outgoingLight,mirrorSampler,normalSampler,projection,worldPosition.xz,
-                                 time,pixel,edgeDistance,eyeDirection,sunDirection,lakeSun,
-                                 depthWindPatch,waveFace,basinHue,bankClear);
-        // Keep the wet margin legible after the wide reflection pass.
+        float faceLight=clamp(.49+packet.z*.87+.21*(shortWaves.z-.5),0.,1.);
+        // Keep the wet margin legible inside the open water.
         // The fine sediment stays on the bed while a moving lens refracts it.
         {
           float shallows=(1.-smoothstep(6.,20.,edgeDistance))*(1.-smoothstep(81.,196.,distance));
@@ -1393,8 +1500,9 @@ window.aerieSceneryRelief=(()=>{
             float focal=abs(sin(3.1*rays.x+sin(1.66*rays.y))+cos(3.4*rays.y+.8*sin(rays.x*2.16)));
             float focus=1.-smoothstep(.02,.21+pixel,focal);
             shelf*=.48+.56*lakeSun+.63*focus*submerged*lakeSun*(1.-smoothstep(.08,.31,pixel));
-            vec3 transmission=exp(-columnDepth*vec3(2.33,1.14,.89)/max(.56,-bent.y));
-            vec3 bodyLight=${id==='swiss'?'vec3(.003,.136,.137)':'vec3(.019,.116,.131)'};
+            // Glacier silt hides the Mendenhall bed within a hand's depth.
+            vec3 transmission=exp(-columnDepth*vec3(${swiss?'2.33,1.14,.89':'5.1,3.8,3.4'})/max(.56,-bent.y));
+            vec3 bodyLight=${pale};
             vec3 columnLight=mix(bodyLight*(.56+.56*lakeSun),shelf,transmission);
             float ridge=clamp(.037+.85*iceF+.12*max(.0,surfacelets.z),.0,.89);
             vec3 skim=mix(columnLight,mountain,ridge);
@@ -1411,7 +1519,7 @@ window.aerieSceneryRelief=(()=>{
             float gleam=1.-smoothstep(.0,1.58,-washLine);
             vec3 wetRim=shingle*(.52+.64*strand)+mountain*(.014+.092*gleam)*(.42+.58*bar);
             vec3 wet=mix(wetRim,skim,submerged);
-            ${id==='swiss'?`// Wet limestone continues beyond the moving wash to the
+            ${swiss?`// Wet limestone continues beyond the moving wash to the
             // edge of the lake polygon. Use the local pebble scan to soften this boundary.
             float rim=1.-smoothstep(.18,2.86,washLine+.81*strand-.28);
             vec3 gravelEdge=vec3(.043,.062,.054)*(.37+.98*bar+.32*crownLight)
@@ -1421,6 +1529,7 @@ window.aerieSceneryRelief=(()=>{
           }
         }
         gl_FragColor = vec4( outgoingLight, alpha );`);
+      }
       m.fragmentShader=windSource+'\n'+s;m.needsUpdate=true;
     });
     if(receivers)markSky(scene);

@@ -105,7 +105,8 @@
     }
     float sandHeight(vec3 wave){
       float f=wave.x;
-      return wave.z*(.91*cos(f)+.31*cos(2.*f+.28)+.13*cos(3.*f+.52))+.12*cos(wave.y);
+      // A sheltered cove carries a low swell; taller sets read as dunes.
+      return .62*(wave.z*(.91*cos(f)+.31*cos(2.*f+.28)+.13*cos(3.*f+.52))+.12*cos(wave.y));
     }
   `;
   function modifyWater(water){
@@ -157,7 +158,7 @@
           vec3 swellAt=sandSwell(p,seconds);
           float fold=swellAt.x,crossing=swellAt.y,setSize=swellAt.z;
           vec2 waveVector=vec2(.0215-.000215*x,.1025-.00061*shelf);
-          slope+=cove*(waveVector*sin(fold)*(.81+.47*cos(fold))*setSize+
+          slope+=.62*cove*(waveVector*sin(fold)*(.81+.47*cos(fold))*setSize+
                        vec2(-.022,.046)*sin(crossing));
           // A broken lip runs faster than the drifting foam it leaves behind.
           // Filter the bubble film in world space, even during steep banks.
@@ -227,7 +228,12 @@
           float spillingSet=smoothstep(.43,.77,.40*reach+.22*aerated+.21*holes+.18*pulse+.27*eddy.x);
           float caps=mix(.035+.27*spillingSet,.78+.22*spillingSet,surfZone);
           float transmitted=mix(.20+.19*spillingSet,1.,surfZone);
-          coveSurf=cove*vec3(waterfall*caps,crestLight*(.91+.63*film)*transmitted,
+          // Only the breaking line and a few torn rafts catch the moon.
+          // A crest filled with foam reads as a pale dome.
+          float lipLine=smoothstep(.945,.998,cos(broken+.06))*smoothstep(.12,.55,aerated)*(.45+.55*breaking);
+          float rafts=smoothstep(.45,.95,waterfall*caps)*smoothstep(.55,.88,foamGrain)*.30;
+          float moonFoam=mix(max(lipLine,rafts),.10*waterfall*caps,smoothstep(.9,3.,footprint));
+          coveSurf=cove*vec3(moonFoam,crestLight*(.91+.63*film)*transmitted,
                             max(groove,undercut*.83)*mix(.67,1.,surfZone));
         }
         vec3 n=normalize(vec3(slope.x,1.,slope.y));`)
@@ -264,8 +270,8 @@
           sheet+=spume*(.25+1.28*frothing)*(.47+.53*force);
           float wall=smoothstep(.1,1.,ledgeFront.x)*shelf;
           vec3 sea=radiance*mix(vec3(.025,.07,.112),vec3(.37,.56,.59),smoothstep(-.31,.83,rim+.81*spill));
-          sea+=vec3(.003,.164,.105)*wall*(.32+.68*force);
-          vec3 milk=vec3(.53,.69,.78)*(.54+.83*cells+.19*streak);
+          sea+=vec3(.001,.010,.009)*wall*(.32+.68*force);
+          vec3 milk=vec3(.062,.074,.092)*(.54+.83*cells+.19*streak);
           radiance=mix(radiance,mix(sea,milk,min(.96,smoothstep(.09,.62,sheet))*(1.-.91*cove)),reach);
         }
         gl_FragColor=vec4(radiance,alpha);`)
@@ -274,8 +280,8 @@
       // the landscape and shore passes have adjusted the water's radiance.
       .replace('#include <colorspace_fragment>',`
         gl_FragColor.rgb*=1.-.69*coveSurf.z;
-        gl_FragColor.rgb+=vec3(.001,.225,.184)*coveSurf.y;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.57,.77,.86),min(.94,coveSurf.x));
+        gl_FragColor.rgb+=vec3(.001,.009,.010)*coveSurf.y;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.096,.114,.138),min(.90,coveSurf.x));
         #include <colorspace_fragment>`)
       .replace(/float white=oceanSurf[^;]+;/,`$&
         if(ledgeSea.x>.001){
@@ -302,7 +308,7 @@
         const crossing=.146*z-.071*x+1.06*t+.59*Math.sin(.064*x+.019*z);
         const f=2*Math.PI*((t-delay)/7.6+.72)+.43*Math.sin(crossing)+.26*Math.sin(.104*x+.087*z+.63*t);
         const size=.65+.23*Math.cos(crossing-.3)+.12*Math.sin(.035*x+.068*z+.38*t);
-        return strength*(size*(.91*Math.cos(f)+.31*Math.cos(2*f+.28)+.13*Math.cos(3*f+.52))+.12*Math.cos(crossing));
+        return .62*strength*(size*(.91*Math.cos(f)+.31*Math.cos(2*f+.28)+.13*Math.cos(3*f+.52))+.12*Math.cos(crossing));
       }
       const phase=.036*(.69*px+.72*pz)+.22*clamp(bank,-5,80)+.47*Math.sin(.066*px-.052*pz)+.91*t;
       const set=.71+.18*Math.sin(.178*t+.011*px-.016*pz)+.10*Math.cos(.296*t+.024*px+.008*pz);

@@ -9,9 +9,12 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
   texture.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
   const clock={value:0},baseUniforms={...params,...wind.uniforms,plantAtlas:{value:texture},plantClock:clock,plantReach:{value:reach}};
   if(region==='winnipesaukee')baseUniforms.altonLeafGeometry={value:1};
+  // In the canyon, plants and fallen stone stand in the walls' shadow too.
+  const walled=region==='canyon'&&!!world.shadedStone;
+  if(walled)baseUniforms.rockHorizon={value:world.rockLight};
   const atlasLocal=region==='winnipesaukee'?'#define WNN_ALTON_BLADES 1':'';
   const mat=new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},uniforms:baseUniforms,
-    vertexShader:wind.flowGLSL+`
+    vertexShader:wind.flowGLSL+(walled?'uniform sampler2D rockHorizon;varying float cwOpen;':'')+`
       ${atlasLocal}
       #ifdef WNN_ALTON_BLADES
       uniform float altonLeafGeometry;
@@ -29,7 +32,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       attribute vec4 treeAnchor,treeBody;attribute vec3 treeLight;attribute vec2 groundGrade;
       #endif
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
+      varying float fanRadius;
       void main(){
+        fanRadius=treeBody.x;
         vec3 vtx=position,nr=normal,org=organ,roll=sprayRoll;
         #if defined(ALTON_INST_LEAF) || defined(ALTON_INST_WOOD)
         vec4 quat=normalize(organicQuat);
@@ -76,7 +81,8 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           if(fade<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
         }
         #endif
-        plantInfo=vec4(org.x,org.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);
+        plantInfo=vec4(org.x,org.y,fade,treeLight.x);plantUV=uv;pigment=vec2(treeBody.w,treeLight.y);`+(walled?`
+        cwOpen=texture2D(rockHorizon,vec2(treeAnchor.x,-treeAnchor.z)/6400.+.5).b;plantInfo.w*=cwOpen;`:'')+`
         shoot=vec2(vtx.y,length(vtx.xz));
         plantWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
@@ -84,6 +90,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       ${atlasLocal}
       uniform sampler2D plantAtlas;uniform vec4 approachSeat;uniform vec2 approachAxis;uniform vec3 landscapeSky,landscapeBeam,landscapeSun;
       varying vec2 plantUV;varying vec3 plantWorld,leafNormal;varying vec4 plantInfo;varying vec2 pigment;varying vec2 shoot;varying vec3 bough;
+      varying float fanRadius;
       vec4 twigSample(vec2 st,vec2 cell,vec2 dx,vec2 dy){
         vec2 uv=vec2(st.x,1.-st.y);
         // Transparent padding at the edge of the photographed spray.
@@ -122,6 +129,60 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           texel=vec4(tissue,1.);
         }
         #endif
+        // A broadleaf fan is many small leaf clusters on fine twigs, not one
+        // long frond. Two staggered sets of cells each hold the photographed
+        // maple cluster at its own turn, and some stay open to the sky.
+        if(plantInfo.x>1.5&&plantInfo.x<4.5){
+          vec2 many=clamp(floor(vec2(.34,.30)*fanRadius/.40+.5),vec2(3.),vec2(6.));
+          vec2 dx=dFdx(plantUV),dy=dFdy(plantUV);
+          vec4 leaf=vec4(0.);float key=.5;
+          for(int layer=0;layer<2;layer++){
+            vec2 shift=float(layer)*vec2(.5,.47),p=plantUV*many+shift,at=floor(p);
+            float h=fract(sin(dot(at+float(layer)*17.+floor(pigment.x*31.),vec2(127.1,311.7)))*43758.5453);
+            vec2 centre=(at+.5-shift)/many;
+            if(h<.20||length((centre-vec2(.5,.52))*vec2(2.05,1.95))>.84+.36*fract(h*9.1))continue;
+            float a=h*41.;mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
+            vec2 q=spin*(fract(p)-.5-(vec2(fract(h*7.3),fract(h*13.7))-.5)*.26)*(1.04+.30*fract(h*3.1))+.5;
+            if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)continue;
+            mat2 turnGrad=spin*mat2(.24*1.2,0.,0.,.24*1.2);
+            vec4 s=textureGrad(plantAtlas,(vec2(0.,1.)+.02+.96*q)*.25,turnGrad*(dx*many),turnGrad*(dy*many));
+            if(s.a>.36&&s.a>leaf.a){leaf=s;key=fract(h*5.7);}
+          }
+          vec2 m=plantUV-vec2(.5,0.);
+          float px=max(fwidth(plantUV.x),fwidth(plantUV.y)),bend=m.x-.045*sin(9.*m.y+6.*pigment.x);
+          float rib=(1.-smoothstep(.006,.006+px,abs(bend)))*step(m.y,.86);
+          float shootLine=(1.-smoothstep(.004,.004+px,abs(fract(3.*(m.y-.85*abs(m.x)))-.5)/3.))*step(abs(m.x),.27)*step(.12,m.y)*step(m.y,.78);
+          float twig=max(rib,shootLine)*(1.-smoothstep(.015,.04,px));
+          vec3 flatFace=cross(dFdx(plantWorld),dFdy(plantWorld));
+          float seen=abs(dot(flatFace,normalize(plantWorld-cameraPosition)))/max(1.e-12,length(flatFace));
+          float cover=max(step(.36,leaf.a),step(.5,twig))*plantInfo.z;
+          if(approachSeat.w>.5){
+            vec3 rel=plantWorld-approachSeat.xyz;
+            float run=dot(rel.xz,approachAxis),lateral=abs(dot(rel.xz,vec2(approachAxis.y,-approachAxis.x)));
+            cover*=1.-(1.-smoothstep(1.45,2.25,lateral))*smoothstep(-1.3,-.37,run)*(1.-smoothstep(6.,9.,run))*
+              smoothstep(-.70,-.32,rel.y)*(1.-smoothstep(1.95,3.3,rel.y));
+          }
+          // A fan seen along its own plane would read as a streak.
+          if(cover<.5||seen<.07+.15*key)discard;
+          float outer=smoothstep(.12,.95,shoot.y+.25*shoot.x);
+          float grain=clamp(dot(leaf.rgb/max(.02,leaf.a),vec3(.25,.61,.14))*1.9,.35,1.15);
+          `+(region==='dixville'?`
+          float ripe=clamp(.22+.30*outer+.55*(key-.5)+.18*pigment.x,0.,1.);
+          vec3 hue=ripe<.34?mix(vec3(.25,.29,.14),vec3(.45,.37,.17),ripe*2.94):
+            ripe<.67?mix(vec3(.45,.37,.17),vec3(.47,.28,.15),(ripe-.34)*3.03):mix(vec3(.47,.28,.15),vec3(.37,.18,.13),(ripe-.67)*3.03);`:`
+          vec3 hue=mix(vec3(.21,.29,.12),vec3(.38,.46,.18),clamp(.30+.35*outer+.55*(key-.5)+.12*pigment.x,0.,1.));`)+`
+          vec3 albedo=pow(leaf.a>.36?hue*(.52+.52*grain):vec3(.23,.18,.13),vec3(2.2));
+          vec3 beam=landscapeBeam;
+          #ifdef AERIE_CLOUD_SHADE
+            beam*=(1.-.89*smoothstep(.0,.64,AERIE_CLOUD_SHADE))*
+                   (1.+vec3(1.93,1.32,.68)*smoothstep(.0,.45,-AERIE_CLOUD_SHADE));
+          #endif
+          float sunward=dot(normalize(leafNormal),landscapeSun),shell=.20+.80*outer;
+          float back=max(0.,dot(normalize(plantWorld-cameraPosition),landscapeSun));
+          vec3 light=landscapeSky*(.50+.40*abs(leafNormal.y))*(.55+.45*shell)+
+            beam*plantInfo.w*shell*(.18+.48*abs(sunward)+.34*max(0.,sunward)+.55*back*back*vec3(1.,.8,.4));
+          gl_FragColor=vec4(albedo*light*plantInfo.y,1.);
+        }else{
         float foliage=1.-step(11.5,id);
         // Pair short side sprays along the twig. Integrate the narrow
         // gaps before a pixel becomes wider than a spray.
@@ -364,10 +425,25 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           filteredLight+=landscapeSky*vec3(.026,.054,.032)*edge;
           filteredLight+=beam*young*vec3(.072,.074,.032)*edge*(.41+.76*back)*plantInfo.w;
         }
+        `+(region==='canyon'?`
+        if(id>4.5&&id<11.5){
+          // Grey-brown blackbrush and grey-green rabbitbrush, the outer twigs paler.
+          float leaf=clamp(dot(albedo,vec3(.24,.61,.15))*2.6,.72,1.28);
+          // In shade the light is lavender sky, so the leaf is painted greener there.
+          vec3 kind=mix(mix(vec3(.40,.39,.26),vec3(.48,.53,.34),step(.5,fract(pigment.x*7.3+pigment.y*3.1))),
+            mix(vec3(.34,.34,.27),vec3(.42,.46,.36),step(.5,fract(pigment.x*7.3+pigment.y*3.1))),clamp(plantInfo.w,0.,1.));
+          albedo=kind*leaf*(.76+.36*smoothstep(.05,.75,shoot.x));
+          filteredLight*=.2;
+        }`:'')+`
+        `+(walled?`if(id>13.5)cwStone=vec4(pow(max(albedo,vec3(0.)),vec3(2.2))*plantInfo.y,1.);`:'')+`
         gl_FragColor=vec4((pow(max(albedo,vec3(.001)),vec3(2.2))*light+filteredLight)*plantInfo.y,1.);
+        }
         #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        #include <colorspace_fragment>`+(walled?`
+        if(cwStone.a>.5)gl_FragColor.rgb=mix(cwShadedStone(cwStone.rgb,abs(normalize(leafNormal).y),distance(cameraPosition,plantWorld)),gl_FragColor.rgb,cwOpen);`:'')+`
       }`});
+  if(walled)mat.fragmentShader='varying float cwOpen;\n'+world.shadedStone+mat.fragmentShader.replace('void main(){\n        float id=','vec4 cwStone=vec4(0.);\n      void main(){\n        float id=');
+  window.aerieLens?.material(mat);
   const nativeGrid=world.treeGrid,ownBins=new Map(),tiles=new Map(),forms=new Map();
   const firs=!nativeGrid&&world.firTrees?new WeakSet(world.firTrees):null;
   const key=(i,j)=>i+','+j;
@@ -687,13 +763,16 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         (px,py,pz,h,w,needle)=>{if(h>=3)surveyTrees.push({x:px,y:py,z:pz,height:h,width:w,conifer:needle});});
       surveyTrees.sort((a,b)=>hash(a.x,a.z,111)-hash(b.x,b.z,111));selected.push(...surveyTrees.slice(0,limit-selected.length));
     }
-    let thickets=touch?1:3;
+    let thickets=region==='yellowstone'?0:touch?1:3;
     for(const t of selected){
       if((world.buildings?.clearance(t.x,t.z)??-Infinity)>t.y+1)continue;
-      const stem=tree(t);out.push(stem);
+      // The regional specimens already draw every tree here: a second crown only
+      // covers them, and round a broadleaf so does a ring of growth at its foot.
+      const stem=tree(t),broad=stem.form==='broad';
+      if(!(world.canopyStream&&(broad||stem.form==='fir'||stem.form==='pine')))out.push(stem);
       // Break up the bare margins with a core shrub and smaller companions.
       // Keep the same roots as the camera moves between neighbouring tiles.
-      if(thickets>0&&t.height>4&&hash(t.x,t.z,204)<.55){
+      if(!broad&&thickets>0&&t.height>4&&hash(t.x,t.z,204)<.55){
         const a=hash(t.x,t.z,231)*Math.PI*2,r=stem.r+1.4;
         const cx=t.x+r*Math.sin(a),cz=t.z+r*Math.cos(a);
         for(let n=0;n<3;n++){
@@ -707,13 +786,14 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           const seed=hash(px,pz,278),light=survey?.lightAt(px,pz)??.83;
           const h=(1.35+seed)*(n===0?1:.63);
           const form=n===2||region==='canyon'?ecology[0]:'coppice';
-          out.push(instance(form,px,y-.04,pz,h*1.28,h,seed,light,.96+.26*seed));
+          out.push(instance(form,px,y-.04,pz,h*.72,h,seed,light,.96+.26*seed));
         }
         thickets--;
       }
-      if(hash(t.x,t.z,988)>.49)scatter(out,t.x,t.z,Math.min(8,stem.r*1.9+2),touch?2:4,1.15);
+      if(region!=='yellowstone'&&!broad&&hash(t.x,t.z,988)>.49)scatter(out,t.x,t.z,Math.min(8,stem.r*1.9+2),touch?2:4,1.15);
     }
-    for(let k=0;k<(touch?3:6);k++){
+    // Yellowstone's ground plants come from its world, without groups on this grid.
+    for(let k=0;k<(region==='yellowstone'?0:touch?3:6);k++){
       const px=x+cell*hash(x,z,119+k*3),pz=z+cell*hash(x,z,889+k*7);
       if(groundAt(px,pz)===null)continue;
       const q=profile.zone(px,pz);if(q.ice||q.submerged||q.developed)continue;
@@ -721,7 +801,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const open=['canyon','lofoten','acadia','swiss','yellowstone','crater'].includes(region);
       if(open||selected.length||q.cover>.24)scatter(out,px,pz,6+8*hash(px,pz,28),touch?3:6,1.32,open&&q.rock);
     }
-    meadow(out,x,z);
+    if(region!=='yellowstone')meadow(out,x,z);
     const plantings=gardens.get(key(i,j));
     if(plantings)out.push(...plantings);
     return out;
@@ -882,6 +962,7 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           treeLight:{value:new T.Vector3()},groundGrade:{value:new T.Vector2()}}
       });
       altonMode=material.uniforms.altonLeafGeometry;
+      window.aerieLens?.material(material);
       const mesh=new T.Mesh(g,material);mesh.name=isTwig?'Alton capped existing-fork twig instances':'Alton shared 3D blade '+k;
       mesh.frustumCulled=false;mesh.visible=false;group.add(mesh);world.receiveWeather?.(mesh);
       const views=[0,1].map(()=>{
@@ -1026,6 +1107,17 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     for(const g of b.views)g?.dispose();
     b.views.length=0;b.geo.dispose();
   }
+  // Surveyed limbs stand in for a crown only where no regional specimen does.
+  let limbMat=null;
+  function limbMaterial(){
+    if(!limbMat){
+      limbMat=new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},uniforms:{...mat.uniforms},
+        vertexShader:mat.vertexShader,fragmentShader:mat.fragmentShader});
+      window.aerieLens?.material(limbMat,1.8,3.4);
+      world.canopyStream?.maskMaterial(limbMat,'treeAnchor.xyz');
+    }
+    return limbMat;
+  }
   function upload(byForm,forms,detail){
     for(const [k,batch] of forms)if(!byForm.has(k)){
       batch.mesh.visible=false;
@@ -1033,9 +1125,14 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     }
     for(const [id,items] of byForm){
       const first=items[0];let batch=forms.get(id);
+      // Meadow swards are crossed cards: on the canyon's bare floor they lie
+      // there as dark crosses. The shrubs carry that ground by themselves.
+      if(region==='canyon'&&/^(meadow|drymeadow|heathbed)$/.test(first.form))continue;
       if(!batch){
-        const geo=window.makeApproachSpecimen(T,first.form,first.variant,region==='dixville',first.contactNeedles,first.altonBlades);
-        const mesh=new T.Mesh(geo,mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0,views:[],limits:limits(geo)};
+        // The canyon's low plants are desert shrubs, not leafed tufts.
+        const shape=region==='canyon'&&(first.form==='grass'||first.form==='heath')?'mound':first.form;
+        const geo=window.makeApproachSpecimen(T,shape,first.variant,region==='dixville',first.contactNeedles,first.altonBlades);
+        const mesh=new T.Mesh(geo,detail?limbMaterial():mat);mesh.name=first.form+(detail?' · surveyed limbs':' · approach');mesh.frustumCulled=false;world.receiveWeather?.(mesh);group.add(mesh);batch={geo,mesh,cap:0,views:[],limits:limits(geo)};
         if(geo.userData.altonData){makeAltonMeshes(geo.userData.altonData);delete geo.userData.altonData;batch.alton=true;}forms.set(id,batch);
       }
       if(batch.cap<items.length){
@@ -1079,6 +1176,6 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       if(i!==centerI||j!==centerJ){centerI=i;centerJ=j;rebuild(i,j,target);}
     },
     get counts(){return {surveyBranches:detailCount,stems:treeCount,lowPlantsAndStone:lowCount,instances:total,nearLanding:landingItems.length,scannedLedges:ledges?.count||0};},
-    dispose(){ledges?.dispose();scene.remove(group);for(const b of [...forms.values(),...detailForms.values()])releaseBatch(b);mat.dispose();texture.dispose();tiles.clear();forms.clear();}
+    dispose(){ledges?.dispose();scene.remove(group);for(const b of [...forms.values(),...detailForms.values()])releaseBatch(b);mat.dispose();limbMat?.dispose();texture.dispose();tiles.clear();forms.clear();}
   };
 };

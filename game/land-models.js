@@ -21,7 +21,7 @@ window.makeLandModels=function makeLandModels(T,scene){
     const positions=[],colors=[],indices=[],joints=[],roots=[];
     const coat=new T.Color(spec.coat),belly=new T.Color(spec.belly),face=new T.Color(spec.face);
     const dark=new T.Color('#342d28'),nose=new T.Color('#25211e'),horn=new T.Color('#9d8b70'),light=new T.Color('#d6c9af');
-    const earPink=new T.Color('#ae9283'),iris=new T.Color('#38291e'),gleam=new T.Color('#c7bda9');
+    const earPink=new T.Color('#ae9283'),iris=new T.Color('#38291e'),gleam=new T.Color('#c7bda9'),stocking=new T.Color('#8a7a68');
     let bone=0,pivot=[0,0,0];
     const bind=(n,p)=>{bone=n;pivot=p;};
     // Cross sections are ellipses normal to the centreline. Interpolate ring
@@ -80,9 +80,12 @@ window.makeLandModels=function makeLandModels(T,scene){
       legX=[.44,-.66];legZ=.226;legTop=.52;
     }else if(quad){
       const b=moose?1.07:sheep||goat?1.02:ibex?.97:chamois?.9:1,a=moose?.98:.94;
-      tube([[-.73*b,.72,0,.012,.04],[-.66*b,.76,0,.155,.21],[-.51*b,.76,0,.207,.24],
+      const trunk=[[-.73*b,.72,0,.012,.04],[-.66*b,.76,0,.155,.21],[-.51*b,.76,0,.207,.24],
         [-.34*b,.75,0,.23,.24],[-.09*b,.72,0,.24,.245],[.15*b,.74,0,.236,.27],
-        [.31*b,.78,0,.208,moose?.32:.242],[.43*b,.77,0,.152,.20],[.50*b,.79,0,.09,.13]],coat,belly,20);
+        [.31*b,.78,0,.208,.242],[.43*b,.77,0,.152,.20],[.50*b,.79,0,.09,.13]];
+      // A moose stands on long legs under a short, deep trunk with a high wither.
+      if(moose)for(const [i,ring] of trunk.entries()){ring[0]*=.93;ring[1]+=[.04,.05,.06,.07,.09,.10,.10,.09,.08][i];ring[4]*=i>4?1.04:.92;}
+      tube(trunk,coat,belly,20);
       headX=moose?.88:sheep||goat?.77:ibex||chamois?.75:.84;headY=moose?1.075:sheep||goat?1.08:ibex||chamois?1.10:1.18;
       headSize=moose?1.2:sheep?1.04:ibex||goat?.93:chamois?.83:1;
       neckRoot=[.32*b,.79,0];bind(1,neckRoot);
@@ -166,20 +169,23 @@ window.makeLandModels=function makeLandModels(T,scene){
       const body=[[-.88*long,.54,0,.015,.045],[-.75*long,.59,0,.20,.25],[-.54*long,.61,0,.28,.35],
         [-.25*long,.59,0,.32,.40],[.06*long,.58,0,.3,.39],[.34*long,.61,0,.27,.32],[.53*long,.65,0,.18,.20]];
       if(canid)for(const ring of body){ring[1]+=.16;ring[3]*=.69;ring[4]*=.68;}
+      // Shoulder and rump stand well clear of the ground on a bear.
+      if(bear)for(const [i,ring] of body.entries()){ring[1]+=[.05,.09,.10,.09,.11,.13,.08][i];ring[3]*=1.04;ring[4]*=.86;}
       if(rodent&&!marmot)for(const ring of body){ring[3]*=.79;ring[4]*=.80;}
       tube(body,coat,belly,18);
-      headX=long*(otter||canid?.80:bear?.76:.59);headY=canid?1.02:otter?.77:bear?.71:beaver||muskrat||rodent?.80:raccoon?.86:.94;headSize=1;
-      neckRoot=[.39*long,.64,0];bind(1,neckRoot);
-      tube([[.27*long,.62,0,.23,.24],[.50*long,.67,0,.19,.2],[headX-.09,headY,0,.174,.18]],coat,belly);
-      const x=headX,y=headY,m=canid?(fox?.39:.36):otter?.25:bear?.36:beaver||muskrat?.18:.24;
+      headX=long*(otter||canid?.80:bear?.76:.59);headY=canid?1.02:otter?.77:bear?.79:beaver||muskrat||rodent?.80:raccoon?.86:.94;headSize=1;
+      const lift=bear?.10:0;
+      neckRoot=[.39*long,.64+lift,0];bind(1,neckRoot);
+      tube([[.27*long,.62+lift,0,.23,.24],[.50*long,.67+lift,0,.19,.2],[headX-.09,headY,0,.174,.18]],coat,belly);
+      const x=headX,y=headY,m=canid?(fox?.39:.36):otter?.25:bear?.27:beaver||muskrat?.18:.24;
       tube([[x-.18,y-.01,0,.10,.12],[x-.125,y+.035,0,.18,.205],[x+.02,y+.04,0,.19,.19],
         [x+.13,y-.008,0,.158,.13],[x+m*.87,y-.035,0,.105,.08],[x+m,y-.035,0,.055,.051]],coat,otter?light:belly,16);
       oval(x+m*.79,y-.04,0,m*.24,.075,.10,bear?face:belly);
       oval(x+m,y-.026,0,.037,.03,.069,nose);
       for(const s of [-1,1]){
-        const top=hare?(id==='mountain-hare'?.37:id==='snowshoe-hare'?.45:.56):canid?(fox?.37:.29):bear?.20:raccoon?.17:rodent?.14:.07;
-        tube([[x-.10,y+.17,s*.108,.04],[x-.11,y+.18+top*.34,s*.148,.06,.068],
-          [x-.12-top*.14,y+.18+top*.80,s*.168,canid?.021:.045,canid?.035:.060],[x-.13-top*.16,y+.18+top,s*.168,.004]],coat,face);
+        const top=hare?(id==='mountain-hare'?.37:id==='snowshoe-hare'?.45:.56):canid?(fox?.37:.29):bear?.12:raccoon?.17:rodent?.14:.07;
+        tube([[x-.10,y+.17,s*.108,.04],[x-.11,y+.18+top*.34,s*.148,bear?.075:.06,bear?.08:.068],
+          [x-.12-top*.14,y+.18+top*.80,s*.168,canid?.021:bear?.06:.045,canid?.035:bear?.07:.060],[x-.13-top*.16,y+.18+top,s*.168,.004]],fox?dark:coat,fox||bear?coat:face);
         if(hare)tube([[x-.079,y+.22,s*.12,.019],[x-.085,y+.23+top*.35,s*.15,.031,.036],[x-.10-top*.16,y+.18+top*.86,s*.16,.005]],earPink);
         if(raccoon)oval(x+.034,y+.076,s*.159,.108,.082,.026,dark);
         oval(x+.064,y+.089,s*.166,.035,.036,.017,nose);oval(x+.07,y+.101,s*.180,.008,.008,.004,gleam);
@@ -190,8 +196,14 @@ window.makeLandModels=function makeLandModels(T,scene){
         [-1.50,.10,0,.227,.052],[-1.69,.10,0,.12,.03],[-1.77,.096,0,.008,.009]],dark,belly,14);
       else if(muskrat)tube([[-.73,.45,0,.06,.083],[-1.01,.24,0,.048,.068],[-1.43,.12,0,.034,.051],
         [-1.96,.09,0,.014,.035],[-2.12,.12,0,.003,.006]],face,dark,10);
-      else if(canid)tube([[-.9,.76,0,.085,.087],[-1.07,.63,0,.14,.16],[-1.34,.48,0,fox?.178:.122,.15],
-        [-1.61,.35,0,.118,.106],[-1.83,.40,0,.06,.07],[-1.98,.42,0,.005]],coat,fox?light:dark,14);
+      else if(canid){
+        const brush=[[-.9,.76,0,.085,.087],[-1.07,.63,0,.14,.16],[-1.34,.48,0,fox?.178:.122,.15],
+          [-1.61,.35,0,.118,.106],[-1.83,.40,0,.06,.07],[-1.98,.42,0,.005]];
+        if(fox){
+          tube(brush.slice(0,4),coat,coat,14);
+          tube(brush.slice(3),light,light,14);
+        }else tube(brush,coat,dark,14);
+      }
       else if(rodent)tube(marmot?
         [[-.70,.56,0,.14,.14],[-.93,.43,0,.15,.15],[-1.20,.35,0,.13,.12],[-1.47,.37,0,.058,.06],[-1.53,.40,0,.005]]:
         [[-.69,.59,0,.10,.10],[-.86,.63,0,.13,.14],[-1.06,.83,0,.17,.17],
@@ -200,18 +212,23 @@ window.makeLandModels=function makeLandModels(T,scene){
         const tail=i=>[-.69-i*.113,.46-i*.033,0,.132*(1.-i*.105),.122*(1.-i*.105)];
         for(let j=0;j<8;j++)tube([tail(j),tail(j+1)],j%2?coat:dark,j%2?light:dark,12);
       }else oval(-.79*long,.63,0,hare?.12:.076,hare?.13:.08,.094,coat,hare?light:belly);
-      legX=[.33*long,-.52*long];legZ=otter||canid?.173:.188;legTop=canid?.77:hare?.565:.60;
+      legX=[.33*long,-.52*long];legZ=otter||canid?.173:.188;legTop=canid?.77:bear?.66:hare?.565:.60;
     }
     for(let end=0;end<2;end++)for(let sideIdx=0;sideIdx<2;sideIdx++){
       const s=sideIdx?1:-1,x=legX[end],z=s*legZ,top=legTop;
       bind(2+end*2+sideIdx,[x,top,z]);
       const bulk=quad?(bison?1.68:moose?1.05:1):bear?1.9:1.15;
-      tube([[x,top,z,.091*bulk,.105*bulk],[x+(end?.075:-.015),top*.83,z,.095*bulk,.100*bulk],
+      const limb=[[x,top,z,.091*bulk,.105*bulk],[x+(end?.075:-.015),top*.83,z,.095*bulk,.100*bulk],
         [x+(end?.105:-.018),top*.62,z,.068*bulk,.069*bulk],[x+(end?-.047:.018),top*.39,z,.051*bulk,.051*bulk],
-        [x+(end?-.068:.012),top*.25,z,.033*bulk,.038*bulk],[x+(end?-.045:.025),.07,z,.028*bulk,.034*bulk]],
-        coat,belly,10);
+        [x+(end?-.068:.012),top*.25,z,.033*bulk,.038*bulk],[x+(end?-.045:.025),.07,z,.028*bulk,.034*bulk]];
+      const first=positions.length/3;
+      tube(limb,coat,belly,10);
+      // Fox legs are black below the elbow, moose legs pale stockings. Colour
+      // the lower rings of the one tube, so the joint keeps its smooth skin.
+      const shank=fox?dark:moose?stocking:null;
+      if(shank)for(let n=first+30;n<positions.length/3;n++){colors[n*3]=shank.r;colors[n*3+1]=shank.g;colors[n*3+2]=shank.b;}
       const foot=x+(end?-.038:.023);
-      oval(foot+(hare&&end?.095:.026),.047,z,hare&&end?.17:bear?.105:otter?.103:.067,.046,.042*bulk,quad?dark:face);
+      oval(foot+(hare&&end?.095:.026),.047,z,hare&&end?.17:bear?.105:otter?.103:.067,.046,.042*bulk,quad||bear||fox?dark:face);
     }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -245,7 +262,7 @@ window.makeLandModels=function makeLandModels(T,scene){
         vec2 furUV=vec2(coatP.x+.22*coatP.y,coatP.y+.78*coatP.z)*vec2(2.35,2.8);
         float guard=texture2D(wildCoat,furUV).r-.5;
         float tufts=texture2D(wildCoat,furUV*.31+vec2(.17,.44)).r-.5;
-        diffuseColor.rgb*=.83*(1.+1.10*guard+.41*tufts+strands+.046*sin(coatP.x*13.+1.5*sin(coatP.y*17.+coatP.z*9.)));
+        diffuseColor.rgb*=.82*(1.+.46*guard+.17*tufts+strands+.022*sin(coatP.x*13.+1.5*sin(coatP.y*17.+coatP.z*9.)));
       `);
     };
     const mesh=new T.InstancedMesh(geo,mat,count);mesh.name=spec.name+(horns?' · adult male':'');mesh.count=0;mesh.frustumCulled=false;

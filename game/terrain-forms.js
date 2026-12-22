@@ -12,7 +12,8 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
   const stones=[],stats={rock:0,grass:0},cell=48,neighbors=new Map(),entries=new Map();
   const random=(x,z,k)=>{let a=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^Math.imul(k|0,1597334677);a=Math.imul(a^(a>>>13),1274126177);return ((a^(a>>>16))>>>0)/4294967296;};
   const materials=[false,true].map(grass=>{
-    const m=new T.MeshStandardMaterial({map:photo,roughness:.94,metalness:0,side:grass?T.DoubleSide:T.FrontSide,alphaTest:grass?.42:0});
+    const m=new T.MeshStandardMaterial({map:photo,roughness:.94,metalness:0,side:grass?T.DoubleSide:T.FrontSide,alphaTest:grass?.42:0,
+      stencilWrite:!grass,stencilRef:1,stencilZPass:T.ReplaceStencilOp});
     if(region==='acadia')m.color.setRGB(.65,.75,.89);
     m.onBeforeCompile=shader=>{
       shader.uniforms.terrainBird={value:eye};shader.uniforms.terrainTime=clock;
@@ -34,9 +35,32 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         shader.fragmentShader='uniform sampler2D stoneShade;uniform vec2 shadeOrigin;varying vec3 stoneSite;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           float opening=texture2D(stoneShade,(stoneSite.xy-shadeOrigin)/512.+.5).r;
           float crown=smoothstep(.02,.84,stoneSite.z);
-          vec3 skyFill=mix(vec3(.28,.36,.49),vec3(1.),opening);
-          diffuseColor.rgb*=skyFill*mix(.39,1.,crown);
+          // Pale rockfill lights its own joints; a blue, deep shade turned it black.
+          vec3 skyFill=mix(${region==='surry'?'vec3(.66,.68,.71)':'vec3(.28,.36,.49)'},vec3(1.),opening);
+          diffuseColor.rgb*=skyFill*mix(${region==='surry'?'.70':'.39'},1.,crown);
         `);
+        if(region==='lofoten'){
+          shader.vertexShader='varying vec4 gneissAt;\n'+shader.vertexShader.replace('stoneSite=vec3(',
+            'gneissAt=vec4((instanceMatrix*vec4(transformed,1.)).xyz,normalize(mat3(instanceMatrix)*objectNormal).y);\nstoneSite=vec3(');
+          shader.fragmentShader=window.aerieGneiss+'varying vec4 gneissAt;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+            diffuseColor.rgb=aerieGneissSkin(diffuseColor.rgb,gneissAt.xyz,gneissAt.w,${(world.waterLevel||0).toFixed(2)});`)
+            .replace('#include <opaque_fragment>',window.aerieGneissOut);
+        }
+      }
+      if(!grass&&region==='canyon'&&world.shadedStone){
+        // Fallen stone in the wall's shadow is lit and hazed as the wall is.
+        shader.uniforms.rockHorizon=world.rockLight;
+        shader.fragmentShader='uniform sampler2D rockHorizon;\n'+world.shadedStone+shader.fragmentShader.replace('#include <dithering_fragment>',`#include <dithering_fragment>
+          gl_FragColor.rgb=mix(cwShadedStone(diffuseColor.rgb,clamp(dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.)),0.,1.),length(vViewPosition)),gl_FragColor.rgb,
+            texture2D(rockHorizon,vec2(stoneSite.x,-stoneSite.y)/6400.+.5).b);`);
+      }
+      if(grass&&region==='lofoten'){
+        // The low orange sun printed the tufts red-brown: dull russet over green stems.
+        shader.vertexShader='varying float tuftUp;\n'+shader.vertexShader.replace('#include <begin_vertex>','tuftUp=position.y;\n#include <begin_vertex>');
+        shader.fragmentShader='varying float tuftUp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          float tuftLight=dot(outgoingLight,vec3(.2126,.7152,.0722));
+          outgoingLight=mix(outgoingLight,tuftLight*mix(vec3(.90,1.09,.62),vec3(1.17,.98,.74),smoothstep(.06,.24,tuftUp)),.80);
+          #include <opaque_fragment>`);
       }
       shader.vertexShader='uniform vec2 terrainBird;uniform float terrainTime;\n'+shader.vertexShader;
       shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -46,7 +70,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         ${grass?'float tip=smoothstep(.025,.25,position.y);transformed.x+=.020*tip*(sin(root.x*.19+root.y*.11+terrainTime*1.7)+.35*sin(terrainTime*2.8+root.x*.13));':''}
       `);
     };
-    m.customProgramCacheKey=()=>grass?'flight-grass-2':region==='acadia'?'flight-moonstone-3':'flight-stone-3';
+    m.customProgramCacheKey=()=>grass?(region==='lofoten'?'flight-grass-coast':'flight-grass-2'):region==='acadia'?'flight-moonstone-3':region==='lofoten'?'flight-gneiss-1':region==='surry'?'flight-granite-1':'flight-stone-3';
     return m;
   });
   function floorIndex(pos,index,size) {
@@ -76,7 +100,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
     g.setAttribute('uv',new T.InterleavedBufferAttribute(vertices,2,3));
     g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals();g.computeBoundingSphere();
     const max=grass?3000:730,mesh=new T.InstancedMesh(g,materials[grass?1:0],max);
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.count=0;mesh.name=d.name;mesh.frustumCulled=false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.count=0;mesh.name=d.name;mesh.frustumCulled=false;mesh.renderOrder=grass?0:1; // after the ground, for the stencil
     group.add(mesh);return {mesh,grass,max,size:d.size,top:grass?null:floorIndex(pos,idx,d.size)};
   });
   function tile(tx,tz){
@@ -101,6 +125,8 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       objects.push({i,x,z,y,sx,sz,sy,s,c,dx,dz,stain,exposure:p.a?.[4]??1});
     }
     const localLevel=world.waterLevel;
+    // Stones are cleared from the hotel's mown fields.
+    const mown=(x,z)=>region==='dixville'&&ground(x,z)-localLevel<30&&Math.hypot((x+420)/560,(z+400)/420)<1;
     for(let j=0;j<14;j++){
       const k=j*19+17,x=ox+(j%4+rng(k))*(cell/4),z=oz+(Math.floor(j/4)+rng(k+1))*(cell/4),p=local(x,z);
       if(p.a[3]<.27)continue;
@@ -108,11 +134,16 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       const armor=region==='surry'&&shore>.88;
       let chance=.06+.66*rock+.45*shore+(nearBank?.16:0);
       if(trees>.8&&rock<.4&&!nearBank)chance=.08;
-      if(region==='canyon')chance=.62;
+      // Bare slickrock keeps few loose stones.
+      if(region==='canyon')chance=rock>.62?.34:.07;
       if(region==='yellowstone'&&rock<.30)chance*=.35;
-      if(rng(k+2)>chance)continue;
+      if(rng(k+2)>chance||mown(x,z))continue;
       const coast=region==='acadia'||region==='lofoten';
-      const isShelf=!armor&&j%3===0&&(rock>.48||nearBank)&&rng(k+10)<(coast?.88:.15);
+      // A bare shelf belongs to a crag or a waterline. Level moor a few
+      // metres above the water read as broken paving.
+      // Rock-class ground that is level carries turf; a slab there is paving.
+      const craggy=region==='canyon'||Math.hypot(ground(x+4,z)-ground(x-4,z),ground(x,z+4)-ground(x,z-4))>2;
+      const isShelf=!armor&&j%3===0&&(rock>.48&&craggy||nearBank&&(shore>.2&&(craggy||p.y-localLevel<6)||p.y-localLevel<4))&&rng(k+10)<(coast?.88:.15);
       const isFace=!armor&&(rock>.62||region==='canyon')&&j%4===1;
       const i=isFace?4:isShelf?3:Math.floor(rng(k+3)*3),m=models[i];
       const scale=armor?.40+.32*rng(k+4):isFace?.45+.36*rng(k+4):isShelf?.36+.36*rng(k+4):(.56+1.05*rng(k+4))*(.85+.38*rock);
@@ -129,9 +160,10 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         const k=2400+(row*25+col)*3,x=ox+(col+rng(k))*(cell/25),z=oz+(row+rng(k+1))*(cell/25);
         const east=x+1070,south=z+2635,along=.9969*east+.07865*south,across=Math.abs(-.07865*east+.9969*south);
         if(along<28||along>506||across<10||across>38)continue;
-        const p=local(x,z);if(p.a[3]<.50||p.a[1]<.72)continue;
+        const p=local(x,z);if(p.a[1]<.72)continue;
         const i=Math.floor(rng(k+2)*3),scale=.43+.37*rng(k+1);
         add(i,x,z,p,scale,scale*.67,rng(k+2)*6.28,.90+.28*rng(k),models[i].size[1]*scale*.19,1.04);
+        objects[objects.length-1].riprap=true;
       }
     }
     // Resolve the wet edge from the elevation field itself. The land-cover
@@ -167,7 +199,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
           const base=ground(x,z),h=base-localLevel;
           if(!(h>-.34&&h<1.36))continue;
           const width=(t<2?.58+.78*rng(j+2):.12+.50*rng(j+2))*(sea?1:.81);
-          if(h<-.35*width||world.openRoadAt?.(x,z,width)||world.blocksLooseStone?.(x,z)||
+          if(h<-.35*width||world.openRoadAt?.(x,z,width)||world.estateDriveAt?.(x,z,width)||world.blocksLooseStone?.(x,z)||
              (world.buildings?.clearance(x,z)??-Infinity)>base+.1||
              (world.landscape?.outcrops?.clearance(x,z)??-Infinity)>base+.12)continue;
           const i=Math.floor(3*rng(j+3)),heading=Math.atan2(nz,nx);
@@ -184,7 +216,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       const k=400+cl*92,x=ox+rng(k)*cell,z=oz+rng(k+1)*cell,p=local(x,z);
       if(p.a[3]<.38||p.a[0]>.74||p.a[1]>.72)continue;
       const forest=p.a[2]>.70,density=forest?.29:.91;
-      if(rng(k+2)>density)continue;
+      if(rng(k+2)>density||mown(x,z))continue;
       const count=forest?7:21,rad=forest?3.8:5.6;
       for(let b=0;b<count;b++){
         const j=k+5+b*4,dir=rng(j)*6.28,r=rad*Math.sqrt(rng(j+1)),u=x+r*Math.cos(dir),v=z+r*Math.sin(dir);
@@ -230,6 +262,8 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
         color.g*=tint[1]*(.36+.66*beam);
         color.b*=tint[2]*(.54+.55*beam);
       }
+      // Dam stone is one pale grey granite; only its value varies.
+      if(o.riprap)color.setRGB(stain*1.12,stain*1.12,stain*1.13);
       if(o.bank){color.r*=.64;color.g*=.84;color.b*=.94;}
       if(m.grass&&region==='yosemite')color.multiply(new T.Color(0xffdfa0));
       m.mesh.setColorAt(index,color);m.mesh.count++;

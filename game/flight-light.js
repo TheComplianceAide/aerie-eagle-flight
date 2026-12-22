@@ -16,6 +16,7 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
   scene.add(light.target);
   const directVisibility={value:1};
   const probe=window.makeTerrainBounce(THREE,scene,world);
+  const moonlit=world.region==='acadia';
   const terrainLighting=`
     vec3 facing=inverseTransformDirection(geometryNormal,viewMatrix);
     vec3 weight=facing*facing;
@@ -26,6 +27,11 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     // Thin overlapping vanes scatter a small fraction of incident side light
     // through their edges. The dominant lobe remains on the illuminated side.
     vec3 sideLight=.25*(terrainBounce[0]+terrainBounce[1]+terrainBounce[2]+terrainBounce[3]);
+    ${moonlit?`
+    // The bounce probe is scaled for sunlight and carries the sea's teal.
+    // Under the moon it is faint and nearly colourless.
+    diffuseTerrain=vec3(dot(diffuseTerrain,vec3(.2126,.7152,.0722)))*.10;
+    sideLight=vec3(dot(sideLight,vec3(.2126,.7152,.0722)))*.10;`:''}
     reflectedLight.indirectDiffuse+=material.diffuseColor*(diffuseTerrain+.22*sideLight);
     // Keratin catches a broad, grazing highlight on a bank. The feather
     // pigment still controls the diffuse response and white tail luminance.
@@ -33,7 +39,7 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float brownVane=1.-smoothstep(.065,.38,quillLight);
     float sheen=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
     vec3 skyFill=mix(vec3(.15,.18,.23),vec3(.32,.29,.26),birdSunVisibility);
-    ${world.region==='acadia'?'skyFill=vec3(.039,.065,.115);':''}
+    ${world.region==='acadia'?'skyFill=vec3(.085,.097,.122);':''}
     reflectedLight.indirectDiffuse+=material.diffuseColor*skyFill*(.4+.35*brownVane);
     reflectedLight.indirectSpecular+=skyFill*(.040*sheen+.004)*brownVane*(1.-.65*cover);`;
   // Melanin absorbs nearly all the light that enters a dark vane. Its colour is
@@ -45,27 +51,31 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float graze=1.-clamp(dot(normal,geometryViewDir),.0,1.);
     vec3 reflectedRay=reflect(-inverseTransformDirection(geometryViewDir,viewMatrix),facing);
     vec3 plumage=material.diffuseColor;
-    vec3 coldSky=${world.region==='acadia'?'vec3(.053,.098,.118)':'vec3(.214,.203,.197)'};
+    vec3 coldSky=${world.region==='acadia'?'vec3(.062,.072,.094)':'vec3(.214,.203,.197)'};
     vec3 bounceTint=mix(coldSky,sideLight,clamp(cover,.0,.46));
     reflectedLight.indirectDiffuse+=plumage*bounceTint*1.1*celestial*vanePigment;
     float skyFace=smoothstep(-.35,.8,reflectedRay.y);
-    vec3 sheenSky=${world.region==='acadia'?'mix(vec3(.02,.04,.07),vec3(.10,.19,.27),skyFace)':'mix(vec3(.13,.13,.13),vec3(.47,.50,.55),skyFace)'};
+    vec3 sheenSky=${world.region==='acadia'?'mix(vec3(.022,.028,.038),vec3(.075,.094,.124),skyFace)':'mix(vec3(.13,.13,.13),vec3(.47,.50,.55),skyFace)'};
     reflectedLight.indirectSpecular+=sheenSky*(.008+.085*graze*graze*graze)*celestial*vanePigment;
     #ifdef AERIE_FLIGHT_WEB
       // Long flat vanes return a little more of the sky than the ruffled coverts.
       reflectedLight.indirectSpecular+=sheenSky*.014*celestial*vanePigment;
     #endif
     ${world.region==='acadia'?`
-    // Moonlight keeps the dark silhouette readable against a night sea.
+    // Starlight from above keeps the feather rows readable against a night
+    // sea. Brown stays neutral; only the grazing rim leans teal.
     float arc=smoothstep(-.42,.84,reflectedRay.y+.55*reflectedRay.x);
-    vec3 moon=mix(vec3(.12,.20,.30),vec3(.20,.37,.40),arc);
     float mantle=clamp(.4+.6*facing.y,.0,1.)*(1.-.72*cover);
-    reflectedLight.indirectDiffuse+=plumage*moon*(1.3+1.4*arc)*mantle*vanePigment;
-    reflectedLight.indirectSpecular+=moon*(.010+.09*graze*graze)*mantle*vanePigment;`:''}
+    reflectedLight.indirectDiffuse+=plumage*vec3(.062,.072,.094)*(1.3+1.4*arc)*(.45+.55*mantle)*vanePigment;
+    vec3 rimSky=mix(vec3(.040,.050,.066),vec3(.030,.062,.068),graze);
+    reflectedLight.indirectSpecular+=rimSky*(.020+.20*graze*graze*graze)*(.45+.55*mantle)*vanePigment;`:''}
     // Optical scattering in the unpigmented head and tail tracts.
-    vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.040,.047,.055)'};
+    vec3 ivorySky=${world.region==='acadia'?'vec3(.100,.114,.146)':'vec3(.040,.047,.055)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
     reflectedLight.directDiffuse*=mix(.92,1.,vanePigment);
+    // Under open shade a camera balances white feathers to a cool grey, not blue.
+    vec3 openShade=reflectedLight.indirectDiffuse;
+    reflectedLight.indirectDiffuse=mix(openShade,vec3(dot(openShade,vec3(.2126,.7152,.0722))),.5*(1.-vanePigment));
     // White barbs scatter light, but in shade they still fall well below sunlit white.
     reflectedLight.indirectDiffuse*=mix(${world.region==='acadia'?'1.':'1.02'},1.,vanePigment);
     ${world.skyTexture?.isTexture?`
@@ -73,7 +83,8 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     // the thin trailing ends when the bird is between the lens and the sun.
     vec3 toEye=inverseTransformDirection(geometryViewDir,viewMatrix);
     float sunUp=smoothstep(.02,.29,plumageSun.y)*birdSunVisibility;
-    vec3 solar=mix(vec3(1.,.52,.19),vec3(1.,.92,.77),smoothstep(.08,.43,plumageSun.y));
+    // At night the light source is the moon: no sunset warmth, little power.
+    vec3 solar=${moonlit?'vec3(.16,.19,.25)':'mix(vec3(1.,.52,.19),vec3(1.,.92,.77),smoothstep(.08,.43,plumageSun.y))'};
     float mirror=clamp(dot(reflectedRay,plumageSun),0.,1.);
     reflectedLight.indirectSpecular+=solar*(.050*pow(mirror,9.))*sunUp*vanePigment;
     float thin=0.;
@@ -84,7 +95,7 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
       thin=smoothstep(.55,.98,vaneCoord.y);
     #endif
     float against=pow(max(0.,dot(-toEye,plumageSun)),3.);
-    reflectedLight.indirectDiffuse+=plumage*solar*vec3(2.4,1.3,.55)*against*thin*sunUp*vanePigment;`:''}`;
+    reflectedLight.indirectDiffuse+=plumage*solar*${moonlit?'vec3(.35)':'vec3(2.4,1.3,.55)'}*against*thin*sunUp*vanePigment;`:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
@@ -111,11 +122,11 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
           shader.fragmentShader='varying vec3 featherRest; uniform sampler2D plumageSky; uniform vec3 plumageSun;\n'+shader.fragmentShader;
         }
         shader.uniforms.terrainBounce={value:probe.value};shader.uniforms.terrainCover={value:probe.blocked};
-        shader.fragmentShader='uniform float birdSunVisibility;uniform vec3 terrainBounce[6];uniform float terrainCover[6];\n'+shader.fragmentShader
+        shader.fragmentShader=(moonlit?'#define AERIE_NIGHT\n':'')+'uniform float birdSunVisibility;uniform vec3 terrainBounce[6];uniform float terrainCover[6];\n'+shader.fragmentShader
           .replace('#include <lights_fragment_begin>',lightChunk)
           .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+terrainLighting+(plumage?vaneLighting:''));
       };
-      m.customProgramCacheKey=()=>cacheKey+(plumage?(world.skyTexture?.isTexture?':vane-sky':':vane-light'):':sun-occlusion');
+      m.customProgramCacheKey=()=>cacheKey+(moonlit?':night':'')+(plumage?(world.skyTexture?.isTexture?':vane-sky':':vane-light'):':sun-occlusion');
     }
   });
   for(const obj of scene.children){
@@ -378,12 +389,12 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   // Elevation, half-depth and horizontal scale in metres, then optical
   // density. The inversion stays in the basin when the eagle climbs out.
   const inversion=({
-    acadia:[14,13,119,.46],alaska:[164,146,660,.79],
+    acadia:[14,13,119,.10],alaska:[164,146,660,.79],
     canyon:[68,66,340,.55],crater:[1973,75,600,.57],
     dixville:[618,51,329,.65],labrador:[405,42,354,.78],
     lofoten:[104,72,630,.54],moosehead:[363,46,318,.62],
-    surry:[230,67,402,.65],swiss:[209,158,660,.82],
-    winnipesaukee:[315,110,845,.54],yellowstone:[139,38,210,.4],
+    surry:[230,67,402,.14],swiss:[209,158,660,.82],
+    winnipesaukee:[315,110,845,.10],yellowstone:[139,38,210,.4],
     yosemite:[1324,117,470,.54]
   })[world.region];
   const shadow=world.ridgeAir;
@@ -609,7 +620,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float high=max(color.r,max(color.g,color.b));
         float surface=1.;
         ${Number.isFinite(world.waterLevel)?`
-        float above=abs(p.y-(${world.waterLevel.toFixed(4)}));
+        float above=abs(p.y-(${world.waterLevel.toFixed(4)}))${world.region==='acadia'?'*(1.-seaMark)':''};
         float viewY=abs(origin.y-p.y)/max(1.,length(origin-p));
         float bank=smoothstep(.28,1.34,above);
         surface=mix(.15+.43*smoothstep(.18,.78,viewY),1.,bank);
@@ -621,10 +632,10 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float dark=1.-smoothstep(.13,.45,energy);
         float warmth=1.-smoothstep(.1,.47,dot(sunward,zenith));
         vec3 sun=mix(vec3(1.24,1.22,1.14),vec3(1.39,1.28,1.13),warmth);
-        vec3 vault=mix(vec3(.29,.34,.42),vec3(.48,.62,.80),openSky);
+        vec3 vault=mix(${world.region==='acadia'?'vec3(.29,.34,.42),vec3(.48,.62,.80)':'vec3(.46,.48,.52),vec3(.70,.74,.80)'},openSky);
         vec3 direct=sun*(1.-shadow)*(.61+.39*openSky);
         vec3 outdoor=mix(vec3(1.),vault,shadow);
-        outdoor*=mix(vec3(.32,.41,.54),vec3(1.),openSky);
+        outdoor*=mix(${world.region==='acadia'?'vec3(.32,.41,.54)':'vec3(.62,.64,.68)'},vec3(1.),openSky);
         vec3 facade=direct+vault*(.24+.77*shadow+.47*dark);
         vec3 light=mix(outdoor,facade,solid);
         // In the shade, reflected light also reaches dark surfaces.
@@ -653,7 +664,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         exterior=vec4(site*surface*reach,solid,sheltered,shadow);
         vec3 solar=viewToWorld*sunward;
         float beam=max(0.,dot(plane,solar))*(1.-shadow);
-        vec3 reflectedSky=vec3(.28,.39,.56);
+        vec3 reflectedSky=${world.region==='acadia'?'vec3(.28,.39,.56)':'vec3(.36,.39,.44)'};
         if(deck>.001){
           ${apron?`
           // Slate, timber and asphalt dry first on exposed surfaces.
@@ -667,15 +678,17 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           // Keep ground roughness on level decks. Steep pitches
           // already resolve the courses in the building material.
           float paving=smoothstep(.85,.996,plane.y);
-          float damp=clamp(.11+.49*shadow+.69*(1.-openSky)+pooling,0.,1.)*paving;
+          float damp=clamp(.11+${world.region==='acadia'?'.49':'.12'}*shadow+.69*(1.-openSky)+pooling,0.,1.)*paving;
           // Patches of different roughness break up the sky return.
           // Use the same filtered slopes for the diffuse and glossy lobes.
           vec2 relief=(.28*coarse.xy+.17*fine.xy)*paving;
+          ${world.region==='surry'?'// Smooth asphalt and concrete: faint stains, no scratches.\n          relief*=.2;':''}
           vec3 micro=normalize(plane+vec3(relief.x,0.,relief.y));
           float rake=dot(micro-plane,solar);
           float spot=clamp(.91*(grain.a-.54)+1.19*(grainValue-.98)+.84*rake*beam,-.83,.63);
+          ${world.region==='surry'?'spot*=.35;':''}
           float exposure=clamp(.94+spot-.59*damp+.16*beam,.29,1.32);
-          vec3 tint=mix(vec3(1.07,1.02,.94),vec3(.78,.87,.94),damp);
+          vec3 tint=mix(vec3(1.07,1.02,.94),${world.region==='acadia'?'vec3(.78,.87,.94)':'vec3(.87,.89,.92)'},damp);
           color*=mix(vec3(1.),tint*exposure,deck*reach*response*paving*.81);
           `:''}
           vec3 look=normalize(p-origin);
@@ -687,6 +700,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           vec2 dome=vec2(.5+atan(bounce.z,bounce.x+.00001)*.15915494,
                          .5+asin(clamp(bounce.y,-.999,.999))*.31830989);
           reflectedSky=textureLod(streetSky,dome,4.).rgb;`:''}
+          ${world.region==='acadia'?'':`// Rough paving returns the clouds as much as the blue between them.
+          reflectedSky=mix(vec3(dot(reflectedSky,vec3(.23,.68,.09))),reflectedSky,.4);`}
           // Broad diffuse return on paving and a more directional
           // response on a pitch. The ridge catches the last warm light
           // while the slope facing away resolves the cooler sky.
@@ -859,8 +874,8 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           exposed+=mass*beam*(.43+.57*smoothstep(-.39,.56,(clearance-boundary)/height));
         }
         float sun=exposed/max(.001,density);
-        vec3 shade=${air.night?'vec3(.009,.028,.049)':'vec3(.063,.102,.164)'};
-        vec3 scatter=${air.night?'vec3(.036,.20,.23)':'mix(vec3(.52,.62,.74),vec3(.63,.45,.33),evening)'};
+        vec3 shade=${air.night?'vec3(.003,.006,.010)':world.region==='surry'?'vec3(.25,.28,.31)':'vec3(.085,.105,.135)'};
+        vec3 scatter=${air.night?'vec3(.014,.022,.030)':'mix(vec3(.66,.69,.72),vec3(.63,.45,.33),evening)'};
         vec3 light=mix(shade,scatter*(.71+.91*forward),min(1.,sun*1.22));
         float opacity=1.-exp(-layer.w*density/(164.+2.3*height));
         return mix(color,light,.42*opacity);
@@ -904,6 +919,9 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       uniform vec4 lens;
       uniform vec3 sunward,zenith;
       uniform vec2 centre;
+      // Ground, rock and walls arrive lit, coloured and textured by their own
+      // materials. This pass may shade them, but not repaint them.
+      float ownLit=0.;
       ${air?air.densitySource+`
       uniform mat3 viewToWorld;
       uniform vec3 origin;
@@ -958,7 +976,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // Headlands block the low moon while the sky remains visible.
         float moon=sunInAir(origin+ray*path+vec3(0.,clamp(path*.015,6.,36.),0.));
         vec3 north=vec3(.65,.84,1.02)+skyColor*(crest*.36+.29*side-.24*basin+.12*opening);
-        north+=vec3(.20,.36,.41)*moon*(.56+.55*front);
+        north+=vec3(.08,.11,.14)*moon*(.56+.55*front);
         result=color*mix(vec3(.98),north,cool);
         `:`
         // Broken light through the thinner outside edge of the cloud
@@ -1026,7 +1044,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
           ${Number.isFinite(world.waterLevel)?`
           // Leave reflected light on the lake. Allow for depth precision
           // and the wave crest as the ray crosses the far shore.
-          float landMask=smoothstep(.48+precisionWidth,2.2+3.*precisionWidth,abs(rise-(${world.waterLevel.toFixed(4)})));
+          float landMask=smoothstep(.48+precisionWidth,2.2+3.*precisionWidth,abs(rise-(${world.waterLevel.toFixed(4)}))${world.region==='acadia'?'*(1.-seaMark)':''});
           ${(world.region==='surry'||world.region==='dixville')&&world.height?`
           landMask=max(landMask,smoothstep(.03,.49,daylight.y));
           opposite=max(0.,daylight.y*2.-1.);
@@ -1131,7 +1149,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         // Retain indirect illumination through the aperture. Its linear
         // contribution keeps light foliage distinct even in full sun.
         float skylight=.32*smoothstep(.0,1.05,excess/max(.01,level));
-        result=mix(result/(1.+excess),color,skylight);`}
+        result=mix(result/(1.+excess*(1.-.7*ownLit)),color,skylight);`}
         ${skyGradient?`
         // At long range the mapped slope is more reliable than the
         // normal of a single pixel on a branch. Use the same sky basis
@@ -1141,7 +1159,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
         float lee=1.-smoothstep(.03,.61,side);
         vec3 returnLight=mix(vec3(dot(horizonLight,vec3(.23,.67,.10))),horizonLight,.68);
         result*=exp2(clamp(returnLight*3.4,vec3(-.53),vec3(.57))*aspect*(.36+.64*lee));`:''}
-        vec3 extra=max(vec3(0.),result-.73);
+        vec3 extra=max(vec3(0.),result-.73-.13*ownLit);
         vec3 shaded=mix(color,result-extra*extra/(extra+.34),influence*mid);
         ${river?`
         float cliff=canyonCliffAuthority(origin+ray*path,tilt,path);
@@ -1272,7 +1290,7 @@ ${driftLayer?`
           // warm part of the reflected light to separate it from blue
           // slate, without a hard boundary around the light.
           float lamplit=smoothstep(.014,.112,rgb.r-rgb.b);
-          vec3 northern=mix(vec3(.91,.95,1.),vec3(1.056,1.27,1.31),gap);
+          vec3 northern=mix(vec3(.93,.95,.98),vec3(1.0,1.03,1.06),gap);
           illumination=mix(northern,vec3(1.075,1.025,.973),lamplit);
           `:''}
           float energy=smoothstep(.018,.177,luma)*(1.-smoothstep(.51,.91,luma));
@@ -1321,7 +1339,7 @@ ${driftLayer?`
         gap=mix(sunlit,gap,below*(1.-.28*lowSun));
         float key=localSun*gap*(.72+.44*slopeSun);
         ${Number.isFinite(world.waterLevel)?`
-        groundWeight*=smoothstep(.86+stepWidth,4.+3.*stepWidth,abs(endPoint.y-(${world.waterLevel.toFixed(4)})));
+        groundWeight*=smoothstep(.86+stepWidth,4.+3.*stepWidth,abs(endPoint.y-(${world.waterLevel.toFixed(4)}))${world.region==='acadia'?'*(1.-seaMark)':''});
         `:river?`groundWeight*=smoothstep(2.+stepWidth,8.+3.*stepWidth,abs(endPoint.y-2.60-.0006*(endPoint.x+920.)));`:''}
         // The colour of a shadow is set by its view of the sky. Keep
         // pigments visible in a hollow and compress bright rock gently.
@@ -1359,7 +1377,7 @@ ${driftLayer?`
         vec3 skyFill=vec3(.15,.191,.231)*(.41+.59*airSun);
         vec3 direct=mix(vec3(.70,.77,.84),vec3(1.,.57,.27),evening);
         vec3 source=mix(skyFill,direct*(.44+.89*forward),aperture);
-        color=mix(color,source*source,opacity*${air.night?'.071':'.51'});
+        color=mix(color,source*source,opacity*${air.night?'.012':'.51'});
 `:`
         // Shade and light across successive forested slopes separate by
         // path length. Keep the distant photograph's own atmosphere.
@@ -1370,7 +1388,7 @@ ${driftLayer?`
         vec3 source=mix(diffuse,beam*(.47+.88*forward),aperture);
         ${ridges?'surface=ridgeExposure(surface,ray,path,sunlit,lowSun,eddy);':''}
         vec3 color=surface*surface;
-        float strengthAir=column*${air.night?'.036':'.27'};
+        float strengthAir=column*${air.night?'.008':'.27'};
         color=color*(1.-strengthAir)+source*source*strengthAir;
 
         `}
@@ -1443,7 +1461,7 @@ ${driftLayer?`
         float datum=${river?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)};
         float pixelWidth=eye*lens.z;
         float quant=-facing.y*eye*eye/(lens.x*16777216.);
-        float residual=abs(point.y-datum);
+        float residual=abs(point.y-datum)${world.region==='acadia'?'*(1.-seaMark)':''};
         float tolerance=${river?'2.15':world.region==='alaska'||world.region==='swiss'?'.38+.47*pixelWidth':'.45'};
         float wet=1.-smoothstep(tolerance+2.*quant,2.1*tolerance+4.*quant,residual);
         wet*=smoothstep(73.,206.,eye)*(1.-smoothstep(3000.,6200.,eye))*smoothstep(.038,.115,-facing.y);
@@ -1535,6 +1553,34 @@ ${driftLayer?`
         float confidence=trust*(1.-smoothstep(.04,.18,error))*smoothstep(.22,.94,total.a);
         return mix(current,sampleColor,.52*amount*confidence);
       }
+${world.region!=='acadia'?`
+      // A continuous face: reciprocal depth is affine across a plane, so a
+      // crown or a grass blade fails. Upright green is foliage and water
+      // keeps its own path.
+      float ownFace(ivec2 p,ivec2 sz,float eye,vec3 c){
+        if(eye<6.||eye>4000.)return 0.;
+        float l=rangeAt(clamp(p-ivec2(2,0),ivec2(0),sz-1)),r=rangeAt(clamp(p+ivec2(2,0),ivec2(0),sz-1));
+        float d=rangeAt(clamp(p-ivec2(0,2),ivec2(0),sz-1)),u=rangeAt(clamp(p+ivec2(0,2),ivec2(0),sz-1));
+        // Far off, a crease of the terrain mesh bends as much as a leaf does nearby.
+        float slack=1.+max(0.,eye-150.)/150.;
+        // Beside a depth jump, judge the surface from the side it continues on.
+        // Otherwise every stone and tree wears a thin line of different light.
+        float l2=rangeAt(clamp(p-ivec2(4,0),ivec2(0),sz-1)),r2=rangeAt(clamp(p+ivec2(4,0),ivec2(0),sz-1));
+        float d2=rangeAt(clamp(p-ivec2(0,4),ivec2(0),sz-1)),u2=rangeAt(clamp(p+ivec2(0,4),ivec2(0),sz-1));
+        float bendX=min(abs(eye/l+eye/r-2.),min(abs(1.-2.*eye/l+eye/l2),abs(1.-2.*eye/r+eye/r2)));
+        float bendY=min(abs(eye/d+eye/u-2.),min(abs(1.-2.*eye/d+eye/d2),abs(1.-2.*eye/u+eye/u2)));
+        float flatness=1.-smoothstep(.006*slack,.03*slack,max(bendX,bendY));
+        if(flatness<=0.)return 0.;
+        vec3 ray=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+        vec3 across=ray*(r-l)+vec3(2.*lens.z*(r+l),0.,0.),along=ray*(u-d)+vec3(0.,2.*lens.z*(u+d),0.);
+        float up=abs(dot(normalize(cross(across,along)),zenith));
+        float green=smoothstep(0.,.14,(c.g-c.r)/max(.03,c.g))*step(c.b,1.08*c.g);
+        float own=flatness*(1.-green*(1.-smoothstep(.45,.7,up))*(1.-smoothstep(300.,900.,eye)))*smoothstep(6.,14.,eye)*(1.-smoothstep(1500.,4000.,eye));
+        ${air&&Number.isFinite(world.waterLevel)?`
+        vec3 point=origin+viewToWorld*ray*eye;
+        own*=smoothstep(.4,1.6,abs(point.y-(${world.region==='canyon'?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)})));`:''}
+        return own;
+      }`:''}
       vec3 deltaAt(ivec2 p,ivec2 stepPx,vec3 ray,float eye){
         float d=rangeAt(p+stepPx);
         return ray*(d-eye)+vec3(vec2(stepPx)*d*lens.z,0.);
@@ -1715,14 +1761,14 @@ ${driftLayer?`
         ${world.region==='acadia'?`
         strength*=.79*(1.-smoothstep(.018,.108,raw.r-raw.b));
         vec3 ambient=vec3(1.09,1.055,1.01);
-        float stops=.18+.36*shade+.34*base;
+        float stops=.04+.18*shade+.12*base;
         `:`
         vec3 ambient=mix(vec3(.993,1.,1.023),vec3(1.03,1.,1.014),late);
         float stops=.23*shade+.12-.16*smoothstep(.34,.89,meter)+.31*base;
         `}
         float detail=(1.-smoothstep(360.,1400.,eye));
         vec3 result=max(vec3(0.),color-vec3(.058*residual*detail));
-        float terrainEV=landLight(p,sz,eye,level);
+        float terrainEV=ownLit>.999?0.:(1.-ownLit)*landLight(p,sz,eye,level);
         ${air&&!air.night&&Number.isFinite(world.waterLevel)?`
         // A shaded surface on a high bank sees the open sky across the
         // water. Return some of that light to the dark rock and trunks.
@@ -1762,7 +1808,7 @@ ${driftLayer?`
         // so a warm sunlit slope keeps its colour and surface markings.
         float glint=smoothstep(.70,.99,level)*smoothstep(.04,.26,centreLight-mean);
         float light=dot(result,filmY);
-        float excess=max(0.,light-.48);
+        float excess=max(0.,light-.48-.26*ownLit);
         float shoulder=excess*excess/(excess+.56);
         result*=1.-(1.-glint)*shoulder/max(.48,light);
         vec3 hot=max(vec3(0.),result-.83);
@@ -1774,6 +1820,7 @@ ${driftLayer?`
         ivec2 p=ivec2(gl_FragCoord.xy),sz=textureSize(depth,0);
         vec4 pixel=texelFetch(image,p,0);
         float eye=rangeAt(p);
+        ${world.region!=='acadia'?'ownLit=ownFace(p,sz,eye,pixel.rgb);':''}
         // A distant needle or bright gap can occupy a single sample in a
         // resolved crown. Only soften isolated extrema along the axis on
         // which both neighbours agree. Leave continuous edges and the
@@ -1792,7 +1839,7 @@ ${driftLayer?`
           vec2 weight=smoothstep(vec2(.021),vec2(.112),error);
           float isolated=max(weight.x,weight.y);
           vec3 across=(weight.x*(a+b)+weight.y*(c+d))*.5/max(.001,weight.x+weight.y);
-          float amount=smoothstep(55.,164.,eye)*(1.-smoothstep(5100.,7800.,eye));
+          float amount=smoothstep(55.,164.,eye)*(1.-smoothstep(5100.,7800.,eye))*(1.-ownLit);
           // At a crossing of small edges, a single sample can
           // alternate between the sunlit leaf and the shaded floor.
           // Use both axes only when both vary across the pixel.
@@ -1802,7 +1849,7 @@ ${driftLayer?`
           vec3 footprint=(a+b+c+d)*.25;
           pixel.rgb=mix(pixel.rgb,footprint,.31*fine*amount*(1.-crossing));
           pixel.rgb=mix(pixel.rgb,across,(.39+.27*crossing)*amount*isolated);
-          if(hasPrevious){
+          if(hasPrevious&&ownLit<.5){
             vec3 low=min(min(a,b),min(c,d));
             vec3 high=max(max(a,b),max(c,d));
             pixel.rgb=alignFoliage(pixel.rgb,p,sz,eye,min(low,centreSample),max(high,centreSample),amount);
@@ -1813,7 +1860,8 @@ ${driftLayer?`
         if(eye>12.&&eye<30000.){
           vec3 columnRay=vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
           gl_FragColor.rgb=valleyWindow(pixel.rgb,columnRay,eye);
-          ${reflection?'gl_FragColor.rgb=waterReturn(pixel.rgb,gl_FragColor.rgb,columnRay,eye,sz);':''}
+          ${// The glacial lakes mirror the scene themselves; a second screen pass mottles them.
+          reflection&&!['swiss','alaska'].includes(world.region)?'gl_FragColor.rgb=waterReturn(pixel.rgb,gl_FragColor.rgb,columnRay,eye,sz);':''}
         }`:''}
         gl_FragColor.rgb=surfaceResponse(gl_FragColor.rgb,p,sz,eye,pixel.rgb);
         if(eye>640.||eye<.45)return;
@@ -1842,17 +1890,30 @@ ${driftLayer?`
           float discontinuity=max(abs(right.z+left.z),abs(up.z+down.z))/width;
           float reliability=stable*(1.-smoothstep(.39,3.7,discontinuity));
           gl_FragColor.rgb=streetReturn(gl_FragColor.rgb,streetPoint,eye,plane,reliability,(viewToWorld*dx).xz,(viewToWorld*dy).xz,exterior);
+          ownLit*=1.-exterior.x;
         }`:''}
-        if(stable<.001)return;
         // A single resolved MSAA depth can belong to a narrow needle or
-        // rail. Reduce its contribution at an abrupt silhouette.
+        // rail. At a silhouette, or where no single face gives a normal, hold
+        // back a gain only: a weaker shade than the neighbour's drew a bright
+        // rim round every crown. The bird and night Acadia keep the old weight.
+        // Only at a jump in depth. Water or level ground seen edge on has none
+        // (reciprocal depth runs straight across a plane), though its normal reads
+        // as unsure: without this a ruled line crossed every lake.
+        vec2 rimBend=abs(vec2(eye/(eye-left.z)+eye/(eye-right.z),eye/(eye-down.z)+eye/(eye-up.z))-2.);
+        float rimSlack=1.+max(0.,eye-150.)/150.;
+        float rimBeyond=${world.region==='acadia'?'0.':'smoothstep(8.,14.,eye)'}*smoothstep(.006*rimSlack,.024*rimSlack,max(rimBend.x,rimBend.y));
+        if(stable<.001&&rimBeyond<=0.)return;
         float edge=max(abs(right.z+left.z),abs(up.z+down.z))/width;
-        stable*=1.-.69*smoothstep(.55,5.,edge);
+        float rimGain=stable*(1.-.69*smoothstep(.55,5.,edge));
+        // Within a few degrees of the sun a bright edge is true backlight.
+        float rimSun=smoothstep(.95,.99,dot(ray,sunward)*inversesqrt(dot(ray,ray)));
+        float rimLoss=mix(rimGain,1.,rimBeyond*(1.-rimSun));
+        n=normalize(mix(n,vec3(0.,0.,1.),(1.-stable)*rimBeyond));
 
         // The local horizon contributes only through this product. Preserve
         // the independent wall return, even in a fully exposed highlight.
         float light=dot(pixel.rgb,vec3(.22,.68,.10));
-        float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*stable*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
+        float visible=(1.-smoothstep(8800000.,11200000.,float(sz.x*sz.y)))*(1.-smoothstep(215.,640.,eye))*smoothstep(.8,4.,eye);
         float exposure=smoothstep(.02,.24,light)*(1.-smoothstep(.54,.93,light));
         float nearScene=smoothstep(3.,9.,eye)*(1.-smoothstep(86.,207.,eye));
         exposure=mix(exposure,smoothstep(.018,.146,light)*(1.-smoothstep(.74,.97,light)),nearScene);
@@ -1878,6 +1939,8 @@ ${driftLayer?`
           ivec2 hit=p;
           vec3 blocker=vec3(0.);
           for(int j=0;j<4;j++){
+            // Without a normal the far samples add nothing worth their cost.
+            if(j>1&&stable<.001)break;
             float stride=exp2(float(j)*1.38)*1.53*lens.w;
             ivec2 stepPx=ivec2(round(axis*stride));
             ivec2 at=clamp(p+stepPx,ivec2(0),sz-1);
@@ -1903,26 +1966,13 @@ ${driftLayer?`
         float cover=occlusion*.125;
         // Sun-facing facets keep a warm edge, while surfaces facing away
         // from the sun receive the blue sky and reflected light below.
-        ${world.region==='yellowstone'&&air&&ridges?`
-            // A single display-depth step can draw false lit stripes across Midway.
-            // Fit the same flat apron with wider samples; steep edges keep their normal.
-            vec3 pp=origin+viewToWorld*ray*eye;
-            vec2 close=min(pp.xz-vec2(-1440.,-7560.),vec2(-850.,-6950.)-pp.xz);
-            float inApron=smoothstep(0.,65.,min(close.x,close.y))*smoothstep(31.,70.,eye);
-            // Bounds enclose the current NAIP-traced native pool outlines; retain optical water.
-            vec2 pr=max(vec2(-1181.6,-7252.6)-pp.xz,pp.xz-vec2(-1104.2,-7166.6));
-            vec2 ex=max(vec2(-1056.1,-7387.2)-pp.xz,pp.xz-vec2(-992.6,-7319.7));
-            float dry=smoothstep(0.,15.,max(pr.x,pr.y))*smoothstep(0.,15.,max(ex.x,ex.y))
-              *smoothstep(18.,28.,length(pp.xz-vec2(-956.1,-7236.99)));
-            float water=dry*(1.-smoothstep(.045,.19,pixel.b-pixel.r));
-            if(inApron>0.&&water>0.){
-              float spread;
-              vec4 plane=reliefRing(p,sz,eye,18.,spread);
-              vec3 planar=normalize(vec3(plane.xy,1.+dot(plane.xy,ray.xy)));
-              float pinned=smoothstep(.70,.94,dot(planar,zenith))*plane.w*(1.-smoothstep(.15,.55,spread));
-              n=normalize(mix(n,planar,inApron*water*pinned));
-            }
-        `:''}
+        ${world.region!=='acadia'?`
+        // Depth gives one normal per terrain triangle, and the low sun turns
+        // that into flat panels on open ground. Near ground is lit as level;
+        // its own material shapes it. Cliffs and walls keep their facets. The
+        // limit lies below the steepest open bank (up 0.64): a bank which
+        // straddles it shows as a straight-edged panel.
+        n=normalize(mix(n,zenith,smoothstep(.42,.60,dot(n,zenith))*smoothstep(7.,12.,eye)*(1.-smoothstep(420.,640.,eye))));`:''}
         float facing=dot(n,sunward);
         float top=dot(n,zenith);
         float openSky=smoothstep(-.53,.84,top);
@@ -1941,6 +1991,8 @@ ${driftLayer?`
         // Northern skylight reaches open roofs between the lamps.
         float amber=smoothstep(.014,.112,pixel.r-pixel.b);
         vec3 diffuseSky=mix(vec3(.76,.81,.89),vec3(1.035,1.17,1.24),openSky*access);
+        // The eagle close to the lens takes no teal from this lift.
+        diffuseSky=mix(vec3(dot(diffuseSky,vec3(.23,.67,.10)))*vec3(.98,1.,1.04),diffuseSky,smoothstep(4.,6.,eye));
         transfer=mix(diffuseSky,vec3(.86+.17*access),amber);
         transfer+=returned*vec3(1.12,.85,.69);`:''}
         vec3 rgb=gl_FragColor.rgb;
@@ -1955,10 +2007,10 @@ ${driftLayer?`
         // A blocker above the face towards the sun screens more of the
         // direct beam than one at its foot. Keep the fill on the dark side.
         float shadeSun=smoothstep(.041,.31,sunCover)*smoothstep(.06,.56,facing)*smoothstep(.01,.12,elevation);
-        localLight*=mix(vec3(1.),vec3(.52,.62,.81),shadeSun);
+        localLight*=mix(vec3(1.),${world.region==='acadia'?'vec3(.52,.62,.81)':'vec3(.61,.64,.69)'},shadeSun*(1.-ownLit));
         transfer=mix(transfer,localLight,nearScene);
         ${world.region!=='acadia'?`
-        float beam=eye>9.?beamCover(p,sz,ray,eye,facing):0.;
+        float beam=eye>9.&&ownLit<.999&&stable>.001?(1.-ownLit)*beamCover(p,sz,ray,eye,facing):0.;
         float incident=smoothstep(.02,.40,facing)*smoothstep(.015,.12,elevation);
         // Resolve direct light separately from the upper and lower sky.
         // The underside of a cornice sees reflected ground light. A roof
@@ -1981,7 +2033,7 @@ ${driftLayer?`
         float exposureMoon=facingMoon*(1.-blocked)*access;
         vec3 moonBounce=vec3(.56,.68,.81)*(.68+.49*openSky);
         moonBounce+=vec3(.86,1.04,1.16)*exposureMoon+returned*vec3(1.2,1.53,1.64);
-        transfer=mix(transfer,moonBounce,coolRock*smoothstep(4.,14.,eye)*.82);` }
+        transfer=mix(transfer,moonBounce,coolRock*smoothstep(4.,14.,eye)*.34);` }
         ${skyGradient?`
         // Integrate the sky over the opening left by the measured
         // horizons. A wall screening the east side redirects the diffuse
@@ -2009,9 +2061,10 @@ ${driftLayer?`
         transfer=mix(transfer,vec3(1.),.65*amber*reach);
         `:''}`:''}
         vec3 target=rgb*transfer;
-        vec3 over=max(vec3(0.),target-.72);
+        vec3 over=max(vec3(0.),target-.72-.14*ownLit);
         target-=over*over/(over+.38);
-        gl_FragColor.rgb=mix(rgb,target,visible*exposure);
+        float rimShare=dot(target-rgb,vec3(.22,.68,.10))>0.?rimGain:rimLoss;
+        gl_FragColor.rgb=mix(rgb,target,visible*exposure*rimShare);
         ${street?`
         if(exterior.x>.001){
           // Track light in the same resolved pixels that provided the
@@ -2029,7 +2082,7 @@ ${driftLayer?`
           float ratio=clamp(resolved/max(.035,raw),.0,1.);
           // Integrate light from the hemisphere still visible past the
           // roof. The crest sees open sky while a porch sees the ground.
-          vec3 sky=mix(vec3(.57,.72,.93),vec3(.77,.88,1.02),height);
+          vec3 sky=mix(${world.region==='acadia'?'vec3(.57,.72,.93),vec3(.77,.88,1.02)':'vec3(.68,.72,.79),vec3(.84,.88,.95)'},height);
           vec3 sun=mix(vec3(1.23,.89,.53),vec3(1.06,.99,.90),height);
           vec3 irradiance=sky*(.74+.24*openSky)*(1.-.56*overhang)
                          +sun*key*(.48+.19*late);
@@ -2048,7 +2101,7 @@ ${driftLayer?`
           float excess=max(0.,dot(exchange,weights)-resolved);
           float limit=.106+.22*resolved;
           vec3 body=mix(lit,exchange,share*limit/(limit+excess));
-          vec3 cool=mix(vec3(.68,.81,.99),vec3(.94,.95,.97),height);
+          vec3 cool=mix(${world.region==='acadia'?'vec3(.68,.81,.99)':'vec3(.80,.83,.89)'},vec3(.94,.95,.97),height);
           float fill=(.38+.62*wall)*(1.-.81*overhang);
           float foot=(.22+.39*residual)*fill/(1.+1.83*raw);
           body+=albedo*foot*mix(vec3(.77),cool,1.-key);
@@ -2067,6 +2120,66 @@ ${driftLayer?`
   const screen=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const pass=new T.Mesh(quad,material);pass.frustumCulled=false;screen.add(pass);
   const photo=window.makePhotoFinish?.(T,renderer,world);
+  // On faces which their materials have lit, keep half of the relight (cloud
+  // shade and contact still read) and about a quarter of its colour. The mark
+  // in alpha tells the finish to record their detail at full strength.
+  if(world.region!=='acadia')material.fragmentShader=material.fragmentShader.replace('void main(){','void relight(){')+`
+    void main(){
+      relight();
+      ${photo?'gl_FragColor.a=1.-.5*ownLit;':''}
+      if(ownLit<=0.)return;
+      vec3 own=texelFetch(image,ivec2(gl_FragCoord.xy),0).rgb,lit=gl_FragColor.rgb,film=vec3(.23,.67,.10);
+      // A face in shade is already dark from its own material and cast shadow:
+      // never darken it again, but let a camera lift it. In sun, keep half.
+      float was=dot(own,film),dim=1.-smoothstep(.18,.45,was);
+      float share=mix(.5*(1.-dim),.5+.4*dim,smoothstep(0.,.04,dot(lit,film)-was));
+      vec3 soft=mix(own,lit,share);
+      vec3 hued=own*(dot(soft,film)/max(.004,was));
+      gl_FragColor.rgb=mix(lit,min(vec3(1.),mix(hued,soft,.5)),ownLit);
+    }`;
+  // Acadia at night: the sea takes the relight, dry ground does not. Granite, turf and
+  // sand already carry their moon and sky, and a second lift turned the shore to snow.
+  // The water marks itself in alpha, so a swell crest counts as sea at any height.
+  if(world.region==='acadia')material.fragmentShader=(air?'':'uniform mat3 viewToWorld;\nuniform vec3 origin;\n')+'float seaMark=0.;\n'+material.fragmentShader.replace('void main(){','void acadiaRelit(){')+`
+    void main(){
+      ivec2 p=ivec2(gl_FragCoord.xy),sz=textureSize(depth,0);
+      seaMark=1.-step(2.5/255.,abs(texelFetch(image,p,0).a-250./255.));
+      acadiaRelit();
+      // The finish reads the same mark; the canvas itself must stay opaque.
+      gl_FragColor.a=${photo?'1.-(5./255.)*seaMark':'1.'};
+      float eye=rangeAt(p);
+      // the bird is closer than this; the sky is farther
+      if(eye<10.||eye>30000.)return;
+      vec3 line=viewToWorld*vec3((gl_FragCoord.xy-.5*vec2(sz))*lens.z+centre,-1.);
+      vec3 own=texelFetch(image,p,0).rgb;
+      float land=smoothstep(.25,1.3,origin.y+line.y*eye-(${(Number(world.waterLevel)||0).toFixed(4)}))
+                *smoothstep(10.,13.,eye)*(1.-smoothstep(.10,.22,own.r-own.b))*(1.-seaMark);
+      vec3 kept=own*2.45/(1.+1.85*own)*vec3(1.05,.97,.90);
+      // Bare domes high behind the cove came out paler than the shore below them.
+      kept*=1.-.24*smoothstep(45.,95.,origin.y+line.y*eye)*smoothstep(.08,.24,dot(own,vec3(.23,.68,.09)));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,kept,land*.95);
+      // The swell moves the waterline, so find it on screen: sea with ground just above.
+      if(seaMark<.5||eye>900.)return;
+      int reach=int(clamp(.9/(eye*lens.z),2.,6.));
+      for(int k=1;k<=reach;k++){
+        ivec2 q=min(p+ivec2(0,k),sz-1);
+        if(texelFetch(image,q,0).a<.99)continue;
+        if(abs(rangeAt(q)-eye)>.08*eye)break;
+        // An anti-aliased feather edge is one mixed pixel which keeps the sea's
+        // depth and loses its mark. A shore goes on above it, and nothing there
+        // is nearer than the water; else it is an outline and takes no surf.
+        ivec2 shoreUp=min(q+ivec2(0,1),sz-1);
+        if(texelFetch(image,shoreUp,0).a<.99||min(rangeAt(shoreUp),min(rangeAt(min(q+ivec2(0,3),sz-1)),
+           rangeAt(min(q+ivec2(0,7),sz-1))))<.9*eye)break;
+        vec3 at=origin+line*eye;
+        // Broken into patches: an unbroken rim reads as a drawn outline.
+        float torn=smoothstep(-.45,.85,sin(at.x*1.9+2.3*sin(at.z*.83))*sin(at.z*1.6-at.x*.47+1.4*sin(at.x*.31))
+                                     +.62*sin(at.x*.19+at.z*.14+1.7*sin(at.z*.057)));
+        float edge=(1.-.6*float(k-1)/float(reach))*torn*(1.-smoothstep(380.,900.,eye));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.52,.58,.66),edge*.85);
+        break;
+      }
+    }`;
   let frame=null,previous=null,unsupported=false;
   let oldCamera=null,oldScene=null,oldFocal=0,oldNear=0,oldFar=0;
   function release(){
@@ -2080,6 +2193,8 @@ ${driftLayer?`
   // opaque image is resolved, but let water mirrors see their usual plume.
   const plumeScene=world.region==='yellowstone'?new T.Scene():null;
   let plume=null,plumeSource=null;
+  const restored=()=>{release();unsupported=false;};
+  renderer.domElement?.addEventListener?.('webglcontextrestored',restored);
   function render(scene,camera){
     const overlay=!!plumeScene&&!unsupported&&camera.isPerspectiveCamera&&!renderer.getRenderTarget();
     renderer.getDrawingBufferSize(size);
@@ -2141,7 +2256,9 @@ ${driftLayer?`
     try{
       renderer.setRenderTarget(frame);
       if(allocate&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
-        renderer.setRenderTarget(null);release();unsupported=true;
+        // A lost context also answers "unsupported". That passes; a card that
+        // cannot hold the frame does not.
+        renderer.setRenderTarget(null);release();unsupported=!gl.isContextLost();
         if(late)drawPlume();
         return;
       }
@@ -2170,5 +2287,5 @@ ${driftLayer?`
     }
     if(late)drawPlume();
   }
-  return {render,dispose(){ridges?.dispose();release();photo?.dispose();quad.dispose();material.dispose();}};
+  return {render,dispose(){renderer.domElement?.removeEventListener?.('webglcontextrestored',restored);ridges?.dispose();release();photo?.dispose();quad.dispose();material.dispose();}};
 };

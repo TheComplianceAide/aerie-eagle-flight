@@ -28,10 +28,10 @@
   function plant(name,form,aspect,tint,stature=1){
     const [family,shape]=forms[form];return {name,family,shape,aspect,tint,stature};
   }
-  const sitka=plant('Sitka spruce','spire',1.09,[.78,.99,.91]);
-  const westernHemlock=plant('Western hemlock','hemlock',1.08,[.87,1.01,.77]);
-  const cottonwood=plant('Black cottonwood','vase',1.04,[1.05,1.09,.74]);
-  const alder=plant('Sitka alder','brush',1.15,[.88,1.02,.72],.64);
+  const sitka=plant('Sitka spruce','spire',1.09,[.70,.89,.87]);
+  const westernHemlock=plant('Western hemlock','hemlock',1.08,[.62,.79,.72]);
+  const cottonwood=plant('Black cottonwood','vase',1.55,[.96,1.02,.74]);
+  const alder=plant('Sitka alder','brush',1.15,[.42,.55,.44],.64);
   const spruce=plant('Norway spruce','spire',.98,[.78,.94,.77]);
   const larch=plant('European larch','larch',1.09,[1.12,1.13,.72]);
   const stonePine=plant('Swiss stone pine','pine',1.05,[.87,.99,.85]);
@@ -52,8 +52,8 @@
   const paperBirch=plant('Paper birch','birch',.89,[.97,1.11,.77]);
   const beech=plant('American beech','layered',1.03,[1.03,1.05,.78]);
   const redOak=plant('Northern red oak','oak',1.08,[1.08,1.02,.70]);
-  const pondo=plant('Ponderosa pine','pine',.99,[1.01,1.05,.77]);
-  const incense=plant('Incense cedar','cedar',.85,[.87,1.00,.73]);
+  const pondo=plant('Ponderosa pine','pine',.99,[.74,.89,.78]);
+  const incense=plant('Incense cedar','cedar',.85,[.66,.82,.76]);
   const whiteFir=plant('White fir','fir',.93,[.88,1.04,.88]);
   const blackOak=plant('California black oak','oak',1.15,[1.08,1.03,.71]);
   const redFir=plant('Shasta red fir','fir',.93,[.81,.98,.84]);
@@ -89,8 +89,12 @@
       cells.fill(kind,offset,offset+count);offset+=count;
     }
     const factor=n/(2*half);
+    // The classes come in squares 10-20 m wide. Bend the lookup by under half
+    // a square, or woods and meadow end along ruled lines.
     const sample=(x,z)=>{
-      const ix=Math.floor((x+half)*factor),iz=Math.floor((z+half)*factor);
+      const wx=x+5.2*Math.sin(z*.117+1.9*Math.sin(x*.049))+2.6*Math.sin(x*.31-z*.23+2*Math.sin(z*.13));
+      const wz=z+5.2*Math.sin(x*.103-2.1*Math.sin(z*.057))+2.6*Math.sin(z*.29+x*.27+2*Math.sin(x*.11));
+      const ix=Math.floor((wx+half)*factor),iz=Math.floor((wz+half)*factor);
       return ix>=0&&iz>=0&&ix<n&&iz<n?cells[ix+n*iz]:0;
     };
     loadedClasses.set(region,sample);return sample;
@@ -137,6 +141,9 @@
       return wet&&s<.23?eCedar:s<.50?whitePine:s<.91?eHemlock:redSpruce;
     }
     if(region==='labrador')return paperBirch;
+    // The Moosehead yellow birch form stands as bare pale wood close up, so
+    // spruce and fir take its roots.
+    if(region==='moosehead'&&(wet?s>=.61:s<.35))return (s*997)%1<.6?redSpruce:balsam;
     if(wet)return s<.61?redMaple:yellowBirch;
     if(region==='winnipesaukee'||region==='surry')return s<.30?redOak:s<.62?maple:s<.81?beech:yellowBirch;
     return s<.35?yellowBirch:s<.63?maple:s<.83?beech:paperBirch;
@@ -172,10 +179,20 @@
     if(profiles.has(world))return profiles.get(world);
     const region=world.region,[limit,usualHeight,stock]=climates[region]||climates.moosehead;
     const stockLand=openLand(region),localCover=world.geodata?.landCover;
-    const classify=localCover?(x,z)=>localCover.sample(x,z)||stockLand(x,z):stockLand;
+    const mapped=localCover?(x,z)=>localCover.sample(x,z)||stockLand(x,z):stockLand;
     const elevation=world.elevation||world.height,offset=world.altitudeOffset||0;
     const spectral=world.geodata?.spectral;
     const bounds=world.bounds,level=world.waterLevel;
+    // WorldCover calls some shaded or boggy moor water. Ground well above the
+    // water plane that the canopy survey shows as grown is land.
+    const classify=(x,z)=>{
+      const kind=mapped(x,z);
+      // The hotel's mown fields are mapped as built-up. They are grass.
+      if(region==='dixville'&&kind===LAND.built&&Math.hypot((x+420)/560,(z+400)/420)<1)return LAND.grass;
+      if(kind!==LAND.water||!Number.isFinite(level)||!world.groundCover)return kind;
+      if(Number.isFinite(world.channelWater?.(x,z)))return kind;
+      return elevation(x,z)>level+2.5&&world.groundCover(x,z)>.5?LAND.grass:kind;
+    };
     const bank=region==='yosemite'?mercedBank():()=>0;
     const water=(x,z,y)=>world.habitat?.wet?world.habitat.wet(x,z,y):Number.isFinite(level)&&y<level;
     function zone(x,z,knownCover){

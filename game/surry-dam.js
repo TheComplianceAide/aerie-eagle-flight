@@ -27,9 +27,9 @@
       `vec2 da=xz-damOrigin;
         float along=dot(da,damAxis),across=dot(da,vec2(-damAxis.y,damAxis.x));
         float taper=mix(31.,66.,smoothstep(8.,118.,min(along,545.-along)));
-        float armorUp=1.-smoothstep(taper-4.,taper+6.,-across);
+        float armorUp=1.-smoothstep(taper*1.25-4.,taper*1.25+6.,-across);
         float armorDown=1.-smoothstep(taper+18.,taper+26.,across);
-        float rocks=smoothstep(-8.,36.,along)*(1.-smoothstep(479.,546.,along))*armorUp*armorDown*smoothstep(2.,6.,abs(across));
+        float rocks=smoothstep(-8.,36.,along)*(1.-smoothstep(479.,546.,along))*armorUp*armorDown*smoothstep(1.,4.,abs(across));
         veg*=1.-rocks*.99;
         dense*=1.-rocks;
         float bedding=desert*(1.-veg);`);
@@ -49,6 +49,21 @@
         float damp=(1.-smoothstep(.06,1.6,wp.y-shoreLevel))*step(across,0.);
         vec3 field=pow(aggregate*(1.-.21*damp),vec3(2.2))*(ambient+direct)*(1.+.22*relief);
         c=mix(c,field,armor*.98);
+      }
+      // Brush and rough grass stand between the woods and the toe of the dam
+      // and on the west abutment, where the ground otherwise read as smooth.
+      float toeBrush=smoothstep(taper+20.,taper+38.,across)*(1.-smoothstep(200.,290.,across))*
+        smoothstep(-60.,0.,along)*(1.-smoothstep(540.,610.,along));
+      float endBrush=(1.-smoothstep(0.,45.,along))*smoothstep(-280.,-190.,along)*
+        smoothstep(-110.,-70.,across)*(1.-smoothstep(200.,280.,across));
+      // The reservoir bed stays as surveyed.
+      endBrush*=1.-step(across,0.)*(1.-smoothstep(.3,1.4,wp.y-shoreLevel));
+      float brush=max(toeBrush,endBrush*(1.-rocks));
+      if(brush>.002&&d<2600.){
+        float clump=texture2D(damRiprap,xz*.029).g,drift=texture2D(damRiprap,xz*.0083+vec2(.31,.57)).g;
+        vec3 scrub=mix(vec3(.009,.017,.007),vec3(.058,.074,.029),smoothstep(.24,.50,clump*.65+drift*.35));
+        scrub=mix(scrub,vec3(.078,.068,.038),smoothstep(.42,.62,drift)*.40);
+        c=mix(c,scrub*(ambient+direct),brush*.82*(1.-smoothstep(1600.,2600.,d)));
       }
       /* canopy transmission */`);
     const material = (opts) => new THREE.MeshStandardMaterial({roughness:.88,...opts});
@@ -107,10 +122,10 @@
           float contact=1.-smoothstep(.05,.35,abs(abs(r)-3.55));
           float edgeWear=smoothstep(1.8,2.48,abs(r)+.047*sin(.87*s));
           float traffic=1.-smoothstep(.08,.52,abs(abs(r+.06*cos(.18*s))-.86));
-          ${paved?`diffuseColor.rgb*=vec3(.54,.63,.71)*(1.+.71*edgeWear-.24*traffic);
+          ${paved?`diffuseColor.rgb*=vec3(.80,.87,.94)*(1.+.71*edgeWear-.24*traffic);
           float joint=abs(fract((s+.06*sin(r*6.))/13.4)*13.4-6.7);
           diffuseColor.rgb*=.74+.26*smoothstep(.012,.052+fwidth(s),joint);`:
-          `diffuseColor.rgb*=vec3(.52,.49,.43)*(.62+.38*smoothstep(2.44,2.62,abs(r)));`}
+          `diffuseColor.rgb*=vec3(.80,.78,.72)*(.62+.38*smoothstep(2.44,2.62,abs(r)));`}
           diffuseColor.rgb*=1.-.31*contact;`).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
           reflectedLight.directDiffuse*=1.-.86*beam*smoothstep(.02,.13,roadSun.y);`);
       };
@@ -329,7 +344,7 @@
           dummy.quaternion.setFromUnitVectors(up,localUp).multiply(twist.setFromAxisAngle(up,random()*tau));
           dummy.scale.set(radius*(1.+random()*.49),radius*(.64+.42*random()),radius*(.68+random()*.43));
           dummy.updateMatrix();matrices[shape].push(dummy.matrix.clone());
-          const tone=.61+random()*.39,warm=(random()-.5)*.10;
+          const tone=.76+random()*.24,warm=(random()-.5)*.04;
           tint.setRGB(tone*(1+warm),tone*(1+warm*.17),tone*(1-warm));tones[shape].push(tint.clone());
         }
         off+=spacing*.76;band++;

@@ -1,23 +1,57 @@
 // Lake Gloriette resort and the two-lane highway. Local survey coordinates are metres east/south.
 window.addDixvilleLandmarks = function(T, scene, sites, elevation, ground=elevation) {
-  const batches = new Map(), roofs = [], occupied = new Map();
+  const batches = new Map(), roofs = [], occupied = new Map(), driveCells = new Map();
   function material(color, map) {
     const m = new T.MeshStandardMaterial({color, map:map||null, roughness:.89, side:T.DoubleSide});
     batches.set(m, {p:[], uv:[]});
     return m;
   }
   const loader=new T.TextureLoader(),detail=window.makeBuildingFittings(T,scene);
-  function image(file){
-    const map=loader.load(file);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;return map;
+  function image(file,ready){
+    const map=loader.load(file,ready);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;return map;
   }
   const siding=material(0xfffdf5,image('building-clapboard.webp')),masonry=material(0xdddad5,image('keene-concrete.webp'));
   const shingle=image('building-shingles.webp');
   const roof=material(0xb8553f,shingle),slate=material(0x717775,shingle),trim=material(0xe7dfcc),granite=material(0x948f86),shadow=material(0x534e45);
   const finish=scene.userData.buildingLight.finish;
+  // The estate houses are painted each their own muted colour.
+  const paints=[0xd3cbb8,0xaab09a,0x9fabb0,0xcdb98d,0xbfb9ad].map(colour=>material(colour,siding.map));
+  for(const m of paints)finish(m,'boards',2.34);
+  const painted=new Set([siding,...paints]);
   finish(siding,'boards',2.34);finish(granite,'fieldstone',2.04);
   finish(roof,'redslate',2.88);finish(slate,'slate',3.02);
-  roof.color.setHex(0xbe6851);slate.color.setHex(0xbbbdbb);granite.color.setHex(0xd4d1ca);
-  const pavement=material(0xbfc1be,image('keene-asphalt.webp')), gravel=material(0x948f84),steel=material(0xa3a5a0),wood=material(0x73685a);
+  // Painted clapboard is one even colour with a faint shadow under each board.
+  // The weathered scan and its relief made these walls patchy.
+  {
+    const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+    g.fillStyle='#f4f2ea';g.fillRect(0,0,256,256);
+    g.fillStyle='rgba(70,66,56,.07)';for(let y=13;y<256;y+=16)g.fillRect(0,y,256,2);
+    g.fillStyle='rgba(90,80,60,.022)';
+    for(const [x,w] of [[9,5],[47,11],[92,3],[131,8],[178,4],[214,12]])g.fillRect(x,0,w,256);
+    const paint=new T.CanvasTexture(c);paint.colorSpace=T.SRGBColorSpace;
+    paint.wrapS=paint.wrapT=T.RepeatWrapping;paint.anisotropy=8;
+    siding.map=paint;siding.normalScale.set(0,0);
+  }
+  roof.color.setHex(0xbe6851);slate.color.setHex(0x86898b);granite.color.setHex(0xd4d1ca);
+  // Raked gravel drawn once: small stones in a few close greys and tans.
+  function gravelStones(){
+    const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+    g.fillStyle='#a29787';g.fillRect(0,0,256,256);
+    let seed=4421;const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+    const tones=['#8d8273','#b5ab9a','#9b9082','#c3bcae','#7b7265','#aa9b84'];
+    for(let i=0;i<5200;i++){
+      const x=random()*256,y=random()*256,r=.7+1.7*random()*random();
+      g.fillStyle=tones[Math.floor(random()*tones.length)];
+      // Stones that cross an edge continue on the far side.
+      for(const sx of [-256,0,256])for(const sy of [-256,0,256]){
+        if(x+sx<-3||x+sx>259||y+sy<-3||y+sy>259)continue;
+        g.beginPath();g.ellipse(x+sx,y+sy,r,r*.75,random()*.01,0,6.283);g.fill();
+      }
+    }
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;return map;
+  }
+  const gravelMap=gravelStones();
+  const pavement=material(0xbfc1be,image('keene-asphalt.webp')), gravel=material(0xd6d2ca,gravelMap),steel=material(0xa3a5a0),wood=material(0x73685a);
   const roadBand=[];
   pavement.roughness=.97;
   // Paint is part of the asphalt, not another slightly raised surface. An
@@ -49,7 +83,7 @@ float roadStripe(float x,float a,float b,float px){
   function block(frame,L,D,base,top,wall,cap=trim,bays=3.1,storey=3.25){
     const ring=[[-L/2,-D/2],[L/2,-D/2],[L/2,D/2],[-L/2,D/2]];
     const a=ring.map(([u,v])=>frame(u,base,v)),b=ring.map(([u,v])=>frame(u,top,v));
-    const room=wall===siding||wall===masonry;
+    const room=painted.has(wall)||wall===masonry;
     for(let i=0;i<4;i++){
       const j=(i+1)%4,length=i%2?D:L,levels=Math.max(1,Math.round((top-base)/storey));
       face(wall,a[i],a[j],b[j],b[i],room?length/2.8:1,room?(top-base)/2.6:1);
@@ -62,11 +96,24 @@ float roadStripe(float x,float a,float b,float px){
           const frac=(col+.5)/count;
           const x=a[i][0]+(a[j][0]-a[i][0])*frac,z=a[i][2]+(a[j][2]-a[i][2])*frac;
           const h=b[i][1]-a[i][1],winH=Math.min((h/levels)*.63,2.05),y=a[i][1]+(level+.52)*h/levels;
-          const tone=[0x454c48,0x515454,0x797267,0x444b4d,0x4c5757][(col*3+level*7+i)%5];
-          sash(x+.083*nx,y,z+.083*nz,nz,-nx,Math.min(span*.59,1.68),winH,wall===masonry?0xbdb9ae:0xe8e4d9,tone);
+          const tone=[0x26313a,0x34434f,0x435564,0x202a32,0x2e3b46][(col*3+level*7+i)%5];
+          // Blinds drawn to different heights, so no two rows of glass match.
+          const blind=[0,0,.46,0,.30,0,.62][(col*5+level*3+i*2+Math.round(Math.abs(x)))%7];
+          const w=Math.min(span*.59,1.68),trimColor=wall===masonry?0xbdb9ae:0xe8e4d9;
+          sash(x+.083*nx,y,z+.083*nz,nz,-nx,w,winH,trimColor,blind>.4?0x3c4a57:tone);
+          if(blind)box(x+.103*nx,y+winH*(.47-blind*.5),z+.103*nz,nz,-nx,w*.88,winH*blind,.012,0x4e5f70);
+          // A projecting head and sill cast the lines that give a wall depth.
+          box(x+.10*nx,y+winH*.5+.075,z+.10*nz,nz,-nx,w+.26,.13,.22,trimColor);
+          box(x+.11*nx,y-winH*.5-.06,z+.11*nz,nz,-nx,w+.20,.09,.24,trimColor);
           if(wall===masonry&&span>2.8){
-            box(x+.12*nx,y-winH*.5-.08,z+.12*nz,nz,-nx,span*.65,.15,.30,0x9e9b91);
+            box(x+.12*nx,y-winH*.5-.14,z+.12*nz,nz,-nx,span*.65,.15,.30,0x9e9b91);
           }
+        }
+        if(painted.has(wall)&&length>=4.5&&top-base>=2.4){
+          const rise=b[i][1]-a[i][1];
+          // Corner boards and the frieze board below the eave.
+          box(a[i][0],a[i][1]+rise*.5,a[i][2],nz,-nx,.30,rise,.30,0xe9e5da);
+          box(cx+.06*nx,a[i][1]+rise-.42,cz+.06*nz,nz,-nx,length,.24,.14,0xd9d4c6);
         }
       });
     }
@@ -188,7 +235,7 @@ float roadStripe(float x,float a,float b,float px){
 
     // Stone-edged oval garden and connecting walks between the west drive
     // and the carriage entrance. Each cross-section samples the local grade.
-    const walk=material(0xe6cfac,pavement.map);
+    const walk=material(0xf2e4cc,gravelMap);
     const leaves=[material(0x455531),material(0x6d7036),material(0xac5724),material(0x813c23)];
     const at=(x,z,h)=>[x,ground(x,z)+h,z];
     function planting(x,z,r,h,t){
@@ -236,8 +283,7 @@ float roadStripe(float x,float a,float b,float px){
   carriageCourt();
   // Interpretive bandstand and parterre on the island inside the mapped
   // carriage drive. Fit the paths to grade, but keep the stone dais level.
-  const drive=material(0xe7d8bd,pavement.map);
-  drive.color.multiplyScalar(1.72);
+  const drive=material(0xfff3e0,gravelMap);
   const lantern=material(0xffdc9c);
   lantern.emissive.setHex(0xffb34f);
   lantern.emissiveIntensity=1.45;
@@ -420,18 +466,18 @@ float roadStripe(float x,float a,float b,float px){
       detail(x,z,(box,sash)=>sash(x,y,z,Math.cos(yaw),Math.sin(yaw),width,height,0xf4f2e5,0x465654));
     }
     for(const u of [1.00,3.17,5.37])windowAt(u,front+.045,570.95,1.62,1.53);
-    for(const v of [5.02,7.01,8.88]){windowAt(left-.045,v,570.99,1.42,1.48,1);windowAt(right+.045,v,570.99,1.42,1.48,1);}
+    for(const v of [5.02,7.01,8.88]){windowAt(left-.045,v,570.99,1.42,1.48,1);windowAt(right+.045,v,570.99,1.42,1.48,-1);}
     for(const u of [-18.33,-12.45,-11.02,-8.95,-5.54,-2.2,-.68,9.03,10.59,15.14,16.48]){
       const edge=u<-14.6?2.82:4.10;
       windowAt(u,edge,u<-14.6?569.90:571.33,1.00,u<-14.6?1.55:1.69);
     }
     for(const v of [-8.53,-5.03,-1.54,1.60])windowAt(-21.12,v,569.92,1.06,1.58,1);
-    for(const v of [-5.62,-4.13,.80,2.28])windowAt(17.66,v,571.24,1.02,1.64,1);
-    for(const side of [-1,1])for(const v of [-8.49,-6.88,-2.19,-.60])windowAt(side<0?-6.86:6.87,v,574.78,.98,1.54,1);
+    for(const v of [-5.62,-4.13,.80,2.28])windowAt(17.66,v,571.24,1.02,1.64,-1);
+    for(const side of [-1,1])for(const v of [-8.49,-6.88,-2.19,-.60])windowAt(side<0?-6.86:6.87,v,574.78,.98,1.54,-side);
     for(const u of [-5.46,-4.09,.30,1.67,3.05,5.44]){
-      windowAt(u,2.475,574.75,.93,1.60);windowAt(u,-10.155,574.79,.93,1.55);
+      windowAt(u,2.475,574.75,.93,1.60);windowAt(u,-10.155,574.79,.93,1.55,2);
     }
-    for(const u of [-12.4,-10.9,-3.8,-2.3,7.7,9.2,11.4])windowAt(u,-11.18,571.26,1.03,1.65);
+    for(const u of [-12.4,-10.9,-3.8,-2.3,7.7,9.2,11.4])windowAt(u,-11.18,571.26,1.03,1.65,2);
     // The photograph resolves a balustrade on the flat south roof terrace.
     const terrace=4.11;
     for(const h of [574.36,575.04])Q(white,[-6.79,h,terrace],[6.78,h,terrace],[6.78,h+.095,terrace],[-6.79,h+.095,terrace]);
@@ -471,7 +517,31 @@ float roadStripe(float x,float a,float b,float px){
     const co=Math.cos(angle),si=Math.sin(angle),us=ring.map(([x,z])=>x*co+z*si),vs=ring.map(([x,z])=>-x*si+z*co);
     const lo=Math.min(...us),hi=Math.max(...us),left=Math.min(...vs),right=Math.max(...vs),u=(hi+lo)/2,v=(right+left)/2;
     const x=co*u-si*v,z=si*u+co*v,L=hi-lo,D=right-left,y=elevation(x,z),h=Math.min(6.4,Math.max(3.2,D*.39)),f=frame(x,y,z,angle);
-    block(f,L,D,-1.5,h,siding);hip(f,L,D,h,Math.min(3.6,D*.31),slate);bounds(x,z,L,D,angle,y+h+Math.min(3.6,D*.31));
+    const paint=paints[i%paints.length],rise=Math.min(3.8,D*.34),cover=i%3===1?roof:slate;
+    block(f,L,D,-1.5,h,paint);hip(f,L+.7,D+.7,h,rise,cover);bounds(x,z,L,D,angle,y+h+rise);
+    // Deep eaves on a pale fascia, brick chimneys, and a porch on the side
+    // that faces the afternoon sun.
+    const front=-si+co>0?1:-1,a=(L+.7)/2+.45,b=(D+.7)/2+.45,long=Math.max(3,L*.72),out=2.3,edge=front*(D/2+out);
+    detail(x,z,box=>{
+      for(const w of [-b,b]){const q=f(0,h-.04,w);box(q[0],q[1],q[2],co,si,2*a,.22,.10,0xe4dfd1);}
+      for(const u of [-a,a]){const q=f(u,h-.04,0);box(q[0],q[1],q[2],-si,co,2*b,.22,.10,0xe4dfd1);}
+      for(const w of [-D/2-.16,D/2+.16]){const q=f(0,h-.16,w);box(q[0],q[1],q[2],co,si,L,.16,.34,0x57524a);}
+      for(const u of [-L*.24,L*.27]){
+        const q=f(u,h+rise*.84,0);box(q[0],q[1],q[2],co,si,.72,1.9,.92,0x86503f);box(q[0],q[1]+1.02,q[2],co,si,.92,.18,1.12,0x6f6a62);
+      }
+      const deck=f(0,.22,front*(D/2+out/2));box(deck[0],deck[1],deck[2],co,si,long,.34,out,0x8d8275);
+      const lip=f(0,2.72,edge);box(lip[0],lip[1],lip[2],co,si,long+.5,.20,.14,0xe4dfd1);
+      const rail=f(0,1.18,edge-front*.12);box(rail[0],rail[1],rail[2],co,si,long,.08,.08,0xded9cb);
+      const posts=Math.max(2,Math.round(long/2.6));
+      for(let k=0;k<=posts;k++){
+        const u=-long/2+.1+(long-.2)*k/posts,q=f(u,1.53,edge-front*.12);box(q[0],q[1],q[2],co,si,.18,2.30,.18,0xe8e3d5);
+      }
+    });
+    face(cover,f(-long/2-.25,3.18,front*D/2),f(long/2+.25,3.18,front*D/2),f(long/2+.25,2.80,edge+front*.28),f(-long/2-.25,2.80,edge+front*.28),long/3,out/2.4);
+    // Where the surveyed shore cuts the footprint, a low stone quay carries it.
+    const lake=window.ATLAS_PROFILES.dixville.water;
+    if([[-1,-1],[1,-1],[1,1],[-1,1]].some(([a,b])=>{const p=f(a*L/2,0,b*D/2);return elevation(p[0],p[2])<lake+.05;}))
+      block(f,L+3.4,D+3.4,lake-1.6-y,lake+.5-y,granite,granite);
   });
   // Bucket short road segments for vegetation exclusion, including their verges.
   function occupy(x,z,r){const k=Math.floor(x/12)+','+Math.floor(z/12);let list=occupied.get(k);if(!list)occupied.set(k,list=[]);list.push([x,z,r*r]);}
@@ -495,8 +565,15 @@ float roadStripe(float x,float a,float b,float px){
     return {z:p.z+(q.z-p.z)*v,y:p.y+(q.y-p.y)*v,tilt:p.tilt+(q.tilt-p.tilt)*v,
       outer:p.outer+(q.outer-p.outer)*v};
   }
+  // Metres outside the edge of the nearest estate drive.
+  function driveGap(x,z){
+    const i=Math.floor(x/12),j=Math.floor(z/12);let best=12;
+    for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++)for(const [u,v,half] of driveCells.get(a+','+b)||[])best=Math.min(best,Math.hypot(x-u,z-v)-half);
+    return best;
+  }
   function roadReliefWeight(x,z,cellSize){
-    if(x<345||x>808||z<292||z>435)return 1;
+    // The relief skin must not wash over the gravel.
+    if(x<345||x>808||z<292||z>435)return Math.max(0,Math.min(1,driveGap(x,z)/.9));
     const road=realRoad(x);
     if(!road)return 1;
     // The overlay interpolates across one triangle. Leave enough of the
@@ -658,6 +735,11 @@ float roadStripe(float x,float a,float b,float px){
           for(const t of [[a,b,c],[a,c,d]])tri(drive,...t.map(q=>q.v),t.flatMap(uv));
           return;
         }
+        if(m===gravel){
+          const st=q=>[q.v[0]*.41,q.v[2]*.41];
+          for(const t of [[a,b,c],[a,c,d]])tri(m,...t.map(q=>q.v),t.flatMap(st));
+          return;
+        }
         if(m!==pavement){face(m,a.v,b.v,c.v,d.v);return;}
         // Stable world-metre UVs, rather than repeating a whole texture every
         // sampled metre around the bend. Carry lane coordinates with each vertex.
@@ -679,7 +761,89 @@ float roadStripe(float x,float a,float b,float px){
       occupy(x,z,width+2.3);prior=row;
     }
   }
-  sites.drives.forEach(p=>road(p,false));sites.highway.forEach(p=>road(p,true));
+  // Estate drives: gravel worn to two wheel tracks, grass holding on the crown
+  // and creeping in from ragged verges. No raised ribbon.
+  const lanes={p:[],uv:[],at:[],index:[]};
+  const drivePaths=sites.drives.map(path=>{
+    const pts=[];
+    for(let i=0;i<path.length-1;i++){
+      const a=path[Math.max(0,i-1)],b=path[i],c=path[i+1],e=path[Math.min(path.length-1,i+2)];
+      const n=Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/3));
+      // A spline through every surveyed point rounds the corners between them.
+      for(let j=0;j<n;j++){
+        const t=j/n;
+        pts.push([0,1].map(k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-e[k])*t*t+(3*b[k]-a[k]-3*c[k]+e[k])*t*t*t)));
+      }
+    }
+    pts.push([...path.at(-1)]);return pts;
+  });
+  drivePaths.forEach((pts,own)=>{
+    if(pts.length<2)return;
+    const along=[0];
+    for(let i=1;i<pts.length;i++)along.push(along[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    const total=along.at(-1),seed=own*2.39;
+    const joins=([x,z])=>drivePaths.some((other,k)=>k!==own&&other.some(q=>Math.hypot(q[0]-x,q[1]-z)<6));
+    const ends=[[0,joins(pts[0])],[total,joins(pts.at(-1))]];
+    // Long drives carry the traffic and are wider. Each also swells and pinches.
+    const base=total>450?2.45:total>160?2.05:1.65;
+    let prior=null;
+    pts.forEach(([x,z],i)=>{
+      const [x0,z0]=pts[Math.max(0,i-1)],[x1,z1]=pts[Math.min(pts.length-1,i+1)],l=Math.hypot(x1-x0,z1-z0)||1,nx=-(z1-z0)/l,nz=(x1-x0)/l;
+      let half=base*(1+.14*Math.sin(along[i]*.083+seed)+.09*Math.sin(along[i]*.29+seed*3.1)),fade=1;
+      // A junction flares into its neighbour; a dead end narrows and grasses over.
+      for(const [end,joined] of ends){
+        const gap=Math.abs(along[i]-end);
+        if(joined){const k=Math.max(0,1-gap/11);half*=1+1.5*k*k;}
+        else{half*=.62+.38*Math.min(1,gap/16);fade*=Math.min(1,gap/6);}
+      }
+      const row=lanes.p.length/3,centre=elevation(x,z);
+      for(const u of [-1,-.5,0,.5,1]){
+        const px=x+nx*u*half,pz=z+nz*u*half;
+        lanes.p.push(px,Math.max(elevation(px,pz),centre)+.14,pz);lanes.at.push(u*half,half,fade);
+        lanes.uv.push((.92*px+.38*pz)*.41,(-.38*px+.92*pz)*.41);
+      }
+      const key=Math.floor(x/12)+','+Math.floor(z/12);let cell=driveCells.get(key);if(!cell)driveCells.set(key,cell=[]);cell.push([x,z,half]);
+      occupy(x,z,half+1.);
+      if(prior!==null&&!(x>-68&&x<112&&z>-304&&z<-179&&ownsParkland(x,z)))for(let j=0;j<4;j++){
+        const a=prior+j,b=a+1,d=row+j,c=d+1;
+        lanes.index.push(a,b,c,a,c,d);
+      }
+      prior=row;
+    });
+  });
+  {
+    const m=new T.MeshStandardMaterial({color:0xffdaa8,map:gravelMap,roughness:.96,side:T.DoubleSide,transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+    // Lit like the lawn beside it, which is brighter than a standard surface.
+    // Any brighter and the tone curve bleaches the tan to grey.
+    m.color.multiplyScalar(1.42);
+    m.onBeforeCompile=program=>{
+      program.vertexShader='attribute vec3 laneAt;varying vec3 vLaneAt;varying vec2 vLaneGround;\n'+program.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nvLaneAt=laneAt;vLaneGround=position.xz;');
+      program.fragmentShader=`varying vec3 vLaneAt;varying vec2 vLaneGround;
+float laneHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float laneGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(laneHash(i),laneHash(i+vec2(1.,0.)),f.x),mix(laneHash(i+vec2(0.,1.)),laneHash(i+1.),f.x),f.y);}
+`+program.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  float laneSide=abs(vLaneAt.x),laneRough=laneGrain(vLaneGround*.85)-.5,laneFine=laneGrain(vLaneGround*3.7)-.5;
+  // Wheels run a fixed gauge apart, whatever the width of the gravel.
+  float laneTrack=1.-smoothstep(.34,.58,abs(laneSide-.82)+.30*laneRough+.22*laneFine);
+  float laneVerge=1.-smoothstep(.62,1.04,laneSide/vLaneAt.y+.75*laneRough+.45*laneFine);
+  float laneCrown=1.-smoothstep(.22,.48,laneSide+.35*laneRough+.20*laneFine);
+  float laneCover=max(laneTrack,.86*laneVerge);
+  laneCover=mix(laneCover,.30*smoothstep(.55,.80,laneGrain(vLaneGround*6.3)),laneCrown*(1.-laneTrack));
+  diffuseColor.rgb*=mix(.66+.40*laneGrain(vLaneGround*5.1),1.10+.22*laneGrain(vLaneGround*.5),laneTrack);
+  diffuseColor.a*=laneCover*vLaneAt.z;`);
+    };
+    m.customProgramCacheKey=()=>'balsams-drive';
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(lanes.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(lanes.uv,2));
+    g.setAttribute('laneAt',new T.Float32BufferAttribute(lanes.at,3));
+    const up=new Float32Array(lanes.p.length);for(let i=1;i<up.length;i+=3)up[i]=1;
+    g.setAttribute('normal',new T.BufferAttribute(up,3));g.setIndex(lanes.index);
+    const mesh=new T.Mesh(g,m);mesh.name='Dixville estate drives';mesh.renderOrder=2;scene.add(mesh);
+  }
+  sites.highway.forEach(p=>road(p,true));
   roadHere.sort((a,b)=>a.x-b.x);drawTurnout();drawGorgeRail();
   function roadsideSign(x,z,angle){
     const f=frame(x,elevation(x,z),z,angle),c=document.createElement('canvas');
@@ -788,7 +952,64 @@ float roadStripe(float x,float a,float b,float px){
   const mappedTrees=window.dixvilleResortPark.crowns.concat(window.dixvilleHalePark.crowns).map(([x,z,height,width,fir],i)=>({
     x,z,y:elevation(x,z),height,width,seed:(.17+i*.619)%1,conifer:!!fir,observedBalsams:true
   }));
-  return {clearance,inClearing,ownsParkland,lawnTrees:[...lawnTrees.filter(t=>!ownsParkland(t.x,t.z)),...mappedTrees],
+  // October: shed maple leaves lie under the broadleaf crowns and trail off
+  // downwind of them, to the south-east.
+  {
+    // Colour and coverage are separate canvases: a transparent canvas bleeds
+    // black into the mip levels and turns pale leaves into rust.
+    const paint=ground=>{
+      const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+      g.fillStyle=ground;g.fillRect(0,0,256,256);return [c,g];
+    };
+    const [hue,hg]=paint('#d29a4c'),[cut,cg]=paint('#000');
+    let seed=7331;const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+    const tones=['#e39a45','#edb950','#b9542f','#f5d873','#bfa06a','#d9883c','#8f6a40'];
+    for(let i=0;i<9000;i++){
+      const a=random()*6.283,r=Math.pow(random(),.72)*120,x=128+Math.cos(a)*r,y=128+Math.sin(a)*r;
+      // Leaves gather in windrows and leave gaps of grass between them.
+      if(Math.sin(x*.075+Math.sin(y*.047)*2.3)+Math.sin(y*.11)*.6+random()*1.7<.55)continue;
+      const wide=1.3+1.3*random(),high=.9+.8*random(),turn=random()*6.3;
+      hg.fillStyle=tones[Math.floor(random()*7)];cg.fillStyle='#fff';
+      cg.globalAlpha=Math.max(.15,Math.min(1,(122-r)/60));
+      for(const g of [hg,cg]){g.beginPath();g.ellipse(x,y,wide,high,turn,0,6.283);g.fill();}
+    }
+    const map=new T.CanvasTexture(hue),coverage=new T.CanvasTexture(cut);
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=coverage.anisotropy=8;
+    // The hand-placed lawn trees are firs; only mapped hardwoods shed.
+    const crowns=mappedTrees.filter(t=>!t.conifer).map(t=>[t.x,t.z,t.width]);
+    const records=Uint8Array.from(atob(window.dixvilleCanopy),ch=>ch.charCodeAt(0)),view=new DataView(records.buffer);
+    for(let off=0;off<records.length;off+=8){
+      const x=view.getInt16(off,true),z=view.getInt16(off+2,true);
+      if(records[off+6]!==4&&Math.hypot((x+330)/480,(z+400)/360)<1)crowns.push([x,z,records[off+4]/8]);
+    }
+    const lake=window.ATLAS_PROFILES.dixville.water,p=[],uv=[],index=[],wx=.78,wz=.62,cells=5;
+    for(const [x,z,width] of crowns){
+      // Nothing drifts onto the hotel pool, which is swept and netted.
+      if(!(width>2)||elevation(x,z)<lake+.5||Math.hypot(x+191.1,z+243)<26)continue;
+      const cx=x+wx*width*.38,cz=z+wz*width*.38,turn=random()*6.283,co=Math.cos(turn),si=Math.sin(turn);
+      const at=(i,j)=>{
+        const s=i/cells*2-1,t=j/cells*2-1,px=cx+wx*s*width*.95-wz*t*width*.66,pz=cz+wz*s*width*.95+wx*t*width*.66;
+        return {p:[px,Math.max(elevation(px,pz),lake+.02)+.15,pz],uv:[.5+.5*(co*s-si*t),.5+.5*(si*s+co*t)]};
+      };
+      const first=p.length/3;
+      for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){const q=at(i,j);p.push(...q.p);uv.push(...q.uv);}
+      for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
+        const a=first+j*(cells+1)+i,b=a+1,d=a+cells+1,e=d+1;
+        index.push(a,e,b,a,d,e);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    const up=new Float32Array(p.length);for(let i=1;i<up.length;i+=3)up[i]=1;
+    geometry.setAttribute('normal',new T.BufferAttribute(up,3));geometry.setIndex(index);
+    const leaves=new T.Mesh(geometry,new T.MeshStandardMaterial({map,alphaMap:coverage,roughness:1,side:T.DoubleSide,transparent:true,opacity:.85,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
+    // A standard surface takes less of this light than the lawn shader does.
+    leaves.material.color.setScalar(1.15);
+    // Over the drives too.
+    leaves.name='Dixville fallen leaves';leaves.renderOrder=3;scene.add(leaves);
+  }
+  return {estateDriveAt:(x,z,radius)=>driveGap(x,z)<radius,clearance,inClearing,ownsParkland,lawnTrees:[...lawnTrees.filter(t=>!ownsParkland(t.x,t.z)),...mappedTrees],
     roadReliefWeight,
     openRoadAt:(x,z,radius)=>openRoadAt(x,z,radius)||ownsParkland(x,z)};
 };
@@ -828,6 +1049,9 @@ window.finishDixvilleTableRock=function(material,texture){
       float recess=.78+.25*grain;
       vec3 dressed=pow(max(vec3(0.),bed),vec3(2.2))*localLight*recess;
       c=mix(c,dressed,bare*(1.-smoothstep(480.,1050.,d))*.985);
+#ifdef NOTCH_ROCK
+      notchKeep=max(notchKeep,bare);
+#endif
     }
     `);
 };

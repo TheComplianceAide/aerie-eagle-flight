@@ -10,7 +10,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   // The close botanically modelled tree controls its own replacement mask.
   // Its original tree remains present until the close tree is actually drawn.
   world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
-  const pairedRoots=new WeakSet(),blocks=new Map();let lastX=Infinity,lastZ=Infinity;
+  window.aerieLens?.material(material);
+  const pairedRoots=new WeakSet(),cardFirs=new WeakSet(),blocks=new Map();let lastX=Infinity,lastZ=Infinity;
   function eligible(t){return Number.isFinite(t.y)&&t.height>=5&&t.width>=2;}
   // Match each original card to its surveyed tree so both use one fade range.
   if(grid?.cell)scene.traverse(mesh=>{
@@ -20,13 +21,20 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     const mat=mesh.material;
     if(!root||!mat?.isShaderMaterial||!mat.userData.canopyRoot)return;
     const paired=new Uint8Array(root.count);
+    // forest.js stands its scanned fir on every stem over 3 m. Its small and
+    // narrow ones need a picture here too, or the old fir must stay for them.
+    const scanned=mesh.name==='Surveyed spruce stand'&&world.region!=='moosehead';
+    const drawn=scanned?t=>Number.isFinite(t.y)&&t.height>3:eligible;
     for(let i=0;i<root.count;i++){
       const x=root.getX(i),z=root.getZ(i);
       const originals=grid.cells.get(grid.cell(x,z));
-      const original=originals?.find(t=>eligible(t)&&Math.abs(t.x-x)<.03&&Math.abs(t.z-z)<.03);
+      const original=originals?.find(t=>drawn(t)&&Math.abs(t.x-x)<.03&&Math.abs(t.z-z)<.03);
       // A fallback carries no close geometry. Let the photographed
       // sections keep the whole inner range for these stems.
-      if(original){paired[i]=1;if(!fallback)pairedRoots.add(original);}
+      if(original){
+        paired[i]=1;
+        if(!fallback){pairedRoots.add(original);if(scanned)cardFirs.add(original);}
+      }
     }
     geo.setAttribute('pairedCrown',new T.InstancedBufferAttribute(paired,1));
     if(geo.attributes.promoted)geo.attributes.promoted.woodlandPairs=paired;
@@ -38,6 +46,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     if(needle){
       // Yellowstone's unlabelled stems are mostly lodgepole, as its mapped ones are.
       if(name.includes('pine')||!name&&world.region==='yellowstone'&&phase<.87)return phase<.36?7:6;
+      // Mostly black spruce (kinds 4 and 6) with some balsam fir.
+      if(world.region==='labrador')return phase<.52?4:phase<.87?6:phase<.95?5:7;
       if(height<9)return phase<.48?5:phase<.83?4:6;
       if(name.includes('spruce'))return phase<.61?4:phase<.9?5:6;
       if(name.includes('fir')||name.includes('hemlock'))return phase<.58?4:6;
@@ -84,9 +94,12 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       const a=terrain(i,j),b=terrain(i+1,j),c=terrain(i,j+1),d=terrain(i+1,j+1);
       return (a+(b-a)*(u-i))*(1-v+j)+(c+(d-c)*(u-i))*(v-j);
     }
-    const roots=[],forms=[],exposure=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
+    const roots=[],forms=[],exposure=[],firPairs=[];let low=Infinity,high=-Infinity,surveyCount=0,measuredCount=0;
     function append(x,y,z,height,width,needle,fromSurvey,paired=false,species=null,measured=false){
       if(fromSurvey&&(world.buildings?.clearance(x,z)??-Infinity)>y+.4)return;
+      // Nothing taller than turf holds on Lofoten's walls: a crown there
+      // stands out from the rock as a black scrawl.
+      if(world.region==='lofoten'&&Math.hypot(altitude(x+8,z)-altitude(x-8,z),altitude(x,z+8)-altitude(x,z-8))>13)return;
       const phase=Math.sin(x*.0729+z*.0397)*1543.71;
       if(fromSurvey&&evergreen!==undefined){
         const belt=patch((.82*x+.57*z+.34*y)/117,(.82*z-.57*x-.56*y)/117);
@@ -110,7 +123,10 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       const closed=T.MathUtils.smoothstep(closure,.17,.78);
       // Select the scan independently of the angle used to rotate it.
       const choice=Math.sin(x*.8723-z*.3967)*739.357;
-      const id=specimen(needle,height,choice-Math.floor(choice),species);
+      // A kind seeds round its parents, so most trees in a clump share one.
+      const own=choice-Math.floor(choice);
+      const clan=Math.sin(Math.floor((x+11*Math.sin(z/19))/29)*12.99+Math.floor((z+11*Math.sin(x/23))/29)*78.23)*43758.55;
+      const id=specimen(needle,height,own<.6?clan-Math.floor(clan):(own-.6)/.4,species);
       // Scanned spruces have an open skirt with a wide transparent border.
       // Only fill that border on inferred trees within closed stands. Retain
       // measured outlines and keep the paired native card close in size.
@@ -136,6 +152,8 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       // final diameter after both growth and scan compensation keeps young
       // spruces slender. Retain the existing measured and native footprints.
       let diameter=width*spread;
+      // Hardwood pictures wider than the tree is tall read as umbrellas.
+      if(!needle&&height>=5)diameter=Math.min(diameter,height*(.80+.12*(phase-Math.floor(phase))));
       if(inferred&&needle){
         const vigour=phase-Math.floor(phase);
         const boreal=world.region==='labrador';
@@ -143,7 +161,10 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         const ratio=(boreal?.37:.56)+.19*vigour+.09*juvenile+(id>=6?.09:0);
         diameter=Math.min(diameter,height*ratio);
       }
-      forms.push(height,diameter,id,(fromSurvey?2:paired?1:0)+.995*(survey?.lightAt(x,z)??.8));
+      // A surveyed fir hands its near range to the scan only until its picture exists.
+      if(paired===2)firPairs.push(forms.length/4);
+      const held=paired===2&&world.forestCards?0:paired?1:0;
+      forms.push(height,diameter,id,(fromSurvey?2:held)+.995*(survey?.lightAt(x,z)??.8));
       low=Math.min(low,y);high=Math.max(high,y+height);if(fromSurvey)surveyCount++;if(measured)measuredCount++;
     }
     function cells(x0,z0,x1,z1,visit){
@@ -159,9 +180,10 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
         (t.x-x)*(t.x-x)+(t.z-z)*(t.z-z)<r*r);
     }
     cells(left,top,right,bottom,t=>{
-      if(t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&eligible(t)){
-        const fir=t.conifer??(firs?firs.has(t):world.region==='swiss'||world.region==='alaska');
-        append(t.x,t.y,t.z,t.height,t.width,fir,false,pairedRoots.has(t),t.aerieSpecies);
+      const scan=cardFirs.has(t);
+      if(t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&(scan||eligible(t))){
+        const fir=scan||(t.conifer??(firs?firs.has(t):world.region==='swiss'||world.region==='alaska'));
+        append(t.x,t.y,t.z,t.height,t.width||t.height*.36,fir,false,pairedRoots.has(t)&&(scan?2:1),t.aerieSpecies);
       }
       return false;
     });
@@ -177,7 +199,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     geo.instanceCount=forms.length/4;
     const mid=(high+low)*.5;
     geo.boundingSphere=new T.Sphere(new T.Vector3(left+.5*span,mid,top+.5*span),Math.hypot(.735*span,high-mid)+30);
-    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);
+    const mesh=new T.Mesh(geo,material);mesh.name='Photographed forest crowns';mesh.userData.firPairs=firPairs;mesh.userData.surveyCrowns=surveyCount;mesh.userData.measuredCrowns=measuredCount;world.receiveWeather?.(mesh);
     // A whole block can be beyond the last opaque leaf even while
     // its neighbours still need the roots for shadows and collisions.
     // Check the eye of each pass separately, including the lake mirror.
@@ -209,6 +231,9 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
   const branchEye=new T.Vector3(Infinity,Infinity,Infinity);
   const radius=touch?36:56;
   function refreshBranches(eye){
+    // The crown stream grows these stems in full boughs from their own roots,
+    // so no bare-limbed stand-in is built and no picture is cleared for one.
+    if(world.canopyStream?.drawsStands)return;
     const live=world.approachCanopy;
     const ready=live?.branches&&live.group.visible;
     const range=material.uniforms.branchRadius;
@@ -238,7 +263,7 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       const mesh=blocks.get(i+','+j);if(!mesh)continue;
       const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
       for(let k=0;k<a.length&&n<kinds.count;k+=4){
-        if(b[k+2]>=4||b[k+3]>=.999&&b[k+3]<1.999)continue;
+        if(b[k+2]>=4||b[k+3]>=.999&&b[k+3]<1.999||world.canopyStream?.drawsStands&&b[k+3]>=1.999)continue;
         const x=a[k],y=a[k+1],z=a[k+2],phase=a[k+3],h=b[k],w=b[k+1];
         if((x-eye.x)**2+(z-eye.z)**2+(y+.5*h-eye.y)**2>56*56)continue;
         frame.position.set(x,y,z);frame.scale.set(w*.89,h,w*.89);frame.rotation.y=phase*17.319*Math.PI*2;
@@ -331,16 +356,23 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
     base=window.aerieForestViews.geometry(T);
     material=window.aerieForestViews.material(T,world,params,surveyGLSL,views,reach);
     world.canopyStream?.maskMaterial(material,'treeRoot.xyz');
+  window.aerieLens?.material(material);
     for(const mesh of blocks.values()){
       if(!mesh)continue;
       const geo=mesh.geometry;
       for(const name of Object.keys(oldBase.attributes))geo.deleteAttribute(name);
       for(const name of Object.keys(base.attributes))geo.setAttribute(name,base.attributes[name]);
       geo.setIndex(base.index);mesh.material=material;world.receiveWeather?.(mesh);
+      // forest.js drops its scanned fir now: show these stems from the lens outwards.
+      const sizes=geo.attributes.crownSize;
+      for(const i of mesh.userData.firPairs)sizes.array[4*i+3]-=1;
+      sizes.needsUpdate=true;
       if(world.region==='surry')scene.userData.keeneAir?.(mesh);
     }
     branchEye.set(Infinity,Infinity,Infinity);
     oldBase.dispose();oldMaterial.dispose();
+    // Said last: the scanned fir goes only once every block shows its picture.
+    world.firCards=true;
   }
   function free(mesh){if(mesh){scene.remove(mesh);mesh.geometry.dispose();}}
   return {
@@ -361,6 +393,21 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       }
       refreshSprays(camera.position);
       for(const [key,mesh] of blocks)if(!keep.has(key)){free(mesh);blocks.delete(key);}
+    },
+    // Mapped-forest stems in a rectangle, for the crown stream to draw close up.
+    // False while a block there is still to be built.
+    stems(x0,z0,x1,z1,fn){
+      let complete=true;
+      for(let j=Math.floor(z0/span);j<=Math.floor(z1/span);j++)for(let i=Math.floor(x0/span);i<=Math.floor(x1/span);i++){
+        const mesh=blocks.get(i+','+j);
+        if(mesh===undefined)complete=false;
+        if(!mesh)continue;
+        const a=mesh.geometry.attributes.treeRoot.array,b=mesh.geometry.attributes.crownSize.array;
+        for(let k=0;k<a.length;k+=4){
+          if(b[k+3]>=1.999&&a[k]>=x0&&a[k]<x1&&a[k+2]>=z0&&a[k+2]<z1)fn(a[k],a[k+1],a[k+2],b[k],b[k+1],b[k+2]);
+        }
+      }
+      return complete;
     },
     visit(x0,z0,x1,z1,fn,surveyOnly=false){
       for(let j=Math.floor(z0/span);j<=Math.floor(z1/span);j++)for(let i=Math.floor(x0/span);i<=Math.floor(x1/span);i++){

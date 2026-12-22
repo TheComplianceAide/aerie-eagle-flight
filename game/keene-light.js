@@ -13,11 +13,26 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
   const block = new T.Scene();
   const depth = new T.MeshDepthMaterial({colorWrite:false, side:T.DoubleSide});
   const receivers = new Set();
+  // Paving, road and car paint, which the clear sky fill turns navy.
+  const paved = new Set();
   const cutouts = new Map();
+  const stalled = [];
   scene.updateMatrixWorld(true);
   scene.traverse(obj => {
     if(!obj.isMesh || !obj.name.startsWith('Keene '))return;
     const material=obj.material;
+    if(/^Keene (asphalt|walk|linePaint)$|^Keene parked cars · .* (near|far)$/.test(obj.name))paved.add(material);
+    if(obj.isInstancedMesh){
+      receivers.add(material);
+      // Parked cars swap between meshes by distance; one of them lists every stall.
+      const stalls=obj.userData.shadowStalls;
+      if(!stalls)return;
+      const cars=new T.InstancedMesh(obj.geometry,depth,stalls.length);
+      stalls.forEach((matrix,i)=>cars.setMatrixAt(i,matrix));
+      cars.frustumCulled=false;cars.matrixAutoUpdate=false;cars.matrix.copy(obj.matrixWorld);
+      block.add(cars);stalled.push(cars);
+      return;
+    }
     if(material.alphaTest && material.map && !cutouts.has(material)){
       cutouts.set(material,new T.MeshDepthMaterial({map:material.map,alphaTest:material.alphaTest,
         colorWrite:false,side:T.DoubleSide}));
@@ -54,6 +69,7 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
   } finally {
     renderer.setRenderTarget(previousTarget);
     leafGeometry.dispose();leafDepth.dispose();depth.dispose();crowns.dispose();
+    for(const cars of stalled)cars.dispose();
     for(const material of cutouts.values())material.dispose();
   }
   const projection = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -72,8 +88,11 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
       float edge=min(347.-abs(p.x-1916.),360.-abs(p.z-4550.));
       return mix(1.,visible/9.,smoothstep(0.,18.,edge)*smoothstep(0.,.01,border));
     }`;
+  const plumage=new Set();
   eagle.traverse(obj=>{
-    if(obj.isMesh)for(const material of Array.isArray(obj.material)?obj.material:[obj.material])receivers.add(material);
+    if(obj.isMesh)for(const material of Array.isArray(obj.material)?obj.material:[obj.material]){
+      receivers.add(material);plumage.add(material);
+    }
   });
   for(const m of receivers){
     if(!m.isMeshStandardMaterial)continue;
@@ -82,7 +101,12 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
       previous.call(this,s,r);
       Object.assign(s.uniforms,uniforms);
       s.vertexShader='varying vec3 keenePosition;\n'+s.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n keenePosition=(modelMatrix*vec4(transformed,1.)).xyz;');
+        `#include <project_vertex>
+        vec4 keeneAt=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          keeneAt=instanceMatrix*keeneAt;
+        #endif
+        keenePosition=(modelMatrix*keeneAt).xyz;`);
       const lighting=T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=mix(.17,1.,streetSun);');
       if(s.fragmentShader.includes('directLight.color*=birdSunVisibility;')){
@@ -93,13 +117,26 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
           'float streetSun=keeneVisibility(keenePosition);\n'+lighting);
       }
       s.fragmentShader='varying vec3 keenePosition;\n'+sampling+'\n'+s.fragmentShader;
+      // The street's stronger sky fill, meant for masonry, washed the dark
+      // feathers to a reddish brown. White head and tail keep the full fill.
+      // The sky fill comes from the panorama's clear upper blue and turned
+      // shaded paving navy. A whole cloudy sky and the brick returns are
+      // close to neutral, with only a slight cool cast.
+      if(paved.has(m))s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float keeneFill=dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722));
+        reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,
+          diffuseColor.rgb*keeneFill/max(.0005,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)))*vec3(.985,1.,1.035),.8);`);
+      if(plumage.has(m))s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse*=mix(vec3(.55,.57,.62),vec3(1.),smoothstep(.22,.50,dot(diffuseColor.rgb,vec3(.3333))));`);
     };
-    m.customProgramCacheKey=()=>cache+'-keene-block-light';
+    m.customProgramCacheKey=()=>cache+'-keene-block-light'+(plumage.has(m)?'-plumage':'')+(paved.has(m)?'-paved':'');
     m.needsUpdate=true;
   }
   const ground=world.cityTerrainMaterial;
   Object.assign(ground.uniforms,uniforms);
   ground.fragmentShader=sampling+'\n'+ground.fragmentShader.replace('float dep=1.-exp(-d*',
-    'c*=mix(vec3(.55,.64,.78),vec3(1.),keeneVisibility(wp));\n float dep=1.-exp(-d*');
+    'c*=mix(vec3(.71,.71,.72),vec3(1.),keeneVisibility(wp));\n float dep=1.-exp(-d*');
   ground.needsUpdate=true;
 };

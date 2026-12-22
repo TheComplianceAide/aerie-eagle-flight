@@ -7,7 +7,8 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
   const hemisphere=scene.children.find(o=>o.isHemisphereLight);
   hemisphere.color.set(0xe3e7e6);
   hemisphere.groundColor.set(0x777a70);
-  hemisphere.intensity=1.65;
+  // Open shade under a bright cloudy sky, not dusk, fills the narrow streets.
+  hemisphere.intensity=2.3;
   scene.fog.color.set(0xb2bdbe);
   terrain.fragmentShader=terrain.fragmentShader
     .replace('vec3(.51,.61,.76)','vec3(.62,.67,.71)')
@@ -51,8 +52,9 @@ window.addKeeneWeather=function addKeeneWeather(T,scene,{clock,sky,terrain,sun})
       float column=abs(change)<.015 ? 1.-change*.5 : (1.-exp(-change))/change;
       float aerosol=.000046*exp(clamp((166.-eye.y)/345.,-8.,.55))*path*column;
       float facing=pow(max(0.,dot(ray,keeneDaySun)),2.4);
-      vec3 air=mix(vec3(.431,.479,.518),vec3(.613,.566,.477),facing);
-      return mix(color,air,1.-exp(-min(.18*density+aerosol,7.)));
+      vec3 air=mix(vec3(.431,.479,.518),vec3(.63,.60,.56),facing);
+      // Thin by day. A dense bank this close reads as smoke over dark woods.
+      return mix(color,air,1.-exp(-min(.025*density+aerosol,7.)));
     }`;
   function appendMain(shader,code){
     const main=shader.indexOf('void main'),body=shader.indexOf('{',main);

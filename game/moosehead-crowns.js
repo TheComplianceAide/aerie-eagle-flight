@@ -145,7 +145,7 @@
           }
           void main(){
             ${regional?'if(coverBounds.x>.001||coverBounds.y<.999){float cut=branchCoverage(canopyLocal);if(cut>=coverBounds.y||cut<coverBounds.x)discard;}':''}
-            if(cover>crownPixel(gl_FragCoord.xy))discard;
+            if(cover>crownCluster(canopyLocal*26.+standVariation*31.))discard;
             float density;
             vec3 foliage;
             if(matureId>=0.){
@@ -226,6 +226,7 @@
             #include <colorspace_fragment>
           }`});
       if(!regional)mat.userData.canopyRoot='rootPosition';
+      window.aerieLens?.material(mat);
       return mat;
     }
     function farBatch(parent,sheet,capacity){

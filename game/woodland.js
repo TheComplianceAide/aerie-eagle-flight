@@ -183,10 +183,13 @@ window.aerieWoodland=(()=>{
         attribute vec4 treeRoot,crownSize;attribute vec4 standExposure,skyline;attribute vec3 solarLine;attribute vec2 section;
         varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId,groveAge;
         varying vec2 stemAxis,sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle,shadowLine,shelter;
+        varying float visibility,axisWeight,range,needle,shadowLine,shelter;varying float aerieSectionDepth;
         void main(){
           float h=crownSize.x,r=crownSize.y*.53,phase=treeRoot.w;
           float variant=crownSize.z;needle=step(3.5,variant);
+          aerieSectionDepth=section.x<1.5?abs((section.y+.5)/3.-1.):0.;
+          // Mountain conifers stand as narrow spires.
+          r*=mix(1.,.78,needle);
           sampleUV=(vec2(mod(variant,2.)*6.+section.y,floor(variant/2.)*3.+section.x)+
                     (4.+184.*uv)/192.)/12.;
           float yaw=6.2831853*fract(phase*17.319);
@@ -203,6 +206,9 @@ window.aerieWoodland=(()=>{
           vec2 local=vec2(dot(look.xz,spin[0]),dot(look.xz,spin[1]));
           vec3 weights=abs(vec3(local.y,local.x,look.y));
           axisWeight=weights[int(section.x)]/max(.01,max(weights.x,max(weights.y,weights.z)));
+          // Seen aslant or close by, a level section reads as a comb of sideways
+          // sprays or a flat card. Conifers keep it for steep views from afar.
+          if(section.x>1.5)axisWeight*=1.-needle*(1.-smoothstep(.42,.82,look.y)*smoothstep(30.,80.,range));
           if(visibility*smoothstep(.08,.83,axisWeight)<.096){gl_Position=vec4(2.,2.,2.,1.);return;}
           vec2 localSun=vec2(dot(landscapeSun.xz,spin[0]),dot(landscapeSun.xz,spin[1]));
           sunInCrown=normalize(vec3(localSun.x/max(r,.1),landscapeSun.y/max(.5*h,.1),localSun.y/max(r,.1)));
@@ -362,7 +368,7 @@ window.aerieWoodland=(()=>{
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
         varying vec3 specimenPoint,sunInCrown,groveField;varying vec4 stand;varying float specimenId,groveAge;
         varying vec2 stemAxis,sampleUV,rotation;varying vec3 incident,pigment;varying float reflectance;
-        varying float visibility,axisWeight,range,needle,shadowLine,shelter;
+        varying float visibility,axisWeight,range,needle,shadowLine,shelter;varying float aerieSectionDepth;
         float crownSunlight(vec3 p,vec3 direction,float mip){
           vec3 a=abs(direction);
           float axis=a.z>=a.x&&a.z>=a.y?0.:a.x>=a.y?1.:2.;
@@ -396,7 +402,13 @@ window.aerieWoodland=(()=>{
           vec4 sampleTree=textureLod(woodlandColour,sampleUV,level);
           vec4 observedNormal=textureLod(woodlandNormals,sampleUV,level);
           float edge=smoothstep(.08,.83,axisWeight);
-          float alpha=sampleTree.a*edge*visibility;
+          float alpha=min(1.,sampleTree.a*(1.+.35*needle))*edge*visibility;
+          // Near the top the outer sections hold only the rim of the crown,
+          // which shows as strokes and crumbs above the tree.
+          alpha*=1.-needle*max(smoothstep(.90,.99,specimenPoint.y),
+            smoothstep(-.02,.20,aerieSectionDepth-(1.-specimenPoint.y)*.85));
+          // Thin filtered texels break into floating bits against the sky.
+          alpha*=mix(1.,smoothstep(.30,.75,sampleTree.a),needle*step(.01,aerieSectionDepth)*smoothstep(.45,.75,specimenPoint.y));
           // Keep the leaf edge attached to its photographed section. Filtered alpha
           // retains smaller branches in the more distant mip levels.
           float leafCut=mix(.215,.097,smoothstep(180.,950.,range));
@@ -408,11 +420,12 @@ window.aerieWoodland=(()=>{
             float taper=1.05-.99*y+.34*(1.-smoothstep(.0,.105,y));
             float wood=1.-smoothstep(taper*.65,taper+.09,abs(stemAxis.x));
             wood*=1.-smoothstep(.26,.45,y);
-            if(wood*edge*visibility>.25){
+            // A conifer's own boughs hide its stem where they reach across it.
+            if(wood*edge*visibility>.25&&(needle<.5||alpha<leafCut)){
               float skyGap=smoothstep(-.28,.60,y-shelter);
               float side=.5+.5*stemAxis.x;
               float sunGap=smoothstep(-.04,.24,y-shadowLine)*incident.x;
-              vec3 bark=vec3(.107,.072,.044)*(.77+.38*incident.y);
+              vec3 bark=mix(vec3(.107,.072,.044),vec3(.062,.054,.044),needle)*(.77+.38*incident.y);
               vec3 light=landscapeSky*(.41+.49*skyGap)+landscapeBeam*sunGap*(.22+.38*side);
               vec3 trunk=bark*light;
               ${world.region==='surry'?'':'trunk=mix(trunk,landscapeAir,.47*(1.-exp(-range*.000071)));'}
@@ -967,6 +980,20 @@ window.aerieWoodland=(()=>{
             color=mix(color,surface,standView);
           }
           color=filteredStandLight(color,groveField,range,groveAge,${world.region==='dixville'?'1.':'0.'});
+          if(needle>.5){
+            // Low sun leaves needles a warm olive that fades into the crown,
+            // with shade between the boughs: red never passes green.
+            float aerieBough=smoothstep(.10,.80,1.-abs(2.*fract(specimenPoint.y*4.3+1.3*reach+incident.y*9.)-1.));
+            color*=(.80+.36*aerieBough)*(.74+.30*smoothstep(.08,.72,reach));
+            color.r=min(color.r,color.g*.94);
+            color*=1.24/(1.+1.8*dot(color,vec3(.24,.61,.15)));
+            ${world.region==='alaska'?`
+            // Sitka spruce and hemlock are dark blue green, not black: the sky
+            // fills the shaded boughs and the low sun picks out one side.
+            float spireSide=smoothstep(-.35,.80,dot(normalize(vec3(specimenPoint.x,.10,specimenPoint.z)),sunInCrown));
+            color=color*.72+vec3(.016,.050,.048)*(.55+.75*aerieBough)
+                  +vec3(.064,.094,.034)*spireSide*(.30+.70*aerieBough);`:''}
+          }
           // Ashuelot banks already integrate the whole path in Surry.
           ${world.region==='surry'?'':'color=mix(color,landscapeAir,.47*(1.-exp(-range*.000071)));'}
           gl_FragColor=vec4(color,1.);

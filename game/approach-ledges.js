@@ -11,16 +11,36 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
     if(Number.isFinite(score)&&score>best){best=score;ux=x;uz=z;}
   }
   const crest=field.topAt(ux,uz);if(!Number.isFinite(crest))return null;
-  const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...params,scanTint:{value:scan.tint}},
-    vertexShader:`varying vec3 wp,wn;
-      void main(){wp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
-      varying vec3 wp,wn;
+  const material=new T.ShaderMaterial({side:T.DoubleSide,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp,uniforms:{...params,scanTint:{value:scan.tint}},
+    vertexShader:`varying vec3 wp,wn;attribute float seatHeight;varying float seatLift;
+      void main(){seatLift=seatHeight;wp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+    fragmentShader:window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+(world.region==='lofoten'?window.aerieGneiss:'')+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
+      varying vec3 wp,wn;varying float seatLift;
+      float tuftHash(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+      // A boulder stands in its own contact shade, and where plants grow,
+      // ragged blades of the sward stand in front of its foot.
+      vec3 seatStone(vec3 lit,vec3 stone,vec3 n){
+        lit*=mix(${world.region==='lofoten'?'.55,1.,smoothstep(.0,.45':'.20,1.,smoothstep(.0,.70'},seatLift));
+        ${['canyon','yellowstone','acadia'].includes(world.region)?'':`
+        // Below the turf skin only the turf shows, not a flat shelf of stone.
+        if(seatLift<-.02)discard;
+        vec2 along=normalize(vec2(-n.z,n.x)+vec2(1.e-4,0.));
+        float u=dot(wp.xz,along)*13.+seatLift*2.1*sin(dot(wp.xz,along)*4.1),id=floor(u);
+        float tall=.06+.34*tuftHash(id)*tuftHash(id+17.);
+        float width=.55*(1.-clamp(seatLift/tall,0.,1.));
+        float leaf=(1.-smoothstep(width*.5,width*.5+fwidth(u),abs(fract(u)-.5)))*step(seatLift,tall);
+        float under=1.-smoothstep(.02,.09,seatLift);
+        // Lit like the stone it stands against, so the foot can never glow.
+        vec3 sward=stone*mix(vec3(.10,.19,.04),vec3(.42,.46,.14),tuftHash(id+5.)*clamp(seatLift/tall+.25,0.,1.));
+        lit=mix(lit,sward,max(leaf,under*.85));`}
+        return lit;
+      }
       void main(){
         vec3 n=normalize(wn);
         vec3 sampleColor=rockGrain(wp,n);
         vec3 regional=mix(vec3(dot(sampleColor,vec3(.25,.61,.14))),sampleColor,.75);
         vec3 rock=pow(max(regional,vec3(.001)),vec3(2.2))*scanTint;
+        ${world.region==='lofoten'?`rock=aerieGneissSkin(rock,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
         vec3 light=landscapeSky*(.48+.44*max(0.,n.y))+landscapeBeam*(.08+.92*max(0.,dot(n,landscapeSun)));
         ${world.region==='acadia'?`
         // The fitted perch is a freestanding extension of the ledge.
@@ -35,8 +55,10 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
         vec3 mineral=vec3(.026,.053,.091)*(.41+.59*lift)*(.71+.66*facing);
         vec3 skyReturn=vec3(.013,.043,.059)*slip*(.24+.76*lift);
         vec3 reflected=(mineral+skyReturn)*(.84+vein);
-        gl_FragColor=vec4(standGroundLight(rock*light+reflected,wp),1.);
-`:'gl_FragColor=vec4(standGroundLight(rock*light,wp),1.);'}
+        gl_FragColor=vec4(standGroundLight(seatStone(rock*light+reflected,rock*light,n),wp),1.);
+`:world.region==='lofoten'?`
+        vec3 lit=aerieGneissLit(rock*light,dot(n,landscapeSun));
+        gl_FragColor=vec4(standGroundLight(seatStone(lit,lit,n),wp),1.);`:'gl_FragColor=vec4(standGroundLight(seatStone(rock*light,rock*light,n),wp),1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
@@ -81,8 +103,17 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
       }
     }
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    {
+      const lift=new Float32Array(pos.length/3),c=Math.cos(slot.rotation.y),s=Math.sin(slot.rotation.y);
+      for(let i=0;i<lift.length;i++){
+        const x=pos[3*i],z=pos[3*i+2];
+        // The meadow layer lies about .4 m over the surveyed ground.
+        lift[i]=slot.position.y+pos[3*i+1]-.40-world.habitat.surface(slot.position.x+x*c+z*s,slot.position.z-x*s+z*c);
+      }
+      g.setAttribute('seatHeight',new T.BufferAttribute(lift,1));
+    }
     g.setIndex(indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
-    const mesh=new T.Mesh(g,material);mesh.name=p.label+' · scanned stone';mesh.position.copy(slot.position);mesh.rotation.copy(slot.rotation);group.add(mesh);
+    const mesh=new T.Mesh(g,material);mesh.renderOrder=1;mesh.name=p.label+' · scanned stone';mesh.position.copy(slot.position);mesh.rotation.copy(slot.rotation);group.add(mesh);
     const body={id:p.id,mesh,height,slot,mask:slot.layers.mask};slot.userData.approachContact=body;return body;
   }
   function release(pair){

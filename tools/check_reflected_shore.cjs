@@ -36,7 +36,7 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
     const tex={value:new T.Texture()};
     tex.value.generateMipmaps=false;
     tex.value.minFilter=T.LinearFilter;
-    const mat=new T.ShaderMaterial({fragmentShader,uniforms:{mirrorSampler:tex}});
+    const mat=new T.ShaderMaterial({fragmentShader,uniforms:{mirrorSampler:tex,waterColor:{value:new T.Color()}}});
     const lake=new T.Mesh(new T.BufferGeometry(),mat);
     lake.isWater=true;scene.add(lake);
     assert.equal(aerieSceneryRelief.water(T,scene,{region}),1);
@@ -59,7 +59,7 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       }
       assert.deepEqual(calls,[camera,mirror,mirror,camera]);
     };
-    if(name==='atlas-worlds'&&!['acadia','crater','surry'].includes(region)){
+    if(name==='atlas-worlds'&&region!=='acadia'){
       // Atlas lakes mirror the sky through a surface of random slopes. One
       // function owns the open water, with no screen derivative of its own.
       assert.equal(glsl.match(/=coxOpenWater\(/g)?.length,1);
@@ -71,6 +71,24 @@ for(const [name,region] of [['atlas-worlds','lofoten'],['atlas-worlds','dixville
       assert.ok(glsl.indexOf('=coxGustField(')<glsl.indexOf('=coxOpenWater('));
       assert.equal(tex.value.generateMipmaps,false);
       assert.equal(tex.value.minFilter,T.LinearFilter);
+      restoresSky();
+      return;
+    }
+    if(name!=='atlas-worlds'){
+      // The glacial lakes are one body of water under one mirror, with the
+      // wet bank drawn inside it.
+      assert.equal(glsl.match(/=coxOpenWater\(/g)?.length,1);
+      assert.equal(glsl.match(/=coxGustField\(/g)?.length,1);
+      assert.doesNotMatch(glsl,/=(?:windCrests|facetLight|lakeReach|reflectedRidge|inletReturn|surfaceMirror)\(/);
+      assert.ok(glsl.indexOf('=coxGustField(')<glsl.indexOf('=coxOpenWater('));
+      assert.ok(glsl.indexOf('=coxOpenWater(')<glsl.indexOf('float shallows='));
+      assert.ok(glsl.includes('min(littoral.y,edgeDistance'));
+      // The pier shade is attached at this statement.
+      assert.ok(glsl.includes('gl_FragColor = vec4( outgoingLight, alpha );'));
+      assert.equal(glsl.includes('vec2 cxAt='),region==='swiss');
+      assert.equal(glsl.includes('float cxPlume=flour;'),region==='alaska');
+      assert.equal(tex.value.generateMipmaps,true);
+      assert.equal(tex.value.minFilter,T.LinearMipmapLinearFilter);
       restoresSky();
       return;
     }

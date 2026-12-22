@@ -1,6 +1,6 @@
 // Measured along the axis of Main Street from Central Square toward the rail crossing.
 // Coordinates in the vehicle rows and islands are positions on New Hampshire's six-inch orthophoto.
-window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,clearRoof}) {
+window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,clearRoof,scene}) {
   const direction=new T.Vector2(.152,.98838).normalize();
   const {x:dx,y:dz}=direction;
   const streetside=(t,s)=>[1903.5+dz*t+dx*s,4421.5-dx*t+dz*s];
@@ -19,7 +19,8 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
   const footprint=points=>points.map(([x,y,z])=>[x,z]);
   const hash=(n,k)=>{const f=Math.sin(n*37.17+k*91.43)*10789.32;return f-Math.floor(f);};
 
-  const roadColor=paint(0xddd9d4),concreteTint=paint(0xb8b5a7);
+  // Weathered asphalt returns about an eighth of the light, a little warm.
+  const roadColor=new T.Color(1.22,1.18,1.12),concreteTint=paint(0xb8b5a7);
   const laneWhite=paint(0xd9d7ca), curbstone=paint(0xc3bfb1);
   const asphaltUV=([x,y,z])=>[x/5.7,z/5.7];
   function surface(l,r,lo,hi,kind,tint,rise,tile=3.15){
@@ -37,7 +38,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     const t=-b/len*width*.5,s=a/len*width*.5,parts=Math.max(1,Math.ceil(len/2));
     for(let i=0;i<parts;i++){
       const p=i/parts,q=(i+1)/parts;
-      face('smooth',tint,[level(t0+p*a+t,s0+p*b+s,rise),level(t0+q*a+t,s0+q*b+s,rise),
+      face(tint===laneWhite?'linePaint':'smooth',tint,[level(t0+p*a+t,s0+p*b+s,rise),level(t0+q*a+t,s0+q*b+s,rise),
         level(t0+q*a-t,s0+q*b-s,rise),level(t0+p*a-t,s0+p*b-s,rise)]);
     }
   }
@@ -60,9 +61,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
       }else{
         const end=outer+axis*(a<157?8.4:a<282?7.4:5.4);
         const lo=Math.min(outer,end),hi=Math.max(outer,end);
-        surface(lo,hi,a,b,'masonry',concreteTint,.311,2.9);
-        // Rectangular concrete flags have narrow, shallow scored joints.
-        for(let za=Math.ceil((a+.23)/2.6)*2.6;za<b-.12;za+=2.6)marking(lo+.12,za,hi-.12,za,.023,paint(0x979488),.317);
+        surface(lo,hi,a,b,'walk',concreteTint,.311,2.9);
         marking(outer,a,outer,b,.31,curbstone,.319);
         for(let z=a;z<b;z+=1.8){
           const zp=Math.min(z+1.8,b);
@@ -95,19 +94,19 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     }
     // End the road where it narrows to a walk by the lawn.
     ribbon(0,168,-4.15,4.15,.463,'asphalt',roadColor);
-    ribbon(168,176,-2.0,2.0,.467,'masonry',concreteTint);
+    ribbon(168,176,-2.0,2.0,.467,'walk',concreteTint);
     ribbon(53,103,4.15,8.88,.463,'asphalt',roadColor);
     for(const [a,b,t,d] of [[1,42,-4.15,-1],[45,96,-4.15,-1],[108,146,-4.15,-1],[154,167,-4.15,-1],
                            [12,50,4.15,1],[53,103,8.88,1],[108,167,4.15,1]]){
-      ribbon(a,b,Math.min(t,t+1.7*d),Math.max(t,t+1.7*d),.595,'masonry',concreteTint);
+      ribbon(a,b,Math.min(t,t+1.7*d),Math.max(t,t+1.7*d),.595,'walk',concreteTint);
       ribbon(a,b,t-.11,t+.11,.61,'smooth',curbstone);
       for(let i=a;i<b;i+=2){
         const k=Math.min(b,i+2);
         face('smooth',granite,[point(i,t,.452),point(k,t,.452),point(k,t,.60),point(i,t,.60)]);
       }
     }
-    for(let i=56;i<103;i+=3.45)ribbon(i,i+.115,4.32,8.73,.49,'smooth',laneWhite,-2.25);
-    for(let j=0;j<8;j++)ribbon(106,108.6,-3.83+j,-3.35+j,.49,'smooth',laneWhite);
+    for(let i=56;i<103;i+=3.45)ribbon(i,i+.115,4.32,8.73,.49,'linePaint',laneWhite,-2.25);
+    for(let j=0;j<8;j++)ribbon(106,108.6,-3.83+j,-3.35+j,.49,'linePaint',laneWhite);
   }
   // Dashes and bay dividers follow the existing two lane carriageways and angle-parking pockets.
   const crossings=[157.2,209.4,251.6,285.9,366,447];
@@ -156,28 +155,12 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     [2.1,375,391,2.1],[1.9,400,443,1.7]
   ])curveIsland(...island);
 
-  const emitCar=window.makeSurveyCarEmitter(T,face);
+  const emitCar=window.makeSurveyCarEmitter(T,face,scene&&{instanced:true,crisp:true});
   function car(t,s,bearing,variant,id){
     const pos=streetside(t,s),ground=height(...pos)+.47;
     const vertex=pointsAt(t,s,bearing*Math.PI/180,ground);
     const suv=variant==='suv'||variant==='van',pickup=variant==='pickup';
     const len=(variant==='van'?4.9:pickup?5.0:suv?4.54:4.36)*(.968+hash(id,3)*.07),w=suv||pickup?.94:.885;
-    const contact=[];
-    for(let i=0;i<20;i++){
-      const angle=i*Math.PI/10;
-      const a=Math.sign(Math.cos(angle))*Math.abs(Math.cos(angle))**.55;
-      const b=Math.sign(Math.sin(angle))*Math.abs(Math.sin(angle))**.55;
-      const lo=vertex(a*len*.46,b*w*.89,0),hi=vertex(a*len*.62+.24,b*w*1.43+.09,0);
-      for(const v of [lo,hi])v[1]=height(v[0],v[2])+.507;
-      contact.push([lo,hi]);
-    }
-    const shadow=paint(0x777876),inner=vertex(0,0,0);inner[1]=height(inner[0],inner[2])+.507;
-    for(let j=0;j<contact.length;j++){
-      const [a,b]=contact[j],[c,d]=contact[(j+1)%contact.length];
-      const edge=[a,b,d,c],center=[a,c,inner];
-      face('asphalt',[shadow,roadColor,roadColor,shadow],edge,edge.map(asphaltUV));
-      face('asphalt',shadow,center,center.map(asphaltUV));
-    }
     const {shoulder,roofH}=emitCar(vertex,variant,id,.968+hash(id,3)*.07);
     clearRoof(footprint(shoulder),ground+roofH);
   }
@@ -242,7 +225,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     const strip=(lo,hi,fill)=>{
       for(let t=t0;t<t1;t+=1.5){
         const r=Math.min(t+1.5,t1);
-        face('smooth',fill,[level(t,lo,.226),level(t,hi,.226),level(r,hi,.226),level(r,lo,.226)]);
+        face('linePaint',fill,[level(t,lo,.226),level(t,hi,.226),level(r,hi,.226),level(r,lo,.226)]);
       }
     };
     const white=paint(0xe0ded0);strip(s-1.47,s-1.28,white);strip(s+1.28,s+1.47,white);
@@ -261,7 +244,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
       const away=side*4.5;
       for(let j=0;j<4;j++){
         const t=ts+side*(.3+j*1.12);
-        face('smooth',white,[level(t-.32,s+away,.21),level(t+.32,s+away,.21),level(t,s+away+side*.89,.21)]);
+        face('linePaint',white,[level(t-.32,s+away,.21),level(t+.32,s+away,.21),level(t,s+away+side*.89,.21)]);
       }
     }
   }
@@ -308,7 +291,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     [[1800.8,4270],[1844.8,4343.2],[1849,4349.2],[1851.8,4350],[1855.8,4349.8],[1882.8,4343.6],[1888,4342.6],[1891,4345],[1895.4,4344],[1899,4340.6],[1919.6,4336.8],[1924.2,4340.6],[1928,4339.2],[1931.4,4332.2],[1943.2,4270],[1939,4270],[1928.2,4330.4],[1924,4333.2],[1919.4,4334],[1899,4336.8],[1890.2,4338.8],[1882,4339.6],[1868.2,4342.6],[1850.4,4345.8],[1845.8,4338.4],[1805.2,4270]],
     [[1961,4270],[1950.8,4337.2],[1942.4,4348],[1939.8,4353.8],[1938.4,4372.4],[1934.6,4388.8],[1928,4401.6],[1929,4406.6],[1933.4,4410],[1989.8,4397.8],[1989.8,4393.8],[1939.2,4405.4],[1935.6,4403.8],[1936,4395.4],[1940.8,4370.6],[1945,4349.6],[1953.4,4337.8],[1964.6,4270]]
   ];
-  for(const ring of squareWalks)groundPolygon(ring,'masonry',concreteTint,.619);
+  for(const ring of squareWalks)groundPolygon(ring,'walk',concreteTint,.619);
   const westCurb=[[1841.2,4369.6],[1845.4,4380],[1849,4388],[1852.8,4397.6],[1858,4408]];
   ribbon(westCurb,.23,'smooth',curbstone,.627);
   const northCurb=[[1850,4350.2],[1855.6,4350.8],[1882.6,4344.4],[1888,4343],[1891.4,4345.2],[1895,4345],[1899,4341.4],[1918.2,4337.4]];
@@ -320,15 +303,15 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
   groundPolygon(parkOutline,'grassMedian',paint(0xf2efc6),.627,4.8);
   ribbon([...parkOutline,parkOutline[0]],.29,'smooth',curbstone,.642);
   const pathTint=paint(0xcfcbb9);
-  const parkPath=(pts,width)=>ribbon(pts,width,'masonry',pathTint,.666,2.8);
+  const parkPath=(pts,width)=>ribbon(pts,width,'walk',pathTint,.666,2.8);
   parkPath([[1894.4,4350.8],[1896,4359.6],[1896.2,4364.4],[1895.2,4370.8],[1893,4376.4],[1893.6,4380],[1894,4381]],2.5);
   parkPath([[1882.2,4371.8],[1886.2,4375.2],[1889.6,4377.2],[1893.2,4378.2],[1894.2,4381.4]],2.2);
   parkPath([[1894,4381.4],[1896.2,4386.8],[1898.4,4391],[1901.8,4393],[1910.6,4395.8]],2.55);
   parkPath([[1894.4,4383],[1892.6,4387.2],[1890.8,4391.6],[1888.2,4395.6],[1886.6,4400],[1884.6,4403.4]],2.1);
   const disc=(x,z,rx,rz)=>Array.from({length:28},(_,i)=>[x+rx*Math.cos(i*Math.PI/14),z+rz*Math.sin(i*Math.PI/14)]);
-  groundPolygon(disc(1894.1,4381.3,4.65,4.55),'masonry',pathTint,.684);
-  groundPolygon(disc(1881.5,4371.5,4.28,4.05),'masonry',pathTint,.68);
-  groundPolygon(disc(1897.6,4399.5,6.8,6.45),'masonry',pathTint,.682);
+  groundPolygon(disc(1894.1,4381.3,4.65,4.55),'walk',pathTint,.684);
+  groundPolygon(disc(1881.5,4371.5,4.28,4.05),'walk',pathTint,.68);
+  groundPolygon(disc(1897.6,4399.5,6.8,6.45),'walk',pathTint,.682);
   groundPolygon(disc(1897.6,4399.5,5.35,4.98),'grassMedian',paint(0xc5b78d),.689);
   for(const island of [
     [[1852.6,4360],[1855.8,4360.4],[1862.2,4360.2],[1860.6,4364],[1858.8,4368.2],[1857.8,4367.8]],
@@ -339,7 +322,7 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     groundPolygon(island,'grassMedian',paint(0xe3e0bb),.625);
     ribbon([...island,island[0]],.26,'smooth',curbstone,.632);
   }
-  function squareStripe(a,b,w=.12){ribbon([a,b],w,'smooth',laneWhite,.505);}
+  function squareStripe(a,b,w=.12){ribbon([a,b],w,'linePaint',laneWhite,.505);}
   // Crossings at the park entrances bridge the two arcs of the rotary.
   for(const path of [
     [[1910.2,4395.6],[1927,4402.6]],[[1886.2,4403.2],[1876.2,4414.6]],[[1894.4,4350.6],[1892.8,4345]],[[1928.4,4339.2],[1937.6,4343.4]],[[1844,4357.8],[1849.8,4349.8]],
@@ -376,8 +359,9 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     const index=n++;
     squareCar(location,angle,['sedan','suv','sedan','van','suv'][index%5],[2,0,1,6,9,4,3,7,10,1][index%10]);
   }
-  function bench(x,z,angle){
-    const cs=Math.cos(angle),sn=Math.sin(angle),py=height(x,z)+.675;
+  emitCar.finish?.(scene,'Keene parked cars');
+  function bench(x,z,angle,rise=.675){
+    const cs=Math.cos(angle),sn=Math.sin(angle),py=height(x,z)+rise;
     const point=(a,b,h)=>[x+cs*a-sn*b,py+h,z+sn*a+cs*b];
     function timber(l,r,f,b,lo,hi,tint){
       const bot=[[l,f],[r,f],[r,b],[l,b]].map(([i,j])=>point(i,j,lo));
@@ -394,6 +378,58 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
     clearRoof(footprint([point(-.89,-.23,0),point(.89,-.23,0),point(.89,.23,0),point(-.89,.23,0)]),py+.9);
   }
   for(const [x,z,angle] of [[1893.0,4376.5,-.45],[1898.8,4382.1,1.3],[1895.4,4388.8,-.5],[1903,4402.1,-.64],[1894.6,4405.4,.4],[1885.6,4372.0,-.75]])bench(x,z,angle);
+
+  // Planters, benches, litter bins and parking signs line Main Street's wide
+  // walks. Crossings, curb trees and lamp posts keep their own space.
+  function box(t,s,w,d,lo,hi,tint){
+    const at=(h)=>[[-w,-d],[w,-d],[w,d],[-w,d]].map(([a,b])=>level(t+a,s+b,.30+h));
+    const a=at(lo),b=at(hi);
+    face('smooth',tint,b);
+    for(let i=0;i<4;i++){const j=(i+1)%4;face('smooth',tint,[a[i],a[j],b[j],b[i]]);}
+  }
+  function post(t,s,rad,lo,hi,tint){
+    const ring=h=>Array.from({length:10},(_,i)=>level(t+rad*Math.cos(i*Math.PI/5),s+rad*Math.sin(i*Math.PI/5),.30+h));
+    const a=ring(lo),b=ring(hi);
+    for(let i=0;i<10;i++){
+      const j=(i+1)%10;face('smooth',tint,[a[i],a[j],b[j],b[i]]);
+      face('smooth',tint,[b[i],b[j],level(t,s,.30+hi)]);
+    }
+  }
+  function planter(t,s,seed){
+    post(t,s,.36,.30,.62,granite);post(t,s,.45,.62,.86,paint(0xaaa69a));post(t,s,.38,.86,.865,paint(0x3b2f24));
+    const greens=[0x35492a,0x4a6033,0x2d3f24,0x5b6e38].map(paint);
+    const bloom=paint([0x9a2f36,0xc4a23a,0x6d4a80,0xd7d2c4][Math.floor(hash(seed,3)*4)]);
+    for(let i=0;i<150;i++){
+      const a=hash(seed,i)*6.283,r=Math.sqrt(hash(seed+9,i))*.42,h=.88+(1-r*r*4.4)*.34*hash(seed+4,i);
+      const corner=k=>level(t+r*Math.cos(a)+(hash(i,k+seed)-.5)*.17,s+r*Math.sin(a)+(hash(i+7,k+seed)-.5)*.17,
+        .30+h+(hash(i+13,k)-.5)*.09);
+      face('smooth',hash(seed,i+400)>.84?bloom:greens[i%4],[corner(0),corner(1),corner(2)]);
+    }
+  }
+  const curbAt=(s,side)=>{
+    const row=roadway.find(([a,b])=>s>=a&&s<b)||roadway[roadway.length-1];
+    return row[side<0?2:3];
+  };
+  const along=Math.atan2(dz,dx),treeRows=[7,13,36,49,72,78,95,107,122,132,142,152,162,166,188,193,213,216,240,242,263,273,281,285];
+  for(const side of [-1,1])for(const [i,s] of [24,43,63,88,116,146,176,201,228,256,292,321,361,404,448].entries()){
+    if(breaks.some(([a,b,k])=>(k==='both'||k===(side<0?'west':'east'))&&s>a-3&&s<b+9))continue;
+    if(treeRows.some(v=>Math.abs(v-s)<2))continue;
+    const curb=curbAt(s,side),seed=i*2+(side<0?0:41);
+    const clear=(t,z,r)=>clearRoof(footprint([level(t-r,z-r,0),level(t+r,z-r,0),level(t+r,z+r,0),level(t-r,z+r,0)]),level(t,z,1.4)[1]);
+    planter(curb+side*1.05,s,seed);clear(curb+side*1.05,s,.45);
+    const [bx,bz]=streetside(curb+side*1.55,s+2.6);
+    bench(bx,bz,side<0?along:along+Math.PI,.615);
+    if(i%2===0){
+      const t=curb+side*1.0;
+      post(t,s+4.4,.27,.31,1.18,paint(0x26332b));post(t,s+4.4,.30,1.18,1.27,iron);clear(t,s+4.4,.3);
+    }else{
+      // A parking sign on its post, faced along the street.
+      const t=curb+side*.45;
+      post(t,s+5.6,.035,.31,2.45,paint(0x7e8383));
+      box(t,s+5.6,.23,.018,1.93,2.53,paint(0xd9d9d0));box(t,s+5.6,.19,.022,2.29,2.47,paint(i%4===1?0x2f6b48:0x9b2f2a));
+      box(t,s+5.6,.15,.022,2.05,2.11,paint(0x394048));clear(t,s+5.6,.25);
+    }
+  }
 
   // Crown centers with coarse aerial detections already present are skipped.
   const existing=data.trees;

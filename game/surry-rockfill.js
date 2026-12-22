@@ -23,9 +23,14 @@ async function installSurryRockfill(T,scene,world) {
     }
     vec3 fillScan(vec2 uv,float x){
       // Derivatives before wrapping prevent a blurry joint at each repeat.
+      // Far mip levels average in the atlas neighbours, which drew a pale grid:
+      // cap the footprint and stay that far inside the scan.
       vec2 atlasSize=vec2(1153.,1031.),scale=511./atlasSize;
-      return textureGrad(fillMap,(vec2(x,518.)+.5)/atlasSize+fract(uv)*scale,
-        dFdx(uv)*scale,dFdy(uv)*scale).rgb;
+      vec2 gx=dFdx(uv),gy=dFdy(uv);
+      float foot=max(length(gx),length(gy)),keep=min(1.,.03/max(foot,1e-6));
+      float inset=min(foot*keep*.75+1./511.,.036);
+      return textureGrad(fillMap,(vec2(x,518.)+.5)/atlasSize+(inset+fract(uv)*(1.-2.*inset))*scale,
+        gx*keep*scale,gy*keep*scale).rgb;
     }`;
   function edgeAttributes(g){
     const pos=g.attributes.position,norm=g.attributes.normal,corner=new Map(),edges=new Map();
@@ -92,11 +97,11 @@ async function installSurryRockfill(T,scene,world) {
         vec3 exposed=pow(colored,vec3(2.2))*(skyFill+sunFill)*(.39+.81*interstice)*(1.+.22*relief);
         field=mix(field,exposed,useFill);
       }
-      // Follow the diagonal runs of different stone sizes down the embankment.
-      // Keep the broad seams as individual stones disappear into the mip chain.
+      // Runs of different stone sizes cross the embankment. The survey shows one
+      // pale grey rock, so they differ in brightness far more than in hue.
       float course=along+.38*across+2.5*sin(.089*along+.05*across);
       float blend=.5+.27*cos(.47*course)+.23*sin(.19*course+.42*across);
-      vec3 drift=mix(vec3(.54,.65,.78),vec3(1.05,.89,.69),blend);
+      vec3 drift=mix(vec3(1.02,1.07,1.13),vec3(1.20,1.17,1.11),blend);
       float wetStone=1.-smoothstep(.19,2.65,wp.y-shoreLevel+.32*sin(course*.74));
       field*=mix(vec3(1.),drift*(1.-.47*wetStone),fillGain);
       c=mix(c,field,armor*.98);`);
@@ -127,11 +132,11 @@ async function installSurryRockfill(T,scene,world) {
           diffuseColor.rgb=mix(diffuseColor.rgb,pow(mineral,vec3(2.2))*vec3(1.15,1.12,1.09),localAmount*.82);
           // Weathering follows the quarry face, independent of camera direction.
           float iron=smoothstep(.28,.83,fract(fillChip*.618034));
-          vec3 granite=mix(vec3(.59,.69,.84),vec3(1.13,.87,.60),iron);
+          vec3 granite=mix(vec3(.96,1.01,1.07),vec3(1.16,1.11,1.02),iron);
           float band=dot(fillPoint,vec3(.87,2.53,.61))+fillChip;
           float vein=1.-smoothstep(.04,.29+fwidth(band),abs(sin(band+.49*mineral.g)));
           float lightBand=vein*(1.-smoothstep(.21,1.3,fwidth(band)));
-          diffuseColor.rgb*=mix(vec3(1.),granite*(.77+.52*lightBand),localAmount);
+          diffuseColor.rgb*=mix(vec3(1.),granite*(.90+.22*lightBand),localAmount);
           visibility=fillHorizon(location);
         }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         if(localAmount>.002){

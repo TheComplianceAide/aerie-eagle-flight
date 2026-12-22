@@ -181,7 +181,10 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
         shader.fragmentShader.replaceAll(visibility,'(1.-'+shade+')'):
         directWater?shader.fragmentShader.replace('float visibleSun=getShadowMask();',
         'float visibleSun=getShadowMask()*(1.-'+shade+');'):
-        finishMain(shader.fragmentShader,'float ridgeShade='+shade+';gl_FragColor.rgb*=mix(vec3(1.),vec3(.63,.66,.70),ridgeShade);');
+        finishMain(shader.fragmentShader,'float ridgeShade='+shade+';gl_FragColor.rgb*=mix(vec3(1.),'+
+          // Steep rock relit by the sky already holds its shade.
+          (shader.fragmentShader.includes('aerieSkyShade=0.')?'mix(vec3(.63,.66,.70),vec3(.88,.90,.94),aerieSkyShade)':'vec3(.63,.66,.70)')+
+          ',ridgeShade);');
       shader.fragmentShader=interpolator+(atVertex?'uniform float terrainShadeStrength;\n':
         lighting+(alpineLake?lakePenumbra:''))+receiveSun;
       if(hardware&&world.region==='acadia'){
@@ -529,6 +532,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     if(receivers.has(m))return;
     const prev=m.onBeforeCompile,cache=m.customProgramCacheKey,key=cache.call(m);
     const customGlass=key.includes('-buildingGlass-')||key.includes('horseshoe-booth-sky');
+    // Building glaze alone is far too weak once a room is drawn behind it.
+    const glazed=key.includes('-buildingGlass-');
     const sash=key.includes('eastern-open-window-surround');
     const stone=/bedrock|ground|gravel|pavement|paving|quay(?!(?:Ribs|Zinc|Planks))|asphalt(?! shingles)|road|footpath|floor|forecourt|pathway|aggregate|siteStone/i.test(mesh.name);
     const pavement=/pavement|asphalt(?! shingles)|forecourt|footpath|pathway|paving/i.test(mesh.name);
@@ -561,7 +566,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const spill=evening&&(m.userData.occupiedHotel||!!m.emissiveMap&&m.userData.aerieOpening==='mapped');
     const lowHorizon=shine&&!stone&&!glazing&&world.sunDirection.y<.36;
     const weathered=shine&&!stone&&!glazing&&!!detail;
-    const lamp=world.sunDirection.y<.42&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
+    const lamp=world.sunDirection.y<.22&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
     const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(slate?'cool-slate|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
@@ -812,10 +817,11 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           ${detail?`
           ${!ribbed?'response*=cladding(p,builtPlane);':''}
           response=finishAge(p,builtPlane,response);`:''}
+          vec3 aerieDressed=response;
           ${glazing?`
           vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494,.5+asin(clamp(r.y,-1.,1.))*.31830989);
           vec3 sky=texture2D(builtHorizon,uv).rgb;
-          sky*=mix(vec3(.12,.17,.14),vec3(1.),smoothstep(-.11,.12,r.y));
+          sky=mix(${evening?'sky*vec3(.12,.17,.14)':'vec3(.17,.17,.135)'},sky,smoothstep(-.11,.12,r.y));
           float skyline=streetHorizon(p,n,r);
           vec3 opposite=mix(vec3(.018,.026,.035),vec3(.169,.104,.062),smoothstep(-.16,.89,dot(r,builtLight)));
           sky=mix(sky,opposite,.9*skyline);
@@ -844,7 +850,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float sheen=${stone?'.21':raised?'1.16':deck?'.21':roof?'.66':'.40'};
           float sunSide=dot(n,builtLight);
           float wrap=smoothstep(-.31,.74,sunSide);
-          vec3 soft=mix(vec3(.51,.61,.76),vec3(1.13,1.04,.89),wrap);
+          vec3 soft=mix(vec3(.60,.65,.72),vec3(1.13,1.04,.89),wrap);
           response*=mix(vec3(.92),soft,builtStrength);
           vec3 rim=vec3(1.08,.69,.31)*pow(max(0.,dot(r,builtLight)),12.);
           // Dry shingles scatter the light. Preserve their dark joints
@@ -852,14 +858,14 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float faceTone=dot(diffuse,vec3(.24,.68,.08));
           float polish=mix(.35,1.,smoothstep(.013,.19,faceTone));
           response+=builtStrength*polish*(skyTint*skylobe*sheen+rim*lit*sheen*.27);
-          response+=diffuse*(vec3(.74,.37,.12)*lit+
+          response+=diffuse*(vec3(.36,.27,.17)*lit+
             vec3(.061,.117,.189)*(.5+.5*n.y))*builtStrength;
           // Use local skylight and the solar bearing to separate the two
           // pitches, including where the source texture lacks a normal map.
           float skyAperture=smoothstep(-.09,.94,n.y);
           float sideSun=smoothstep(-.19,.71,sunSide)*clamp(sunlight,0.,1.);
-          vec3 skyFill=mix(vec3(.86,.94,1.16),vec3(.79,.91,1.06),skyAperture);
-          vec3 beamTint=mix(vec3(1.75,1.21,.69),vec3(1.34,1.19,1.01),
+          vec3 skyFill=mix(vec3(.93,.96,1.07),vec3(.90,.95,1.03),skyAperture);
+          vec3 beamTint=mix(vec3(1.36,1.11,.84),vec3(1.20,1.12,1.02),
                             smoothstep(.05,.54,builtLight.y));
           vec3 facet=mix(skyFill,beamTint,sideSun);
           response*=mix(vec3(1.),facet,builtStrength*${stone?'.37':'.91'});
@@ -1065,7 +1071,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
             float ledge=coverAt(eave,vec2(.5,0.),1.42,.58);
             float closed=coverAt(street,vec2(.5,0.),6.3,1.93);
             float windowSky=1.-clamp(.51*ledge+.69*closed,0.,1.);
-            vec3 returned=diffuse*mix(vec3(.11,.17,.31),vec3(.99,.55,.21),sideSun);
+            vec3 returned=diffuse*mix(vec3(.11,.17,.31),vec3(.62,.49,.34),sideSun);
             response+=nearWall*(.15+.65*windowSky)*returned*builtStrength;
             response*=1.+nearWall*(.38*windowSky-.17*ledge);
             // Measure daylight at each jamb. A gap between houses admits
@@ -1078,7 +1084,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
             float openingSky=(1.-closed)*(.97-.37*(west+east));
             float slant=(east-west)*dot(lateral,builtLight);
             float groundReturn=(.18+.91*openingSky+.30*slant)*(1.-.78*ledge);
-            vec3 warm=mix(vec3(.32,.43,.58),vec3(1.36,.85,.48),smoothstep(-.33,.51,sunSide+.39*slant));
+            vec3 warm=mix(vec3(.32,.43,.58),vec3(1.0,.84,.66),smoothstep(-.33,.51,sunSide+.39*slant));
             // Keep the reflectance of the original brick and timber.
             float albedo=max(.084,dot(diffuse,vec3(.24,.68,.08)));
             vec3 bounce=diffuse*warm*max(.0,groundReturn)*(.15+.22*inversesqrt(albedo));
@@ -1088,6 +1094,14 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           // Keep directional detail in pale siding in afternoon light.
           vec3 excess=max(vec3(0.),response-.55);
           response-=excess*excess/(excess+.68);`}
+          ${glazing||evening?'':`
+          // Sun and sky are already in the base light. Stacked in full,
+          // these extras made walls glow and bleached the roofs.
+          vec3 aerieShape=pow(max(response/max(aerieDressed,vec3(.004)),vec3(0.)),
+                              vec3(mix(.3,.45,smoothstep(.29,.91,n.y))));
+          // A face turned from the sun still sees half the sky and lit yard.
+          aerieShape+=vec3(.24,.26,.29)*(1.-smoothstep(0.,.25,lit));
+          response=aerieDressed*aerieShape*1.16;`}
           response+=vec3(1.,.75,.46)*shine*lit*${glazing?'1.47':'.23'}*builtStrength;
           ${valley?`
           // Cool skylight still reaches a street under a ridge.
@@ -1098,6 +1112,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       // Project the viewing ray past the jamb, through curtains and onto
       // the floor or far wall. All coordinates move with the pane itself.
       const interior=opening?`
+        ${glazed?'uniform sampler2D builtHorizon;uniform vec3 builtLight;':''}
         vec3 roomBehindGlass(vec3 outside,vec3 n,vec3 pigment) {
           vec2 st=aperture.xy;
           float seed=aperture.z;
@@ -1146,20 +1161,41 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           ${opening==='sash'?`
           float rail=1.-smoothstep(.007,.026+footprint.y*.45,abs(st.y-.49));
           room=mix(room,vec3(.40,.37,.30),rail*min(1.,.05/footprint.y));`:''}
-          ${!shine||world.region==='acadia'?'':`
+          vec3 aerieFarGlass=outside;
+          ${!(shine||glazed)||world.region==='acadia'?'':`
           // A second image sits on the front pane even with the curtains
           // drawn. Keep it outside the room projection and off the trim.
           vec3 rayOut=reflect(-viewRay,n);
-          vec2 reflectedUV=vec2(.5+atan(rayOut.z,rayOut.x)*.15915494,
-                              .5+asin(clamp(rayOut.y,-.999,.999))*.31830989);
-          vec3 mirror=texture2D(builtHorizon,reflectedUV,1.2).rgb;
-          float lane=1.-streetHorizon(builtPoint,n,rayOut);
-          float field=smoothstep(-.24,.09,rayOut.y);
-          vec3 garden=vec3(.035,.046,.031)*(.59+.61*seed);
-          mirror=mix(garden,mirror,field*lane);
-          float coat=(.20+.53*pow(1.-facing,3.))*(.74+.43*seed);
-          room=mix(room,mirror,trim*coat);`}
-          return mix(outside,room,.84*visible);
+          float mirrorU=.5+atan(rayOut.z,rayOut.x)*.15915494;
+          float lane=${shine?'1.-streetHorizon(builtPoint,n,rayOut)':'1.'};
+          // Old panes are never flat, so one of them takes in yard, tree
+          // line and sky even when the eagle looks down on it.
+          float lift=rayOut.y+(st.y-.5)*.55+(fract(seed*3.7)-.5)*.22;
+          float skyline=-.15+.05*sin(mirrorU*91.+seed*6.)+.032*sin(mirrorU*233.+st.x*7.+seed*19.)
+                        +.022*sin(mirrorU*523.+st.x*17.+seed*41.);
+          vec3 mirror=mix(vec3(.11,.135,.09),vec3(.42,.39,.32),
+                          smoothstep(.3,.8,fract(seed*5.7+mirrorU*23.+st.x*.4)))*(.72+.5*seed);
+          mirror=mix(mirror,vec3(.055,.075,.062),smoothstep(skyline-.15,skyline-.11,lift));
+          vec3 above=1.35*texture2D(builtHorizon,vec2(mirrorU,.5+asin(clamp(lift,.03,.6))*.31830989)).rgb;
+          mirror=mix(mirror,above,smoothstep(skyline-.015,skyline+.025,lift)*lane);
+          // The yard in front of a shaded wall is often still in the sun, but
+          // the wall's own light factor is applied to the whole pane later.
+          mirror*=1.+.9*(1.-smoothstep(0.,.35,dot(n,builtLight)));
+          ${world.region==='dixville'?'mirror=dot(mirror,vec3(.24,.61,.15))*vec3(.74,.96,1.30);':''}
+          float coat=min(.92,(.34+.5*pow(1.-facing,3.))*(.65+.7*seed));
+          ${opening==='public'?'coat*=.35;':''}
+          // Past the range where a room resolves, the pane stays a mirror.
+          ${opening==='sash'||opening==='instanced'?'aerieFarGlass=mix(vec3(.04,.044,.05),mirror,coat);':''}
+          room=mix(room,mirror,trim*coat);
+          // The frame stands proud of the glass: its head and the jamb on
+          // the sunny side throw a narrow shadow across the pane.
+          float aerieSunN=dot(builtLight,n);
+          vec2 aerieCast=vec2(dot(builtLight.xz,across),builtLight.y)/max(.25,aerieSunN);
+          float aerieHead=smoothstep(.915-.055*clamp(aerieCast.y,0.,2.)-px,.93+px,st.y);
+          float aerieSide=1.-smoothstep(.035+.04*min(2.,abs(aerieCast.x))-px,.05+.05*min(2.,abs(aerieCast.x))+px,
+                                        aerieCast.x>0.?1.-st.x:st.x);
+          room*=1.-(.34+.26*step(0.,aerieSunN))*max(aerieHead,aerieSide*step(0.,aerieSunN));`}
+          return mix(aerieFarGlass,room,.9*visible);
         }
       `:'';
       // The room is lit from within. Add the warm contribution after
@@ -1194,7 +1230,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float strength=(.64+1.87*pool+.88*strip)*(.77+.46*frost);
           return room*open*lit*occupiedDusk*curtain*strength;
         }`:'';
-      if(lamp)s.uniforms.occupiedDusk={value:1-T.MathUtils.smoothstep(world.sunDirection.y,.14,.42)};
+      // In full daylight a lit room is far darker than the wall around it.
+      if(lamp)s.uniforms.occupiedDusk={value:1-T.MathUtils.smoothstep(world.sunDirection.y,.08,.22)};
       const bounce=world.region==='acadia'?'vec3(.025,.037,.059)':'vec3(.13,.14,.16)';
       const skyFill=lowHorizon?`
         // Vertical surfaces in shade still see the horizon below an eave.
@@ -1214,7 +1251,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
             float heading=.5+atan(outwards.z,outwards.x)*.15915494;
             vec3 lowSky=textureLod(builtHorizon,vec2(fract(heading-.056),.546),3.).rgb;
             vec3 highSky=textureLod(builtHorizon,vec2(fract(heading+.056),.61),3.).rgb;
-            vec3 side=mix(vec3(.77,.53,.36),vec3(1.,.59,.24),toward);
+            vec3 side=mix(vec3(.56,.53,.52),vec3(.72,.60,.46),toward);
             float lowSun=1.-smoothstep(.11,.36,builtLight.y);
             vec3 indirect=mix(side,.5*(lowSky+highSky),.39)*lowSun;`}
             vec3 weights=vec3(.24,.67,.09);

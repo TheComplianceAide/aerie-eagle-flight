@@ -195,7 +195,7 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
       }
     }
   }
-  const emitCar=window.makeSurveyCarEmitter(T,(_kind,tint,points)=>face('enamel',points,square,tint));
+  const emitCar=window.makeSurveyCarEmitter(T,(_kind,tint,points)=>face('enamel',points,square,tint),{instanced:true});
   function parked([x,z,bearing,style,paint]){
     const a=bearing*Math.PI/180,dx=Math.cos(a),dz=Math.sin(a);
     const base=elevation(x,z)+.045,gx=(elevation(x+1,z)-elevation(x-1,z))*.5,gz=(elevation(x,z+1)-elevation(x,z-1))*.5;
@@ -230,6 +230,7 @@ window.makeWinniTownDocks=function(T,scene,elevation,level){
       const p=f.at(u,0,-row[4]/2-.3);lamp(p[0],p[2]);
     }
   }
+  emitCar.finish?.(scene,'Town landing parked cars');
   const municipal=siteList.map(s=>{
     const cover=s.publicGround;
     return {...cover,field:Uint8Array.from(atob(cover.clearance),v=>v.charCodeAt(0))};

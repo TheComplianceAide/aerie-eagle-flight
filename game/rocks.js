@@ -24,7 +24,8 @@ window.addTalus = function addTalus(THREE, scene, world) {
       shader.vertexShader='varying vec2 rockXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         rockXZ=(instanceMatrix*vec4(transformed,1.)).xz;`);
-      shader.fragmentShader='varying vec2 rockXZ;uniform sampler2D rockHorizon;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      shader.fragmentShader='varying vec2 rockXZ;uniform sampler2D rockHorizon;\n'+(world.shadedStone||'')+shader.fragmentShader.replace('#include <dithering_fragment>',world.shadedStone?`#include <dithering_fragment>
+        gl_FragColor.rgb=mix(cwShadedStone(diffuseColor.rgb,clamp(dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.)),0.,1.),length(vViewPosition)),gl_FragColor.rgb,openSun);`:'#include <dithering_fragment>').replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         float openSun=texture2D(rockHorizon,vec2(rockXZ.x,-rockXZ.y)/6400.+.5).b;
         reflectedLight.directDiffuse*=mix(.15,1.,openSun);

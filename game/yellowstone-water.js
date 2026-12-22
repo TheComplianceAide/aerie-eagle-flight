@@ -193,14 +193,18 @@
             float mineral=noise(bed*.54+shelfGrain*2.);
             float finger=clamp(lip+.12*(shelfGrain-.5)+.066*(mineral-.5),.0,1.);
             vec3 vent=mix(vec3(.001,.013,.115),vec3(.0,.152,.487),smoothstep(.04,.69,finger));
-            vec3 shelf=mix(vec3(.013,.61,.58),vec3(1.,.51,.016),smoothstep(.77,.94,finger));
+            vec3 shelf=mix(vec3(.016,.41,.40),vec3(.74,.39,.018),smoothstep(.77,.94,finger));
             shelf*=.69+.51*mineral+.26*shelfGrain;
             base=mix(vent,shelf,transmittance);
-            base+=vec3(.0,.376,.139)*smoothstep(.42,.78,finger)*(1.-smoothstep(.76,.94,finger));
+            base+=vec3(.0,.22,.075)*smoothstep(.42,.78,finger)*(1.-smoothstep(.76,.94,finger));
             base=mix(base,vec3(.78,.156,.004)*(.48+.74*shelfGrain),smoothstep(.88,1.,finger));
           }else if(kind>1.5&&kind<4.5){
-            base=mix(vec3(.024,.33,.43),vec3(.095,.57,.42),smoothstep(.38,.98,edge));
-            if(kind>3.5)base=mix(base,vec3(.031,.43,.70),.46*(1.-shallow));
+            // Depth takes the red and then the green, so the vent is darkest.
+            // Pale silica ledges turn the water yellow green at the rim.
+            float ledge=edge+.20*(noise(p*.55)-.5)+.10*(noise(p*1.9)-.5);
+            base=mix(vec3(.003,.045,.135),vec3(.016,.27,.31),smoothstep(.16,.74,ledge));
+            base=mix(base,vec3(.19,.31,.15),smoothstep(.73,.97,ledge));
+            if(kind>3.5)base=mix(base,vec3(.010,.20,.47),.42*(1.-shallow));
           }else if(kind>4.5){
             base=mix(vec3(.240,.166,.111),vec3(.486,.390,.285),shallow);
           }

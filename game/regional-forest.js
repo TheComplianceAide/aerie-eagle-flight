@@ -116,6 +116,7 @@
           gl_FragColor=vec4(mix(color,haze,veil),1.);
         }`});
     material.userData.canopyRoot='rootPosition';
+    window.aerieLens?.material(material);
     const mesh=new T.Mesh(geo,material);mesh.name='Regional forest beyond original crowns';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
     const cells=new Map(),mixed=new Set(),deferred=new Set();
     let queue=[],visible=[],lastBuild=-Infinity,nextScan=-Infinity,installed=false,dirty=false;

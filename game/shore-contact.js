@@ -121,7 +121,11 @@ window.addShoreContact=function addShoreContact(T,renderer,scene,world,camera){
             float wetted=smoothstep(-soft,soft,film);
             vec3 inward=refract(-v,n,.75019);
             float path=max(film,0.)/max(.3,-inward.y);
-            float column=1.-exp(-6.5*path);
+            // Lake water is clear for the first metre: show the real bed there,
+            // then hand over to the shader's own shelf before the mesh ends.
+            float surfCoast=smoothstep(.1,.36,coast);
+            float column=1.-exp(-mix(2.4,6.5,surfCoast)*path);
+            column=mix(column,1.,smoothstep(.9,2.,bank)*(1.-surfCoast));
             float cover=wetted*(1.-(1.-column)*(1.-waterSky));
             vec3 skyward=max(reflectLight,skyVeil*.55);
             // A meniscus climbs each stone; it catches the sky in short broken arcs.
@@ -139,7 +143,7 @@ window.addShoreContact=function addShoreContact(T,renderer,scene,world,camera){
             float band=wetted*(1.-smoothstep(.004,.020+.055*surge,film));
             // A sheltered shore carries few bubbles; surf beaches carry many.
             float bandWidth=.020+.055*surge;
-            float froth=band*(bandWidth/(bandWidth+soft))*smoothstep(.34,.80,.52*lace+.48*(1.-cobble)+.24*(packet-.5))*(.30+.70*rising)*mix(.30,.95,coast)*resolved;
+            float froth=band*(bandWidth/(bandWidth+soft))*smoothstep(.34,.80,.52*lace+.48*(1.-cobble)+.24*(packet-.5))*(.30+.70*rising)*mix(mix(.06,.30,surfCoast),.95,coast)*resolved;
             radiance=mix(radiance,vec3(.80,.86,.86)*(.42+.58*daylight)*(.80+.20*visibleSun),froth);
             cover=max(cover,froth);
             // Ground the last wave left wet returns the sky at a low angle.

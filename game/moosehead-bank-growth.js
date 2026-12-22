@@ -195,7 +195,7 @@ window.makeMooseheadBankGrowth=function(T,scene,{survey,ground,waterLevel,growth
     }
     const g=new T.BufferGeometry();
     for(const [n,v,len] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['branch',branch,3],['stem',stem,2]])g.setAttribute(n,new T.BufferAttribute(v,len));
-    g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();p.mesh=new T.Mesh(g,material);p.mesh.name='Moosehead lake-edge thicket';scene.add(p.mesh);
+    g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();window.aerieLens?.material(material);p.mesh=new T.Mesh(g,material);p.mesh.name='Moosehead lake-edge thicket';scene.add(p.mesh);
   }
   const last=new T.Vector3(Infinity,Infinity,Infinity);
   let queue=[];

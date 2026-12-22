@@ -1,9 +1,15 @@
 // Shared by the terrain materials and the close veneer over them.
 window.aerieGroundCover=`
   ${window.matchMedia('(pointer: coarse)').matches?'#define AERIE_COVER_LIGHT':''}
-  // Detail below the resolution of the survey photographs: plants, stones and
-  // crumbs placed from world metres by hashing, so nothing repeats. The result
-  // multiplies linear light and averages one, so the surveyed colour survives.
+  // The ground below the resolution of the survey photographs: photographed
+  // soil, turf, litter and gravel laid in world metres, with stones, tufts and
+  // fallen wood seated in them. The survey keeps the colour and lightness; the
+  // scans give structure, and each ingredient fades with the pixel footprint.
+  // Every material layer supplies the scan atlas: linear colour and height,
+  // with a negative red where the world has none.
+  vec4 aerieSoilTap(vec2 uv,vec2 dx,vec2 dy);
+  // Above 1 on a device that cannot keep up: stones and plants fade nearer.
+  uniform float aerieCoverBias;
   vec4 aerieCoverCell(vec2 cell){
     cell=mod(cell,4096.);
     vec4 h=fract(cell.xyxy*vec4(.1031,.1030,.0973,.1099));
@@ -22,94 +28,480 @@ window.aerieGroundCover=`
     return mix(mix(aerieCoverSeed(i),aerieCoverSeed(i+vec2(1.,0.)),f.x),
                mix(aerieCoverSeed(i+vec2(0.,1.)),aerieCoverSeed(i+vec2(1.,1.)),f.x),f.y);
   }
-  // One jittered object per cell. x: cover, y: its shadow on the ground,
-  // z: lit side against far side, w: individual tone.
-  vec4 aerieCoverScatter(vec2 q,float size,float density,float soft,vec2 sunward,float reach,float ragged){
-    vec2 base=floor(q/size-.5);
-    vec4 result=vec4(0.);
-    for(int j=0;j<2;j++){
-      for(int i=0;i<2;i++){
-        vec2 cell=base+vec2(float(i),float(j));
-        vec4 r=aerieCoverCell(cell);
-        if(r.w<density){
-          vec2 rel=q-(cell+.22+.56*r.xy)*size;
-          float radius=size*(.17+.20*r.z);
-          float body=1.-smoothstep(radius-soft,radius+soft,length(rel)*ragged);
-          float along=clamp(-dot(rel,sunward),0.,reach);
-          float shade=1.-smoothstep(.8*radius-soft,.8*radius+soft,length(rel+sunward*along)*ragged);
-          result.y=max(result.y,shade);
-          if(body>result.x){
-            result.x=body;
-            result.z=clamp(dot(rel,sunward)/radius,-1.,1.);
-            result.w=fract(r.x*13.7+r.y*5.3);
-          }
-        }
+  // Noise that settles to its mean as its cells shrink under a few pixels.
+  float aerieFine(vec2 p,float freq,float span){
+    float keep=1.-smoothstep(.3,.8,span*freq);
+    return keep>0.?mix(.5,aerieCoverNoise(p*freq),keep):.5;
+  }
+  float aerieSoilLum(vec3 c){return dot(c,vec3(.23,.65,.12));}
+  // Linear mean of each scan, so that its detail averages one.
+  vec3 aerieSoilMean(float tile){
+    if(tile<1.)return vec3(.156,.103,.025);   // moss and roots
+    if(tile<7.)return vec3(.244,.144,.067);   // cracked earth with pebbles
+    if(tile<10.)return vec3(.244,.221,.182);  // gravel
+    if(tile<12.)return vec3(.237,.234,.122);  // low herbs
+    if(tile<13.)return vec3(.282,.208,.092);  // dry turf
+    if(tile<15.)return vec3(.173,.104,.040);  // leaf litter
+    return vec3(.092,.072,.045);              // dark stony soil
+  }
+  // One tile of the four by four atlas, mirrored inside its gutter.
+  vec4 aerieSoilAt(float tile,vec2 uv,vec2 dx,vec2 dy){
+    vec2 q=mod(uv,2.)-1.;
+    vec2 flip=vec2(q.x<0.?-.2421875:.2421875,q.y<0.?-.2421875:.2421875);
+    vec2 cell=vec2(mod(tile,4.),floor(tile*.25));
+    return aerieSoilTap((cell+.015625+abs(q)*.96875)*.25,dx*flip,dy*flip);
+  }
+  // A scan laid in metres. Two shifted copies trade places across irregular
+  // patches, so no tile repeats. A second tap toward the sun gives the slope of
+  // the measured height and the shadow it casts.
+  void aerieSoil(float tile,float metres,float relief,vec2 xz,vec2 fx,vec2 fy,
+                 float span,vec2 sunward,float rise,out vec4 ground,out float light){
+    ground=vec4(1.,1.,1.,.5);light=0.;
+    float a=tile*2.39996;
+    mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
+    vec2 uv=turn*xz/metres,dx=turn*fx*1.2/metres,dy=turn*fy*1.2/metres;
+    // copies overlap only in a thin seam, so most pixels read one
+    float k=aerieCoverNoise(uv*.9+tile*7.7)*7.,i=floor(k),blend=smoothstep(.41,.59,k-i);
+    #ifdef AERIE_COVER_LIGHT
+      blend=step(.5,k-i);
+    #endif
+    vec2 shift=aerieCoverCell(vec2(i,tile+11.)).xy*2.;
+    vec4 s;
+    if(blend>.999){shift=aerieCoverCell(vec2(i+1.,tile+11.)).xy*2.;s=aerieSoilAt(tile,uv+shift,dx,dy);}
+    else{
+      s=aerieSoilAt(tile,uv+shift,dx,dy);
+      if(blend>.001){
+        vec2 other=aerieCoverCell(vec2(i+1.,tile+11.)).xy*2.;
+        vec4 t=aerieSoilAt(tile,uv+other,dx,dy);
+        // the higher of the two keeps its stones whole
+        float w=clamp((blend-.5)*2.5+.5+(t.a-s.a)*2.5*blend*(1.-blend),0.,1.);
+        s=mix(s,t,w);
+        if(w>.5)shift=other;
       }
     }
-    result.y*=1.-result.x;
-    return result;
+    if(s.r<0.){ground.a=-1.;return;}  // no scans in this material
+    ground=vec4(s.rgb/aerieSoilMean(tile),s.a);
+    #ifndef AERIE_COVER_LIGHT
+    float reach=max(clamp(.6*relief/max(rise,.2),.012,.09),1.5*span);
+    // height alone toward the sun: a round footprint costs a single read
+    float round_=.6*(length(dx)+length(dy));
+    float toward=aerieSoilAt(tile,uv+shift+turn*sunward*reach/metres,vec2(round_,0.),vec2(0.,round_)).a;
+    float fall=(s.a-toward)*relief;
+    float shade=smoothstep(0.,.22*relief,-fall-reach*rise);
+    light=clamp(fall/reach*.85,-.55,.55)*(1.-shade)-.75*shade;
+    #else
+      light=(s.a-.5)*.6;
+    #endif
   }
-  vec3 aerieGroundCover(vec2 q,vec3 albedo,vec3 sun,float span,float strength){
-    if(strength<.01||span>.45)return vec3(1.);
+  // A half buried dome met by a ray that leaves the ground at u (in radii),
+  // stepping v radii and climbing c dome heights for each metre. miss is below
+  // zero where the ray meets it; reach is the metres to the face the ray sees.
+  float aerieDome(vec2 u,vec2 v,float c,out float reach){
+    float a=dot(v,v)+c*c,b=dot(u,v),k=dot(u,u)-1.;
+    float near_=max(0.,-b/a);
+    reach=max(0.,(-b+sqrt(max(0.,b*b-a*k)))/a);
+    return k+near_*(2.*b+a*near_);
+  }
+  // Where a ray passes nearest the dome's middle. Outlines read off this point
+  // stay with the object instead of smearing along the ground beneath it.
+  vec2 aeriePast(vec2 u,vec2 v,float c){ return u+v*max(0.,-dot(u,v)/(dot(v,v)+c*c)); }
+  // broken rock has flats and corners, not a round outline
+  // A radius that depends on bearing alone keeps every outline a single lump.
+  float aerieLump(vec2 p,vec4 r){
+    vec2 d=p/max(.0001,length(p)),edge=abs(d+(r.zw-.5)*.3);
+    float squared=clamp(max(edge.x+.42*edge.y,edge.y+.3*edge.x),.85,1.25);
+    return (.78+.34*aerieCoverNoise(d*1.7+r.xy*31.)+.14*aerieCoverNoise(d*4.+r.zw*13.))/squared*1.06;
+  }
+  // Stones on a jittered lattice. x: cover, y: shadow and seat on the ground
+  // around them, z: direct light on the face seen, w: the stone's own tone.
+  // eye: horizontal direction to the camera and its climb per metre.
+  vec4 aerieStones(vec2 q,float size,float density,float salt,vec3 sun,vec2 sunward,float rise,float soft,
+                   float bed,vec3 eye,out float sky_){
+    vec4 found=vec4(0.,0.,1.,0.);
+    sky_=1.;
+    if(density<=0.)return found;
+    vec2 base=floor(q/size-.5);
+    float nearest=-1.;
+    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+      vec2 cell=base+vec2(float(i),float(j));
+      vec4 r=aerieCoverCell(cell+salt);
+      if(r.w>=density)continue;
+      vec2 rel=q-(cell+.34+.32*r.xy)*size;
+      float key=fract(r.x*13.7+r.y*7.9+r.z*3.1);
+      float radius=size*(.055+.13*r.z*r.z);
+      if(dot(rel,rel)>radius*radius*12.)continue;
+      float co=cos(6.2832*key),si=sin(6.2832*key),long_=1.1+(size>2.?.3:.6)*fract(key*9.1);
+      mat2 turn=mat2(co,-si,si,co);
+      vec2 local=turn*rel;local.y*=long_;
+      float tall=radius*(.4+.45*fract(key*5.3)+(size>2.?.2:0.));
+      vec2 toEye=turn*eye.xz,toSun=turn*sunward;toEye.y*=long_;toSun.y*=long_;
+      float reach,unused;
+      float e=clamp(1.6*soft/radius,.05,1.2);
+      // a grazing view or a low sun may not stretch a stone past its cells
+      float climb=max(eye.y,.8*tall/radius),fall=max(rise,.55*tall/radius);
+      vec2 u=local/radius;
+      float shape=radius*aerieLump(aeriePast(u,toEye/radius,climb/tall),r);
+      float body=1.-smoothstep(-e,e,aerieDome(local/shape,toEye/shape,climb/tall,reach));
+      float shade_=radius*aerieLump(aeriePast(u,toSun/radius,fall/tall),r);
+      float cast_=1.-smoothstep(-e,e,aerieDome(local/shade_,toSun/shade_,fall/tall,unused));
+      float d2=dot(local,local)/(radius*radius);
+      float seat=1.-smoothstep(.9,2.+e,d2);
+      found.y=max(found.y,max(cast_,.45*seat));
+      // grit and soil lap over the low flank, so the stone sits in the ground
+      float high_=reach*climb/tall;
+      body*=mix(smoothstep(-.1,.1,high_+.55*(1.-min(1.,d2))-(bed-.42)*(size>2.?.5:1.1)),1.,smoothstep(.15,.5,soft/radius));
+      // of two stones on one ray the taller face is the nearer
+      float depth=reach+body;
+      if(body>.001&&depth>nearest){
+        nearest=depth;
+        found.x=max(found.x,body);
+        vec2 hit=rel+eye.xz*reach;
+        float up=min(1.,reach*climb/tall);
+        vec2 slab=(turn*hit)/radius*1.7+r.xy*7.+up;
+        slab+=vec2(aerieCoverNoise(slab*1.7),aerieCoverNoise(slab*1.7+9.))*.6;
+        vec2 facet=aerieCoverCell(floor(slab)+floor(r.zw*97.)).xy-.5;
+        vec2 lean=hit/(radius*radius)*tall+facet*(size>2.?.6:.9)*(1.-smoothstep(.1,.4,soft/radius));
+        vec3 n=normalize(vec3(lean.x,up+.12,lean.y));
+        found.z=min(2.,max(0.,dot(n,sun))/max(.25,sun.y));
+        // the flanks see less sky than the crown
+        sky_=.75+.6*sqrt(up);
+        found.w=key;
+      }
+    }
+    found.y*=1.-found.x;
+    return found;
+  }
+  // Grass tussocks, cushion plants and low shrubs: open domes of leaves that
+  // stand up from the soil. x: cover, y: shadow, z: light, w: tone.
+  vec4 aerieTufts(vec2 q,float size,float density,float salt,vec3 sun,vec2 sunward,float rise,float soft,
+                  float blades,vec3 eye){
+    vec4 found=vec4(0.,0.,1.,0.);
+    if(density<=0.)return found;
+    vec2 base=floor(q/size-.5);
+    float nearest=-1.;
+    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+      vec2 cell=base+vec2(float(i),float(j));
+      vec4 r=aerieCoverCell(cell+salt);
+      if(r.w>=density)continue;
+      vec2 rel=q-(cell+.34+.32*r.xy)*size;
+      float radius=size*(.07+.15*r.z*r.z);
+      if(dot(rel,rel)>radius*radius*12.)continue;
+      float tall=radius*mix(.6,1.15,blades)*(.6+.8*fract(r.x*7.7+r.y));
+      float reach,unused;
+      float e=clamp(1.6*soft/radius+.35*blades,.05,1.2);
+      float climb=max(eye.y,.7*tall/radius),fall=max(rise,.55*tall/radius);
+      vec2 past=aeriePast(rel/radius,eye.xz/radius,climb/tall);
+      float spikes=aerieCoverNoise(past/max(length(past),.0001)*(3.+5.*blades)+r.zw*19.);
+      spikes=mix(.5,spikes,1.-smoothstep(.1,.45,soft/radius));
+      float lumpy=radius*(.6+.8*spikes)*(.85+.3*aerieCoverNoise(past*2.3+r.xy*7.));
+      float body=1.-smoothstep(-e,e*.6,aerieDome(rel/lumpy,eye.xz/lumpy,climb/tall,reach));
+      float cast_=1.-smoothstep(-e,e,aerieDome(rel/lumpy,sunward/lumpy,fall/tall,unused));
+      float len=length(rel)/lumpy;
+      found.y=max(found.y,max(cast_*(1.-.3*blades),.4*(1.-smoothstep(.7,1.7,len))));
+      if(body<=.001)continue;
+      vec2 hit=rel+eye.xz*reach;
+      float up=min(1.,reach*climb/tall);
+      vec2 way=hit/max(length(hit),.0001);
+      float spoke=aerieCoverNoise(way*(6.+14.*blades)+r.xy*41.+vec2(up*2.,length(hit)/radius*1.6));
+      float fine=1.-smoothstep(.04,.15,soft/radius);
+      spoke=mix(.5,spoke,fine);
+      // gaps between the leaves, widest at the rim
+      float leaves=aerieCoverNoise(vec2(dot(hit,vec2(1.,.7)),up*tall*2.+dot(hit,vec2(-.7,1.)))/radius*6.5+r.zw*7.);
+      leaves=mix(.5,leaves,fine);
+      body*=mix(1.,smoothstep(.3,.66,.55*spoke+.45*leaves+.28*(1.-min(1.,len))),(.55+.45*blades)*fine);
+      float depth=reach+body;
+      if(body>found.x*.6&&depth>nearest){
+        nearest=depth;
+        vec3 n=normalize(vec3(hit.x/radius,up*radius/tall+.35,hit.y/radius));
+        found.z=min(2.,max(0.,dot(n,sun))/max(.25,sun.y))*(1.+(spoke-.5)*1.3*blades+(leaves-.5)*.9)*mix(.55,1.2,up);
+        found.w=fract(r.x*5.7+r.y*11.3)+(spoke-.5)*.3;
+      }
+      found.x=max(found.x,body);
+    }
+    found.y*=1.-found.x;
+    return found;
+  }
+  // Fallen twigs and branches. x: cover, y: shadow, z: light, w: tone.
+  vec4 aerieTwigs(vec2 q,float size,float density,float thick,vec3 sun,vec2 sunward,float rise,float soft){
+    vec4 found=vec4(0.,0.,1.,0.);
+    if(density<=0.)return found;
+    vec2 base=floor(q/size-.5);
+    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+      vec2 cell=base+vec2(float(i),float(j));
+      vec4 r=aerieCoverCell(cell+271.);
+      if(r.w>=density)continue;
+      vec2 rel=q-(cell+.36+.28*r.xy)*size;
+      float a=6.2832*r.z,half_=size*(.1+.22*fract(r.x*17.));
+      vec2 axis=vec2(cos(a),sin(a)),side=vec2(-axis.y,axis.x);
+      float t=dot(rel,axis),wide=thick*(.35+.65*fract(r.y*23.));
+      if(abs(t)>half_+.2)continue;
+      // a crooked stem, thinner toward its tip
+      float bend=(aerieCoverNoise(vec2(t/size*5.+r.x*31.,r.y*7.))-.5)*thick*2.2+(fract(r.x*7.3)-.5)*.5*abs(t);
+      float over=dot(rel,side)-bend,end=max(0.,abs(t)-half_);
+      // knots and broken bark along the stem
+      wide*=(.75+.25*clamp(-t/half_,-1.,1.))*(.7+.6*aerieCoverNoise(vec2(t/thick*.7,r.x*19.)));
+      float dist=length(vec2(over,end));
+      float body=1.-smoothstep(wide-soft,wide+soft,dist);
+      float lift=dot(sunward,side)*min(1.4*wide/rise,3.*wide);
+      float cast_=1.-smoothstep(wide-soft,wide+1.5*soft,length(vec2(over+lift,end)));
+      found.y=max(found.y,cast_);
+      if(body>found.x){
+        found.x=body;
+        float across=clamp(over/wide,-1.,1.);
+        vec3 n=normalize(vec3(side.x*across,sqrt(1.-across*across)+.15,side.y*across));
+        found.z=min(2.,max(0.,dot(n,sun))/max(.25,sun.y));
+        found.w=fract(r.x*3.3+r.y*9.1);
+      }
+    }
+    found.y*=1.-found.x;
+    return found;
+  }
+  // albedo: lit linear colour from the survey. canopy: share under trees.
+  // shore: beach and bar material. beam: share of the direct sun arriving.
+  vec3 aerieGroundCover(vec2 xz,vec2 fx,vec2 fy,vec3 albedo,vec3 sun,float canopy,float shore,
+                        float beam,float span,float strength,vec3 eye){
+    if(strength<.01||span>.9)return albedo;
     float high=max(albedo.r,max(albedo.g,albedo.b)),low=min(albedo.r,min(albedo.g,albedo.b));
-    float chroma=(high-low)/max(high,.001);
     // Snow grows and sheds nothing.
-    strength*=1.-smoothstep(.48,.72,low)*(1.-smoothstep(.10,.28,chroma));
-    float leaf=smoothstep(-.16,.08,(albedo.g-max(albedo.r,albedo.b))/max(albedo.g,.001));
-    float straw=smoothstep(.20,.52,(albedo.g-albedo.b)/max(albedo.r,.001));
-    float grassy=max(leaf,.85*straw)*smoothstep(.12,.30,chroma);
-    float pale=smoothstep(.14,.45,dot(albedo,vec3(.23,.65,.12)));
+    strength*=1.-smoothstep(.48,.72,low)*(1.-smoothstep(.10,.28,(high-low)/max(high,.001)));
+    float value=max(.004,aerieSoilLum(albedo));
+    vec3 seen=pow(max(albedo,vec3(0.)),vec3(1./2.2));
+    float top=max(seen.r,max(seen.g,seen.b)),chroma=(top-min(seen.r,min(seen.g,seen.b)))/max(top,.001);
+    float green=smoothstep(-.16,.03,(seen.g-seen.r)/max(seen.g,.001))*smoothstep(.10,.24,chroma);
+    float grey=1.-smoothstep(.12,.27,chroma);
     vec2 sunward=sun.xz/max(.001,length(sun.xz));
-    float reach=clamp(.11*length(sun.xz)/max(.05,sun.y),.03,.24);
-    // Patches a few metres across where growth is thick or thin.
-    float patchy=aerieCoverNoise(q/2.7);
-    float ragged=.60+.80*aerieCoverNoise(q*8.6);
-    vec3 tone=vec3(1.);
-    // Bends the lattice so that clumps never stand in rows.
-    vec2 wander=vec2(aerieCoverNoise(q*1.9),aerieCoverNoise(q*1.9+31.7))-.5;
-    // Uneven growth and drainage, still legible after single plants merge.
-    float broad=1.-smoothstep(.22,.45,span);
-    float knot=aerieCoverNoise(q.yx/.83+19.7)-.5;
-    tone*=1.+broad*(knot*.30+(patchy-.5)*.16)*mix(vec3(1.),vec3(1.25,1.,.55),grassy);
-    float tufts=1.-smoothstep(.09,.24,span);
-    if(tufts>.002){
-      float density=mix(.10,.92,grassy)*(.45+1.1*patchy);
-      vec4 tuft=aerieCoverScatter(q+.34*wander,.58,density,max(.012,.6*span),sunward,reach,ragged);
-      vec3 crown=mix(vec3(.66,.78,.66),vec3(1.40,1.34,1.00),tuft.w);
-      // a few clumps stand dry among the green ones
-      crown=mix(crown,vec3(1.75,1.34,.90),step(.84,tuft.w))*(1.+.32*tuft.z);
-      vec3 stone=vec3(mix(.72,1.36,tuft.w)*(1.+.42*tuft.z));
-      vec3 local=mix(vec3(1.),mix(stone,crown,grassy),tuft.x*.85);
-      local*=1.-tuft.y*mix(.44,.28,pale);
-      tone*=mix(vec3(1.),local/mix(.975,.955,grassy),tufts);
+    float busy=span*max(aerieCoverBias,1.);
+    float rise=max(.12,sun.y/max(.001,length(sun.xz)));
+    float direct=.62*clamp(beam,0.,1.)*smoothstep(.0,.14,sun.y);
+    // Uneven growth and drainage set the kind of ground, patch by patch.
+    float m1=aerieCoverNoise(xz*.41),m2=aerieCoverNoise(xz.yx*.53+19.3),m3=aerieCoverNoise(xz*1.7+41.);
+    vec2 wander=vec2(aerieCoverNoise(xz*1.9),aerieCoverNoise(xz*1.9+31.7))-.5;
+    float ragged=aerieFine(xz+.47,6.3,span)*.6+aerieFine(xz,19.,span)*.4-.5;
+    float woods=smoothstep(.45,.55,canopy+(m2-.5)*.5+(m3-.5)*.25+ragged*.35);
+    float loose=smoothstep(.44,.56,max(grey,shore)+(m1-.5)*.75+(m3-.5)*.3+ragged*.5);
+    float sward=smoothstep(.44,.56,green+(m2-.5)*.7+(m3-.5)*.3+ragged*.45);
+    #ifdef AERIE_COVER_HEATH
+      float heath=(1.-woods)*(1.-loose);
+    #elif defined(AERIE_COVER_COAST)
+      // Crowberry and moss in ragged patches, grass and stone between.
+      float heath=(1.-woods)*(1.-loose)*smoothstep(.46,.54,aerieCoverNoise(xz*.17+23.)+(m3-.5)*.35+ragged*.3);
+    #else
+      float heath=0.;
+    #endif
+    loose*=1.-woods;
+    float turf=(1.-woods)*(1.-loose)*sward*(1.-heath);
+    float steppe=max(0.,1.-woods-loose-turf-heath);
+
+    // Base soil, the growth over it, and how much of it the growth covers.
+    float kind=aerieCoverNoise(xz*2.9+7.1);
+    float soilA=15.,metresA=2.1,reliefA=.04,ownA=.6;
+    float soilB=11.,metresB=1.9,reliefB=.08,ownB=.22,cover=.84;
+    if(woods>.5){soilA=14.;metresA=2.4;reliefA=.045;ownA=.32;soilB=0.;metresB=3.4;reliefB=.06;ownB=.22;cover=.3;}
+    else if(loose>.5){soilA=9.;metresA=1.7;reliefA=.05;ownA=.45;soilB=15.;metresB=2.6;reliefB=.03;ownB=.3;cover=.3+.25*(m1-.5)-.2*shore;}
+    else if(heath>.5){soilA=15.;metresA=2.;reliefA=.04;ownA=.45;soilB=11.;metresB=1.6;reliefB=.1;ownB=.3;cover=.72;}
+    else if(steppe>turf){soilA=6.;metresA=2.3;reliefA=.035;ownA=.22;soilB=12.;metresB=1.8;reliefB=.08;ownB=.18;cover=.5;}
+
+    vec3 colour=albedo;
+    float bed=.45;
+    // Broader clods, outcrops and hollows that still read from forty metres up.
+    float far_=1.-smoothstep(.3,.85,span);
+    #ifdef AERIE_COVER_LIGHT
+      far_=0.;
+    #endif
+    if(far_>.01){
+      float a=.7;
+      mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
+      float tile=woods>.5?14.:loose>.5?9.:6.;
+      // half a mip soft: this layer is seen small and must hold still
+      vec4 broad=aerieSoilAt(tile,turn*(xz+wander*3.)/11.3,turn*fx/8.,turn*fy/8.);
+      if(broad.r>=0.){
+        float l=clamp(aerieSoilLum(broad.rgb)/aerieSoilLum(aerieSoilMean(tile)),.4,1.9);
+        colour*=mix(1.,pow(l,.6)*(1.+(broad.a-.5)*.3),.5*far_);
+      }
     }
-#ifndef AERIE_COVER_LIGHT
-    float grit=1.-smoothstep(.030,.085,span);
-    if(grit>.002){
-      vec4 chip=aerieCoverScatter(q+17.3,.21,mix(.72,.62,grassy),max(.005,.6*span),sunward,.3*reach,ragged);
-      float value=mix(mix(.58,1.55,chip.w),mix(.78,1.34,chip.w),grassy)*(1.+.26*chip.z);
-      float local=mix(1.,value,chip.x*mix(1.,.72,pale))*(1.-chip.y*mix(.42,.28,pale));
-      tone*=mix(1.,local/mix(.99,.965,grassy),grit);
+    float near_=1.-smoothstep(.09,.2,span);
+    if(near_>.01){
+      // Growth thins and thickens over a few metres; soil shows in the gaps.
+      float thick=aerieCoverNoise(xz*.83+5.)*.5+aerieCoverNoise(xz*2.3+13.)*.33+aerieFine(xz,6.1,span)*.17;
+      float margin=cover+(green-.5)*.12*turf-thick+(.5-cover)*.2;
+      vec4 base=vec4(1.,1.,1.,.5),grown=vec4(1.,1.,1.,.5);
+      float lightA=0.,lightB=0.,seam=.09;
+      #ifdef AERIE_COVER_LIGHT
+        seam=.015;
+      #endif
+      if(margin<seam)aerieSoil(soilA,metresA,reliefA,xz,fx,fy,span,sunward,rise,base,lightA);
+      if(margin>-seam)aerieSoil(soilB,metresB,reliefB,xz,fx,fy,span,sunward,rise,grown,lightB);
+      // edges soften as they shrink, or a height full of them reads as splatter
+      float edge_=max(.001,min(seam,.03+.9*span));
+      float over=smoothstep(-edge_,edge_,margin+(grown.a-base.a)*.12*step(abs(margin),seam));
+      vec4 soil=mix(base,grown,over);
+      // without scans the survey colour stands as it is
+      float scanned=step(0.,soil.a);
+      bed=mix(.45,soil.a,near_*scanned);
+      float own=mix(ownA,ownB,over),tile=over>.5?soilB:soilA;
+      vec3 mean=aerieSoilMean(tile);
+      // Survey colour carries the hue; a share of the scan's own colour shows
+      // brown earth, grey pebbles and fresh growth as different materials.
+      // herb and dead leaf scans are harsher than the shaded ground they show
+      float l=pow(clamp(aerieSoilLum(soil.rgb*mean)/aerieSoilLum(mean),.12,2.6),(tile>10.&&tile<12.)||tile>13.5&&tile<14.5?.78:1.);
+      vec3 detail=value*mix(albedo/value*l,soil.rgb*mean/aerieSoilLum(mean),own);
+      detail*=1.+direct*mix(lightA,lightB,over);
+      detail*=.86+.28*soil.a;
+      // Bare soil lies a little lower and darker than what grows on it.
+      detail*=mix(1.,mix(.83,1.05,over),(1.-loose)*(1.-woods));
+      colour*=mix(vec3(1.),detail/albedo.rgb,near_*scanned*step(.001,low));
     }
-    float crumb=1.-smoothstep(.016,.050,span);
-    if(crumb>.002){
-      // Leaves and dry stems lie along the wind. Soil and rock break evenly.
+
+    float soft=max(.75*span,.002);
+    vec2 q=xz+wander*.22;
+    vec3 warm=albedo/value;
+    // Lichen rosettes and pale moss on dry heath and bare ground.
+    float crust=(.9*heath+.25*loose+.2*turf)*(1.-smoothstep(.08,.3,span));
+    #ifdef AERIE_COVER_COAST
+      crust*=.3;
+    #endif
+    if(crust>.01){
+      float spot=aerieCoverNoise(q*2.6)*.5+aerieFine(q+.33,9.,span)*.3+aerieFine(q,31.,span)*.2;
+      float lichen=smoothstep(.61,.72,spot+(m1-.5)*.12);
+      vec3 pale=vec3(aerieSoilLum(colour)*.65+value*.35)*vec3(1.6,1.68,1.4)*(.7+.6*aerieFine(q,47.,span));
+      colour=mix(colour,pale,lichen*crust*.8);
+    }
+    // Dry stems, needles and bits of leaf finer than the scans.
+    float crumb=1.-smoothstep(.006,.018,span);
+    #ifndef AERIE_COVER_LIGHT
+    if(crumb>.01){
       vec2 lay=wander.x>0.?vec2(.83*q.x+.56*q.y,.83*q.y-.56*q.x):vec2(.34*q.x-.94*q.y,.34*q.y+.94*q.x);
-      vec2 st=grassy>.5?(lay+.3*wander)*vec2(9.,27.):q*17.;
-      float here=aerieCoverNoise(st),there=aerieCoverNoise(st+vec2(.42,.42));
-      tone*=1.+crumb*mix(mix(1.,.8,grassy),.65,pale)*((here-there)*.55+(here-.5)*.45);
+      vec2 st=(lay+.12*vec2(m3,kind))*vec2(14.,58.);
+      float blade=aerieCoverNoise(st),grain=aerieCoverNoise(q*47.);
+      colour*=1.+crumb*((blade-.5)*.34*(1.-loose)+(grain-.5)*.3);
     }
-#endif
-    return mix(vec3(1.),vec3(clamp(tone.x,.34,1.85),clamp(tone.y,.34,1.85),clamp(tone.z,.34,1.85)),strength);
+    #endif
+    #if defined(AERIE_COVER_COAST)&&!defined(AERIE_COVER_LIGHT)
+    // Short sward on the open turf: tufts a hand high, thinning raggedly into soil.
+    float pile=(turf+.7*heath)*(1.-smoothstep(.018,.055,span));
+    if(pile>.01){
+      vec2 nap=wander.y>0.?vec2(.96*q.x+.28*q.y,.96*q.y-.28*q.x):vec2(.55*q.x-.83*q.y,.55*q.y+.83*q.x);
+      float leaf=aerieCoverNoise(nap*vec2(36.,19.)),tuft=aerieCoverNoise(q*8.3+3.);
+      float thin=smoothstep(.30,.62,aerieCoverNoise(q*1.7+27.)+(tuft-.5)*.7);
+      colour*=1.+pile*thin*((leaf-.5)*.80+(tuft-.5)*.55);
+      colour*=mix(vec3(1.),vec3(1.04,1.07,.84),pile*thin*smoothstep(.45,.75,leaf));
+      // soil shows between the tufts
+      colour*=1.-.22*pile*(1.-thin);
+    }
+    #endif
+
+    // Tussocks and cushions stand proud of the soil, with low shrubs among them.
+    // Sage and dwarf birch still read from forty metres up.
+    float tussock=(.62*steppe+.34*turf+.55*heath+.12*woods)*(.45+1.1*m1);
+    float shrubs=(.34*steppe+.07*turf+.4*heath+.14*woods)*smoothstep(.3,.75,aerieCoverNoise(xz*.11+71.));
+    for(int k=0;k<2;k++){
+      float grow=1.-(k==0?smoothstep(.035,.11,busy):smoothstep(.13,.42,busy));
+      float thick_=k==0?tussock:shrubs;
+      if(grow<=.01||thick_<=.02)continue;
+      float cushion=heath>.5&&k==0?1.:0.;
+      vec4 tuft=aerieTufts(q,k==0?.55:3.1,thick_,k==0?113.:409.,sun,sunward,rise,soft,
+                           k==0?1.-.8*cushion:.35,eye);
+      vec3 leaf=steppe>turf?mix(vec3(.68,.68,.56),vec3(1.3,1.24,1.02),tuft.w):
+                mix(vec3(.55,.74,.45),vec3(1.2,1.18,.75),tuft.w*tuft.w);
+      float grey_=steppe>turf?.3:0.;
+      if(cushion>.5)leaf=mix(vec3(.5,.66,.45),vec3(1.12,.86,.6),smoothstep(.55,.95,tuft.w));
+      #ifdef AERIE_COVER_COAST
+        // near-black crowberry up to straw-green moss hummocks
+        if(cushion>.5)leaf=mix(vec3(.48,.55,.32),vec3(1.35,1.15,.52),smoothstep(.4,.85,tuft.w));
+      #endif
+      if(k==1){
+        // shrubs are darker than the ground between them; sage is grey green
+        leaf=steppe>turf?mix(vec3(.55,.66,.55),vec3(.9,.96,.82),tuft.w):mix(vec3(.36,.52,.3),vec3(.82,.72,.42),tuft.w*tuft.w);
+        grey_=.55;
+      }
+      if(woods>.5)leaf=vec3(.6,1.,.4);
+      // leaves keep the grain of the ground they are photographed over
+      float under_=clamp(aerieSoilLum(colour)/value,.4,1.9);
+      vec3 crown=value*mix(warm,vec3(1.),grey_)*leaf*(1.-direct+direct*tuft.z)*mix(1.,under_,.35+.3*cushion)*
+                 (.75+.5*aerieFine(q,k==0?19.:8.,span))*(crumb>.01?.75+.5*aerieCoverNoise(q*57.):1.);
+      colour*=1.-tuft.y*(.2+.45*direct)*grow;
+      colour=mix(colour,crown,tuft.x*.94*grow);
+    }
+
+    // Stones: rare boulders, cobbles and pebbles, each seated in the soil.
+    float boulders=(.24*loose+.1*turf+.16*heath+.09*steppe+.05*woods)*(.2+1.6*m2);
+    float cobbles=.62*loose+.14*turf+.2*heath+.24*steppe+.05*woods;
+    float pebbles=.8*loose+.14*turf+.18*heath+.5*steppe+.08*woods;
+    float drift=aerieCoverNoise(xz*.23+51.);
+    cobbles*=.08+1.85*smoothstep(.25,.75,m1*.5+drift*.5);
+    pebbles*=.1+1.8*smoothstep(.3,.7,m3*.5+drift*.5);
+    #ifdef AERIE_COVER_BUILT
+      // Paved ground is a flat neutral grey.
+      float paved=smoothstep(.06,.15,chroma);boulders*=paved;cobbles*=paved;pebbles*=paved;
+    #endif
+    for(int k=0;k<3;k++){
+      float size=k==0?3.9:k==1?1.15:.31;
+      float fade=1.-(k==0?smoothstep(.16,.5,busy):k==1?smoothstep(.045,.13,busy):smoothstep(.013,.034,busy));
+      #ifdef AERIE_COVER_LIGHT
+      if(k==2)continue;
+      #endif
+      if(fade<=.01)continue;
+      float skylit;
+      // boulders keep their own shape: no domain warp, which folds anything this large
+      vec4 stone=aerieStones(k==0?xz:q,size,k==0?boulders:k==1?cobbles:pebbles,float(k)*71.,sun,sunward,rise,soft,bed,eye,skylit);
+      colour*=1.-stone.y*(.2+.55*direct)*fade;
+      if(stone.x<=.001)continue;
+      // Rock has its own mineral colour, warm or cool, paler than the soil.
+      float tone=fract(stone.w*3.7);
+      vec3 mineral=mix(vec3(1.13,.99,.84),vec3(.93,1.,1.1),fract(stone.w*11.));
+      mineral=mix(mineral,warm,.42);
+      float across=k==0?2.6:.8,grain=1.;
+      #ifndef AERIE_COVER_LIGHT
+        vec4 face=aerieSoilAt(1.,q/across+stone.w*5.,fx/across,fy/across);
+        if(face.r>=0.)grain=clamp(aerieSoilLum(face.rgb)/.095,.35,2.1)*(.82+.36*face.a);
+      #endif
+      float mottle=aerieFine(q+stone.w*.7,k==0?5.:17.,span)*.65+aerieFine(q,k==0?19.:53.,span)*.35;
+      vec3 rock=value*mineral*mix(.72,1.6,tone*tone)*(.72+.56*mottle)*mix(1.,grain,.65);
+      // grey green lichen on the older faces
+      float old=step(.68,fract(stone.w*17.))*smoothstep(.5,.78,aerieCoverNoise(q*(k==0?3.3:11.)+stone.w*31.)*.7+mottle*.3);
+      rock=mix(rock,value*vec3(1.4,1.48,1.12),old*.5*(1.-woods));
+      if(woods>.5)rock=mix(rock,value*vec3(.75,1.,.35)*(.4+1.2*aerieFine(q,29.,span)),
+                           smoothstep(.5,.72,aerieCoverNoise(q*4.3+stone.w*7.)+(aerieFine(q,13.,span)-.5)*.5)*.8);
+      rock*=(1.-direct)*1.1*skylit+direct*stone.z;
+      colour=mix(colour,rock,stone.x*fade);
+    }
+
+    // Fallen wood on the forest floor, with the odd branch in scrub.
+    float deadwood=1.-smoothstep(.02,.07,busy);
+    if(deadwood>.01&&woods+heath>.01){
+      vec4 twig=aerieTwigs(q,1.05,.75*woods+.12*heath,.017,sun,sunward,rise,soft);
+      colour*=1.-twig.y*(.25+.45*direct)*deadwood;
+      colour=mix(colour,value*mix(vec3(1.2,.74,.42),vec3(2.7,2.,1.3),twig.w*twig.w)*(1.-direct+direct*twig.z)*(.45+1.1*aerieFine(q,43.,span)),twig.x*deadwood);
+    }
+    float logs=1.-smoothstep(.09,.24,busy);
+    if(logs>.01&&woods>.01){
+      vec4 bole=aerieTwigs(xz+wander*.12,6.5,.42*woods,.13,sun,sunward,rise,soft);
+      colour*=1.-bole.y*(.3+.45*direct)*logs;
+      float bark=.65+.7*aerieFine(q,13.,span)*logs;
+      vec3 wood=mix(value*mix(vec3(.75,.6,.48),vec3(1.7,1.62,1.5),bole.w),value*vec3(.55,.9,.28),
+                    smoothstep(.5,.68,aerieCoverNoise(q*3.1))*.75);
+      colour=mix(colour,wood*bark*(1.-direct+direct*bole.z),bole.x*logs);
+    }
+    // Gaps and cast shadows take light the survey had already averaged in.
+    colour*=1.+near_*(.11+.07*steppe);
+    return mix(albedo,clamp(colour,albedo*.12,max(albedo,vec3(value))*3.2),strength);
   }
   // Plants and pebbles sit on dry, gently sloped ground near the eye. Every
   // ground layer calls this with world metres, so their details coincide.
-  vec3 aerieCoveredGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility){
+  vec3 aerieCoveredGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility,float canopy,float shore,float beam){
     vec2 fx=dFdx(p.xz),fy=dFdy(p.xz);
     // Grazing views stretch a pixel along one axis. Keep some of the detail.
     float span=max(sqrt(abs(fx.x*fy.y-fx.y*fy.x)),.3*max(length(fx),length(fy)));
-    float near=eligibility*(1.-smoothstep(90.,160.,distance(p,cameraPosition)))*smoothstep(.58,.84,n.y);
-    return albedo*aerieGroundCover(p.xz,albedo,sun,span,near);
+    float near=eligibility*(1.-smoothstep(170.,300.,distance(p,cameraPosition)))*smoothstep(.58,.84,n.y);
+    // how steeply the camera looks down on this slope
+    vec3 view=normalize(cameraPosition-p);
+    float above=dot(view,n),climb=clamp(above/sqrt(max(.001,1.-above*above)),.1,20.);
+    vec3 eye=vec3(view.x,0.,view.z)/max(.001,length(view.xz));
+    eye.y=climb;
+    return aerieGroundCover(p.xz,fx,fy,albedo,sun,canopy,shore,beam,span,near,eye);
+  }
+  vec3 aerieCoveredGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility){
+    return aerieCoveredGround(albedo,p,n,sun,eligibility,0.,0.,1.);
   }
 `;
 // Terrain normals, horizon visibility and the photographed material all use metres

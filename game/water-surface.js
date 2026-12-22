@@ -46,7 +46,9 @@
         float gather=waterField(p*(.80/len)+vec2(n*7.3,-n*3.1)-dir*t*.05);
         float group=.30+1.40*gather;
         float seen=1.-smoothstep(.16,.50,px/len);
-        float slope=steep*group*state;
+        // A short fetch never raises long swell; calm, sheltered water lost its
+        // ruled rows of five to fifteen metres with it.
+        float slope=steep*group*state*mix(1.,smoothstep(.25,1.05,energy),smoothstep(2.5,8.,len));
         waveVariance+=.5*slope*slope*(1.-seen*seen);
         float u=k*dot(bent,dir)-sqrt(9.81*k)*t+n*2.39+4.2*gather;
         // Crests are narrower than troughs.
@@ -69,12 +71,14 @@
     mat.uniforms.sunColor.value.setHex(light.sun);
     mat.uniforms.seaState.value=light.state;
     return shader
-      .replace('float fresnel=.0204+.9796*pow(1.-cosV,5.);',`
+      // The open-water optics may already have damped this term; keep their divisor.
+      .replace(/float fresnel=\.0204\+\.9796\*pow\(1\.-cosV,5\.\)(\/\(1\.\+15\.\*pow\(facetSpread,1\.35\)\))?;/,(line,damp)=>`
         // Unpolarized Fresnel reflectance for air over fresh or salt water.
         float cosT=sqrt(1.-.5625*(1.-cosV*cosV));
         float rs=(cosV-1.333*cosT)/(cosV+1.333*cosT);
         float rp=(1.333*cosV-cosT)/(1.333*cosV+cosT);
         float fresnel=.5*(rs*rs+rp*rp);
+        ${damp?'fresnel=.0204+(fresnel-.0204)'+damp+';':''}
       `)
       .replace('vec3 sunlight=vec3(1.,.77,.47)*spec', 'vec3 sunlight=sunColor*'+light.glint.toFixed(2)+'*spec')
       .replace('vec3 skyVeil=vec3(.41,.53,.64);',`
@@ -287,7 +291,8 @@
           float rippled=smoothstep(.48,.72,capillaryPatch);
           vec3 wave=waterWaves(p,time,footprint,.34+.56*rippled);
           vec2 slope=slopes(p,time,footprint,fetch,wind)*(.03+.10*rippled)-wave.yz;
-        `).replace('incident*shoaling','incident*.22*shoaling');
+        `).replace('incident*shoaling','incident*.22*shoaling')
+          .replace('vec3 shoal=vec3(.040,.115,.097)*','vec3 shoal=vec3(.052,.042,.019)*');
       }else if(atlas){
         shader=shader.replace('vec2 slope=slopes(p,time,footprint,fetch,wind);',`
           float energy=${energy.toFixed(2)}*(.32+.68*fetch)*(.62+.38*smoothstep(0.,14.,bank));

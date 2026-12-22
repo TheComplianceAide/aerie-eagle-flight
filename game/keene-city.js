@@ -9,17 +9,147 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     roofing: {file:'lakeside-metal.webp', roughness:.87},
     roofPhoto: {file:'atlas-surry-city-detail.webp', roughness:.91},
     streetPhoto: {file:'keene-downtown-ortho.webp', roughness:.91},
-    carPaint: {roughness:.32,metalness:.16},
+    carPaint: {roughness:.24,metalness:.16},
     grassMedian: {file:'shore-meadow.webp',roughness:.95},
     autoGlass: {roughness:.18,metalness:.22},
     masonry: {file:'keene-concrete.webp', roughness:.92},
     asphalt: {file:'keene-asphalt.webp', roughness:.98},
     smooth: {roughness:.76},
+    linePaint: {roughness:.7},
+    walk: {roughness:.93},
+    townPane: {roughness:.6},
     glass: {roughness:.24},
     churchBoards: {roughness:.82},
     belfry: {file:'world-buildings/eastern/assets/keene-belfry.webp',roughness:.88},
     marquee: {roughness:.5}
   };
+  // Each pane looks into a box room, so depth shifts with the eagle, and
+  // returns a street: road, the fronts opposite with their roof line, sky.
+  function windowPane(mat,shop){
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 paneAt;varying vec2 paneUv;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\npaneAt=(modelMatrix*vec4(transformed,1.)).xyz;paneUv=uv;');
+      shader.fragmentShader=`varying vec3 paneAt;varying vec2 paneUv;
+        float paneHash(float n){return fract(sin(n*91.345+7.13)*47453.21);}
+        float paneBar(float d,float w,float px){return clamp((w-d)/px+.5,0.,1.)*min(1.,2.*w/px);}
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',`{
+        vec3 face_=inverseTransformDirection(normal,viewMatrix);
+        face_=normalize(vec3(face_.x,0.,face_.z)+1e-5);
+        vec3 look=normalize(paneAt-cameraPosition);
+        vec2 ux=dFdx(paneUv),uy=dFdy(paneUv);
+        float det=ux.x*uy.y-ux.y*uy.x;
+        vec3 across=(dFdx(paneAt)*uy.y-dFdy(paneAt)*ux.y)/(abs(det)<1e-12?1e-12:det);
+        vec3 along=vec3(face_.z,0.,-face_.x);
+        across=along*(dot(across,along)<0.?-1.:1.);
+        vec3 dir=vec3(dot(look,across),look.y,max(.06,-dot(look,face_)));
+        dir.x+=dir.x<0.?-1e-4:1e-4;dir.y+=dir.y<0.?-1e-4:1e-4;
+        float px=max(.003,max(length(dFdx(paneAt)),length(dFdy(paneAt)))*.7);
+        ${shop?`
+        float X=dot(paneAt,across)+9000.,Y=paneUv.y*2.23+.56;
+        float room=floor(X/4.2),seed=paneHash(mod(room,997.));
+        vec3 o=vec3(X-room*4.2,Y,0.),lo=vec3(0.,0.,0.),hi=vec3(4.2,3.3,3.4+2.*seed);`:`
+        float seed=floor(vColor.r*983.+.5)/983.,H=vColor.g*4.,W=vColor.b*4.,X=paneUv.x,Y=paneUv.y;
+        vec3 o=vec3(X,Y,0.),lo=vec3(-.6,-.85,0.),hi=vec3(W+.6,H+.45,3.2);`}
+        vec3 reach=(mix(lo,hi,step(vec3(0.),dir))-o)/dir;
+        float far=min(reach.x,min(reach.y,reach.z));
+        vec3 hit=o+dir*far,inside;
+        bool back=reach.z<=far+1e-4,level=!back&&reach.y<=far+1e-4;
+        ${shop?`
+        if(back){
+          inside=mix(vec3(.085,.062,.046),vec3(.15,.14,.12),paneHash(seed*31.));
+          float rank=(hit.y-.30)/.52,item=floor(hit.x/.23)+floor(rank)*19.;
+          if(hit.y>.3&&hit.y<2.4){
+            if(px>.09)inside*=1.25;
+            else if(fract(rank)<.09)inside=vec3(.19,.14,.09);
+            else if(paneHash(item+seed*7.)>.3&&fract(rank)<.25+.6*paneHash(item*3.1)&&abs(fract(hit.x/.23)-.5)<.38)
+              inside=mix(vec3(.05,.07,.10),vec3(.30,.17,.09),paneHash(item*5.7))*(.45+paneHash(item*2.3));
+          }
+        }else if(level){
+          inside=dir.y<0.?vec3(.10,.070,.046)*(.8+.4*step(.5,fract(hit.x*2.6))):vec3(.075,.072,.066);
+          if(dir.y>0.&&abs(fract(hit.z/1.5)-.5)<.07&&abs(fract(hit.x/1.4)-.5)<.24)inside=vec3(.85,.70,.46);
+        }else inside=vec3(.088,.072,.056);
+        inside*=mix(1.,.45,clamp(hit.z/hi.z,0.,1.))*(1.+.7*exp(-hit.z*1.4))*1.7;
+        // Goods in the window stand well in front of the shelves.
+        float near=.5/dir.z;
+        if(near<far){
+          vec3 q=o+dir*near;float unit=floor(q.x/.62)+room*7.,kind=paneHash(unit+seed*11.);
+          float off=abs(fract(q.x/.62)-.5)*.62,tall=.72+.8*paneHash(unit*3.7);
+          if(q.y<.55&&q.y>.05)inside=vec3(.10,.072,.050);
+          else if(q.y>=.55&&kind>.42&&length(vec2(off*(1.3+paneHash(unit*1.9)*2.),max(0.,q.y-tall+.22)))<.21)
+          {
+            float pick=paneHash(unit*8.3);
+            vec3 dye=pick<.3?vec3(.42,.36,.27):pick<.5?vec3(.30,.07,.05):pick<.65?vec3(.08,.16,.09):pick<.8?vec3(.07,.10,.19):vec3(.10,.09,.085);
+            // Rounded tops and a fold or two rather than flat cards.
+            inside=dye*(.55+.5*(q.y-.55))*(.75+.25*sin(q.x*38.+q.y*9.))*(1.-.5*smoothstep(.04,.22,off));
+          }
+        }`:`
+        if(back){
+          inside=mix(vec3(.030,.030,.034),vec3(.090,.072,.052),paneHash(seed*31.));
+          if(abs(hit.x-W*(.2+.9*paneHash(seed*5.)))<.35&&abs(hit.y-H*.45)<.32)inside*=2.1;
+        }else if(level)inside=dir.y<0.?vec3(.035,.026,.019):vec3(.082,.080,.072);
+        else inside=vec3(.058,.052,.045);
+        inside*=mix(1.15,.6,clamp(hit.z/3.2,0.,1.));`}
+        // Plate and sash glass are never quite flat: each pane leans a little.
+        float lean=paneHash(${shop?'room*3.+floor(X/1.25)':'seed*71.'})-.5;
+        vec3 ray=reflect(look,normalize(face_+vec3(lean*.035,lean*.02,-lean*.03)));
+        float turn=atan(ray.z,ray.x+1e-5);
+        float roof=.13+.05*sin(turn*7.+1.)+.045*step(.35,sin(turn*19.))+.02*sin(paneAt.x*.37+paneAt.z*.53);
+        float bayX=fract(turn*13.),bayY=fract(ray.y*17.);
+        float holes=step(.52,bayX)*step(.42,bayY);
+        vec3 fronts=mix(vec3(.105,.052,.035),vec3(.16,.14,.11),step(.2,sin(turn*5.+.7)));
+        fronts=mix(fronts,vec3(.022,.028,.036),holes);
+        vec3 sky=mix(vec3(.55,.60,.66),vec3(.15,.25,.45),smoothstep(roof,.75,ray.y));
+        vec3 street=mix(fronts,sky,smoothstep(roof-.008,roof+.008,ray.y));
+        // Looking down, a pane returns the flags, then the roadway beyond.
+        float reachOut=${shop?'Y':'(Y+3.6)'}*length(ray.xz)/max(.02,-ray.y);
+        vec3 ground=mix(vec3(.23,.215,.19),vec3(.070,.069,.068),smoothstep(3.2,4.4,reachOut));
+        street=mix(ground,street,max(smoothstep(-.12,-.05,ray.y),smoothstep(14.,22.,reachOut)));
+        float mirror=.11+.85*pow(1.-clamp(-dot(look,face_),0.,1.),4.);
+        ${shop?'':`bool works=W>1.8;
+        if(works){street=mix(street,vec3(.14,.20,.21),.75);inside*=.6;}`}
+        ${shop?`
+        vec3 pane=inside*(1.-mirror)+street*(mirror+.035);
+        // Bronze frames: mullions, the transom rail and the sill.
+        float frame=paneBar(abs(fract(X/1.3+.5)-.5)*1.3,.032,px);
+        frame=max(frame,paneBar(abs(Y-2.43),.030,px));
+        frame=max(frame,paneBar(abs(Y-.58),.040,px));
+        if(Y>2.46)pane=mix(pane,vec3(dot(pane,vec3(.3333)))*1.15,.35);
+        pane=mix(pane,paneHash(mod(room,997.)+.5)>.6?vec3(.20,.19,.16):vec3(.045,.038,.030),frame);`:`
+        float kind=paneHash(seed*3.3),drop=.22+.62*paneHash(seed*9.7);
+        // Mill and block glazing has steel muntins and few blinds.
+        if(works)kind=kind<.07?kind:.9;
+        if(kind<.34){
+          // Roller blind, partly drawn.
+          if(H-Y<drop*H)inside=mix(vec3(.25,.21,.14),vec3(.30,.30,.29),step(.5,paneHash(seed*4.1)))*(works?.55:1.)*(.72+.28*Y/H)*(1.-.35*paneBar(abs(H-Y-drop*H+.03),.02,px));
+        }else if(kind<.48){
+          // Venetian slats; at range they average to an even tone.
+          if(H-Y<(.45+.55*drop)*H)inside=vec3(.22,.22,.20)*(1.+.45*sin(Y*125.664)*(1.-smoothstep(.008,.022,px)));
+        }else if(kind<.59){
+          float side=min(X,W-X)/W;
+          if(side<.13+.17*drop)inside=mix(vec3(.20,.06,.045),vec3(.34,.32,.26),step(.4,paneHash(seed*6.6)))*(.75+.25*sin(X*48.));
+        }
+        // Some sashes stand open, so nothing mirrors in the gap.
+        bool open=kind>.59&&kind<.71&&Y<.30*H;
+        if(open){mirror=0.;inside*=.45;}
+        vec3 pane=inside*(1.-mirror)+street*(open?0.:mirror+.025);
+        vec3 paint=paneHash(seed*13.)>.45?vec3(.33,.32,.28):vec3(.045,.040,.034);
+        float frame=paneBar(min(min(X,W-X),min(Y,H-Y)),.045,px);
+        frame=max(frame,paneBar(abs(Y-(open?.30:.50)*H),.028,px));
+        frame=max(frame,paneBar(H-Y,.075,px)*.5);
+        if(works)frame=max(frame,.8*max(paneBar(abs(fract(X/.62+.5)-.5)*.62,.016,px),
+                                        paneBar(abs(fract(Y/.74+.5)-.5)*.74,.016,px)));
+        pane=mix(pane,works?vec3(.075,.070,.062):paint,frame);`}
+        outgoingLight=pane;
+        }
+        #include <opaque_fragment>`);
+    };
+    mat.customProgramCacheKey=()=>(shop?'keene-shop':'keene-sash')+'-buildingGlass-pane';
+  }
+  // Pane quads carry their size in metres and one fixed seed.
+  function sashPane(point,l,r,h,k,o){
+    const at=point(l,h,o),seed=Math.abs(Math.sin(at[0]*12.99+at[1]*37.72+at[2]*78.23)*43758.55)%1;
+    face('townPane',new T.Color(seed,(k-h)/4,(r-l)/4),[at,point(r,h,o),point(r,k,o),point(l,k,o)],[[0,0],[r-l,0],[r-l,k-h],[0,k-h]]);
+  }
   const detail=window.makeBuildingFittings(T,scene);
   const cellSize = 54;
   const color = value => new T.Color(value);
@@ -100,7 +230,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
           const midpoint=(i+.5)*length/count,w=Math.min(1.03,length/count*.53)*(.9+value*.18);
           const left=midpoint-w/2,right=midpoint+w/2;
           panel('smooth',moulding,left-.13,right+.13,h-.13,k+.1,.036);
-          panel('glass',[black,black,color(0x647677),color(0x57636f)],left,right,h,k,.054);
+          sashPane(point,left,right,h,k,.054);
           panel('smooth',sash,midpoint-.023,midpoint+.023,h,k,.067);
           panel('smooth',moulding,left-.2,right+.2,h-.18,h-.07,.095);
         }
@@ -114,8 +244,8 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
       const count=Math.min(8,Math.ceil(length/2.8));
       for(let i=0;i<count;i++){
         const l=.2+(i+.14)*(length-.4)/count,r=.2+(i+.86)*(length-.4)/count;
-        panel('glass',[color(0x292c27),color(0x292c27),color(0x7d8583),color(0x647575)],l,r,.48,2.61,.071);
-        panel('smooth',sash,l,r,1.52,1.57,.083);
+        const u=[l/length,r/length],v=[(.48-.56)/2.23,(2.61-.56)/2.23];
+        panel('shopDisplay',white,l,r,.48,2.61,.071,[[u[0],v[0]],[u[1],v[0]],[u[1],v[1]],[u[0],v[1]]]);
       }
       if(kind!=='theatre'&&value<.43){
         const l=.36,r=length-.36;
@@ -174,7 +304,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
             shelf(l-.18,r+.18,high-.35,1.35,t);
             panel(t,l-.18,r+.18,high-.64,high-.35,1.35);
           }else{
-            panel([lower,lower,upper,upper],l,r,low,high,.09,'glass');
+            sashPane(point,l,r,low,high,.09);
             const lights=feel<.47?4:3;
             for(let m=1;m<lights;m++){
               const u=l+(r-l)*m/lights;
@@ -201,7 +331,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         const center=(j+.5)*length/count,w=style==='house'?1.17:1.35+feel*1.52;
         if(style==='hall'&&(j+Math.round(feel*12))%9===0)continue;
         panel(border,center-w*.5-.11,center+w*.5+.11,low-.1,high+.097,.038);
-        panel([lower,lower,upper,upper],center-w*.5,center+w*.5,low,high,.058,'glass');
+        sashPane(point,center-w*.5,center+w*.5,low,high,.058);
         panel(border,center-.032,center+.032,low,high,.073);
       }
     }
@@ -537,7 +667,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
   }
 
   const brass=color(0x8e8a65);
-  window.addKeeneStreetscape({T,data,height,face,clearRoof});
+  window.addKeeneStreetscape({T,data,height,face,clearRoof,scene});
 
   // Central Square's gazebo, fountain and Soldiers' Monument are three-dimensional.
   {
@@ -654,6 +784,9 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
   for(const [name,{file,normal,roughness,alphaTest=0}] of Object.entries(layout)){
     materials[name]=new T.MeshStandardMaterial({map:file?tex(file):name==='marquee'?signTexture():null,
       normalMap:normal?tex(normal,true):null,normalScale:new T.Vector2(.42,.42),roughness,alphaTest,alphaToCoverage:alphaTest>0,metalness:layout[name].metalness||0,emissive:layout[name].emissive||0,vertexColors:true,side:T.DoubleSide});
+    // A cut-out front must not wrap its bottom row into the sky above the parapet.
+    if(alphaTest)for(const map of [materials[name].map,materials[name].normalMap])
+      if(map)map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
   }
   for(const [name,mat] of Object.entries(materials)){
     if(name==='siding'||name==='paintedSiding')scene.userData.buildingLight.finish(mat,'boards',2.3);
@@ -668,12 +801,162 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
       };
       mat.customProgramCacheKey=()=>'keene-painted-clapboard-1';
     }
+    if(name==='brick'){
+      // Weathered downtown brick is a dull red-brown; the clean scan read as orange.
+      mat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),diffuseColor.rgb,.68)*vec3(.88,.92,.95);`);
+      };
+      mat.customProgramCacheKey=()=>'keene-weathered-brick-1';
+    }
     if(name==='shingle')scene.userData.buildingLight.finish(mat,'slate',3);
+    if(name==='walk'){
+      // Plain cast slabs in street metres: a tooled joint round each, slight
+      // differences from pour to pour and no photographed grain.
+      mat.userData.plainFinish=true;
+      mat.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 walkAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\nwalkAt=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader=`varying vec3 walkAt;
+          float walkHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+          float walkNoise(vec2 p){
+            vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+            return mix(mix(walkHash(i),walkHash(i+vec2(1.,0.)),f.x),
+                       mix(walkHash(i+vec2(0.,1.)),walkHash(i+1.),f.x),f.y);
+          }
+        `+shader.fragmentShader.replace('#include <map_fragment>',`{
+          vec2 rel=walkAt.xz-vec2(1903.5,4421.5);
+          vec2 m=vec2(dot(rel,vec2(.9884,-.1520)),dot(rel,vec2(.1520,.9884))),flag=m/vec2(1.45,1.3);
+          vec2 gap=abs(fract(flag+.5)-.5)*vec2(1.45,1.3),px=max(fwidth(m),vec2(.001));
+          vec2 cut=clamp((.016-gap)/px+.5,0.,1.)*min(vec2(1.),.032/px);
+          diffuseColor.rgb*=.49*(.93+.11*walkHash(floor(flag)))*(.96+.08*walkNoise(m*1.7))*(1.-.38*max(cut.x,cut.y));
+        }`);
+      };
+      mat.customProgramCacheKey=()=>'keene-walk-slabs-1';
+    }
+    if(name==='asphalt'||name==='linePaint'){
+      // Wear is laid out in street metres (s along Main Street, t across), so
+      // seals, patches and wheel tracks have true size and never repeat.
+      const road=name==='asphalt';
+      mat.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 roadAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\nroadAt=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader=`varying vec3 roadAt;
+          float roadHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+          float roadNoise(vec2 p){
+            vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+            return mix(mix(roadHash(i),roadHash(i+vec2(1.,0.)),f.x),
+                       mix(roadHash(i+vec2(0.,1.)),roadHash(i+1.),f.x),f.y);
+          }
+          // Coverage of a strip of half width w at distance d, px metres a pixel.
+          float roadLine(float d,float w,float px){return clamp((w-d)/px+.5,0.,1.)*min(1.,2.*w/px);}
+        `+shader.fragmentShader.replace('#include <map_fragment>',road?`{
+          vec2 rel=roadAt.xz-vec2(1903.5,4421.5);
+          float s=dot(rel,vec2(.1520,.9884)),t=dot(rel,vec2(.9884,-.1520));
+          float px=max(.004,max(fwidth(s),fwidth(t)));
+          // Two turned copies of the scan hide its repeat and soften its cracks.
+          float paving=.5*(dot(texture2D(map,vMapUv).rgb,vec3(.2126,.7152,.0722))+
+            dot(texture2D(map,mat2(.8,-.6,.6,.8)*vMapUv*.43+.17).rgb,vec3(.2126,.7152,.0722)));
+          float tone=mix(.115,paving,.22);
+          tone*=.84+.32*roadNoise(vec2(t,s)/6.3)*.7+.10*roadNoise(vec2(t,s)/1.4);
+          tone*=1.+.30*(roadNoise(vec2(t,s)*19.)-.5)*(1.-smoothstep(.03,.09,px));
+          float west=s<128.?-20.3:s<157.2?-17.8:s<199.?-14.:s<286.?-13.6:s<369.?-13.:-12.;
+          float east=s<128.?21.9:s<157.2?19.2:s<199.?17.4:s<286.?16.8:s<369.?16.2:15.6;
+          float onStreet=step(west,t)*step(t,east)*step(-5.,s)*step(s,501.);
+          float kerb=min(t-west,east-t);
+          // Tyres polish and darken two tracks a lane; drips run between them.
+          float off=abs(t-1.8),travel=onStreet*step(1.3,off)*step(off,8.1)*step(5.8,kerb);
+          float q=mod(off-1.3,3.4)-1.7,worn=roadNoise(vec2(t*.6,s*.07));
+          float track=exp(-pow((abs(q)-.86)/.30,2.));
+          tone*=1.-travel*(track*(.05+.11*worn*worn)+exp(-q*q/.05)*.15*roadNoise(vec2(t*3.,s*.9)));
+          // Parked engines leave spots where each nose or tail stands.
+          if(onStreet>0.&&kerb<6.){
+            float bay=floor(s/3.45);
+            for(int k=0;k<2;k++){
+              vec2 id=vec2(bay,float(k)+step(1.8,t)*7.);
+              vec2 at=vec2(1.5+2.9*float(k)+.8*roadHash(id+2.3),(bay+.3+.4*roadHash(id+5.1))*3.45);
+              float d=length(vec2(kerb,s)-at)+(roadNoise(vec2(t,s)*7.)-.5)*.34;
+              float r=.14+.36*roadHash(id+9.7)*roadHash(id+1.9);
+              tone*=1.-smoothstep(r+px,r*.25,d)*(.25+.40*roadHash(id+4.4));
+            }
+          }
+          // Cut-and-fill repairs, a shade darker or paler, with sealed edges.
+          vec2 cell=floor(vec2(t/3.6,s/12.5));
+          float h=roadHash(cell+7.);
+          if(h<.17){
+            vec2 half_=vec2(.55+.95*roadHash(cell+1.),.9+3.6*roadHash(cell+2.));
+            vec2 mid=(cell+.5)*vec2(3.6,12.5)+vec2(0.,3.*(roadHash(cell+3.)-.5));
+            vec2 e=abs(vec2(t,s)-mid)-half_+(roadNoise(vec2(t,s)*2.3)-.5)*.05;
+            float edge=max(e.x,e.y);
+            tone*=mix(1.,h<.085?.68:1.24,clamp(.5-edge/px,0.,1.));
+            tone*=1.-.45*roadLine(abs(edge),.028,px);
+          }
+          // Tar poured into cracks: wandering black ribbons across and along.
+          float seal=0.;
+          float cut=floor(s/8.3);h=roadHash(vec2(cut,3.1));
+          if(h<.6){
+            float at=(cut+.2+.6*roadHash(vec2(cut,8.2)))*8.3+(roadNoise(vec2(t*.55,cut))-.5)*1.1+(roadNoise(vec2(t*2.7,cut))-.5)*.16;
+            seal=roadLine(abs(s-at),.022+.02*roadNoise(vec2(t*4.,cut)),px)*smoothstep(.30,.42,roadNoise(vec2(t*.17,cut*9.3)));
+          }
+          float run=floor(t/3.1);
+          float along=(run+.2+.6*roadHash(vec2(run,5.5)))*3.1+(roadNoise(vec2(s*.33,run))-.5)*.8+(roadNoise(vec2(s*2.1,run))-.5)*.13;
+          seal=max(seal,roadLine(abs(t-along),.02+.018*roadNoise(vec2(s*3.,run)),px)*smoothstep(.54,.66,roadNoise(vec2(s*.085,run*4.7))));
+          tone*=1.-.50*seal;
+          diffuseColor.rgb*=tone;
+          // Cast iron covers over the services, in a collar of newer mix.
+          float lid=floor(s/29.);
+          h=roadHash(vec2(lid,11.));
+          vec2 hole=vec2(1.8+(h<.5?-1.:1.)*(2.9+step(.6,roadHash(vec2(lid,12.)))*3.4)+.35,(lid+.3+.4*roadHash(vec2(lid,13.)))*29.);
+          vec2 from=vec2(t,s)-hole;
+          float rad=length(from);
+          if(rad<.7&&onStreet>0.){
+            diffuseColor.rgb*=1.-.28*clamp((.60-rad)/px+.5,0.,1.);
+            float iron=clamp((.36-rad)/px+.5,0.,1.);
+            float chequer=(step(.5,fract(from.x*11.))*2.-1.)*(step(.5,fract(from.y*11.))*2.-1.);
+            vec3 cast_=vec3(.052,.046,.041)*(1.+.45*chequer*(1.-smoothstep(.015,.04,px))*step(rad,.28));
+            diffuseColor.rgb=mix(diffuseColor.rgb,cast_,iron);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.14,.13),roadLine(abs(rad-.335),.022,px));
+          }
+          }`:`{
+          vec2 rel=roadAt.xz-vec2(1903.5,4421.5);
+          float s=dot(rel,vec2(.1520,.9884)),t=dot(rel,vec2(.9884,-.1520));
+          // Winter sand and tyres take paint off in flakes, most in the lanes.
+          float flake=.55*roadNoise(vec2(t,s)*2.4)+.3*roadNoise(vec2(t,s)*8.)+.15*roadNoise(vec2(t,s)*23.);
+          float track=exp(-pow((abs(mod(abs(t-1.8)-1.3,3.4)-1.7)-.86)/.34,2.));
+          diffuseColor.rgb*=.80+.16*roadNoise(vec2(t,s)*.45);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.082,.078),.62*smoothstep(.58,.78,flake+.10*track));
+          }`);
+      };
+      mat.customProgramCacheKey=()=>road?'keene-paving-2':'keene-road-paint-1';
+    }
     if(name==='autoGlass')scene.userData.buildingLight.glaze(mat,1.12);
-    if(name==='carPaint')scene.userData.buildingLight.glaze(mat,.31);
-    if(name==='shopDisplay'||name==='cafeDisplay')scene.userData.buildingLight.glaze(mat,1.05,name==='shopDisplay'?'shop':'cafe');
+    // A clear coat mirrors the street and sky strongly at a glancing angle.
+    if(name==='carPaint')scene.userData.buildingLight.glaze(mat,.78);
+    if(name==='shopDisplay'||name==='cafeDisplay'||name==='townPane')windowPane(mat,name!=='townPane');
     else if(layout[name].glazing||['glass','upperSash'].includes(name))scene.userData.buildingLight.glaze(mat,.80);
     if(name==='roofing'){mat.bumpMap=mat.map;mat.bumpScale=name==='roofing'?.045:.026;}
+  }
+  // Car bodies are pressed steel and glass with rounded corners. Share normals
+  // across shallow folds; real creases above about fifty degrees stay sharp.
+  function roundShell(geo){
+    const p=geo.attributes.position.array,n=geo.attributes.normal.array;
+    const corners=new Map(),keys=[],soft=new Float32Array(n.length);
+    for(let i=0;i<p.length;i+=3){
+      const key=Math.round(p[i]*500)+','+Math.round(p[i+1]*500)+','+Math.round(p[i+2]*500);
+      if(!corners.has(key))corners.set(key,[]);
+      corners.get(key).push(i);keys.push(key);
+    }
+    for(let v=0;v<keys.length;v++){
+      const i=v*3;let x=0,y=0,z=0;
+      for(const j of corners.get(keys[v])){
+        const d=n[i]*n[j]+n[i+1]*n[j+1]+n[i+2]*n[j+2];
+        if(Math.abs(d)<.62)continue;
+        const s=d<0?-1:1;x+=s*n[j];y+=s*n[j+1];z+=s*n[j+2];
+      }
+      const length=Math.hypot(x,y,z);
+      soft[i]=length?x/length:n[i];soft[i+1]=length?y/length:n[i+1];soft[i+2]=length?z/length:n[i+2];
+    }
+    n.set(soft);
   }
   for(const {kind,pos,uv,rgb} of groups.values()){
     const geo=new T.BufferGeometry();
@@ -681,6 +964,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
     geo.computeVertexNormals();geo.computeBoundingSphere();
+    if(kind==='carPaint'||kind==='autoGlass')roundShell(geo);
     const mesh=new T.Mesh(geo,materials[kind]);mesh.name='Keene '+kind;
     mesh.userData.streetLightReceiver=true;
     if(/brick|roof|shingle|siding|masonry|churchBoards|streetPhoto|colonySlate/i.test(kind))mesh.userData.structureCaster=true;

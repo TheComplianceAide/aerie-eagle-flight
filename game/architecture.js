@@ -30,7 +30,9 @@ window.makeBuildingLight=function(T,scene,region,sky){
         vec3 skyGlass=texture2D(facadeSky,vec2(longitude,.5+latitude)).rgb;
         vec3 reflection=mix(horizonGlass,skyGlass,smoothstep(.07,.23,latitude));
         float grazingGlass=pow(1.-clamp(abs(dot(viewGlass,glassNormal)),0.,1.),4.);
-        float fresnel=.13+.76*grazingGlass;
+        float fresnel=.13+.76*grazingGlass;${region==='dixville'?`
+        // Panes read dark with a little cool sky, not the dusk glow.
+        reflection=dot(reflection,vec3(.24,.61,.15))*vec3(.74,.96,1.30);`:''}
         ${place==='shop'||place==='cafe'?`
           // Project each street-facing ray onto the interior walls, floor and
           // ceiling. Consecutive shop panes share a single room and keep their
@@ -44,27 +46,37 @@ window.makeBuildingLight=function(T,scene,region,sky){
           vec3 reach=(mix(-bounds,bounds,step(vec3(0.),inward))-entrance)/(inward+vec3(.00002));
           vec3 hit=normalize(entrance+inward*min(reach.x,min(reach.y,reach.z))-vec3(0.,0.,-bounds.z*.42));
           vec2 roomUV=vec2(fract(${place==='cafe'?'.31':'.69'}+atan(hit.x,hit.z)*.15915494),.5+asin(clamp(hit.y,-1.,1.))*.3183099);
-          outgoingLight=texture2D(map,roomUV).rgb*vec3(.61,.57,.51);
+          // Dark plate glass: the room is only a dim, soft suggestion.
+          vec3 shopRoom=texture2D(map,roomUV,3.).rgb;
+          shopRoom=mix(vec3(dot(shopRoom,vec3(.2126,.7152,.0722))),shopRoom,.45)*vec3(.19,.17,.15);
+          // What a pane mirrors on a street: road, the fronts opposite, sky.
+          float shopTurn=atan(rayGlass.z,rayGlass.x);
+          vec3 shopFronts=mix(vec3(.13,.092,.078),vec3(.19,.175,.155),.5+.3*sin(shopTurn*7.+1.3)+.2*sin(shopTurn*17.));
+          vec3 shopStreet=mix(vec3(.052,.053,.057),shopFronts,smoothstep(-.14,-.05,rayGlass.y));
+          shopStreet=mix(shopStreet,reflection*vec3(.89,1.,.96),smoothstep(.09,.22,rayGlass.y));
+          outgoingLight=shopRoom+shopStreet*(.25+.62*grazingGlass);
         `:''}
-        outgoingLight=mix(outgoingLight*.72,reflection*vec3(.89,1.,.96),${strength.toFixed(3)}*fresnel);
+        ${place==='shop'||place==='cafe'?'':`outgoingLight=mix(outgoingLight*.72,reflection*vec3(.89,1.,.96),${strength.toFixed(3)}*fresnel);`}
         #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey=()=>cache+'-buildingGlass-'+strength+'-'+place;
+    material.customProgramCacheKey=()=>cache+'-buildingGlass-'+strength+'-'+place+(region==='dixville'?'-cool':'');
     return material;
   }
   const scans=new Map(),loader=new T.TextureLoader();
   function finish(material,name,scale,vertical=false){
     if(!scans.has(name)){
-      const maps=['','-normal'].map(suffix=>{
+      // The clapboard scan has no normal map; its own shading lines bump it.
+      const maps=(name==='clapboard'?['']:['','-normal']).map(suffix=>{
         const tex=loader.load('building-'+name+suffix+'.webp');
         if(!suffix)tex.colorSpace=T.SRGBColorSpace;
         tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=8;return tex;
       });
       scans.set(name,maps);
     }
-    [material.map,material.normalMap]=scans.get(name);
+    const [scan,normals=null]=scans.get(name);
+    material.map=scan;material.normalMap=normals;
     material.normalScale=new T.Vector2(name==='boards'?.60:.78,name==='boards'?.60:.78);
-    material.bumpMap=null;
+    material.bumpMap=normals?null:scan;
     // Facade coordinate systems follow each real wall and roof pitch. A long
     // instanced railway shed uses the same plank width as a short boathouse.
     const previous=material.onBeforeCompile,cache=material.customProgramCacheKey();
@@ -83,8 +95,13 @@ window.makeBuildingLight=function(T,scene,region,sky){
         vec3 along=length(n.xz)>.015?normalize(vec3(n.z,0.,-n.x)):vec3(1.,0.,0.);
         vec3 upSkin=normalize(cross(n,along));
         vec2 measured=vec2(dot(skinPosition,along),dot(skinPosition,upSkin))/${scale.toFixed(3)};
-        vMapUv=${vertical?'vec2(measured.y,-measured.x)':'measured'};
-        vNormalMapUv=vMapUv;`);
+        vMapUv=${vertical?'vec2(measured.y,-measured.x)':name==='clapboard'?'measured+vec2(0.,.0676)':'measured'};
+        #ifdef USE_NORMALMAP
+          vNormalMapUv=vMapUv;
+        #endif
+        #ifdef USE_BUMPMAP
+          vBumpMapUv=vMapUv;
+        #endif`);
     };
     material.customProgramCacheKey=()=>cache+'-metric-'+name+'-'+scale+'-'+vertical;
     return material;
@@ -102,10 +119,11 @@ window.makeBuildingFittings=function(T,scene){
     const a=unit.attributes.position,n=unit.attributes.normal;
     for(const i of unit.index.array){outline.p.push(x+w*a.getX(i),y+h*a.getY(i),z+d*a.getZ(i));outline.n.push(n.getX(i),n.getY(i),n.getZ(i));}
   }
-  // Z faces out of the building, Y rises from sill to head.
-  profile(-.475,0,.055,.05,1,.11);profile(.475,0,.055,.05,1,.11);
-  profile(0,.47,.065,1.06,.06,.13);profile(0,-.476,.08,1.1,.054,.18);
-  profile(0,.025,.033,.90,.035,.060);profile(0,0,.03,.026,.89,.054);
+  // Z faces out of the building, Y rises from sill to head. Real casings
+  // stand a few centimetres off the wall; deeper ones read as toy boxes.
+  profile(-.475,0,.022,.05,1,.044);profile(.475,0,.022,.05,1,.044);
+  profile(0,.47,.028,1.06,.06,.056);profile(0,-.476,.036,1.1,.054,.076);
+  profile(0,.025,.012,.90,.028,.024);profile(0,0,.011,.022,.89,.022);
   const frame=new T.BufferGeometry();
   frame.setAttribute('position',new T.Float32BufferAttribute(outline.p,3));frame.setAttribute('normal',new T.Float32BufferAttribute(outline.n,3));
   const opaque=new T.MeshStandardMaterial({roughness:.78}),glass=scene.userData.buildingLight.glaze(new T.MeshStandardMaterial({roughness:.21,side:T.DoubleSide}),1);

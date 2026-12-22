@@ -41,6 +41,339 @@
     return null;
   }
 
+  // Several conifer forms were built with the bole stopping metres above the
+  // ground on a ring of thin stilts. Carry one of those tubes straight down as
+  // the foot of the bole, flared a little, and fold the others away.
+  function groundBole(geom){
+    const pos=geom.attributes.position.array,surface=geom.attributes.surface.array,index=geom.index.array;
+    const parent=Int32Array.from({length:surface.length},(_,i)=>i);
+    const find=a=>{while(parent[a]!==a)a=parent[a]=parent[parent[a]];return a;};
+    for(let i=0;i<index.length;i+=3){
+      parent[find(index[i+1])]=find(index[i]);parent[find(index[i+2])]=find(index[i]);
+    }
+    const parts=new Map();
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]!==3)continue;
+      const root=find(i);let part=parts.get(root);
+      if(!part)parts.set(root,part={ids:[],low:Infinity,high:-Infinity});
+      part.ids.push(i);part.low=Math.min(part.low,pos[3*i+1]);part.high=Math.max(part.high,pos[3*i+1]);
+    }
+    const list=[...parts.values()];
+    if(list.some(p=>p.low<500&&p.high>9000))return false;
+    const bole=list.filter(p=>p.high>16000&&p.low<7000).sort((a,b)=>a.low-b.low)[0];
+    const stilts=list.filter(p=>p.low<500&&p.high<7500&&bole&&p.high>bole.low-900);
+    if(!bole||!stilts.length)return false;
+    // Centre and radius of the vertices of a tube near one of its ends.
+    const ring=(part,y)=>{
+      const ids=part.ids.filter(i=>Math.abs(pos[3*i+1]-y)<330);
+      const x=ids.reduce((t,i)=>t+pos[3*i],0)/ids.length,z=ids.reduce((t,i)=>t+pos[3*i+2],0)/ids.length;
+      return {x,z,r:Math.max(1,...ids.map(i=>Math.hypot(pos[3*i]-x,pos[3*i+2]-z)))};
+    };
+    const stem=ring(bole,bole.low),leg=stilts[0],foot=ring(leg,leg.low),head=ring(leg,leg.high);
+    const rise=Math.max(1,leg.high-leg.low);
+    const moved=leg.ids.map(i=>{
+      const t=(pos[3*i+1]-leg.low)/rise;
+      const dx=pos[3*i]-(foot.x+(head.x-foot.x)*t),dz=pos[3*i+2]-(foot.z+(head.z-foot.z)*t),d=Math.hypot(dx,dz);
+      const radius=d<1?0:stem.r*(1.45-.42*Math.min(1,t*1.6));
+      return [i,stem.x+dx/Math.max(1,d)*radius,pos[3*i+1],stem.z+dz/Math.max(1,d)*radius];
+    });
+    for(const [i,x,y,z] of moved){
+      pos[3*i]=Math.round(x);pos[3*i+2]=Math.round(z);
+      // The head of the new foot overlaps the bole, with no gap at the joint.
+      pos[3*i+1]=y>leg.high-200?Math.max(y,bole.low+200):y;
+    }
+    for(const other of stilts.slice(1))for(const i of other.ids){
+      pos[3*i]=Math.round(stem.x);pos[3*i+1]=Math.round(bole.low);pos[3*i+2]=Math.round(stem.z);
+    }
+    return true;
+  }
+
+  // The leader is the run of bark rings at the head of every mesh: eight, six
+  // or four sides and a seam, climbing until the bark tile runs out.
+  function trunkRings(geom){
+    const pos=geom.attributes.position.array,uv=geom.attributes.uv.array,surface=geom.attributes.surface.array;
+    const rings=[],last=tileInset+usableTile;
+    let size=1;
+    while(size<surface.length&&uv[2*(size-1)]%tileSize!==last)size++;
+    for(let i=0;i+size<=surface.length;i+=size){
+      if(surface[i]!==3||uv[2*i]%tileSize!==tileInset||uv[2*(i+size-1)]%tileSize!==last)break;
+      const c=[0,0,0];
+      for(let k=0;k<size-1;k++)for(let j=0;j<3;j++)c[j]+=pos[(i+k)*3+j]/(size-1);
+      rings.push({from:i,size,c});
+      if(uv[2*i+1]%tileSize===last)break;
+    }
+    return rings;
+  }
+
+  function alongStem(rows,y){
+    let i=1;
+    while(i<rows.length-1&&rows[i][0]<y)i++;
+    const a=rows[i-1],b=rows[i],t=Math.max(0,Math.min(1,(y-a[0])/Math.max(1e-6,b[0]-a[0])));
+    return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  }
+  const packed=v=>Math.max(-32767,Math.min(32767,Math.round(v)));
+
+  // Several leaders wander by a fifth of the tree's height, and some rise well
+  // clear of the root. Slide each level back under a gently leaning axis over
+  // the root, boughs and all, and give thin boles girth.
+  function straighten(geom,girth=1){
+    const rings=trunkRings(geom);
+    if(rings.length<4)return false;
+    const pos=geom.attributes.position.array,base=rings[0].c,top=rings[rings.length-1].c;
+    const rise=Math.max(1,top[1]-base[1]),lean=Math.hypot(top[0]-base[0],top[2]-base[2]);
+    const kept=Math.min(1,600/Math.max(1,lean));
+    const near=Math.min(1,300/Math.max(1,Math.hypot(base[0],base[2]))),footX=base[0]*near,footZ=base[2]*near;
+    const shift=rings.map(({c})=>{const t=(c[1]-base[1])/rise;
+      return [c[1],footX+(top[0]-base[0])*kept*t-c[0],footZ+(top[2]-base[2])*kept*t-c[2]];});
+    // A bole that starts high keeps its foot on the root and leans into line.
+    const path=base[1]>600?[[0,0,0],...shift]:shift;
+    for(let i=0;i<pos.length;i+=3){
+      const [dx,dz]=alongStem(path,pos[i+1]);
+      pos[i]=packed(pos[i]+dx);pos[i+2]=packed(pos[i+2]+dz);
+    }
+    rings.forEach(({from,size,c},n)=>{
+      const x=c[0]+shift[n][1],z=c[2]+shift[n][2];
+      let r=0;for(let k=from;k<from+size-1;k++)r+=Math.hypot(pos[3*k]-x,pos[3*k+2]-z)/(size-1);
+      // Only the bole is filled out; a thickened leader reads as a bare black pole.
+      const t=Math.max(0,Math.min(1,(c[1]-base[1])/rise));
+      const least=360*girth*(1-.85*t)*Math.max(0,Math.min(1,(.75-t)*4));
+      if(r<1||r>=least)return;
+      for(let k=from;k<from+size;k++){
+        pos[3*k]=packed(x+(pos[3*k]-x)*least/r);pos[3*k+2]=packed(z+(pos[3*k+2]-z)*least/r);
+      }
+    });
+    return true;
+  }
+
+  // The shared hardwood grew on an S-bent, burled trunk of stacked tubes.
+  // Follow them to mid crown and lay that wood straight up over the root, at
+  // every detail. Exactly on the axis, because the woods widen each height by a
+  // different amount and would turn any offset back into a kink.
+  function unbend(records){
+    const near=records.find(r=>r.l===0);
+    if(!near)return false;
+    const pos=near.geometry.attributes.position.array,surface=near.geometry.attributes.surface.array;
+    const index=near.geometry.index.array,parent=Int32Array.from({length:surface.length},(_,i)=>i);
+    const find=a=>{while(parent[a]!==a)a=parent[a]=parent[parent[a]];return a;};
+    for(let i=0;i<index.length;i+=3){
+      parent[find(index[i+1])]=find(index[i]);parent[find(index[i+2])]=find(index[i]);
+    }
+    const parts=new Map();
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]%2!==1)continue;
+      const root=find(i),y=pos[3*i+1];
+      let part=parts.get(root);
+      if(!part)parts.set(root,part={ids:[],lo:y,hi:y});
+      part.ids.push(i);part.lo=Math.min(part.lo,y);part.hi=Math.max(part.hi,y);
+    }
+    const middle=(ids,y,reach)=>{
+      let x=0,z=0,n=0;
+      for(const i of ids)if(Math.abs(pos[3*i+1]-y)<=reach){x+=pos[3*i];z+=pos[3*i+2];n++;}
+      return n?[x/n,z/n]:null;
+    };
+    const long=[...parts.values()].filter(part=>part.hi-part.lo>.18);
+    let last=long.filter(part=>part.lo<.03).sort((a,b)=>(b.hi-b.lo)-(a.hi-a.lo))[0];
+    const stem=[];
+    while(last){
+      stem.push(...last.ids);
+      const head=middle(last.ids,last.hi,.02),end=last.hi;
+      let best=null,gap=.05;
+      for(const part of long){
+        if(Math.abs(part.lo-end)>.06||part.hi<=end+.05)continue;
+        const foot=middle(part.ids,part.lo,.02),d=Math.hypot(foot[0]-head[0],foot[1]-head[1]);
+        if(d<gap){gap=d;best=part;}
+      }
+      last=end<.5?best:null;
+    }
+    if(stem.length<20)return false;
+    // Centre of the stem at even heights, taken midway across it (ring vertices
+    // repeat unevenly, so their mean drifts), then smoothed past the tube joints.
+    let low=Infinity,high=-Infinity;
+    for(const i of stem){low=Math.min(low,pos[3*i+1]);high=Math.max(high,pos[3*i+1]);}
+    let rows=[];
+    for(let y=low+.01;y<high;y+=.015){
+      let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+      for(const i of stem){
+        if(Math.abs(pos[3*i+1]-y)>.022)continue;
+        x0=Math.min(x0,pos[3*i]);x1=Math.max(x1,pos[3*i]);z0=Math.min(z0,pos[3*i+2]);z1=Math.max(z1,pos[3*i+2]);
+      }
+      if(x0<=x1)rows.push([y,(x0+x1)/2,(z0+z1)/2]);
+    }
+    if(rows.length<8)return false;
+    for(let pass=0;pass<3;pass++)rows=rows.map((row,i)=>{
+      const under=rows[i-1]||row,over=rows[i+1]||row;
+      return [row[0],(under[1]+2*row[1]+over[1])/4,(under[2]+2*row[2]+over[2])/4];
+    });
+    // Radius of the bole at each height, eased into a plain taper.
+    let girths=rows.map(([y,x,z])=>{
+      const around=[];
+      for(const i of stem)if(Math.abs(pos[3*i+1]-y)<=.022)around.push(Math.hypot(pos[3*i]-x,pos[3*i+2]-z));
+      around.sort((a,b)=>a-b);
+      return around.length?around[around.length>>1]:.01;
+    });
+    for(let pass=0;pass<12;pass++)girths=girths.map((r,i)=>((girths[i-1]??r)+2*r+(girths[i+1]??r))/4);
+    for(let i=1;i<girths.length;i++)girths[i]=Math.min(girths[i],girths[i-1]);
+    const taper=rows.map((row,i)=>[row[0],girths[i],0]);
+    for(const {geometry} of records){
+      const p=geometry.attributes.position.array,wood=geometry.attributes.surface.array;
+      for(let i=0;i<wood.length;i++){
+        if(wood[i]%2!==1)continue;
+        const y=p[3*i+1],[x,z]=alongStem(rows,y),[r]=alongStem(taper,y);
+        const dx=p[3*i]-x,dz=p[3*i+2]-z,d=Math.hypot(dx,dz);
+        // Wood on the old stem moves with it; limb tips stay among their leaves.
+        const hold=Math.max(0,Math.min(1,1-(d-.04)/.14));
+        const trim=d>0&&d<3*r&&y<=high?Math.min(1,r*1.06/d):1;
+        p[3*i]=x+dx*trim-x*hold;p[3*i+2]=z+dz*trim-z*hold;
+      }
+    }
+    return true;
+  }
+
+  // Alder is a clump of leaning stems under a broken top, not a block of leaf:
+  // draw every card in, throw some out and some down, and open the ground layer.
+  function ragged(geom){
+    const pos=geom.attributes.position.array,surface=geom.attributes.surface.array,index=geom.index.array;
+    const parent=Int32Array.from({length:surface.length},(_,i)=>i);
+    const find=a=>{while(parent[a]!==a)a=parent[a]=parent[parent[a]];return a;};
+    for(let i=0;i<index.length;i+=3){
+      parent[find(index[i+1])]=find(index[i]);parent[find(index[i+2])]=find(index[i]);
+    }
+    const cards=new Map(),gone=new Set();
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]===3)continue;
+      const k=find(i);let ids=cards.get(k);if(!ids)cards.set(k,ids=[]);
+      ids.push(i);
+    }
+    for(const [k,ids] of cards){
+      const c=[0,0,0];
+      for(const i of ids)for(let j=0;j<3;j++)c[j]+=pos[3*i+j]/ids.length;
+      // Hashed on place, so the three detail levels break in much the same way.
+      const roll=n=>{const v=Math.sin((Math.round(c[0]/2400)*12.99+Math.round(c[1]/2400)*78.23+
+        Math.round(c[2]/2400)*37.72)*n)*43758.5;return v-Math.floor(v);};
+      if(c[1]<4400&&roll(1.7)<.6){gone.add(k);continue;}
+      const out=.7+.6*roll(2.3),lift=.8+.34*roll(3.1),size=.66+.22*roll(4.9);
+      const to=[c[0]*out,c[1]*lift,c[2]*out];
+      for(const i of ids)for(let j=0;j<3;j++)pos[3*i+j]=packed(to[j]+(pos[3*i+j]-c[j])*size);
+    }
+    const kept=[];
+    for(let i=0;i<index.length;i+=3)if(!gone.has(find(index[i])))kept.push(index[i],index[i+1],index[i+2]);
+    geom.setIndex(new geom.index.constructor(new index.constructor(kept),1));
+  }
+
+  // The first run of wood is the bole. The limbs after it end far outside the
+  // needles, so their triangles go, with any spray that only they held up.
+  function stripLimbs(records){
+    for(const {geometry} of records){
+      const surface=geometry.attributes.surface.array,pos=geometry.attributes.position.array;
+      const index=geometry.index.array,parent=Int32Array.from({length:surface.length},(_,i)=>i),kept=[];
+      const find=a=>{while(parent[a]!==a)a=parent[a]=parent[parent[a]];return a;};
+      for(let i=0;i<index.length;i+=3){
+        parent[find(index[i+1])]=find(index[i]);parent[find(index[i+2])]=find(index[i]);
+      }
+      const low=new Map(),inner=new Map(),bole=find(0);
+      // The bole leans, so reach is measured from it and not from the root's axis.
+      const levels=Array.from({length:32},()=>[0,0,0,0]);
+      for(let i=0;i<surface.length;i++){
+        if(find(i)!==bole)continue;
+        const sum=levels[Math.max(0,Math.min(31,Math.floor(pos[3*i+1]*32)))];
+        sum[0]+=pos[3*i+1];sum[1]+=pos[3*i];sum[2]+=pos[3*i+2];sum[3]++;
+      }
+      const stem=levels.filter(sum=>sum[3]).map(([y,x,z,n])=>[y/n,x/n,z/n]);
+      for(let i=0;i<surface.length;i++){
+        const k=find(i),y=pos[3*i+1],[x,z]=alongStem(stem,y);
+        low.set(k,Math.min(low.get(k)??Infinity,y));
+        inner.set(k,Math.min(inner.get(k)??Infinity,Math.hypot(pos[3*i]-x,pos[3*i+2]-z)));
+      }
+      for(let i=0;i<index.length;i+=3){
+        const a=index[i],k=find(a);
+        if(k!==bole&&(surface[a]===3?low.get(k)>.03:inner.get(k)>.23))continue;
+        kept.push(a,index[i+1],index[i+2]);
+      }
+      geometry.setIndex(new geometry.index.constructor(new index.constructor(kept),1));
+    }
+  }
+
+  // Width of the foliage about the leader at sixteen heights, outliers ignored.
+  function crownEnvelope(geom,rings){
+    const pos=geom.attributes.position.array,surface=geom.attributes.surface.array;
+    const stem=rings.map(({c})=>[c[1],c[0],c[2]]),counts=new Uint32Array(16*128),totals=new Uint32Array(16);
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]===3)continue;
+      const y=pos[3*i+1],[x,z]=alongStem(stem,y),band=Math.max(0,Math.min(15,Math.floor(y/1375)));
+      const dx=pos[3*i]-x,dz=pos[3*i+2]-z;
+      counts[band*128+Math.min(127,Math.sqrt(dx*dx+dz*dz)/160|0)]++;totals[band]++;
+    }
+    const wide=Array.from(totals,(total,band)=>{
+      if(!total)return 0;
+      let bin=0;for(let seen=counts[band*128];bin<127&&seen<total*.8;seen+=counts[band*128+ ++bin]);
+      return (bin+.5)*160;
+    });
+    const even=wide.map((w,i)=>Math.max(660,(w*2+(wide[i-1]??w)+(wide[i+1]??w))/4));
+    return {stem,at(y){
+      const f=Math.max(0,Math.min(15,y/1375-.5)),i=Math.floor(f);
+      return even[i]+(even[Math.min(15,i+1)]-even[i])*(f-i);
+    }};
+  }
+
+  // A conifer's old limbs are heavy bare rods that reach past the needles and
+  // read as antlers. Keep the leader and its foot, drop the rest, and draw in
+  // the sprays that stray far outside the crown. A hardwood keeps its limbs,
+  // drawn to less than half their girth.
+  function shedLimbs(geom,broad){
+    const rings=trunkRings(geom);
+    if(rings.length<4)return false;
+    const pos=geom.attributes.position.array,surface=geom.attributes.surface.array,index=geom.index.array;
+    const lead=rings[rings.length-1].from+rings[0].size;
+    const parent=Int32Array.from({length:surface.length},(_,i)=>i);
+    const find=a=>{while(parent[a]!==a)a=parent[a]=parent[parent[a]];return a;};
+    for(let i=0;i<index.length;i+=3){
+      parent[find(index[i+1])]=find(index[i]);parent[find(index[i+2])]=find(index[i]);
+    }
+    const low=new Int16Array(surface.length).fill(32767);
+    for(let i=0;i<surface.length;i++){const root=find(i);if(pos[3*i+1]<low[root])low[root]=pos[3*i+1];}
+    const limb=i=>surface[i]===3&&i>=lead&&low[find(i)]>=500;
+    if(broad){
+      const uv=geom.attributes.uv.array;
+      // Each ring of a bark tube crosses the bark tile once, edge to edge.
+      for(let i=lead,from=lead;i<surface.length;i++){
+        const u=uv[2*i]%tileSize;
+        if(u===tileInset)from=i;
+        if(u!==tileInset+usableTile||i-from<3||!limb(from)||!limb(i))continue;
+        const c=[0,0,0];
+        for(let k=from;k<i;k++)for(let j=0;j<3;j++)c[j]+=pos[3*k+j]/(i-from);
+        for(let k=from;k<=i;k++)for(let j=0;j<3;j++)pos[3*k+j]=packed(c[j]+(pos[3*k+j]-c[j])*.42);
+        from=i+1;
+      }
+      return true;
+    }
+    const kept=[];
+    for(let i=0;i<index.length;i+=3){
+      const a=index[i],b=index[i+1],c=index[i+2];
+      if(!(limb(a)&&limb(b)&&limb(c)))kept.push(a,b,c);
+    }
+    geom.setIndex(new geom.index.constructor(new index.constructor(kept),1));
+    const crown=crownEnvelope(geom,rings);
+    for(let i=0;i<surface.length;i++){
+      if(surface[i]===3)continue;
+      const y=pos[3*i+1],[x,z]=alongStem(crown.stem,y),dx=pos[3*i]-x,dz=pos[3*i+2]-z,r=Math.sqrt(dx*dx+dz*dz);
+      const edge=crown.at(y)*1.3;
+      if(r<=edge)continue;
+      const pull=(edge+(r-edge)*.4)/r;
+      pos[3*i]=packed(x+dx*pull);pos[3*i+2]=packed(z+dz*pull);
+    }
+    return true;
+  }
+
+  // A fifth of the old cards carry the atlas's single leaf or single terminal
+  // shoot, stretched over one to two metres. Point them at the bough photograph
+  // beside it: the same triangles then show leaves several times smaller.
+  function boughCards(geom){
+    const uv=geom.attributes.uv.array,surface=geom.attributes.surface.array;
+    if(!(uv instanceof Uint16Array)){console.warn('Close tree cards: atlas coordinates are not packed');return;}
+    for(let i=0;i<surface.length;i++)
+      if(surface[i]===2&&(uv[2*i]>>10)%2===1&&(uv[2*i+1]>>10)%2===1)uv[2*i+1]-=tileSize;
+  }
+
   function enrich(record, meta, cell) {
     const geom = record.geometry, src = geom.attributes;
     const candidates = findShoots(geom);
@@ -101,8 +434,9 @@
           // sheets covering much of the screen. Only collapse broad portions
           // that exceed physical spray width; rooted silhouettes, the fine
           // shoots and the packed far crown remain unchanged.
-          const broadSheet=meta.region==='moosehead'&&span>(broad?410:625)&&bough.length>(broad?1000:1320);
-          const cap=broad?400:615;
+          // Needle boughs keep their width: squeezed, they hang as threads.
+          const broadSheet=meta.region==='moosehead'&&broad&&span>820&&bough.length>1000;
+          const cap=800;
           const tapered=cap*(1-.44*t);
           const keep=broadSheet?Math.min(retain,tapered/span):retain;
           const fold=broadSheet?Math.min(320,span*.18)*Math.sin(Math.PI*t)*(.56+.44*Math.sin(bough.rootIndex*.37)):0;
@@ -268,10 +602,29 @@
     if(scaffold){
       const rings=trunkPath();
       if(rings.length>1){
-        const top=rings[rings.length-1][1], foot=Math.min(.56,Math.max(.19,record.r[0]))*22000;
+        const top=rings[rings.length-1][1], foot=Math.min(broad?.56:.3,Math.max(.19,record.r[0]))*22000;
+        const crown=broad?null:crownEnvelope(geom,trunkRings(geom));
         const chooseTile=()=>shootTiles?shootTiles[Math.floor(random()*shootTiles.length)]:-1;
         const phase=random()*Math.PI*2;
         if(!broad){
+          // A conifer keeps its dead lower limbs for years: thin, weathered,
+          // drooping, with a few side stubs, between the ground and live crown.
+          const live=pine?.39:droop?.24:.27;
+          for(let k=0;k<22;k++){
+            const h=.055+(live+.05-.055)*(k+.7*random())/22, angle=phase+k*2.39996+.5*random();
+            const forward=[Math.cos(angle),0,Math.sin(angle)],side=[-forward[2],0,forward[0]];
+            const stem=stemAt(rings,h*top), origin=[stem[0],h*top,stem[2]], extent=foot*(.10+.22*random()*random()+.10*h);
+            const sag=-.22-.36*random(), bend=(random()-.5)*.5;
+            const mid=add(add(add(origin,forward,extent*.55),side,extent*bend*.3),up,extent*sag*.42);
+            const end=add(add(add(origin,forward,extent),side,extent*bend),up,extent*(sag*.5+.10*random()));
+            twig(origin,mid,Math.min(30,Math.max(7,extent*.012)),Math.min(16,Math.max(4,extent*.007)),3);
+            twig(mid,end,Math.min(16,Math.max(4,extent*.007)),1.2,3);
+            for(let j=0;j<3;j++){
+              const hand=j%2?1:-1, from=add(mid,add(end,mid,-1),.15+.3*j);
+              const stub=unit(add(add(forward,side,hand*(.6+random())),up,-.45+.7*random()));
+              twig(from,add(from,stub,extent*(.13+.20*random())),2.6,1.2,3);
+            }
+          }
           // Firs and spruces carry annual whorls, from long shaded horizontal
           // limbs through shorter ascending shoots immediately below the leader.
           // Avoid the empty top metre seen when source tracing skips a tier.
@@ -284,13 +637,16 @@
               const angle=ringAngle+2*Math.PI*(j+.20*(random()-.5))/members;
               const forward=[Math.cos(angle),0,Math.sin(angle)], side=[-forward[2],0,forward[0]];
               const origin=stemAt(rings,Math.min(top,top*(h+.012*(random()-.5))));
-              const extent=foot*(.90+.26*random())*Math.pow(Math.max(.025,(1-h)/(1-crownBase)),.67);
+              const extent=Math.min(foot*(.90+.26*random())*Math.pow(Math.max(.025,(1-h)/(1-crownBase)),.67),
+                crown.at(origin[1])*(1.+.3*random()));
               const swing=(random()-.5)*.29, tipRise=(h>.81?.23:.058)+(random()-.5)*.22;
               const low=droop?.17:(liveBalsam&&h>.60?.09:.06);
               const at=t=>add(add(add(origin,forward,extent*t),side,extent*swing*t*t),up,extent*(tipRise*t-low*Math.sin(t*Math.PI)));
               const elbow=at(.49),end=at(.97);
-              const collar=Math.max(4.5,extent*(pine?.026:.022)),joint=Math.max(2.2,extent*.012);
-              twig(origin,elbow,collar,joint,5);twig(elbow,end,joint,Math.max(1.,extent*.002),4);scaffoldBranches++;
+              // A few centimetres at the collar, then nothing: the needles
+              // hide the wood well before the tip.
+              const collar=Math.min(pine?80:60,Math.max(4.,extent*.012)),joint=Math.min(24,Math.max(2.,extent*.005));
+              twig(origin,elbow,collar,joint,5);twig(elbow,end,joint,1.,4);scaffoldBranches++;
               const pairs=h>.93?3:5;
               for(let k=0;k<pairs;k++){
                 const t=.21+.72*(k+.16*random())/pairs;
@@ -298,8 +654,8 @@
                   const base=at(t), fork=unit(add(add(forward,side,hand*(1.0+.32*random())),up,tipRise+(droop?-.24:.04)+.23*(random()-.5)));
                   const length=extent*(.43+.10*random())*(1-.58*t);
                   const leaf=add(base,fork,length*.42);
-                  twig(base,leaf,Math.max(1.7,extent*.006*(1-.5*t)));
-                  spray(add(base,fork,length*.14),fork,up,length*.95,length*(cedar?.31:.27),chooseTile(),hand*(.12+.58*random()));
+                  twig(base,leaf,Math.min(14,Math.max(1.7,extent*.004*(1-.5*t))),.8);
+                  spray(add(base,fork,length*.14),fork,up,length*.95,length*(cedar?.38:.34),chooseTile(),hand*(.12+.58*random()));
                   if(liveBalsam && h>.54 && h<.99){
                     // Short, overlapping last years' growth turns a bare ray
                     // into a feathered balsam lateral. Sun shoots rise near
@@ -384,6 +740,150 @@
     geom.userData.closeTreeDetail={forks:limbs,foliageTips:blades,photoBoughs,scaffoldBranches,scaffoldSprays,addedTriangles:(ix-idxCount)/3};
   }
 
+  // Needles seen on a bough, drawn once: rows of shoots with their needles raked
+  // forward, so that a card metres long still reads as needles in clumps. The
+  // tile is 0.8 m square. u runs along the parent shoot and v away from it.
+  // Red is needle tone (0 marks wood), green identifies a shoot, blue is depth.
+  function needleTile(size=512){
+    const n=size*size,tone=new Float32Array(n),ident=new Float32Array(n),depth=new Float32Array(n),cover=new Float32Array(n);
+    let seed=0x5eed1a7;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    function stroke(x0,y0,x1,y1,w0,w1,t,id,z){
+      const dx=x1-x0,dy=y1-y0,len=dx*dx+dy*dy||1,pad=Math.max(w0,w1)+1;
+      for(let y=Math.floor(Math.min(y0,y1)-pad);y<=Math.max(y0,y1)+pad;y++){
+        for(let x=Math.floor(Math.min(x0,x1)-pad);x<=Math.max(x0,x1)+pad;x++){
+          const f=Math.max(0,Math.min(1,((x+.5-x0)*dx+(y+.5-y0)*dy)/len));
+          const a=Math.min(1,(w0+(w1-w0)*f)*.5+.5-Math.hypot(x+.5-x0-f*dx,y+.5-y0-f*dy));
+          if(a<=0)continue;
+          const i=(y&size-1)*size+(x&size-1),keep=cover[i]*(1-a),sum=a+keep;
+          tone[i]=(t*a+tone[i]*keep)/sum;ident[i]=(id*a+ident[i]*keep)/sum;
+          depth[i]=(z*a+depth[i]*keep)/sum;cover[i]=sum;
+        }
+      }
+    }
+    function shoot(x,y,angle,length,id,z,base){
+      const bend=(random()-.5)*.5,steps=Math.max(3,Math.round(length/9));
+      let px=x,py=y;
+      for(let k=0;k<steps;k++){
+        const f=k/steps,a=angle+bend*f,nx=px+Math.cos(a)*length/steps,ny=py+Math.sin(a)*length/steps;
+        stroke(px,py,nx,ny,2.6*(1-f)+1.2,2.6*(1-f-1/steps)+1.2,0,id,z);
+        for(const hand of [-1,1]){
+          const q=random(),bx=px+(nx-px)*q,by=py+(ny-py)*q;
+          const out=a+hand*(.72+.55*random())*(1-.45*f*f),reach=(19+13*random())*(1-.35*f*f);
+          // The last years' needles at a shoot's end are paler than old growth.
+          const t=Math.max(.14,Math.min(1,base+.26*(random()-.5)+(f>.68?.24:0)));
+          stroke(bx,by,bx+Math.cos(out)*reach,by+Math.sin(out)*reach,4.6,1.4,t,id,z+.06*random());
+        }
+        px=nx;py=ny;
+      }
+      stroke(px,py,px+Math.cos(angle+bend)*15,py+Math.sin(angle+bend)*15,5,1.4,Math.min(1,base+.3),id,z);
+    }
+    // Three tiers, the deepest first. A jittered grid keeps gaps open and even.
+    for(let tier=0;tier<3;tier++){
+      const count=[5,4,4][tier],z=[.12,.46,.80][tier];
+      for(let j=0;j<count;j++)for(let i=0;i<count;i++){
+        const cell=size/count,x=(i+random()*.9+tier*.37)*cell,y=(j+random()*.9+tier*.61)*cell;
+        const angle=.35+.7*random(),length=82+70*random(),id=random(),base=.30+.14*tier+.20*random();
+        shoot(x,y,angle,length,id,z+.14*random(),base);
+        for(let k=1;k<3;k++){
+          const f=.22*k+.14*random(),hand=k%2?1:-1;
+          shoot(x+Math.cos(angle)*length*f,y+Math.sin(angle)*length*f,angle+hand*(.62+.3*random()),
+                length*(.50-.10*k),id,z+.14*random(),base);
+        }
+      }
+    }
+    const level=new Uint8Array(4*n);
+    for(let i=0;i<n;i++){
+      level[4*i]=Math.round(255*tone[i]);level[4*i+1]=Math.round(255*ident[i]);
+      level[4*i+2]=Math.round(255*depth[i]);level[4*i+3]=Math.round(255*cover[i]);
+    }
+    // Averaging alone thins fine needles below the cutoff with distance. Scale
+    // each mip level so that it covers as much as the drawing does.
+    const cut=.34*255,share=d=>{let c=0;for(let i=3;i<d.length;i+=4)if(d[i]>=cut)c++;return c*4/d.length;};
+    const full=share(level),mipmaps=[{data:level,width:size,height:size}];
+    let from=level;
+    for(let w=size/2;w>=1;w/=2){
+      const raw=new Uint8Array(4*w*w);
+      for(let y=0;y<w;y++)for(let x=0;x<w;x++){
+        let a=0;const sum=[0,0,0];
+        for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+          const at=4*((2*y+j)*2*w+2*x+i),alpha=from[at+3];
+          a+=alpha;for(let c=0;c<3;c++)sum[c]+=from[at+c]*alpha;
+        }
+        const to=4*(y*w+x);
+        for(let c=0;c<3;c++)raw[to+c]=a?Math.round(sum[c]/a):from[4*(2*y*2*w+2*x)+c];
+        raw[to+3]=Math.round(a/4);
+      }
+      from=raw;
+      const data=raw.slice();
+      if(w>=8){
+        let low=.5,high=3;
+        for(let step=0;step<10;step++){
+          const mid=(low+high)/2;let c=0;
+          for(let i=3;i<raw.length;i+=4)if(raw[i]*mid>=cut)c++;
+          if(c*4/raw.length>full)high=mid;else low=mid;
+        }
+        for(let i=3;i<data.length;i+=4)data[i]=Math.min(255,Math.round(raw[i]*(low+high)/2));
+      }
+      mipmaps.push({data,width:w,height:w});
+    }
+    return {size,cover:full,mipmaps};
+  }
+  function needleMap(T,anisotropy){
+    const tile=needleTile();
+    const map=new T.DataTexture(tile.mipmaps[0].data,tile.size,tile.size,T.RGBAFormat);
+    map.mipmaps=tile.mipmaps;map.generateMipmaps=false;
+    map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+    map.anisotropy=anisotropy;map.needsUpdate=true;
+    return map;
+  }
+  // Conifer bark: upright plates parted by dark furrows, pale lichen, and moss
+  // near the ground on the weather side. Sized in metres on the still tree.
+  const barkShader=`
+    #if defined(REGIONAL_SPECIMEN) && defined(REGIONAL_NEEDLES)
+    if(barkUV.w<.5&&abs(barkUV.z-3.)<.1){
+      // Wrap the plates round the limb by its own mesh coordinates, so that
+      // there is no seam and no stretch whichever way a face points.
+      vec2 wrap=barkUV.xy*8.,wx=dFdx(wrap),wy=dFdy(wrap);
+      vec3 lx=dFdx(localMetres),ly=dFdy(localMetres);
+      float det0=wx.x*wy.y-wy.x*wx.y;
+      float girth=abs(det0)>1.e-14?.867*length(lx*wy.y-ly*wx.y)/abs(det0):.4;
+      girth=exp2(floor(log2(clamp(girth,.04,3.))*2.+.5)*.5);
+      float columns=max(1.,floor(girth/.065+.5));
+      vec2 at=vec2(clamp((fract(wrap.x)-.0664)/.8672,0.,1.)*columns,localMetres.y/.21);
+      at.x+=.16*sin(at.y*4.3)+.09*sin(at.y*11.7+1.9);
+      vec2 base=floor(at),part=fract(at);
+      float first=8.,second=8.,plate=0.;
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+        vec2 o=vec2(float(i),float(j)),h=base+o;
+        h.x=mod(h.x,columns);
+        vec2 seat=o+vec2(aerieGrainHash(h),aerieGrainHash(h+19.7))-part;
+        float d=dot(seat,seat);
+        if(d<first){second=first;first=d;plate=aerieGrainHash(h+5.1);}
+        else second=min(second,d);
+      }
+      // Plates belong to boles and heavy limbs; a twig is too thin to carry them.
+      float fine=(1.-smoothstep(.022,.09,length(lx)+length(ly)))*smoothstep(.10,.30,girth);
+      float ridge=smoothstep(.03,.36,sqrt(second)-sqrt(first));
+      float speck=aerieGrainHash(floor(vec2(at.x*11.,localMetres.y*90.)));
+      float height=fine*(ridge*(.75+.25*plate)+.18*speck);
+      vec3 bark=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.55)*vec3(.82,.77,.71);
+      bark*=mix(1.,mix(.46,.96+.26*plate,ridge)*(.84+.32*speck),fine);
+      bark=mix(bark,bark*vec3(1.08,.95,.85),fine*step(.7,plate)*ridge);
+      float around=at.x/columns*6.2832,up2=localMetres.y;
+      float patchy=sin(around*3.+sin(up2*4.3))*sin(up2*5.7+around*2.)+.55*sin(around*7.+up2*23.);
+      float lichen=smoothstep(.62,1.05,patchy)*ridge*step(.45,speck);
+      bark=mix(bark,vec3(.47,.50,.42),lichen*.7*fine);
+      vec3 round=normalize(wn);
+      float moss=smoothstep(.15,.95,-patchy*.5+.55*speck+.45-up2*.26-.35*round.z);
+      bark=mix(bark,vec3(.19,.23,.075)*(.65+.8*speck),moss*.8*smoothstep(.05,.2,girth));
+      c=bark;
+      vec3 px=dFdx(wp),py=dFdy(wp),across=cross(py,n),along=cross(n,px);
+      float det=dot(px,across);
+      vec3 slope=(across*dFdx(height)+along*dFdy(height))*sign(det)/max(abs(det),1.e-9);
+      n=normalize(n-.011*slope/max(1.,.011*length(slope)));
+    }
+    #endif`;
   const normalShader = `
     #ifdef CLOSE_TREE_DETAIL
     // Luminance gradients follow the very same regional bark tile as its
@@ -514,6 +1014,56 @@
     #else
     #define aerieSprigs(leaf,source,sourceAt,sourceLod) (leaf)
     #endif
+    #if defined(REGIONAL_SPECIMEN) && defined(REGIONAL_NEEDLES)
+    uniform sampler2D aerieNeedleMap;
+    // Read by the crown lighting: needle tone, depth in the bough, shoot.
+    float aerieTwigTone=.55,aerieTwigDepth=.6,aerieTwigId=.5;
+    // A spray card is metres long and its photograph a hundred texels, so up
+    // close it is one smooth stroke. Keep the photograph's outline and colour,
+    // and lay needled shoots of true size inside it, in two depths.
+    vec4 aerieNeedleBough(vec4 leaf,sampler2D source,vec2 sourceAt){
+      if(barkUV.w<.5)return leaf;
+      vec2 card=barkUV.xy*8.,cx=dFdx(card),cy=dFdy(card);
+      vec2 tile=floor(card),st=fract(card);
+      // The lower tile is a young terminal shoot, already sharp at its size.
+      aerieTwigId=aerieGrainHash(floor(localMetres.xz*3.)+floor(localMetres.y*3.)*17.);
+      if(mod(tile.y,2.)>.5)return leaf;
+      // Metres per card unit, so that a needle keeps its size on any spray.
+      vec3 px=dFdx(localMetres),py=dFdy(localMetres);
+      float det=cx.x*cy.y-cy.x*cx.y;
+      if(abs(det)<1.e-14)return leaf;
+      vec2 metres=clamp(vec2(length(px*cy.y-py*cx.y),length(py*cx.x-px*cy.x))/abs(det),vec2(.2,.12),vec2(7.,4.));
+      vec2 reps=exp2(floor(log2(metres/.8)*2.+.5)*.5);
+      // Shoots rake forward on both sides of the card's midrib.
+      float side=st.y<.5?-1.:1.;
+      vec2 uv=vec2(st.x*reps.x+side*.27,abs(st.y-.5)*reps.y)
+             +vec2(aerieGrainHash(tile*17.+.3),aerieGrainHash(tile*31.+5.1));
+      vec2 gx=vec2(cx.x*reps.x,cx.y*reps.y*side),gy=vec2(cy.x*reps.x,cy.y*reps.y*side);
+      vec4 upper=textureGrad(aerieNeedleMap,uv,gx,gy);
+      vec4 under=textureGrad(aerieNeedleMap,uv*1.23+vec2(.43,.19),gx*1.23,gy*1.23);
+      // The lower tier is sparser, so that sky and depth show between shoots.
+      under.a=max(0.,under.a*1.5-.5);
+      bool over=upper.a>=canopyAlphaCut+.02;
+      vec4 shoot=over?upper:under;
+      // The photograph gives the bough its silhouette and species colour.
+      float outline=textureLod(source,sourceAt,3.).a;
+      // The photograph covers little of its card and left limbs showing as bare
+      // sticks. Fill a ragged tapered core along the midrib as well.
+      float core=.27*smoothstep(0.,.2,st.x+.04)*(1.-.8*smoothstep(.5,.95,st.x))+(under.g-.5)*.16*under.a;
+      float inside=max(step(.095+(under.g-.5)*.07,outline),step(abs(st.y-.5),core));
+      vec3 pigment=textureLod(source,sourceAt,3.5).rgb;
+      aerieTwigTone=shoot.r;aerieTwigId=fract(shoot.g+tile.x*.137+tile.y*.291);
+      // Shaded at the stem and lit toward the tip: tiers that survive distance.
+      aerieTwigDepth=(over?.45+.55*upper.b:.4*under.b)*mix(.42,1.14,smoothstep(.08,.8,st.x));
+      vec3 colour=aerieTwigTone<.07?vec3(.21,.16,.115):pigment*(.34+1.36*aerieTwigTone)*(over?1.:.68);
+      float alpha=max(upper.a,under.a)*inside;
+      float rib=abs(st.y-.5)*metres.y,pixel=max(length(px),length(py));
+      if(st.x<.66&&outline>.11&&pixel<.03&&rib<.014*(1.-st.x)+.25*pixel){
+        colour=vec3(.19,.16,.115);alpha=1.;aerieTwigTone=0.;aerieTwigDepth=.3;
+      }
+      return vec4(colour,alpha);
+    }
+    #endif
     vec4 sampleCanopyColor(){
       #ifdef CLOSE_NEEDLE_SHOOT
       // Opaque tissue: the needle silhouette is defined entirely by its mesh.
@@ -554,7 +1104,11 @@
       }
       #endif
       vec2 leafAt=atlas(.005859375),cardStep=fwidth(barkUV.xy)*8.;
+      #if defined(REGIONAL_SPECIMEN) && defined(REGIONAL_NEEDLES)
+      return aerieNeedleBough(texture2D(photo,leafAt),photo,leafAt);
+      #else
       return aerieLeafGrain(aerieSprigs(texture2D(photo,leafAt),photo,leafAt,log2(max(cardStep.x,cardStep.y)*128.)+2.5));
+      #endif
     }
   `;
   // The prototype is in metres. The photographed crown absorbs the young
@@ -870,5 +1424,5 @@
     sourceNormal=normalize(metricNormal*vec3(1.,traits.x/max(.001,width),1.));
     #endif
   `;
-  window.aerieCloseTreeDetail={enrich,normalShader,colorShader,useShootPhoto,shootAttributes,shootTransform,makeShootPass};
+  window.aerieCloseTreeDetail={enrich,straighten,unbend,ragged,stripLimbs,shedLimbs,groundBole,boughCards,needleTile,needleMap,barkShader,normalShader,colorShader,useShootPhoto,shootAttributes,shootTransform,makeShootPass};
 })();

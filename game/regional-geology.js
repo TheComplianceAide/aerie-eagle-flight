@@ -162,7 +162,8 @@
         const key=Math.round(x/gap)+':'+Math.round(z/gap)+':'+Math.round(gap*2);
         if(used.has(key))continue;
         used.add(key);
-        const yaw=rand()*Math.PI*2,scaleY=kineo?(shore?.70:.82)+rand()*.40:.94+.12*rand();
+        // Thin Mendenhall slabs read as pasted discs: stand them up and bury more.
+        const yaw=rand()*Math.PI*2,scaleY=kineo?(shore?.70:.82)+rand()*.40:(.94+.12*rand())*(world.region==='alaska'?1.8:1);
         const scaleZ=kineo?.78+.44*rand():1;
         const up=new T.Vector3(-dx*(armor?.70:.52),1,-dz*(armor?.70:.52)).normalize();
         const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),up);
@@ -172,7 +173,7 @@
           stream&&bankDistance<2.4?drawn+.12*(1-bankDistance/2.4):-Infinity;
         // Bury the base into bedrock and talus. Cobbles rest above the mineral
         // surface with their lowest face embedded a few millimetres.
-        y-=height*(kineo?(small?.12:.16)+rand()*(shore?.25:.17):small?.09:.18);
+        y-=height*(kineo?(small?.12:.16)+rand()*(shore?.25:.17):(small?.09:.18)+(world.region==='alaska'?.17:0));
         const matrix=new T.Matrix4().compose(new T.Vector3(x,y,z),rotation,new T.Vector3(length,length*scaleY,length*scaleZ));
         if(!world.openRoadAt?.(x,z,Math.hypot(width,depth)*.5)&&!world.blocksLooseStone?.(x,z))
           entries.push({sheet:sheet.id,cell,x,y,z,width,height,depth,yaw,matrix,length,wetStage,anchor:anchor.name});
@@ -322,17 +323,33 @@
         if(disposed){color.dispose();normal.dispose();return;}
         color.colorSpace=T.SRGBColorSpace;color.anisotropy=normal.anisotropy=compact?2:4;maps.push(color,normal);
         const material=new T.MeshStandardMaterial({map:color,normalMap:normal,normalScale:new T.Vector2(.63,.63),roughness:.88,metalness:0});
+        // The scanned stone is rusty; Mendenhall schist and granite are grey.
+        if(world.region==='alaska')material.color.setRGB(1.18,1.22,1.26);
         material.onBeforeCompile=shader=>{
           shader.vertexShader='attribute float stoneWetness; varying float mineralWetness;\n'+shader.vertexShader
             .replace('#include <begin_vertex>','#include <begin_vertex>\nmineralWetness = stoneWetness;');
           shader.fragmentShader='varying float mineralWetness;\n'+shader.fragmentShader
-            .replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.),vec3(.49,.55,.59),mineralWetness);')
+            .replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.),vec3(.49,.55,.59),mineralWetness);'+
+              (world.region==='alaska'?'\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.30,.56,.14)))*vec3(.96,1.,1.05),.82);':''))
             .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor,.36,mineralWetness);');
         };
+        if(world.region==='alaska')material.customProgramCacheKey=()=>'mendenhall-grey-stone';
         if(world.lightLooseSandstone){
           const surface=material.onBeforeCompile;
           material.customProgramCacheKey=()=>'canyon-mineral-exposure';
           material.onBeforeCompile=shader=>{surface(shader);world.lightLooseSandstone(shader);};
+        }
+        if(world.region==='lofoten'){
+          const wet=material.onBeforeCompile;
+          material.customProgramCacheKey=()=>'lofoten-gneiss-loose';
+          material.onBeforeCompile=shader=>{
+            wet(shader);
+            shader.vertexShader='varying vec4 gneissAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+              '#include <project_vertex>\ngneissAt=vec4((modelMatrix*vec4(transformed,1.)).xyz,normalize(mat3(modelMatrix)*objectNormal).y);');
+            shader.fragmentShader=window.aerieGneiss+'varying vec4 gneissAt;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+              `#include <color_fragment>\ndiffuseColor.rgb=aerieGneissSkin(diffuseColor.rgb,gneissAt.xyz,gneissAt.w,${(world.waterLevel||0).toFixed(2)});`)
+              .replace('#include <opaque_fragment>',window.aerieGneissOut);
+          };
         }
         materials.push(material);
         const lodMaterials=[material];

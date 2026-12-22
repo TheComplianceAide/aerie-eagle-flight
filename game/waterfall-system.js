@@ -54,6 +54,11 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         float edge=smoothstep(-.025,.16,min(u+wander,1.-u-wander)+.15*(broken.r-.5));
         float mask=mix(smoothstep(.13,.58,broken.r*.50+eddy.b*.50),smoothstep(.12,.59,drawn.g*.74+streak*.26),free);
         float flaky=smoothstep(.24,.68,mix(broken.b,streak,free));
+        // Water tumbling down a step traps air: it turns white and opaque
+        // there and clears again on the flat above and below, in uneven surges.
+        float tumble=smoothstep(.40,.86,grade)*smoothstep(.22,.66,drawn.b*.55+eddy.g*.25+life*.25);
+        froth=mix(froth,max(froth,.92),tumble);
+        mask=mix(mask,max(mask,.85),tumble);
         float alpha=edge*(.07+mask*(.12+.70*froth)+.09*flaky);
         ${streamSurvey?`
         // Optically thick, aerated water obscures the bed at the center of
@@ -114,7 +119,7 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         float steep=smoothstep(.20,.78,grade);
         // In the body of a heavy fall the ropes close up into one white mass.
         float heavy=smoothstep(.42,.82,alpha);
-        float crest=.62*ropes+.22*thread+.30*(froth-.45)+.08*(life-.5)+.26*heavy;
+        float crest=.62*ropes+.22*thread+.30*(froth-.45)+.08*(life-.5)+.26*heavy+.20*tumble;
         float whitewater=smoothstep(.22-.08*steep,.74-.14*steep,crest);
         float running=smoothstep(.06,.34,crest);
         // The thick middle of each rope stands proud and catches the light; its
@@ -131,6 +136,12 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         base=mix(base,mix(mix(film,shaded,heavy),foam,whitewater),drawn2);
         float strands=clamp(.09+.22*running+.70*whitewater,0.,.97);
         alpha=mix(alpha,clamp(alpha*1.6,0.,1.)*mix(strands,max(strands,.93),heavy),mix(.55,1.,fine));
+        // Broken water on a step is lumpy, never a flat coat: lit crests,
+        // blue hollows and holes, all carried along with the flow.
+        vec3 churn=texture2D(fallCloud,vec2(span*.19+phase+(mid.r-.5)*.10,t*.52)).rgb;
+        float lump=smoothstep(.30,.74,churn.r*.6+churn.g*.4);
+        base=mix(base,mix(vec3(.40,.49,.57),vec3(1.04,1.03,1.),lump),.78*tumble*fine);
+        alpha*=mix(1.,.48+.62*smoothstep(.24,.62,churn.b*.55+churn.r*.45),tumble*fine);
         `:''}
         // Apply the surveyed mouth handoff after both packed bubbles and
         // strands. Neither opacity term can revive the falling sheet once
@@ -454,8 +465,11 @@ window.makeWaterfallSystem=function makeWaterfallSystem(T,scene,{ground,level,cl
         const flight=i?heights[j]+speeds[j]*dt-4.905*dt*dt:floor;
         if(j===(cols>>1)){centerAir=Math.max(0,flight-floor);
           if(i&&nodes[i-1].centerAir>.2&&flight<=floor+.12)collision=(speeds[j]*speeds[j])/19.62;}
-        speeds[j]=flight>floor?speeds[j]-9.81*dt:-Math.min(6,grade*speed*.35);
-        heights[j]=Math.max(floor,flight);air=Math.max(air,flight-floor);
+        // Past a free drop the stream starts again from the pool; the
+        // ballistic track would otherwise hang a ribbon beside the fall.
+        const landed=freeDrop&&i>lip&&i<=toe+1;
+        speeds[j]=!landed&&flight>floor?speeds[j]-9.81*dt:-Math.min(6,grade*speed*.35);
+        heights[j]=landed?floor:Math.max(floor,flight);if(!landed)air=Math.max(air,flight-floor);
         positions.push(px,heights[j],pz);uv.push(u,travel);
         if(streamSurvey)freeWater.push(Math.min(1,Math.max(0,flight-floor)*.35),travel);
         hydro.push(wid,fallTime,Math.min(1,.19+grade*.54+Math.max(0,flight-floor)*.21),phase);
@@ -583,7 +597,9 @@ window.makeWaterfallPlunge=function makeWaterfallPlunge({T,scene,name,common,geo
       void main(){
         float u=uv.y,t=fallClock-u*fallSeconds,angle=6.2831853*uv.x;
         float breakup=smoothstep(.07,.83,u);
-        float radius=.52*mix(section.x,section.y+.75*section.z,breakup);
+        // Surges leave the lip unevenly and fall as bulges and necks.
+        float radius=.52*mix(section.x,section.y+.75*section.z,breakup)
+          *mix(1.,.68+.62*discharge(t),smoothstep(.02,.3,u));
         radii=vec2(radius,radius*mix(.115,.71,breakup));
         ellipse=vec2(cos(angle),sin(angle));
         vec2 crossFlow=vec2(-runDirection.y,runDirection.x);
@@ -593,6 +609,12 @@ window.makeWaterfallPlunge=function makeWaterfallPlunge({T,scene,name,common,geo
     fragmentShader:motion+`
       uniform sampler2D fallCloud;
       varying vec2 at,ellipse,radii;varying vec3 flowPosition;
+      // Water parcels keep the time they left the lip, so every clump
+      // accelerates and draws out exactly as fast as the fall does.
+      float fallClumps(vec2 q){
+        vec3 n=texture2D(fallCloud,q,.9).rgb;
+        return n.r*.62+n.g*.38;
+      }
       void main(){
         float u=at.y,t=fallClock-u*fallSeconds;
         vec2 crossFlow=vec2(-runDirection.y,runDirection.x);
@@ -600,41 +622,46 @@ window.makeWaterfallPlunge=function makeWaterfallPlunge({T,scene,name,common,geo
         vec2 viewRay=normalize(vec2(dot(viewDir.xz,crossFlow),dot(viewDir.xz,runDirection))/radii);
         vec2 nearest=ellipse-viewRay*dot(ellipse,viewRay);
         float halfChord=sqrt(max(0.,1.-dot(nearest,nearest)));
-        float breakup=smoothstep(.09,.85,u);
-        float lay=.35+.65*discharge(t);
+        float breakup=smoothstep(.04,.50,u),spent=smoothstep(.55,1.,u);
+        vec2 sunSide=vec2(dot(fallSun.xz,crossFlow),dot(fallSun.xz,runDirection));
         float density=0.,brightness=0.;
-        // Integrate across the actual three-dimensional section. Water is
-        // coherent at the lip; wind and turbulent entrainment shed separate
-        // opaque streamers and a wider, optically thinner cloud beneath it.
-        for(int k=0;k<8;k++){
-          float along=(float(k)+.5)*.25-1.;
-          vec2 pt=nearest+viewRay*halfChord*along;
-          vec2 flutter=vec2(.44*sin(1.29*t+.38*sin(.41*t))+.26*sin(2.44*t+.41),
-                            .41*cos(.91*t+.62)+.20*cos(1.91*t));
-          vec2 centre=breakup*(flutter*.38+vec2(.16*sin(.63*t),0.));
-          vec2 q=pt-centre;
-          vec3 cloud=texture2D(fallCloud,vec2(q.x*.37+.14*q.y+.065*sin(.70*t),t*.117+q.y*.32)).rgb;
-          vec3 curls=texture2D(fallCloud,vec2(q.x*.75-q.y*.27+cloud.r*.16,
-                                                t*.246+q.y*.59+cloud.b*.20)).rgb;
-          float noise=.55*cloud.r+.26*curls.g+.19*curls.b;
-          float guard=1.-smoothstep(.74,1.,length(pt));
-          float x=q.x+breakup*(.14*(curls.r-.5)+.11*sin(.86*t+q.y*2.4));
-          float packed=exp(-pow(abs(x)/mix(.69,.19,breakup),2.4)-q.y*q.y*1.9);
-          float second=exp(-pow(abs(x-.25-.11*sin(1.05*t))/.122,2.)-pow(abs(q.y+.16)/.51,2.));
-          float thin=exp(-pow(abs(x+.32+.095*cos(1.49*t))/.105,2.)-pow(abs(q.y-.21)/.45,2.));
-          float coreFlow=packed*mix(1.50,.75+.54*noise,breakup)
-                 +breakup*(.59*second+.40*thin);
-          float aerosol=breakup*exp(-1.75*dot(q,q))
-            *smoothstep(.28,.71,noise+.13*lay-.22*length(q));
-          float optical=guard*(coreFlow*(.36+1.18*noise)+aerosol*(.22+.64*lay));
-          density+=optical;
-          brightness+=optical*clamp(.12+.54*noise+.20*lay+.08*coreFlow,0.,1.);
+        // Three slices through the section, each shedding at its own rate.
+        for(int k=0;k<3;k++){
+          float kf=float(k);
+          vec2 q=nearest+viewRay*halfChord*(kf-1.)*.62;
+          float sway=sin(1.3*t+kf*2.1)*.6+sin(2.9*t+kf*4.7)*.4;
+          // Lanes are narrow across and long in time, so clumps fall as streaks.
+          vec2 lane=vec2((q.x+.05*breakup*sway)*(.92+.11*kf)+kf*.37+q.y*.21,t*(.25+.05*kf)+kf*.19);
+          float fray=texture2D(fallCloud,lane*vec2(1.9,2.3)+vec2(.31,.67)).b;
+          lane.x+=(fray-.5)*.06*breakup;
+          // A bright head with its veil trailing above it.
+          float head=fallClumps(lane);
+          float tail=fallClumps(lane-vec2(0.,.055));
+          float wake=fallClumps(lane-vec2(0.,.125));
+          float comet=smoothstep(.40,.74,head);
+          float veil=max(smoothstep(.38,.80,tail)*.66,smoothstep(.36,.84,wake)*.42);
+          float reach=length(q*vec2(1.,.8))+(fray-.5)*.62*breakup;
+          float body=1.-smoothstep(mix(.55,.30,breakup),.99,reach);
+          float core=exp(-pow(q.x/mix(.62,.26,breakup),2.)-q.y*q.y*1.6);
+          float water=mix(core*1.9+body*.45,
+            body*(1.30*comet+.90*veil+.20)*(1.-.28*spent)+core*(.82-.30*spent)*(.55+head),breakup);
+          // Far down the fall the clumps have shredded into drifting mist.
+          water=mix(water,body*(.45+.75*smoothstep(.30,.80,head*.55+fray*.45))+core*.3,spent*.62);
+          water*=.55+.75*discharge(t-kf*.31);
+          density+=water;
+          brightness+=water*clamp(.42+.42*comet+.10*veil+.20*dot(q,sunSide)+.18*(fray-.5),0.,1.);
         }
-        float thickness=2.7*halfChord*density/8.;
+        // The column dissolves into its own spray before it meets the pool.
+        float height=(flowPosition.y-poolPoint.y)/max(1.,releasePoint.y-poolPoint.y);
+        float guard=smoothstep(0.,.42,halfChord)*smoothstep(0.,.13,height+.035*sin(ellipse.x*5.3+2.3*t));
+        float thickness=2.3*halfChord*density/3.*guard;
         float scatter=1.-exp(-thickness);
-        float backlight=.5+.5*dot(viewDir,-fallSun);
-        float sunward=clamp(brightness/max(density,.005)+.12*backlight,0.,1.);
-        vec3 water=mix(vec3(.40,.50,.53),vec3(.96,.959,.912),.14+.83*sunward);
+        if(scatter<.004)discard;
+        float backlight=max(0.,dot(viewDir,-fallSun));
+        float sunward=clamp(brightness/max(density,.005),0.,1.);
+        vec3 water=mix(vec3(.47,.57,.66),vec3(.98,.97,.93),sunward);
+        // Thin veils glow when the sun is behind them.
+        water+=vec3(.16,.13,.08)*backlight*backlight*(1.-scatter*.6);
         gl_FragColor=vec4(water,scatter);
       }`});
   const jet=new T.Mesh(coreGeometry,core);
@@ -683,25 +710,38 @@ window.makeWaterfallPlunge=function makeWaterfallPlunge({T,scene,name,common,geo
           vec2 shot=runDirection*(.54+.47*seq)+side*parcelSeed.z*.95;
           p.xz+=shot*scale*(4.5+5.*pulse)*spreadTime;
           p.xz+=runDirection*sec*(.63+1.6*seq)+fallWind*(1.75+4.9*fallGust)*scale*(sec-1.2*spreadTime);
-          p.y+=scale*(2.+8.5*seq+2.1*pulse)*spreadTime+sec*scale*(.41+.48*seq);
-          size=(1.15+scale*(2.3+6.0*u)*(.72+.81*seq))*(.93+.22*pulse);
+          p.y+=scale*(3.+17.*seq*seq+3.5*pulse)*spreadTime+sec*scale*(.7+1.3*seq);
+          size=(1.5+scale*(3.4+9.5*u)*(.72+.81*seq))*(.93+.22*pulse);
         }
         aboveImpact=p.y-poolPoint.y;
         float direction=parcelSeed.z*.34+.18*sin(2.05*seq+.45*t);
         vec2 c=position.xy; c=mat2(cos(direction),sin(direction),-sin(direction),cos(direction))*c;
-        c*=mix(vec2(size*(1.55+.55*abs(lateral)),size*(1.50+1.90*(1.-u))),vec2(size*(1.82+.24*seq),size*(1.02+.36*seq)),impactFraction);
+        c*=mix(vec2(size*(.56+.22*abs(lateral)),size*(2.3+2.6*(1.-u))),vec2(size*(1.82+.24*seq),size*(1.02+.36*seq)),impactFraction);
         gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.)+vec4(c,0.,0.));
         st=uv;life=vec4(u,seq,parcelSeed.w,discharge(t));light=.5+.5*dot(normalize(cameraPosition-p),-fallSun);}`,
     fragmentShader:`uniform sampler2D fallCloud;varying vec2 st;varying vec4 life;varying float light,impactFraction,aboveImpact;
       void main(){vec2 p=st*2.-1.;float radial=dot(p,p);if(radial>1.)discard;
-        vec3 eddy=texture2D(fallCloud,st*(.47+.27*life.y)+vec2(life.y,life.z)+vec2(.13,-.19)*life.x).rgb;
-        float inside=1.-smoothstep(.08,1.,radial);
-        float optical=smoothstep(.15,.76,.54*eddy.r+.30*eddy.b+.16*eddy.g+.23*inside);
-        float envelope=smoothstep(.035,.32,life.x)*(1.-smoothstep(.979,1.,life.x));
-        float opacity=inside*optical*envelope*(.19+.25*life.x)*(.62+.43*life.w);
-        if(impactFraction>.5)opacity=inside*optical*smoothstep(.03,.16,life.x)
-          *(1.-smoothstep(.45,1.,life.x))*(.20+.15*life.w)*smoothstep(-.4,1.3,aboveImpact);
-        vec3 spray=mix(vec3(.56,.64,.66),vec3(.95,.965,.947),.33+.32*eddy.r+.20*light);
+        vec2 seat=vec2(life.y,life.z);
+        float opacity,fleck;
+        if(impactFraction>.5){
+          // Soft billows with no rim: a broad falloff, torn by slow eddies.
+          vec3 eddy=texture2D(fallCloud,st*(.30+.20*life.y)+seat+vec2(.06,-.09)*life.x).rgb;
+          float soft=(exp(-radial*2.4)-.0907)*1.1;
+          fleck=eddy.r;
+          opacity=soft*smoothstep(.25,.78,eddy.g*.6+eddy.b*.4+soft*.3)*smoothstep(.03,.2,life.x)
+            *(1.-smoothstep(.45,1.,life.x))*(.42+.24*life.w)*smoothstep(-.4,4.5,aboveImpact);
+        }else{
+          // A falling comet: rounded head below, fibrous tail above.
+          float head=.5-.5*p.y;
+          float shape=1.-smoothstep(.2,1.,length(vec2(p.x/mix(.28,1.,head),p.y)));
+          vec3 fibre=texture2D(fallCloud,st*vec2(.62,.13)+seat).rgb;
+          fleck=fibre.b;
+          float envelope=smoothstep(.035,.32,life.x)*(1.-smoothstep(.9,1.,life.x));
+          opacity=shape*smoothstep(.34,.70,fibre.r*.7+fibre.g*.3+shape*.22)*envelope
+            *(.30+.30*life.x)*(.62+.43*life.w)*(.45+.75*head*head);
+        }
+        if(opacity<.004)discard;
+        vec3 spray=mix(vec3(.54,.63,.70),vec3(.97,.97,.94),clamp(.30+.46*fleck+.26*light,0.,1.));
         gl_FragColor=vec4(spray,opacity);}`});
   const cloud=new T.Mesh(sprayGeometry,vapour);
   cloud.name=name+' · entrained moving droplets';cloud.userData.prepareFlightMaterial=true;

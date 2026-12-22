@@ -35,7 +35,7 @@ window.makePerchFlight=function(T,world,habitat,route){
     stance=null;s.perchStep=null;s.perchLaunchPending=false;s.perchExitBlocked=false;
     s.perchSound=[];s.perchSoundSite=null;branchCreaked=false;
     s.perchOnRock=false;s.perchCompression=0;
-    s.perchGrip=s.perchFold=s.perchFlare=s.perchLook=s.perchLookPitch=0;
+    s.perchGrip=s.perchFold=s.perchFlare=s.perchRaise=s.perchLook=s.perchLookPitch=0;
   }
   function choose(s){
     if(stage!=='free')return;
@@ -358,6 +358,7 @@ window.makePerchFlight=function(T,world,habitat,route){
         s.mode='Pushing off';s.perchGrip=1;s.perchFlare=0;
         s.perchCompression=smooth(pushTime,0,.13)*(1-smooth(pushTime,.13,preload));
         s.perchFold=track.startFold*(1-.72*smooth(pushTime,.055,preload));
+        s.perchRaise=smooth(pushTime,.03,.21);
         s.airspeed=s.verticalSpeed=s.effort=s.strokeBeat=0;
         s.pitch+=(.23-s.pitch)*ease(8,dt);
         return true;
@@ -382,6 +383,7 @@ window.makePerchFlight=function(T,world,habitat,route){
       s.brakeSpread=s.turnTrim=0;s.mode='Pushing off';
       s.perchGrip=track.startGrip*(1-smooth(flightTime,0,.16));
       s.perchFold=.28*track.startFold*(1-smooth(flightTime,0,.18));
+      s.perchRaise=1-smooth(flightTime,.02,.17);
       s.perchCompression=s.perchFlare=s.perchLook=s.perchLookPitch=0;
       s.yaw+=angle(track.pushYaw-s.yaw)*ease(6.6,dt);
       s.path=Math.atan2(ahead.y-old.y,Math.hypot(ahead.x-old.x,ahead.z-old.z)+.00001);

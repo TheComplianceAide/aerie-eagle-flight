@@ -79,6 +79,10 @@
   }
   // An isolated texture is optional and loads only on approach. The actual
   // close/mid geometry remains in charge and the existing far form is fallback.
+  // Both forms give up the same clusters in space, so no screen pattern shows.
+  const clusterGLSL=`float veteranCluster(vec3 at){vec3 p=mat3(.80,.48,-.36,-.60,.64,-.48,0.,.60,.80)*at*1.8;
+    return fract(sin(dot(floor(p+.35*sin(p.yzx*3.1+p.zxy*1.7)),vec3(12.9898,78.233,37.719)))*4375.85);}
+  `;
   function makeSprite(T,parent,shadowScene,world,load,common,screenHash,shadowGLSL='',options={}){
     const geometry=new T.PlaneGeometry(1,1),range=options.range||(world.region==='moosehead'?[79,104]:[55,80]);
     const controls={plate:{value:null},stem:{value:new T.Vector3()},extent:{value:new T.Vector2()},
@@ -97,8 +101,9 @@
     const baseFragment=`
       uniform sampler2D plate;uniform vec2 weight;
       varying vec2 card;varying vec3 site,axis;
+      ${clusterGLSL}
       vec4 leaf(){
-        float pixel=${screenHash};
+        float pixel=veteranCluster(site);
         if(pixel<weight.x||pixel>=weight.y)discard;
         vec4 texel=texture2D(plate,vec2(card.x,1.-card.y));
         if(texel.a<.31)discard;
@@ -124,6 +129,7 @@
     const material=new T.ShaderMaterial({uniforms:controls,side:T.DoubleSide,vertexShader,fragmentShader});
     const depth=new T.ShaderMaterial({uniforms:controls,side:T.DoubleSide,vertexShader,
       fragmentShader:baseFragment+'void main(){leaf();gl_FragColor=vec4(1.);}'});
+    window.aerieLens?.material(material);
     const mesh=new T.Mesh(geometry,material),caster=new T.Mesh(geometry,depth);
     mesh.name='Veteran tree distant silhouette';mesh.visible=caster.visible=false;parent.add(mesh);shadowScene.add(caster);
     let dead=false,requested=false;
@@ -229,10 +235,13 @@
       const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
       material.onBeforeCompile=shader=>{
         shader.uniforms.crownCardWeight=mix;
-        shader.fragmentShader='uniform float crownCardWeight;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',
-          '#include <alphatest_fragment>\nif('+screenHash+'<crownCardWeight)discard;');
+        shader.vertexShader='varying vec3 veteranAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\nveteranAt=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader='uniform float crownCardWeight;varying vec3 veteranAt;\n'+clusterGLSL+shader.fragmentShader.replace('#include <alphatest_fragment>',
+          '#include <alphatest_fragment>\nif(veteranCluster(veteranAt)<crownCardWeight)discard;');
       };
       material.customProgramCacheKey=()=> 'AerieCanyonVeteranLOD';
+      window.aerieLens?.material(material);
       return new T.Mesh(geometry,material);
     }
     const object=new T.Group();object.name='Western-bar riparian veteran';

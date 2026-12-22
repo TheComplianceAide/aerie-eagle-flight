@@ -6,7 +6,7 @@
     // bare rock, meadow, loose deposit, forest floor; followed by local rock
     // colour, meadow colour and vertical relief of the most exposed stone.
     alaska:        [[0,4,3,7],[.39,.43,.43],[.27,.36,.22],3.0],
-    canyon:        [[10,11,5,11],[.60,.36,.23],[.47,.37,.24],2.2],
+    canyon:        [[10,11,5,11],[.56,.41,.32],[.47,.37,.24],2.2],
     swiss:         [[0,2,3,7],[.54,.55,.53],[.37,.45,.26],2.8],
     acadia:        [[0,4,9,7],[.56,.48,.45],[.37,.40,.22],1.6],
     winnipesaukee: [[0,4,9,7],[.51,.51,.49],[.37,.41,.22],1.8],
@@ -73,9 +73,15 @@
     const player=new T.Vector2(1e6,1e6);
     const shade=window.makeFlightGroundShade(T,world);
     const nightRock=region==='acadia'&&world.skyTexture?.isTexture;
-    const uniforms={waterline:{value:Number.isFinite(level)?level:-10000},shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
+    const uniforms={aerieCoverBias:window.aerieCoverBias||={value:1},seatStone:{value:[0,1,2,3].map(()=>new T.Vector4())},seatFace:{value:[0,1,2,3].map(()=>new T.Vector2(0,1))},waterline:{value:Number.isFinite(level)?level:-10000},shadowField:{value:shade.map},fieldCenter:{value:shade.center},rockMap:{value:texture(stone)},openMap:{value:texture(grass)},shoreMap:{value:texture(deposit)},litterMap:{value:texture(litter)},broadMap:{value:texture(2)},shingleMap:{value:texture(9)},who:{value:player},sun:{value:sun},rockTone:{value:new T.Vector3(...rockColor)},
       grassTone:{value:new T.Vector3(...plantColor)},moon:{value:region==='acadia'?1:0},angle:{value:new T.Vector2(co,si)}};
     if(nightRock)uniforms.tideSky={value:world.skyTexture};
+    // The same scan atlas as the terrain beneath, so plants and stones register.
+    const fieldScans=world.aerieFieldScans;
+    if(fieldScans)uniforms.aerieSoilScans={value:fieldScans};
+    const soilTap=fieldScans?`uniform sampler2D aerieSoilScans;
+      vec4 aerieSoilTap(vec2 uv,vec2 dx,vec2 dy){vec4 t=textureGrad(aerieSoilScans,uv,dx,dy);return ${fieldScans.colorSpace===T.SRGBColorSpace?'t':'vec4(pow(t.rgb,vec3(2.2)),t.a)'};}`:
+      'vec4 aerieSoilTap(vec2 uv,vec2 dx,vec2 dy){return vec4(-1.);}';
     // Share the textures owned by the regional terrain. A missing
     // optional survey leaves the normal ground material intact.
     let localStone=world.kineoTerrainMaterial?.uniforms?.localRhyolite;
@@ -145,11 +151,14 @@
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:`attribute vec2 bedHorizon;varying vec2 bedSky;attribute vec4 landMask;attribute vec3 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
         void main(){bedSky=bedHorizon;wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader:`uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
+      fragmentShader:`${region==='swiss'?'uniform vec4 seatStone[4];uniform vec2 seatFace[4];':''}uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
       ${nightRock?'uniform sampler2D tideSky;':''}
       ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
+      ${region==='labrador'?'#define AERIE_COVER_HEATH':region==='surry'?'#define AERIE_COVER_BUILT':region==='lofoten'?'#define AERIE_COVER_COAST':''}
       ${window.aerieGroundCover??''}
+      ${region==='labrador'?window.berteMatSource??'':''}
+      ${window.aerieGroundCover?soilTap:''}
       // Project the view onto the tangent of the surveyed hillside.
       // A view normal to the face leaves the height scan in registration.
       // Clamp grazing incidence to keep the trace inside the sample patch.
@@ -284,6 +293,11 @@
         alpha*=1.-smoothstep(12.7,14.,run)*(1.-smoothstep(23.,24.2,run))*smoothstep(-2.3,-1.1,spurAcross)*(1.-smoothstep(3.1,4.25,spurAcross));`:''}
         // Keep appearance separate from the height and contact mask.
         ${world.landscape?'alpha=min(1.,alpha*(1.+.397*mask.x));':''}
+        ${region==='yellowstone'?'// The geyser floor draws its own cover; keep this skin for steep faces.\n        alpha*=mix(.12,1.,smoothstep(.06,.30,1.-normalize(smoothN).y));':''}
+        ${region==='dixville'?`
+        // The hotel fields are one mown surface. Keep this stony skin for the
+        // banks there; the ground beneath draws the turf, and plants still root.
+        alpha*=1.-.82*(1.-smoothstep(.85,1.05,length((wp.xz-vec2(-420.,-400.))/vec2(560.,420.))))*(1.-smoothstep(.22,.42,1.-normalize(smoothN).y));`:''}
         if(alpha<.012)discard;
         vec2 field=vec2(dot(wp.xz,vec2(angle.x,-angle.y)),dot(wp.xz,vec2(angle.y,angle.x)));
         vec2 stoneUV=field/${rockM.toFixed(2)}+vec2(.31,.57);
@@ -482,7 +496,7 @@
         vec4 swath=textureGrad(openMap,sweep/vec2(16.,4.3),dFdx(lay),dFdy(lay));
         float dry=smoothstep(.33,.68,.59*swath.a+.32*pasture.a+.24*hummock-.08);
         float stalk=clamp((.29+lum(swath.rgb))/(.29+${means[grass]}),.49,1.57);
-        sward*=mix(vec3(.49,.68,.56),vec3(1.44,1.23,.91),dry)*stalk;
+        sward*=mix(${region==='swiss'?'vec3(.50,.66,.34),vec3(1.50,1.20,.78)':'vec3(.49,.68,.56),vec3(1.44,1.23,.91)'},dry)*stalk;
         ${region==='lofoten'?'sward*=vec3(.74,.84,.94);':''}
         sward=mix(sward,dyed(forest,grassTone,${means[litter]},.51)*.73,mask.z);
         vec3 bedSoil=mix(sward,slabColor,embedded);
@@ -1301,7 +1315,8 @@
           if(turf>.006){
             vec3 soil=rockProfile(openMap,${means[grass]},wp,normalBed,axisU/9.3,axisV/7.1,eyeRay,.36,lightInfo.x*localLight,dx,dy);
             float felt=clamp(lum(soil)/lum(rockTone),.29,1.57);
-            vec3 tips=mix(vec3(.56,.66,.76),vec3(1.15,1.14,.96),smoothstep(.26,1.34,felt));
+            // A cool shade end turned alpine turf to mint.
+            vec3 tips=mix(${region==='swiss'?'vec3(.62,.68,.48)':'vec3(.56,.66,.76)'},vec3(1.15,1.14,.96),smoothstep(.26,1.34,felt));
             surface*=mix(vec3(1.),tips*(.35+.73*felt)*exp2(1.48*(pasture.a-.47)),turf*.93);
           }
         }
@@ -1318,16 +1333,72 @@
         float glare=max(0.,max(surface.r,max(surface.g,surface.b))-.50);
         surface/=1.+influence*glare*1.65;
         ${region==='lofoten'?`
-        // Pale summer grass under the low sun retains its green midtones.
-        vec3 heath=mix(vec3(.65,.80,1.04),vec3(.86,.91,.99),embedded);
-        surface=mix(surface,surface*heath,resolved*(1.-mask.y));`:''}
+        // Coastal heath turns olive and straw; a blue cast read as mint.
+        vec3 heath=mix(vec3(.86,.80,.62),vec3(.90,.93,.96),embedded);
+        surface=mix(surface,surface*heath,resolved*(1.-mask.y));
+        // Grey gneiss rather than violet slate. Leaves keep their colour.
+        float lofoValue=dot(surface,vec3(.26,.58,.16));
+        float lofoLeaf=smoothstep(1.05,1.35,surface.g/max(.01,surface.b));
+        surface=mix(surface,vec3(lofoValue)*vec3(1.04,1.,.93),(1.-lofoLeaf)*.80);`:''}
+        ${region==='labrador'?`
+        // The same lichen, moss and boulders as the terrain beneath.
+        {
+          float bankRise=wp.y-waterline;
+          float keep=(1.-.85*mask.x)*(1.-moon)*smoothstep(100.,221.,length(wp.xz-vec2(-28.,1752.)));
+          if(keep>.005&&bankRise>0.){
+            float away=distance(cameraPosition,wp);
+            vec3 lit=vec3(.64,.75,.88)*(.44+.34*n.y)*(.72+.28*localLight)+vec3(.85,.64,.42)*direct*lightInfo.x*localLight;
+            vec3 bed=berteMatColour(wp.xz,away,.5*mask.z,bankRise)*lit;
+            bed*=clamp(1.+.55*(lum(meadow.rgb)-.35)+.45*(forest.a-.5),.6,1.45);
+            surface=mix(surface,pow(bed,vec3(1./2.2)),.92*keep*smoothstep(.45,1.5,bankRise));
+            vec4 stones=berteBoulders(wp.xz,bankRise,away);
+            surface=mix(surface,pow(stones.rgb*lit,vec3(1./2.2)),stones.a*keep);
+          }
+        }`:''}
         // The same plants and stones as the terrain beneath, so both layers
         // register. This layer is already display colour.
         surface=pow(max(aerieCoveredGround(pow(max(surface,vec3(0.)),vec3(2.2)),wp,normalize(smoothN),sun,
-          smoothstep(.1,.9,wp.y-waterline)),vec3(0.)),vec3(1./2.2));
+          smoothstep(.1,.9,wp.y-waterline),mask.z,smoothstep(.2,.8,mask.y),lightInfo.x),vec3(0.)),vec3(1./2.2));
+        ${region==='swiss'?`
+        // The braided wash is dry limestone gravel and trodden earth.
+        {
+          float way=smoothstep(.79,.98,mask.y+.14*(pasture.a-.5))*smoothstep(3.6,5.,wp.y-waterline)
+            *smoothstep(.72,.90,smoothN.y);
+          if(way>.01){
+            float value=dot(surface,vec3(.30,.59,.11));
+            vec3 tread=mix(vec3(1.17,1.,.78),vec3(1.05,1.01,.94),smoothstep(.40,.62,gravel.a*.6+bedPhoto.a*.4));
+            vec3 gravelTone=tread*clamp(value*1.15+.17+.22*(gravel.a-.5),.22,.66);
+            surface=mix(surface,gravelTone,.86*way);
+          }
+          // Turf stands in shade where it meets a boulder.
+          float contact=0.;
+          for(int k=0;k<4;k++){
+            if(seatStone[k].z<=0.)continue;
+            vec2 off=wp.xz-seatStone[k].xy,face=seatFace[k];
+            vec2 seatUV=vec2(off.x*face.y-off.y*face.x,dot(off,face))/(seatStone[k].z*vec2(1.30,.87));
+            float q=length(seatUV)+.26*(gravel.a-.5)+.20*(pasture.a-.5);
+            contact=max(contact,1.-smoothstep(.90,1.38,q));
+          }
+          surface*=mix(vec3(1.),vec3(.40,.47,.30),contact);
+          // Sunlit limestone ribs stay below white.
+          float top=max(surface.r,max(surface.g,surface.b));
+          if(top>.46)surface*=mix(1.,(.46+(top-.46)*.28)/top,smoothstep(.1,.6,mask.x));
+        }`:''}
+        ${region==='yellowstone'?'// Turf and litter terms raise alpha again: end it on level ground.\n        alpha*=smoothstep(.06,.30,1.-normalize(smoothN).y);':''}
+        ${region==='alaska'?`// Steep banks are the grey bedrock drawn beneath. This skin stretched over
+        // them in smooth straw yellow sheets.
+        {
+          float level_=smoothstep(.55,.85,normalize(smoothN).y);
+          alpha*=mix(.45,1.,level_);
+          float straw=smoothstep(.04,.16,.5*(surface.r+surface.g)-surface.b)*(1.-level_);
+          surface=mix(surface,vec3(dot(surface,vec3(.30,.59,.11)))*vec3(.95,.99,.97),straw*.85);
+        }`:''}
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
+    // The sandstone rim is bare rock, drawn whole by the canyon shader. The
+    // tiles still carry the stones and plants.
+    if(region==='canyon')material.visible=false;
     const grid=new Map();
     let forms;
     function site(x,z) {
@@ -1339,37 +1410,49 @@
         world.blockVegetationAt?.(x,z,y)===false;
       const shore=Number.isFinite(level)&&!downstream?y-level:1e5;
       const dx=(ground(x+4,z)-ground(x-4,z))*.125,dz=(ground(x,z+4)-ground(x,z-4))*.125,slope=Math.hypot(dx,dz);
-      let armor=false;
+      let armor=false,riprapFace=false;
       if(region==='surry'){
         const east=x+1070,south=z+2635,along=.9969*east+.07865*south,across=-.07865*east+.9969*south;
         armor=along>22&&along<515&&Math.abs(across)>10&&Math.abs(across)<41;
+        riprapFace=along>22&&along<515&&across>-56&&across<68;
         if(along>0&&along<546&&Math.abs(across)<8)return [0,0,0,0,1,0];
       }
       if(region==='swiss'&&z>=403&&z<=452&&Math.abs(x+855-.68*(z-406)-2.4*Math.sin(.21*(z-406)))<4.6)
         return [0,0,0,0,1,0];
-      const protectedGround=land===7||land===4||land===5||world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z);
+      const protectedGround=land===7&&region!=='swiss'||land===4||land===5||world.openRoadAt?.(x,z,1)||world.blocksLooseStone?.(x,z);
       const building=world.buildings?.clearance?.(x,z);
       const outcrop=world.landscape?.outcrops?.clearance(x,z)??-Infinity;
       const water=world.channelWater?.(x,z);
       const surveyY=rockWall?surveyed(x,z):y;
       if(!Number.isFinite(y)||(!armor&&protectedGround)||Number.isFinite(building)&&building>y+.5||
          Number.isFinite(water)&&water>y-.24||shore<.40||world.habitat?.wet(x,z,surveyY))return [0,0,0,0,1,0];
-      const shoreW=(1-ramp(3.5,20,shore))*(1-ramp(.5,1.,slope));
+      // Oeschinensee: a narrow cobble strand with a torn edge, meadow above it.
+      const strand=region==='swiss'&&x<-300;
+      const fray=strand?.7*Math.sin(x*.21+1.7*Math.sin(z*.13))*Math.sin(z*.27+x*.07):0;
+      const shoreW=(strand?1-ramp(1.2+fray,2.5+fray,shore):1-ramp(3.5,20,shore))*(1-ramp(.5,1.,slope));
+      const sward=strand&&shore<20?ramp(1.4+fray,2.6+fray,shore)*(1-ramp(.35,.7,slope)):0;
       const bareSummit=region==='winnipesaukee'&&Math.hypot(x-991,z-7483)<130 ||region==='dixville'&&Math.hypot(x-22,z-340)<75;
       const exposed=armor?.07:Math.max(land===6||bareSummit?.78:0,ramp(.18,.86,slope));
       const rock=armor?0:clamp(exposed+(land===6?.16:0)+(region==='acadia'?.58*shoreW:0));
       const wood=land===1?1:land===2?.39:.04;
-      let visible=(armor?.84:(.50+.35*rock+.31*shoreW))*(1-ramp(1.7,2.9,slope));
+      // The dam's riprap belongs to the terrain at every range, so the local
+      // ground stays off it rather than ending in a ring of brown gravel.
+      let visible=(riprapFace?0:(.50+.35*rock+.31*shoreW))*(1-ramp(1.7,2.9,slope));
       if(region==='yellowstone'&&world.yellowstone?.survey){
         const v=world.yellowstone.survey.landmarks;
         // The low thermal plain is silica, even where the regional land
         // cover map classifies it as bare rock. Share the mask with bedAt.
         visible*=world.yellowstone.midwayCover?.(x,z)??1;
         if(['sapphire','morning','faithful','castle','hill'].some(k=>v[k]&&Math.hypot(x-v[k][0],z-v[k][1])<50))visible=0;
+        // Level ground classed as barren here is sinter. A rock skin belongs only on faces.
+        if(land===6)visible*=ramp(.30,.62,slope);
       }
       if(land===9&&!armor)visible*=.62;
+      if(region==='winnipesaukee'&&world.mountMajorFocus?.veneer)visible*=world.mountMajorFocus.veneer(x,z);
       // The fixed surveyed surface supplies the regional color below this local relief.
       if(world.landscape)visible*=.78;
+      // Under the meadow flat lies the survey's picture of the high-water lake.
+      visible=Math.max(visible,.94*sward);
       if(outcrop>y+.18)visible=0;
       const len=Math.max(.05,Math.hypot(sun.x,sun.z)),sx=sun.x/len,sz=sun.z/len;
       let horizon=0;for(const d of [28,100,240])horizon=Math.max(horizon,(ground(x+sx*d,z+sz*d)-y)/d);
@@ -1411,9 +1494,14 @@
       const course=(base+across+warp)/(sediment?2.48:3.17);
       const t=course-Math.floor(course);
       const plate=ramp(.12,.43,t)*(1-ramp(.64,1,t))+.25*ramp(.08,.92,q);
-      const exposure=sediment ? .58 : region==='acadia' ? .33 : .62;
+      // Ice has rounded the gneiss at Reine. It does not stand up in stacked plates.
+      const exposure=sediment ? .58 : region==='acadia' ? .33 : region==='lofoten' ? .20 : .62;
       return bare*support*exposure*plate;
     }
+    const settle=new T.ShaderMaterial({transparent:true,colorWrite:false,
+      stencilWrite:true,stencilRef:1,stencilFunc:T.EqualStencilFunc,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      vertexShader:`attribute vec4 landMask;varying float turfCover;void main(){turfCover=landMask.w;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying float turfCover;void main(){if(turfCover<.2)discard;gl_FragColor=vec4(0.);}`});
     function makeTile(tx,tz) {
       const ox=tx*span,oz=tz*span, masks=[];
       for(let j=0;j<=6;j++)for(let i=0;i<=6;i++)masks.push(site(ox+i*8,oz+j*8));
@@ -1427,6 +1515,8 @@
         // over narrow asphalt even where site() protects the road. Apply the
         // surveyed shoulder mask again at the actual 2 m relief vertices.
         if(world.roadReliefWeight)v[3]*=world.roadReliefWeight(x,z,spacing);
+        // The Oeschinen track is gravel on the meadow, not a hole in it.
+        if(region==='swiss'&&landAt(x,z)===7){v[1]=1;v[3]=Math.max(v[3],.95);}
         const [u,w]=texCoords(x,z), detail=relief(u,w,v[0],v[1],v[2],1);
         const baseline=ground(x,z);
         const bench=(sediment||jointed)?stepRock(u,w,baseline,v,x,z):0;
@@ -1437,6 +1527,9 @@
       g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('landMask',new T.BufferAttribute(mask,4));g.setAttribute('exposure',new T.BufferAttribute(illum,3));
       g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name='Ground relief '+tx+' '+tz;mesh.renderOrder=1;
       world.receiveWeather?.(mesh);
+      // Over buried stone, lay the turf's depth down after everything else, so
+      // the finish passes read the turf that is seen and not the skirt beneath.
+      const under=new T.Mesh(g,settle);under.name='Turf depth';under.renderOrder=20;under.raycast=()=>{};mesh.add(under);
       const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);
       const field=new Uint8Array(2*mesh.geometry.attributes.position.count);
       mesh.geometry.setAttribute('bedHorizon',new T.BufferAttribute(field,2,true));
@@ -1462,6 +1555,7 @@
         varying vec2 leafUV;
         varying float bladeScale;
         varying vec4 tint;
+        varying float russet;
         void main(){
           float d=distance(foot.xyz,cameraPosition);
           float shrub=step(grade.w,0.);
@@ -1476,6 +1570,9 @@
           // Grass and ferns have separate blade profiles.
           bool young=rootLight.z<0.;
           float meadow=max(rootLight.z,0.);
+          // Late summer: heath reddens in a few patches, about one tuft in twelve.
+          float heathPatch=sin(foot.x*.31+2.*sin(foot.z*.17))+sin(foot.z*.27+2.3*sin(foot.x*.13));
+          russet=meadow*step(1.1,heathPatch)*step(fract(grade.z*7.31),.5);
           // A small bent fan can cover only part of a pixel quad.
           // Use the projected height at its root for a stable footprint
           // through the cutout, shared by every vertex in the instance.
@@ -1487,7 +1584,7 @@
             // Reuse the last fan, giving its seed head a broad middle
             // and a pointed tip without adding geometry to the patch.
             float side=uv.x-2.5;
-            float width=mix(.067,.126,smoothstep(.1,.5,h))*(1.-.90*smoothstep(.6,1.,h));
+            float width=mix(.014,.034,smoothstep(.1,.5,h))*(1.-.90*smoothstep(.6,1.,h));
             q=mat2(spin.x,spin.y,-spin.y,spin.x)*vec2(.12+.29*h,side*width);
             rise=(h-.033)*(.89+.17*sin(grade.z));
           }
@@ -1495,7 +1592,8 @@
           if(meadow>.5){
             // Vary the spread at the root separately from the lean
             // of the stalk. The shared slope keeps the stems embedded.
-            q*=mix(.67,1.21,smoothstep(.07,.74,h));
+            // Narrower than it is tall, so a tussock does not read as a star.
+            q*=mix(.42,.78,smoothstep(.07,.74,h));
           }
           // The crown is anchored. Wind lifts and rolls the free tips
           // across the slope in coherent gusts instead of moving the roots.
@@ -1539,6 +1637,7 @@
         varying vec2 leafUV;
         varying float bladeScale;
         varying vec4 tint;
+        varying float russet;
         uniform sampler2D plants;
         uniform vec3 grassTone;
         uniform float moon;
@@ -1546,16 +1645,19 @@
           // The narrow seed stalks already have a silhouette.
           if(tint.y>1.&&leafUV.x>1.5){
             float head=smoothstep(.44,.78,leafUV.y);
-            vec3 chaff=mix(vec3(.31,.32,.107),vec3(.89,.72,.406),head);
+            vec3 chaff=mix(mix(vec3(.31,.32,.107),vec3(.76,.68,.44),head),vec3(.38,.28,.17),russet);
             gl_FragColor=vec4(chaff*tint.x*mix(vec3(1.),vec3(.25,.33,.48),moon),1.);
             return;
           }
           float id=tint.y<0.?(tint.y<-.67?11.:tint.y<-.36?8.:5.):${dry?'7.':'(tint.y>.71?7.:10.)'};
           // Both cells hold photographed clumps. Green sedges have
           // long folded blades, dry tufts spread around a stiffer core.
-          if(tint.y>1.)id=tint.y<2.38?10.:7.;
+          // The upright sedge of the two scans: no loose seed heads to float as flecks.
+          if(tint.y>1.)id=10.;
           if(tint.y<-1.)id=-2.-tint.y;
-          vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-max(.0,leafUV.y))))*.25;
+          // Meadow tufts leave out the solid mat of litter at the foot of the scan.
+          float up=tint.y>1.?.22+.78*max(.0,leafUV.y):max(.0,leafUV.y);
+          vec2 st=(vec2(mod(id,4.),floor(id/4.))+vec2(.015+.97*leafUV.x,.015+.97*(1.-up)))*.25;
           vec4 spray;
           if(tint.y>1.){
             float cellPixels=.25*float(textureSize(plants,0).x);
@@ -1565,12 +1667,14 @@
           if(tint.y>1.){
             // Keep the filtered outline and the fine light and dark lines
             // of the blade scan. Let wind act on the anchored fan above.
-            if(spray.a*tint.w<.19)discard;
+            if(spray.a*tint.w<.3)discard;
             vec3 blade=spray.rgb/max(spray.a,.03);
             float glint=dot(blade,vec3(.25,.61,.14));
-            float harvest=smoothstep(.28,.71,tint.y-2.);
-            vec3 grass=mix(vec3(.20,.295,.105),vec3(.82,.49,.132),harvest);
-            vec3 straw=mix(vec3(.57,.58,.24),vec3(1.,.89,.55),harvest);
+            float harvest=smoothstep(.42,.9,tint.y-2.);
+            vec3 grass=mix(vec3(.31,.41,.18),vec3(.53,.49,.27),harvest);
+            vec3 straw=mix(vec3(.62,.67,.33),vec3(.90,.82,.55),harvest);
+            grass=mix(grass,vec3(.34,.25,.16),russet);
+            straw=mix(straw,vec3(.55,.43,.28),russet);
             float tip=smoothstep(.13,.96,leafUV.y);
             vec3 stalk=mix(grass,straw,tip*.74);
             stalk*=tint.x*(.64+.73*tip)*clamp(.35+1.27*glint,.45,1.27);
@@ -2068,9 +2172,20 @@
       }
     }
     let lx=Infinity,lz=Infinity;
+    // The four nearest perch boulders shade the turf around their feet.
+    function seatBoulders(point){
+      const near=(world.habitat?.exposureSlots?.()||[]).filter(slot=>{
+        const p=slot.userData.site;return slot.visible&&p?.type==='rock'&&!p.existingSurface&&p.radius;
+      }).map(slot=>slot.userData.site).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z));
+      uniforms.seatStone.value.forEach((seat,k)=>{
+        const p=near[k];seat.set(p?.x||0,p?.z||0,p?.radius||0,0);
+        if(p)uniforms.seatFace.value[k].set(p.direction.x,p.direction.z);
+      });
+    }
     function update(point,time=0) {
       forms?.time(time);tuftClock.value=time;
       player.set(point.x,point.z);fitVisibleWall(point);
+      if(region==='swiss')seatBoulders(point);
       const cx=Math.floor(point.x/span),cz=Math.floor(point.z/span);
       if(cx===lx&&cz===lz)return showRelief();
       lx=cx;lz=cz;

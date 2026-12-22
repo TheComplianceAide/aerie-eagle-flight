@@ -20,11 +20,24 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
   const dryRock=region==='canyon';
   const bark=new T.MeshStandardMaterial({map:texture('shore-bark.webp'),roughness:.92,vertexColors:true});
   const rock=new T.MeshStandardMaterial({map:texture(dryRock?'atlas-bedded-rock.webp':'atlas-jointed-rock.webp'),
-    normalMap:texture(dryRock?'cliff-strata-normal.jpg':'granite-normal.jpg',true),normalScale:new T.Vector2(.30,.30),roughness:.92,vertexColors:true});
+    normalMap:texture(dryRock?'cliff-strata-normal.jpg':'granite-normal.jpg',true),normalScale:new T.Vector2(.30,.30),roughness:.92,vertexColors:true,
+    stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp});
   window.aerieApproachSurface?.setupRock(T,rock,world);
+  if(region==='lofoten'){
+    const before=rock.onBeforeCompile,key=rock.customProgramCacheKey.bind(rock)();
+    rock.customProgramCacheKey=()=>key+'|gneiss';
+    rock.onBeforeCompile=function(shader,...args){
+      before.call(this,shader,...args);
+      shader.vertexShader='varying vec4 gneissAt;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\ngneissAt=vec4((modelMatrix*vec4(transformed,1.)).xyz,normalize(mat3(modelMatrix)*objectNormal).y);');
+      shader.fragmentShader=window.aerieGneiss+'varying vec4 gneissAt;\n'+shader.fragmentShader
+        .replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aerieGneissSkin(diffuseColor.rgb,gneissAt.xyz,gneissAt.w,${(world.waterLevel||0).toFixed(2)});`)
+        .replace('#include <opaque_fragment>',window.aerieGneissOut);
+    };
+  }
   const local=new T.Group();local.name='Perch habitat';scene.add(local);
   const slots=Array.from({length:capacity},()=>{
-    const mesh=new T.Mesh(new T.BufferGeometry(),rock);mesh.visible=false;local.add(mesh);return mesh;
+    const mesh=new T.Mesh(new T.BufferGeometry(),rock);mesh.visible=false;mesh.renderOrder=1;local.add(mesh);return mesh;
   });
   const ring=new T.BufferGeometry().setFromPoints(Array.from({length:48},(_,i)=>{
     const angle=tau*i/48;return new T.Vector3(Math.cos(angle),0,Math.sin(angle));
@@ -387,7 +400,9 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
     }else{
       // A level, irregular crest sits inside a stepped, jointed boulder. The
       // bottom of every individual face extends under its sampled ground point.
-      const n=14,angle=p.seed*tau,levels=[1.1,1,.85,.51,.29],rings=[];
+      // The buried foot drops straight down. A flared one lay under the turf
+      // skin as a flat polygon wider than the stone.
+      const n=14,angle=p.seed*tau,levels=[.87,.88,.85,.51,.29],rings=[];
       const grey=dryRock?[.92,.78,.67]:[.83,.86,.83],bedding=.19+.25*p.seed;
       for(let j=0;j<levels.length;j++){
         const points=[];

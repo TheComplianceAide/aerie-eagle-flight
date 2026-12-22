@@ -426,8 +426,10 @@ window.addHabitat = function addHabitat(THREE,scene,world,region) {
       transformed.x+=dot(offset,bx.xz)/max(.001,dot(bx,bx));
       transformed.z+=dot(offset,bz.xz)/max(.001,dot(bz,bz));`);
   };
+  window.aerieLens?.material(grassMat,.8,1.6);
   const grass=new THREE.InstancedMesh(grassGeo,grassMat,3400);
   const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.65,1,1,9,2),new THREE.MeshStandardMaterial({map:repeat('shore-bark.webp',true),color:0xc8bb99,roughness:.97}),480);
+  window.aerieLens?.material(wood.material);
   const objects=[rock,grass,wood],tmp=new THREE.Object3D(),col=new THREE.Color(),up=new THREE.Vector3(0,1,0);
   for(const o of objects){o.count=0;o.frustumCulled=false;o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(o);}
   function put(mesh,x,y,z,sx,sy,sz,ax,az,angle){

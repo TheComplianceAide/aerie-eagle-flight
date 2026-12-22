@@ -758,6 +758,19 @@
     for(const site of sites){
       const ortho=await new T.TextureLoader().loadAsync(resolve(site.photo));ortho.colorSpace=T.SRGBColorSpace;ortho.anisotropy=8;
       const [l,t,r,b]=site.bounds,uv=(x,z)=>[(x-l)/(r-l),1-(z-t)/(b-t)],roofMat=new T.MeshStandardMaterial({map:ortho,vertexColors:true,side:T.DoubleSide,roughness:.84});
+      // At about a metre a texel the photograph smears shadows and sky glare
+      // over a roof. Keep its colour, muted as weathered roofing is.
+      roofMat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+          #ifdef USE_MAP
+            vec3 roofScan=mix(texture2D(map,vMapUv,3.).rgb,texture2D(map,vMapUv).rgb,.3);
+            float roofTone=max(.001,dot(roofScan,vec3(.21,.72,.07)));
+            roofScan=mix(vec3(roofTone),roofScan,.55)*(clamp(roofTone,.045,.23)/roofTone);
+            roofScan.b=min(roofScan.b,roofScan.r*1.07+.004);
+            diffuseColor.rgb*=roofScan;
+          #endif`);
+      };
+      roofMat.customProgramCacheKey=()=>'district-weathered-roof';
       // The terrain photograph carries streets, building aprons, paths and local
       // vegetation. Feather its edge into the existing world terrain.
       const groundPositions=[],groundUv=[],groundColors=[],groundIndex=[];
@@ -832,10 +845,14 @@
         roofProfiles.set(rec,survey?(x,z)=>profile(x,z)+.09:profile);
         const id=Number(rec.i),wallColor=hangar?0xa7a69a:tent?0xd2c9aa:town?[0x9a5c47,0xd2c9ad,0xc7c9b9,0xb09c7e,0xa6b7ae][id%5]:[0x8b7360,0x8d795f,0x75654f,0xa18e72][id%4];
         const trim=tent?0xb1a68b:park?0x6d5845:0xdbd8c2;
+        // Metres per texture tile and seam phase, so lap boards show 185 mm
+        // and brick courses 98 mm, in step with the drawn joints.
+        const course={clapboard:[1.85,.0676],brick:[2.35,.0215]};
         function face(m,arr,c=0xffffff,custom){
-          const dest=bucket(cx,cz,m);color.setHex(c);const order=arr.length===3?[0,1,2]:[0,1,2,0,2,3];
+          const [tile,phase]=course[m]||[3.3,0],each=Array.isArray(c);
+          const dest=bucket(cx,cz,m);if(!each)color.setHex(c);const order=arr.length===3?[0,1,2]:[0,1,2,0,2,3];
           const ab=arr[1].map((v,i)=>v-arr[0][i]),len=Math.max(.001,Math.hypot(ab[0],ab[2]));
-          for(const i of order){const [x,y,z]=arr[i];dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*3.3),y/3.3]));}
+          for(const i of order){const [x,y,z]=arr[i];if(each)color.setHex(c[i]);dest.p.push(x,y,z);dest.c.push(color.r,color.g,color.b);dest.u.push(...(custom?custom(x,z,y,i):[(x*ab[0]+z*ab[2])/(len*tile),y/tile+phase]));}
         }
         if(isLodge&&site.name==='Rim Village'){
           // Trace the two visible rows on the existing aerial photograph.
@@ -858,7 +875,7 @@
               indexCover([points[0],points[i],points[i+1]]);
             }
           };
-          const emit=window.makeSurveyCarEmitter(T,vehicleFace);
+          const emit=window.makeSurveyCarEmitter(T,vehicleFace,{instanced:true});
           for(let i=-4;i<20;i++){
             const a=i*3;
             for(const [l,r] of [[-3,2],[2,7],[7,12]]){
@@ -873,7 +890,8 @@
               };
               // Four interpolated contact bands shade the asphalt around
               // each parked vehicle without a coplanar overlay.
-              const shade=occupied?0x666963:aisle?0xc1c0bb:0xd0cdc4;
+              // The cars carry their own contact shade.
+              const shade=aisle?0xc1c0bb:0xd0cdc4;
               const band=(u,v)=>[pt(1.5-u,mid-v),pt(1.5+u,mid-v),pt(1.5+u,mid+v),pt(1.5-u,mid+v)];
               const inner=band(.83,1.93);
               face('asphalt',inner,shade,(x,z)=>[x/5.7,z/5.7]);
@@ -902,10 +920,11 @@
               const id=i*5+(l<0?4:10),direction=id%4?side:-side;
               const model=['suv','sedan','pickup','sedan','suv','van','suv'][id%7];
               const offset=1.5+.105*Math.sin(37*id);
-              emit((u,v,h)=>pt(offset-direction*v,mid+direction*u,h),model,id,.963+.034*Math.cos(id));
+              emit((u,v,h)=>pt(offset-direction*v,mid+direction*u,h),model,id,.963+.034*Math.cos(id)).cover.forEach(indexCover);
               stats.parkedCars=(stats.parkedCars||0)+1;
             }
           }
+          emit.finish?.(root,'Rim Village parked cars');
         }
         // Map horizontal landings and pitched porch panels across both
         // physical edges. A wall's height coordinate collapses these to a line.
@@ -1056,7 +1075,13 @@
           const edge=survey?survey.edges[i].map(k=>survey.verts[k]).concat([survey.verts[survey.edges[(i+1)%ring.length][0]]]):null;
           const eave=edge?Math.min(generalEave,...edge.map(p=>p[1])):generalEave;
           if(shelter){panel('board',trim,0,floor,.27,eave,0);continue;}
-          panel(wallMaterial,bodyTint,0,Math.min(grade[0]-.52,floor-.6),span,eave,0);
+          // Walls see less sky under an eave and less light at the ground.
+          {const dim=k=>color.setHex(bodyTint).multiplyScalar(k).getHex(),foot=Math.min(grade[0]-.52,floor-.6);
+          const rows=[[foot,.66],[floor,.66],[floor+.55,1],[eave-.55,1],[eave,.55]];
+          if(eave-floor>1.4)for(let k=1;k<rows.length;k++){
+            const [y0,f0]=rows[k-1],[y1,f1]=rows[k],a=dim(f0),b=dim(f1);
+            panel(wallMaterial,[a,a,b,b],0,y0,span,y1,0);
+          }else panel(wallMaterial,bodyTint,0,foot,span,eave,0);}
           if(!tent&&!hangar)panel('stone',0xb7aea0,0,floor-.38,span,floor+.33,.035);
           const gradeA=world.elevation(...a)+.27,gradeB=world.elevation(...e)+.27;
           face('contact',[P(0,gradeA,.01),P(span,gradeB,.01),P(span,gradeB,.48),P(0,gradeA,.48)]);
@@ -1169,8 +1194,8 @@
               const frame=[P(u-half,bot,.11),P(u+half,bot,.11),P(u+half,top,.11),P(u-half,top,.11)];
               const atlasUV=[pu(0,0),pu(1,0),pu(1,1),pu(0,1)];
               face(warm?'warm':'window',frame,0xf1efe5,(x,z,y,j)=>atlasUV[j]);
-              face('paint',[P(u-half-.12,bot-.08,.07),P(u+half+.12,bot-.08,.07),P(u+half+.12,bot-.08,.28),P(u-half-.12,bot-.08,.28)],trim);
-              panel('paint',trim,u-half-.12,bot-.16,u+half+.12,bot-.08,.28);
+              face('paint',[P(u-half-.12,bot-.08,.07),P(u+half+.12,bot-.08,.07),P(u+half+.12,bot-.08,.17),P(u-half-.12,bot-.08,.17)],trim);
+              panel('paint',trim,u-half-.12,bot-.16,u+half+.12,bot-.08,.17);
             }
             stats.windows++;
           }

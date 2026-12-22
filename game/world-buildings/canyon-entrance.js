@@ -44,7 +44,7 @@ window.canyonFacilityRoads=function(data){
   };
 };
 
-window.addCanyonFeePlaza=function({T,ring,level,face,beam,cover}){
+window.addCanyonFeePlaza=function({T,ring,level,face,beam,cover,parent}){
   const {center,span,half,depth,ux,uz}=canyonEntranceFrame(ring);
   const P=(u,v,h)=>[center[0]+ux*u-uz*v,h,center[1]+uz*u+ux*v];
   const surface=(u,v)=>{const p=P(u,v,0);return level(p[0],p[2]);};
@@ -128,7 +128,7 @@ window.addCanyonFeePlaza=function({T,ring,level,face,beam,cover}){
   }
   // Stationary visitor vehicles. Fit the body to the grade between the axles.
   const parking=[];
-  const emitCar=window.makeSurveyCarEmitter(T,(kind,color,points)=>face(kind,points,null,color));
+  const emitCar=window.makeSurveyCarEmitter(T,(kind,color,points)=>face(kind,points,null,color),parent&&{instanced:true});
   const finishes={dark:2,coping:4,metal:3,concrete:8,plaster:1,laneRed:5,darkMetal:10,rust:5};
   function vehicle(u,v,paint,height,side=0){
     // Vehicles on the two sides of the shared headstop turn in from
@@ -165,6 +165,7 @@ window.addCanyonFeePlaza=function({T,ring,level,face,beam,cover}){
   vehicle(-13.35,5.26,'dark',1.83,1);
   vehicle(-13.35,10.87,'coping',1.55,-1);
   vehicle(-13.35,16.82,'metal',1.68,1);
+  emitCar.finish?.(parent,'Canyon entrance parked cars');
   for(const u of [-span*.173,span*.173]){
     const paint=(x,z)=>P(x,z,surface(x,z)+.048);
     plate('coping',u-1.63,u+1.63,4.49,4.79,(x,z)=>surface(x,z)+.048);

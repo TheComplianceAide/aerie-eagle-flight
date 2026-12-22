@@ -1,12 +1,47 @@
 // Scanned analogues of loose rock and exposed faces, fitted into the native
 // terrain. Each mineral surface uses its own captured texture coordinates.
+// Ice-scoured grey gneiss: the scan supplies the grain only. Pale and black
+// lichen sit in ragged rosettes, and moss creeps over the level parts.
+window.aerieGneiss=`
+  float aerieGneissNoise(vec3 p){
+    vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
+    #define AERIE_GNEISS_H(o) fract(sin(dot(mod(i+o,289.),vec3(12.9898,78.233,37.719)))*43758.5453)
+    return mix(mix(mix(AERIE_GNEISS_H(vec3(0.,0.,0.)),AERIE_GNEISS_H(vec3(1.,0.,0.)),f.x),mix(AERIE_GNEISS_H(vec3(0.,1.,0.)),AERIE_GNEISS_H(vec3(1.,1.,0.)),f.x),f.y),
+               mix(mix(AERIE_GNEISS_H(vec3(0.,0.,1.)),AERIE_GNEISS_H(vec3(1.,0.,1.)),f.x),mix(AERIE_GNEISS_H(vec3(0.,1.,1.)),AERIE_GNEISS_H(vec3(1.,1.,1.)),f.x),f.y),f.z);
+  }
+  vec3 aerieGneissSkin(vec3 scan,vec3 p,float up,float water){
+    float grain=dot(scan,vec3(.2126,.7152,.0722));
+    float px=length(fwidth(p));
+    float broad=aerieGneissNoise(p*.45),mid=aerieGneissNoise(p*1.7+9.);
+    float fine=mix(.5,aerieGneissNoise(p*6.3+31.),1.-smoothstep(.06,.2,px));
+    vec3 rock=vec3(grain)*vec3(.91,1.0,1.04)*(1.+.45*mid);
+    rock=mix(rock,vec3(grain*.8+.055)*vec3(1.32,1.55,1.38),.85*smoothstep(.54,.64,broad*.5+mid*.32+fine*.18));
+    rock*=1.-.5*smoothstep(.63,.71,aerieGneissNoise(p*.9+57.)*.72+fine*.28);
+    float moss=smoothstep(.56,.66,aerieGneissNoise(p*.62+113.)*.66+mid*.18+fine*.16)
+      *smoothstep(.55,.88,up)*smoothstep(water+1.2,water+2.2,p.y);
+    vec3 turf=vec3(grain)*mix(vec3(.45,.72,.36),vec3(.82,1.02,.55),fine)*(.75+.5*mid);
+    return mix(rock,turf,moss);
+  }
+  // One exposure for every stone: grey, warm only where the low sun reaches it.
+  vec3 aerieGneissLit(vec3 lit,float facing){
+    float y=dot(lit,vec3(.2126,.7152,.0722));
+    return mix(lit,y*mix(vec3(.93,1.,1.10),vec3(1.17,.99,.80),smoothstep(.05,.75,facing)),.70);
+  }
+`;
+// The same for stones lit by the scene's own orange sun and violet sky.
+window.aerieGneissOut=`
+  #if NUM_DIR_LIGHTS > 0
+  outgoingLight+=diffuseColor.rgb*vec3(.17,.18,.22);
+  outgoingLight=aerieGneissLit(outgoingLight,dot(normal,directionalLights[0].direction));
+  #endif
+  #include <opaque_fragment>`;
 window.makeFlightOutcrops=async function(T,scene,world,params,touch){
   const warm=['canyon','crater','yellowstone','yosemite'].includes(world.region);
   const ids=warm?['namaqualand_cliff_02','namaqualand_boulder_02']:['coastal_cliff_02','boulder_01'];
   const palette={canyon:[1.21,.72,.51],crater:[.81,.84,.88],yellowstone:[.94,.87,.78],yosemite:[.97,.97,.98],
-    lofoten:[.77,.81,.86],swiss:[.90,.93,.94],alaska:[.82,.88,.91]};
+    lofoten:[.80,.79,.76],swiss:[.90,.93,.94],alaska:[.82,.88,.91]};
   // The rock scans and their supporting sandstone share the same solar horizon.
-  const canyonLight=world.region==='canyon'&&world.rockLight;
+  const canyonLight=world.region==='canyon'&&world.shadedStone&&world.rockLight;
   const tint=palette[world.region]||[.86,.89,.88];
   const regionDark=world.region==='acadia'?.38:world.region==='lofoten'?.83:1;
   const group=new T.Group();group.name='Scanned rock exposures';
@@ -78,23 +113,32 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
       g.setAttribute('scanRim',new T.BufferAttribute(edges,1,true));
     }
     for(const t of [map,norm]){t.flipY=false;t.anisotropy=touch?2:4;t.needsUpdate=true;}
-    const shader=new T.ShaderMaterial({alphaToCoverage:true,uniforms:{...params,scan:{value:map},scanNormal:{value:norm},
+    const shader=new T.ShaderMaterial({alphaToCoverage:true,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp,uniforms:{...params,scan:{value:map},scanNormal:{value:norm},
       footprint:{value:halfSpans[k]},mineralTint:{value:new T.Vector3(...tint).multiplyScalar(regionDark)}},
       vertexShader:`
         varying vec2 st;varying vec3 wp,wn;varying float seam;
         uniform vec2 footprint;attribute float scanRim;attribute vec3 groundNorth,groundMiddle,groundSouth;
+        ${canyonLight?'uniform sampler2D rockHorizon;':''}
         float along(vec3 row,float f){return mix(mix(row.x,row.y,min(f,1.)),row.z,max(0.,f-1.));}
         void main(){st=uv;seam=scanRim;wp=(instanceMatrix*vec4(position,1.)).xyz;
           vec2 q=clamp(position.xz/footprint+1.,0.,2.);
           float bed=along(vec3(along(groundNorth,q.x),along(groundMiddle,q.x),along(groundSouth,q.x)),q.y);
           wp.y=bed+(position.y*instanceMatrix[1].y)*mix(.16,1.,scanRim)-instanceMatrix[1].y*${k?'.093':'.112'};
 
+          ${canyonLight?`
+          // Past arm's reach a block in the wall's shade reads as a lamp on it, so it
+          // sinks to nothing there: drawn far off only where the sun reaches.
+          vec3 cwSeat=instanceMatrix[3].xyz;
+          float cwFar=smoothstep(105.,150.,distance(cameraPosition,cwSeat));
+          float cwSunny=smoothstep(.50,.80,texture2D(rockHorizon,vec2(cwSeat.x,-cwSeat.z)/6400.+.5).b);
+          wp=mix(wp,cwSeat,cwFar*(1.-cwSunny));`:''}
           mat3 basis=mat3(instanceMatrix);
           wn=normalize(basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]))));
           gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
         }`,
       fragmentShader:`
-        ${canyonLight?'uniform sampler2D rockHorizon;':''}
+        ${world.region==='lofoten'?window.aerieGneiss:''}
+        ${canyonLight?'uniform sampler2D rockHorizon;'+world.shadedStone:''}
         uniform sampler2D scan,scanNormal;uniform vec3 mineralTint,landscapeSun,landscapeSky,landscapeBeam,landscapeAir;
         varying vec2 st;varying vec3 wp,wn;varying float seam;
         void main(){
@@ -109,22 +153,22 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           n=normalize(n*detail.z+inv*(s*detail.x+t*detail.y)*.73);
           vec3 pigment=texture2D(scan,st).rgb;
           vec3 stone=pow(max(pigment,vec3(.001)),vec3(2.2))*mineralTint;
+          ${world.region==='lofoten'?`stone=aerieGneissSkin(stone,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
+          ${world.region==='alaska'?'stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.97,1.,1.05),.85);':''}
           float occ=.58+.36*max(0.,n.y),sun=max(0.,dot(n,landscapeSun));
           vec3 c=stone*(landscapeSky*(.56+.37*occ)+landscapeBeam*(.09+.85*sun));
+          ${world.region==='lofoten'?'c=aerieGneissLit(c,dot(n,landscapeSun));':''}
           ${canyonLight?`
           vec2 chart=vec2(wp.x,-wp.z)/6400.+.5;
           float reach=1.-smoothstep(2960.,3195.,max(abs(wp.x),abs(wp.z)));
-          float light=texture2D(rockHorizon,clamp(chart,0.,1.)).b;
-          // The riverward bank sees sky above and warm reflected light below.
-          float wall=1.-smoothstep(.09,.88,n.y);
-          vec3 sky=landscapeSky*vec3(.26,.36,.54)*(.54+.46*occ);
-          vec3 rebound=vec3(.091,.033,.013)*(.36+.64*wall);
-          vec3 shaded=mix(stone,vec3(dot(stone,vec3(.24,.61,.15))),.37)*(sky+rebound);
-          c=mix(c,shaded,(1.-light)*reach);`:''}
+          float light=mix(1.,texture2D(rockHorizon,clamp(chart,0.,1.)).b,reach);`:''}
           float d=length(cameraPosition-wp);
           gl_FragColor=vec4(mix(c,landscapeAir,.35*(1.-exp(-d*.00017))),coverage);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          ${canyonLight?`gl_FragColor.rgb=mix(cwShadedStone(stone,max(0.,n.y),d),gl_FragColor.rgb,light);
+          // The walls here are grey-red Navajo sandstone, not the scan's orange.
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,dot(gl_FragColor.rgb,vec3(.3,.59,.11))*vec3(1.17,.95,.92),.62)*(1.+.15*light);`:''}
         }`});
     if(canyonLight)shader.uniforms.rockHorizon=canyonLight;
     materials[k]=shader;
@@ -159,7 +203,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
       // slopes and exposed shelves have distinct directions and block sizes.
       const cliff=slope>(land===6?.48:.80)&&slope<3.5&&r(3)<.70;
       const talus=land===6?slope>.075&&r(4)<.79:slope>.28&&r(4)<(land===1?.26:.48);
-      if((!cliff&&!talus)||managed(x,z,y,1))continue;
+      if((!cliff&&!talus)||(cliff&&world.region==='alaska')||managed(x,z,y,1))continue;
       const kind=cliff?0:1,width=cliff?(17+35*r(6)):(2.3+6.5*r(6)**1.7);
       const yaw=cliff?Math.atan2(-dx,-dz)+(r(7)-.5)*.50:r(7)*Math.PI*2;
       const c=Math.cos(yaw),s=Math.sin(yaw),vertical=width*(cliff?.76+.34*r(8):.67+.40*r(8));
@@ -235,9 +279,12 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
         if(mesh){group.remove(mesh);mesh.dispose();}
         const capacity=2**Math.ceil(Math.log2(Math.max(4,list.length))),g=forms[k][lod];
         for(const name of ['groundNorth','groundMiddle','groundSouth'])g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(3*capacity),3).setUsage(T.DynamicDrawUsage));
-        mesh=new T.InstancedMesh(g,materials[k],capacity);
+        mesh=new T.InstancedMesh(g,materials[k],capacity);mesh.renderOrder=1;
         mesh.name='Scanned '+(k?'boulders':'cliff faces')+' · '+['near','middle','far'][lod];
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;group.add(mesh);batches.set(key,mesh);
+        // These stones arrive after the weather has walked the scene: ask for the
+        // same cloud shade as the wall, or they glow through it.
+        if(canyonLight)world.receiveWeather?.(mesh);
       }
       const ground=['groundNorth','groundMiddle','groundSouth'].map(name=>mesh.geometry.attributes[name]);
       list.forEach((r,i)=>{mesh.setMatrixAt(i,r.matrix);for(let j=0;j<3;j++)ground[j].setXYZ(i,...r.support.slice(3*j,3*j+3));});

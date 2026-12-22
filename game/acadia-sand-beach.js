@@ -312,27 +312,6 @@
       Object.assign(mat.uniforms,{sandBeachField:{value:field},sandBeachTime:clock});
       const anchor='float dep=1.-exp(-d*';
       mat.fragmentShader=sampled+mat.fragmentShader.replace(anchor,`
-        // Broad joint blocks catch diffuse sky on the shaded side of the cove.
-        // Keep their projection locked to the surveyed faces and slab tops.
-        float tideHeight=wp.y-shoreLevel;
-        float ledgeReach=graniteShore*smoothstep(-.65,.25,tideHeight)*
-          (1.-smoothstep(9.,26.,tideHeight))*(1.-smoothstep(440.,1230.,d));
-        float stoneMask=ledgeReach*(1.-.83*surveyedCover)*
-          (1.-.74*smoothstep(.47,.96,ledgeNormal.y));
-        if(stoneMask>.002){
-          vec3 weights=pow(abs(ledgeNormal),vec3(4.));
-          weights/=max(.001,dot(weights,vec3(1.)));
-          vec3 slab=texture2D(coastalWall,wp.zy*vec2(.031,-.049)).rgb*weights.x+
-                    texture2D(coastalWall,wp.xz*vec2(.041,.037)).rgb*weights.y+
-                    texture2D(coastalWall,wp.xy*vec2(-.033,-.047)).rgb*weights.z;
-          float joints=clamp(.20+1.56*lum(slab)+.51*(measured.b-.5),.23,1.62);
-          float faceLight=max(0.,dot(ledgeNormal,sun))*(1. /* direct terrain visibility */);
-          vec3 bounce=vec3(.030,.046,.059)*(.54+.46*skyView)+vec3(.073,.079,.091)*faceLight;
-          float damp=smoothstep(.42,3.1,tideHeight+.82*(measured.b-.5));
-          vec3 outcrop=bounce*joints*joints*mix(.39,1.,damp);
-          outcrop*=mix(vec3(1.),slab/max(.16,lum(slab)),.32);
-          c=mix(c,outcrop,.86*stoneMask);
-        }
         if(xz.x>320.&&xz.x<845.&&xz.y> -1340.&&xz.y< -850.){
           vec4 field=texture2D(sandBeachField,acadiaBeachUV(xz));
           float light=.76+.24*skyView;
@@ -361,7 +340,7 @@
               float second=acadiaShellSurface((mat2(.813,-.583,.583,.813)*xz)/vec2(16.3,8.1)+.371);
               surface=mix(.5,mix(tex,second,.29+.18*sin(xz.x*.17+xz.y*.063)),1.-smoothstep(.26,.68,footprint));
             }
-            vec3 sand=mix(vec3(.108,.103,.104),vec3(.030,.033,.039),wet);
+            vec3 sand=mix(vec3(.098,.084,.068),vec3(.022,.022,.023),wet);
             sand*=.30+1.40*surface;
             sand*=light*(.61+.74*field.a)*(.91+.19*shellGrain+wet*.055*ridges);
             // A thin sheet of receding water takes the colour of the night sky.

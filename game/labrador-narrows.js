@@ -49,6 +49,72 @@ window.registerBerteNarrows=(survey,settings)=>{
   narrows.approach=[-219,1684,-24,1758,27,-4,13];
 };
 
+// Floor of the Côte-Nord spruce and lichen woodland, in linear reflectance.
+// Reindeer lichen makes pale cushions on the drier openings; feathermoss and
+// Labrador tea darken the rest, and grey boulders line the lake. Both ground
+// layers read the same world metres, so neither shows a handoff.
+window.berteMatSource=`
+  float berteMatSeed(vec2 c){
+    c=mod(c,4096.);vec3 h=fract(c.xyx*.1031);h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z);
+  }
+  float berteMatNoise(vec2 p){
+    vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
+    return mix(mix(berteMatSeed(i),berteMatSeed(i+vec2(1.,0.)),f.x),
+               mix(berteMatSeed(i+vec2(0.,1.)),berteMatSeed(i+vec2(1.,1.)),f.x),f.y);
+  }
+  vec3 berteMatColour(vec2 xz,float range,float closure,float rise){
+    float wide=berteMatNoise(xz/143.+3.1);
+    float mid=berteMatNoise(mat2(.8,.6,-.6,.8)*xz/34.+wide*2.4);
+    float cushion=mix(.5,berteMatNoise(xz/7.3+mid*2.1),1.-smoothstep(260.,900.,range));
+    float grain=mix(.5,berteMatNoise(xz/1.7+cushion),1.-smoothstep(70.,260.,range));
+    float fine=mix(.5,berteMatNoise(xz/.43),1.-smoothstep(16.,66.,range));
+    float lichen=smoothstep(.50,.66,.46*wide+.30*mid+.24*cushion+.14*(grain-.5)+.11*(fine-.5))
+                 *(1.-.65*closure)*mix(1.,.62,smoothstep(500.,2200.,range));
+    vec3 moss=mix(vec3(.028,.042,.015),vec3(.080,.084,.026),smoothstep(.25,.75,.5*mid+.5*cushion));
+    moss=mix(moss,vec3(.088,.058,.026),smoothstep(.60,.80,berteMatNoise(xz/12.+27.)));
+    vec3 reindeer=mix(vec3(.135,.135,.078),vec3(.285,.270,.165),clamp(1.5*cushion*grain,0.,1.));
+    vec3 colour=mix(moss,reindeer,lichen);
+    // Wet ground behind the shore carries sedge, straw and green by turns.
+    float sedge=(1.-smoothstep(1.3,3.8,rise+3.*(mid-.5)))*smoothstep(.34,.58,berteMatNoise(xz/9.+41.));
+    colour=mix(colour,mix(vec3(.072,.092,.028),vec3(.190,.155,.062),grain)*(.7+.6*fine),sedge);
+    // Labrador tea and dwarf birch: low round clumps, lit from the sun's side.
+    float near=1.-smoothstep(90.,330.,range);
+    vec2 q=xz/1.25+vec2(3.*mid,5.*cushion);
+    float bush=berteMatNoise(q);
+    float relief=(bush-berteMatNoise(q+vec2(.04,-.38)))*near;
+    // Ragged at leaf scale: smooth edges read as painted camouflage.
+    float ragged=bush+.30*(fine-.5)+.20*(berteMatNoise(xz/.71+5.)-.5)*near;
+    float clump=smoothstep(.50,.72,ragged)*near*(1.-.75*sedge);
+    vec3 leaf=mix(vec3(.022,.040,.016),vec3(.072,.052,.022),berteMatNoise(xz/4.1+9.));
+    colour=mix(colour,leaf*(.45+1.1*fine),.82*clump);
+    return colour*clamp(1.+1.3*relief+.80*(grain-.5)+.70*(fine-.5),.42,1.6);
+  }
+  // Rounded stones along the water's reach. rgb reflectance, a coverage.
+  vec4 berteBoulders(vec2 xz,float height,float range){
+    float band=1.-smoothstep(.30,1.20,height+1.1*(berteMatNoise(xz/8.)-.5));
+    if(band<=0.)return vec4(0.);
+    float resolve=1.-smoothstep(120.,420.,range);
+    // Scattered boulders among smaller stones, never a paved edge.
+    vec2 q=xz/1.6+1.3*vec2(berteMatNoise(xz/3.),berteMatNoise(xz/3.+19.));
+    vec2 cell=floor(q),f=fract(q)-.5;
+    f-=.46*(vec2(berteMatSeed(cell),berteMatSeed(cell+31.))-.5);
+    f.x*=.7+.6*berteMatSeed(cell+3.);
+    float kept=step(.38,berteMatSeed(cell+23.));
+    float size=.20+.40*berteMatSeed(cell+7.)*berteMatSeed(cell+61.);
+    float rim=length(f)+.16*(berteMatNoise(xz*2.3)-.5);
+    float stone=mix(.28,kept*(1.-smoothstep(size-.07,size+.04,rim)),resolve);
+    float tone=mix(.4,berteMatSeed(cell+13.),resolve);
+    vec3 gneiss=mix(vec3(.080,.073,.062),vec3(.300,.280,.245),tone)*(1.+1.2*dot(f,vec2(.10,-.8))*resolve);
+    gneiss*=.7+.6*mix(.5,berteMatNoise(xz*5.3),resolve);
+    vec3 gravel=vec3(.070,.050,.028)*(.5+1.0*mix(.5,berteMatNoise(xz*3.1),resolve));
+    vec3 colour=mix(gravel,gneiss,stone);
+    // Stones at the waterline are wet and stained dark by the peat.
+    colour*=mix(.34,1.,smoothstep(.08,.42,height));
+    return vec4(colour,band);
+  }
+`;
+
 window.lightBerteNarrows=(T,scene,crownAir)=>{
   const field=new T.TextureLoader().load('labrador-narrows-field.webp');
   field.anisotropy=6;
@@ -117,15 +183,16 @@ window.lightBerteNarrows=(T,scene,crownAir)=>{
           // The 2015 RGB water column supplies a relative optical depth only.
           vec3 littoral=mix(vec3(.075,.075,.046),vec3(.38,.27,.12),campWater.g)*
             (.66+.66*campWater.b)*(.63+.37*daylight);
-          // Humic water absorbs blue sky quickly through the bed, while the
-          // surface keeps the physical reflection of the sky at grazing angles.
-          deep=mix(deep,vec3(.013,.037,.041)*(.48+.52*daylight),reach);
-          shoal=mix(shoal,littoral,reach);
+          // Peat stains these lakes like strong tea. Dissolved organic matter
+          // takes blue first and green next, so the open water returns almost
+          // nothing and its colour is the mirrored sky over brown-black.
+          deep=vec3(.0080,.0058,.0031)*(.48+.52*daylight);
+          shoal=mix(vec3(.052,.033,.010)*(.62+.38*daylight),littoral,reach);
           vec3 gravel=shoal,resolvedBed=shoal;`)
         .replace('vec3 transmission=exp(-path*vec3(.62,.34,.26));',`
           float gravelLight=dot(gravel,vec3(.24,.62,.14));
           floorColor=mix(floorColor,littoral*(.33+2.6*gravelLight),reach*.80);
-          vec3 extinction=mix(vec3(.62,.34,.26),vec3(.33,.46,.75),reach);
+          vec3 extinction=vec3(.36,.50,.90);
           vec3 transmission=exp(-path*extinction);`);
       // A nearby rain sheet desaturates water, trees and rock together. The
       // mirror already shades the landscape on the far side; here integrate
@@ -142,7 +209,8 @@ window.lightBerteNarrows=(T,scene,crownAir)=>{
             radiance*=1.-shoalBand*(.17+.54*wetContact);
             if(campLocal>.001&&viewDistance>12.&&stormTime<160.){
               vec4 medium=campRainMedium(-v,viewDistance,campLocal);
-              radiance=mix(radiance,medium.rgb,medium.a);
+              // The lake is only as far off as its banks: light rain veils it faintly.
+              radiance=mix(radiance,medium.rgb,medium.a*.2);
             }
             gl_FragColor=vec4(radiance,alpha);`);
       }

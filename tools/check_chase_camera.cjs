@@ -7,13 +7,13 @@ const source=fs.readFileSync(path.join(game,'game.js'),'utf8');
 const code=source.slice(source.indexOf('function positionChase('),source.indexOf('function positionPerched('));
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
 const ground={height:()=>0};
-function run(aspect,sign,glance=0,down=0,fps=30){
+function run(aspect,sign,glance=0,down=0,fps=30,wind={}){
   const dt=1/fps,camera=new T.PerspectiveCamera(76,aspect,.16,9000);
   const ctx=vm.createContext({camera,clamp,world:ground,easing:(rate,t)=>1-Math.exp(-rate*t),
     cameraYaw:0,cameraPath:0,cameraBank:0,cameraFov:76,glanceTime:0,panoramaHold:0,
     arrivalGlance:glance,arrivalLookDown:down,cameraTarget:new T.Vector3(),gaze:new T.Vector3()});
   vm.runInContext(code,ctx);
-  const state={bank:0,yaw:0,x:0,y:60,z:0,airspeed:15,path:0,effort:0};
+  const state={bank:0,yaw:0,x:0,y:60,z:0,airspeed:15,path:0,effort:0,...wind};
   const results=[];
   for(let i=0;i<6*fps;i++){
     const t=i*dt;
@@ -47,4 +47,17 @@ for(const aspect of [390/844,3/4,4/3,16/9,844/390,21/9]){
  }
  assert.ok(maxX<.95&&maxY<.95,'Keep both wings, head and tail inside the frame');
  console.log('aspect',aspect,'max',maxX,maxY);
+}
+// A gust may move the frame, but only a little, and still air not at all.
+{
+ const calm=run(16/9,1,0,0,60),still=run(16/9,1,0,0,60,{gust:0,wingLoadLeft:0,wingLoadRight:0});
+ const gusty=run(16/9,1,0,0,60,{gust:1,wingLoadLeft:.2,wingLoadRight:-.1});
+ let same=0,shake=0;
+ for(const [i,poses] of calm.entries())for(const [n,[x,y]] of poses.entries()){
+  same=Math.max(same,Math.hypot(still[i][n][0]-x,still[i][n][1]-y));
+  shake=Math.max(shake,Math.hypot(gusty[i][n][0]-x,gusty[i][n][1]-y));
+ }
+ assert.ok(same===0,'Still air must leave the camera steady');
+ assert.ok(shake>.005&&shake<.08,'A full gust shifts the bird a little: '+shake);
+ console.log('gust shake',shake);
 }

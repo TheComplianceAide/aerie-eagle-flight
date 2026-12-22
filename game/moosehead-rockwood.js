@@ -220,7 +220,7 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
     const z=1629.5+4.8*j;
     stripe(-308.65-.026*(z-1632),z,.942,-8.5,3.12,.068,j%3?0xd2c8a6:0xc1b898);
   }
-  const emit=window.makeSurveyCarEmitter(T,(kind,tint,points)=>face(kind,tint,points));
+  const emit=window.makeSurveyCarEmitter(T,(kind,tint,points)=>face(kind,tint,points),{instanced:true});
   // The spring 2022 public-lot rows show a mixture of trucks, vans and cars.
   // A sparse set leaves the pull-through spaces clear for trailer maneuvers.
   const cars=[[-309,1632,54,'suv',2],[-309,1637.1,54,'pickup',6],[-308.8,1656.2,55,'suv',1],[-309.1,1663.5,53,'pickup',5],
@@ -229,15 +229,6 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
   for(const [x,z,heading,model,coat] of cars){
     const a=heading*Math.PI/180,f=frame([x,z],[x+Math.cos(a),z+Math.sin(a)]),base=groundAt(x,z)+.062;
     const {len,w,roofH}=emit((u,v,h)=>f.at(u,v,base+h),model,coat,1);
-    // Project a short contact shadow around each chassis down onto the grade.
-    const shadow=(u,v)=>{
-      const [x,,z]=f.at(u,v,0);return paintPoint(x,z,.096);
-    };
-    const half=len*.51;
-    for(const sign of [-1,1]){
-      const a=sign*half;
-      face('underbody',0x11171a,[shadow(0,-w),shadow(a,-w),shadow(a,w),shadow(0,w)]);
-    }
     const r=frame([x-f.dx*len/2,z-f.dz*len/2],[x+f.dx*len/2,z+f.dz*len/2]);register(r,w,()=>base+roofH);
     if(model==='pickup'){
       const trailerTint=0x969c94;
@@ -251,6 +242,7 @@ window.makeRockwoodLanding=function(T,scene,elevation,datum){
       for(const u of [-5.0,-6.17,-7.71])beam(f.at(u,-.73,base+.48),f.at(u,.73,base+.48),.053,trailerTint,'metal');
     }
   }
+  emit.finish?.(scene,'Rockwood parked cars');
   const materials={};
   function material(kind){
     if(materials[kind])return materials[kind];

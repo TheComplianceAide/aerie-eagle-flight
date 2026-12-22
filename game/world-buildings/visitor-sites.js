@@ -161,7 +161,7 @@ window.installVisitorBuildings = async function installVisitorBuildings(T, scene
     let top=foundation+3.1;
     const parkingShade=b.id===1106432844||b.id===1106432845;
     if(booth){
-      const plaza=window.addCanyonFeePlaza({T,ring:r,level,face,beam,cover});
+      const plaza=window.addCanyonFeePlaza({T,ring:r,level,face,beam,cover,parent:group});
       plazaStreet=plaza.street;cap('roof',plaza.annex,plaza.annexTop);
       for(const tri of T.ShapeUtils.triangulateShape(plaza.annex.map(([x,z])=>new T.Vector2(x,z)),[]))
         cover(tri.map(j=>[plaza.annex[j][0],plaza.annexTop,plaza.annex[j][1]]));

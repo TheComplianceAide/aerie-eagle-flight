@@ -235,6 +235,25 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false,
       spray(foot,tip,side,(grass?.28:.35)+.14*rnd(),.07,tile,.78+.19*rnd(),.08);
     }
   }
+  // Blackbrush and rabbitbrush: leafy twigs radiating from one root into a low
+  // dome. Two triangles each, so it costs no more than a grass tuft.
+  function mound(){
+    const twigs=24;
+    for(let k=0;k<twigs;k++){
+      const up=.10+.88*(1-(k+.5)/twigs),a=k*2.39996+.7*rnd(),ring=Math.sqrt(1-up*up);
+      const out=vec(Math.cos(a)*ring,up,Math.sin(a)*ring),reach=.90+.30*rnd();
+      const tip=vec(out.x*reach,out.y*.86*reach,out.z*reach),root=tip.clone().multiplyScalar(.10);
+      const side=dir(a+Math.PI/2),rise=side.clone().cross(out).normalize(),turn=(rnd()-.5)*2.4;
+      side.multiplyScalar(Math.cos(turn)).addScaledVector(rise,Math.sin(turn));
+      const half=.27+.10*rnd(),shade=.80+.20*rnd(),first=positions.length/3;
+      for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+        const p=(j?tip:root).clone().addScaledVector(side,(i*2-1)*half*(j?1:.3));
+        p.y=Math.max(-.05,p.y);
+        vertex(p,out,i,j,11,shade*(j?1:.55),.012);
+      }
+      indices.push(first,first+1,first+2,first+1,first+3,first+2);
+    }
+  }
   function sward(){
     const count=18,tile={reeds:10,drymeadow:7,heathbed:6,meadow:8}[form];
     for(let j=0;j<count;j++){
@@ -265,6 +284,7 @@ window.makeApproachSpecimen=function(T,form,variant,autumn,contactNeedles=false,
   if(form==='fir'||form==='pine')conifer();else if(form==='broad'||form==='shrub')hardwood();
   else if(form==='coppice')coppice();
   else if(form==='stone'||form==='sandstone')stone();
+  else if(form==='mound')mound();
   else if(['meadow','drymeadow','reeds','heathbed'].includes(form))sward();else groundPlant();
   const g=new T.InstancedBufferGeometry();
   g.setAttribute('sprayRoll',new T.Float32BufferAttribute(rolls,3));

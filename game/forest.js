@@ -9,6 +9,13 @@ window.aerieCrownTransition = `
   }
   float crownPixel(vec2 pixel) {
     return fract(dot(floor(pixel),vec2(.75487767,.5698403)));
+  }
+  // A tree between two forms gives up whole leaf clusters that travel with it.
+  // A screen pattern reads as netting across the crown.
+  float crownCluster(vec3 at) {
+    // Turned, so the cell faces never line up with a crown card.
+    vec3 p=mat3(.80,.48,-.36,-.60,.64,-.48,0.,.60,.80)*at;
+    return fract(sin(dot(floor(p+.35*sin(p.yzx*3.1+p.zxy*1.7)),vec3(12.9898,78.233,37.719)))*4375.85);
   }`;
 window.partitionSurveyCrowns=function(T,scene,source,label){
   const size=32,pool=[],matrix=new T.Matrix4(),sphere=new T.Sphere();
@@ -81,10 +88,11 @@ window.addForest = function addForest(THREE, scene, world) {
     Object.assign(shader.uniforms,wind.uniforms,squall?.uniforms);
     shader.uniforms.firTime = time;
     shader.uniforms.surveyLight = {value:world.sunMask};
-    shader.vertexShader = window.aerieWoodland.growthGLSL+(squall?.glsl||'')+wind.glsl+window.aerieCrownTransition+'\nattribute vec2 nearBand;varying float modelWeight;uniform float firTime;uniform sampler2D surveyLight;varying float inSun;\n' + shader.vertexShader.replace(
+    shader.vertexShader = window.aerieWoodland.growthGLSL+(squall?.glsl||'')+wind.glsl+window.aerieCrownTransition+'\nattribute vec2 nearBand;varying float modelWeight;varying vec3 crownAt;uniform float firTime;uniform sampler2D surveyLight;varying float inSun;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        float eyeRange=distance(cameraPosition,instanceMatrix[3].xyz+vec3(0.,nearBand.y*.5,0.));
+       crownAt=position*2.+instanceMatrix[3].xyz*.37;
        modelWeight=crownDetail(eyeRange,nearBand.x*.78,nearBand.x);
        if(modelWeight<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
        inSun = texture2D(surveyLight,vec2(.5+instanceMatrix[3].x/${sunlightSpan},.5-instanceMatrix[3].z/${sunlightSpan})).r;
@@ -99,14 +107,16 @@ window.addForest = function addForest(THREE, scene, world) {
        transformed.z+=dot(disp,basisZ.xz)/max(.001,dot(basisZ,basisZ));
        float flutter=sin(firTime*2.8+dot(anchor,vec2(.014,.027))+dot(position.xz,vec2(2.1,1.3)));
        transformed.y+=length(position.xz)*(.006+.045*front.x)*flutter;`);
-    shader.fragmentShader=window.aerieCrownTransition+'varying float modelWeight,inSun;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=window.aerieCrownTransition+'varying float modelWeight,inSun;varying vec3 crownAt;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\n if (modelWeight<=crownPixel(gl_FragCoord.xy)) discard; diffuseColor.rgb *= mix(vec3(.47,.55,.65),vec3(.94,.98,.88),inSun);');
+      '#include <color_fragment>\n if (modelWeight<=crownCluster(crownAt)) discard; diffuseColor.rgb *= mix(vec3(.47,.55,.65),vec3(.94,.98,.88),inSun);');
   };
   if(world.berteCanopyAir){
     const prepare=nearMaterial.onBeforeCompile;
     nearMaterial.onBeforeCompile=shader=>{prepare(shader);world.berteCanopyAir(shader,'standard');};
   }
+  // Boughs and trunks at the lens open so the eagle stays in sight.
+  window.aerieLens?.material(nearMaterial);
   const cellSize = 80;
   const cells = new Map();
   const key = (i,j) => (i+2000)*4096 + j+2000;
@@ -230,17 +240,19 @@ window.addForest = function addForest(THREE, scene, world) {
       captureCenters:{value:views.map(f=>new THREE.Vector3(...f.center))}
     });
     const standMaterial=new THREE.ShaderMaterial({uniforms,fog:true,
-      fragmentShader:window.aerieCrownTransition+'varying float modelWeight;\n'+farFragment.replace('vec4 sampleA=', 'if(modelWeight>crownPixel(gl_FragCoord.xy)) discard; vec4 sampleA='),
-      vertexShader:window.aerieCrownTransition+"attribute vec2 promoted;attribute float reachSquared;varying float modelWeight;\n"+farVertex.replace("float spin = dimensions.z;", `
+      fragmentShader:window.aerieCrownTransition+'varying float modelWeight;varying vec3 crownAt;\n'+farFragment.replace('vec4 sampleA=', 'if(modelWeight>crownCluster(crownAt)) discard; vec4 sampleA='),
+      vertexShader:window.aerieCrownTransition+"attribute vec2 promoted;attribute float reachSquared;varying float modelWeight;varying vec3 crownAt;\n"+farVertex.replace("float spin = dimensions.z;", `
         vec3 delta=observer-rootPosition;
         modelWeight=promoted.x>0.?crownDetail(distance(cameraPosition,rootPosition+vec3(0.,promoted.y*.5,0.)),promoted.x*.78,promoted.x):0.;
         float farLimit=sqrt(reachSquared);
         farTaper=vec3(uv*2.-1.,smoothstep(.76*farLimit,farLimit,length(delta)));
+        crownAt=vec3(uv*vec2(12.,28.),0.)+rootPosition*.37;
         if(max(modelWeight,farTaper.z)>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
         float spin = dimensions.z;`)
     });
     world.berteCanopyAir?.(standMaterial,'wp');
     standMaterial.userData.canopyRoot="rootPosition";
+    window.aerieLens?.material(standMaterial);
     const pages=world.region==='moosehead'?window.partitionSurveyCrowns(THREE,scene,near,'Nearby surveyed spruce'):null;
     return {near,nearBand,rectangle,standMaterial,pages};
   });
@@ -299,12 +311,15 @@ window.addForest = function addForest(THREE, scene, world) {
   }
   const transform=new THREE.Object3D(), color=new THREE.Color();
   const previous=new THREE.Vector3(Infinity,Infinity,Infinity);
-  let previousStand;
+  let previousStand,previousCards=false;
   function update(player,elapsed) {
     time.value=elapsed;observer.value.copy(player);
     const stands=world.landscape?.woodland;
-    if(stands===previousStand&&player.distanceToSquared(previous)<100)return;
-    previousStand=stands;
+    // Once this range's own trees are photographed, their pictures and close
+    // crowns hold every paired stem, and the scanned fir is not drawn again.
+    const cards=!lakeCrowns&&!!world.firCards;
+    if(stands===previousStand&&cards===previousCards&&player.distanceToSquared(previous)<100)return;
+    previousStand=stands;previousCards=cards;
     previous.copy(player);
     for(const stand of rangeCulls)stand.mesh.visible=stand.center.distanceToSquared(player)<=stand.maxSq;
     for(const b of records)b.near.count=0;
@@ -325,12 +340,16 @@ window.addForest = function addForest(THREE, scene, world) {
             const d2=dx*dx+dz*dz+dy*dy;
             const b=records[variants[index]];
             const nativeRange=lakeCrowns?Math.min(145,Math.max(70,t.height*6.2)):Math.min(mobile?360:620,Math.max(145,t.height*(mobile?17:26)));
+            const held=cards&&hidden.woodlandPairs?.[slot];
+            // A held stem keeps its distant picture aside until the card beneath
+            // has fully taken over at 84 m, so no root shows twice.
             // The scanned crown is complete at 126 m. Drawing a second
             // full tree inside it darkens its gaps and doubles the branches.
-            const nearRange=stands&&hidden.woodlandPairs?.[slot]?Math.min(84,nativeRange):nativeRange;
-            if(d2<(nearRange+18)**2 && b.near.count<b.near.instanceMatrix.count){
+            const nearRange=held?112:stands&&hidden.woodlandPairs?.[slot]?Math.min(84,nativeRange):nativeRange;
+            if(d2<(nearRange+18)**2 && (held||b.near.count<b.near.instanceMatrix.count)){
               promoted.push(index);nearFlags[index]=1;
               if(hidden.getX(slot)!==nearRange){hidden.setXY(slot,nearRange,t.height);hidden.needsUpdate=true;}
+              if(held)continue;
               const n=b.near.count++;
               b.nearBand.setXY(n,nearRange,t.height);
               transform.position.set(t.x,t.y-.20,t.z);

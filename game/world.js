@@ -446,9 +446,12 @@ class Water extends Mesh {
       void main(){vec3 d=normalize(ray);float u=(atan(d.z,d.x)-atan(sun.z,sun.x))*.159154943+.189;
         float v=asin(clamp(d.y,-1.,1.))*.318309886+.5;
         vec3 c=texture2D(panorama,vec2(u,clamp(v,.015,.998))).rgb;
-        // Cover the ghost of a removed object that stands on this horizon.
-        float ghost=(1.-smoothstep(.009,.016,abs(fract(u)-.132)))*(1.-smoothstep(.522,.533,v));
-        c=mix(c,texture2D(panorama,vec2(u+.022,clamp(v,.015,.998))).rgb,ghost);
+        // Cover the ghost of a removed object on this horizon by joining the sky
+        // on its two sides. A copy from one side left a straight edge.
+        float ghost=(1.-smoothstep(.012,.022,abs(fract(u)-.133)))*(1.-smoothstep(.523,.548,v));
+        vec3 beside=mix(texture2D(panorama,vec2(.110,clamp(v,.015,.998))).rgb,
+          texture2D(panorama,vec2(.156,clamp(v,.015,.998))).rgb,smoothstep(.112,.154,fract(u)));
+        c=mix(c,beside,ghost);
         float angle=distance(d,sun);
         c+=vec3(.20,.15,.085)*exp(-7.0*angle);
         c+=vec3(.75,.68,.52)*(1.-smoothstep(.004,.009,angle));
@@ -468,6 +471,51 @@ class Water extends Mesh {
   const alpineFragment = `${window.aerieFieldShader('swiss')}
     uniform sampler2D wallPhotograph,groundScan;uniform sampler2D karstLight;uniform sampler2D photo,stone,normalMap,earth,sunMask,strata,strataNormal,surveyNormals;uniform vec3 sun;
     varying vec3 wp,norm;varying vec2 tileUv;
+
+    // The survey photograph was flown under its own sun, and its shadows are
+    // near-black blue-grey. The ground is lit here, so give the rock back.
+    vec3 oeUnshade(vec3 c,float land){
+      float grey=dot(c,vec3(.27,.60,.13));
+      float oeCast=(1.-smoothstep(.25,.46,grey))*smoothstep(-.005,.065,c.b-c.r)
+                 *(1.-smoothstep(-.012,.04,c.g-c.b))*land;
+      vec3 oeOpen=mix(c,vec3(grey)*vec3(1.05,1.,.93),.82)*clamp(.53/(grey+.07),1.,2.5);
+      return mix(c,oeOpen,oeCast*.9);
+    }
+    float oeHash(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+    // One bed of limestone. x is its tone, y the shadow below the lip of the
+    // bed above less the light on its tread, both filtered over the pixel.
+    vec2 oeBed(float t,float w){
+      float i=floor(t),f=t-i,edge=clamp(w,.015,.45);
+      float tone=mix(oeHash(i),oeHash(i+1.),smoothstep(1.-edge,1.,f));
+      float lip=smoothstep(.79-edge,.79+edge,f)*(1.-smoothstep(1.-edge,1.,f));
+      float tread=(1.-smoothstep(.13-edge,.13+edge,f))*smoothstep(0.,edge,f);
+      float strength=smoothstep(.22,.78,oeHash(i+37.));
+      float fine=1.-smoothstep(.22,.55,w);
+      return vec2((tone-.5)*(1.-smoothstep(.4,.9,w)),mix(.04,lip*strength-.55*tread*strength,fine));
+    }
+
+    // Close rock, turf and scree are measured in metres and lit from their own
+    // steps: two-metre survey texels only give smooth smears at this range.
+    float oeqHash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+    float oeqNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(oeqHash(vec3(i,3.)),oeqHash(vec3(i.x+1.,i.y,3.)),f.x),
+                 mix(oeqHash(vec3(i.x,i.y+1.,3.)),oeqHash(vec3(i+1.,3.)),f.x),f.y);}
+    // Every bed shifts its joints, so blocks never line up into a grid.
+    vec3 oeqCell(vec3 p,vec3 size){
+      float bed=floor(p.y/size.y),shift=oeqHash(vec3(bed,size.y,7.));
+      return vec3(floor((p.x+shift*size.x*3.1)/size.x),bed,floor((p.z+shift*size.z*5.7)/size.z));}
+    float oeqStand(vec3 p,vec3 size){return oeqHash(oeqCell(p,size));}
+    // x: direct sun reaching the face, y: undercut, z: ledge top, w: open joint.
+    vec4 oeqSteps(vec3 q,vec3 size,vec2 toSun,float e){
+      float h=oeqStand(q,size);
+      float above=max(oeqStand(q+vec3(0.,.13*size.y,0.),size)-h,0.);
+      float higher=max(oeqStand(q+vec3(0.,.36*size.y,0.),size)-h-.28,0.);
+      float side=max(oeqStand(q+vec3(toSun.x,0.,toSun.y)*size.x*.16,size)-h-.1,0.);
+      float under=clamp(above*2.4+higher*1.5,0.,1.);
+      float ledge=step(.14,h-oeqStand(q+vec3(0.,.10*size.y,0.),size));
+      float joint=step(.001,abs(oeqStand(q+vec3(e,0.,e*.7),size)-h));
+      return vec4(1.-clamp(under+side*2.4,0.,1.),under,ledge,joint);
+    }
 
     // Sample a ninety-metre photographed turf and scree outcrop. The measured
     // displacement shifts protruding stones across the line of sight during a
@@ -503,8 +551,10 @@ class Water extends Mesh {
       return mix(color,haze,1.-exp(-extinction*.71));
     }
     void main(){
-      vec3 rgb=texture2D(photo,tileUv).rgb;
       vec3 n=normalize(norm); float d=distance(wp,cameraPosition);
+      float oeLand=smoothstep(1.,6.,wp.y);
+      vec3 rgb=oeUnshade(texture2D(photo,tileUv).rgb,oeLand);
+      vec3 oeqPhoto=rgb;
       float lum=dot(rgb,vec3(.27,.60,.13));
       float closeup=1.-smoothstep(180.,2450.,d);
       vec2 surveyUv=vec2(wp.x+2000.,2000.-wp.z)/4000.;
@@ -529,8 +579,11 @@ class Water extends Mesh {
       vec3 normalFine=mix(texture2D(normalMap,uvZ*.079).rgb,texture2D(normalMap,uvX*.079).rgb,axis)*2.-1.;
       vec3 normalJoint=mix(texture2D(strataNormal,uvZ*vec2(.020,.028)).rgb,
                            texture2D(strataNormal,uvX*vec2(.020,.028)).rgb,axis)*2.-1.;
-      vec3 mineralNormal=normalFine*.50+normalJoint*1.2;
-      vec3 broad=texture2D(photo,tileUv,4.).rgb;
+      // Facets tens of metres across keep a far buttress from reading as clay.
+      vec3 normalMass=mix(texture2D(strataNormal,uvZ*vec2(.0047,.0061)+vec2(.61,.27)).rgb,
+                          texture2D(strataNormal,uvX*vec2(.0047,.0061)+vec2(.61,.27)).rgb,axis)*2.-1.;
+      vec3 mineralNormal=normalFine*.50+normalJoint*1.2+normalMass*1.25;
+      vec3 broad=oeUnshade(texture2D(photo,tileUv,4.).rgb,oeLand);
       float macroLum=dot(broad,vec3(.28,.55,.17));
       vec3 joint=jointA*.73+jointB*.27;
       float fault=dot(joint,vec3(.28,.55,.17));
@@ -541,6 +594,22 @@ class Water extends Mesh {
       float sharpFace=clamp(rockMix*1.13,0.,.94);
       vec3 foldedRock=localStone*clamp(.69+.74*fault,.63,1.24);
       rgb=mix(rgb,foldedRock,sharpFace*(1.-.37*smoothstep(520.,3600.,d)));
+      // Beds of uneven thickness, upright water stains and pale fresh scars,
+      // all fixed in metres. Applied after the light, so photographs keep them.
+      float oeBare=smoothstep(.10,.55,rockMix)*(1.-snow)*(1.-.6*vegetation)*smoothstep(3.,14.,wp.y);
+      float oeWarp=texture2D(stone,vec2(wp.x-wp.z,wp.x+wp.z)*.0019).g-.41;
+      float oeFold=texture2D(stone,vec2(wp.x,wp.z)*.00062+.37).g-.41;
+      float oeThick=(bedding+oeWarp*90.+oeFold*240.)/29.,oeThin=(bedding+oeWarp*55.+oeFold*240.)/8.3;
+      vec2 oeA=oeBed(oeThick,fwidth(oeThick)),oeB=oeBed(oeThin,fwidth(oeThin));
+      float oeRun=mix(texture2D(stone,vec2(-wp.x*.0153,wp.y*.0017)).g,
+                      texture2D(stone,vec2(wp.z*.0153,wp.y*.0017)).g,axis);
+      // Close to, the rock shows its own seeps; broad stripes read as hung cloth.
+      float oeStain=smoothstep(.425,.505,oeRun)*mix(.2,1.,smoothstep(120.,700.,d)),oeScar=1.-smoothstep(.315,.385,oeRun);
+      float oeBroken=smoothstep(.34,.47,texture2D(stone,vec2(wp.z+wp.x*.7,bedding*1.9)*.0043).g);
+      float oeRelief=.36*oeA.x+.20*oeB.x-(.46*oeA.y+.27*oeB.y)*(.25+.75*oeBroken);
+      vec3 oeStrata=vec3(1.+oeRelief)*mix(vec3(1.),vec3(.62,.64,.68),oeStain*.75)*(1.+.20*oeScar);
+      oeStrata=mix(vec3(1.),oeStrata,oeBare);
+
       vec3 underfoot=texture2D(earth,wp.xz*.13).rgb;
       float alpineFloor=(1.-rockMix)*(1.-snow)*smoothstep(.47,.89,n.y)
                         *(1.-smoothstep(430.,1350.,d))*smoothstep(170.,470.,wp.y);
@@ -569,6 +638,8 @@ class Water extends Mesh {
           float visibility=smoothstep(0.,.048,edge)*smoothstep(.12,.64,facing);
           visibility*=1.-smoothstep(42.,137.,abs(photographedRange-range));
           float bareRock=smoothstep(.15,.62,rockMix)*(1.-smoothstep(.53,.84,n.y));
+          // A picture taken from across the valley smears into soft shapes close up.
+          visibility*=mix(.25,1.,smoothstep(90.,480.,d));
           wallCoverage=visibility*bareRock*smoothstep(8.,40.,wp.y)*(1.-snow*.72)*(1.-vegetation*.28);
           registeredWall=observed.rgb;
           rgb=mix(rgb,registeredWall*(.92+.24*detail),wallCoverage*.91);
@@ -587,12 +658,18 @@ class Water extends Mesh {
       rgb*=jointShadow;
       vec3 tangent=normalize(vec3(n.z+.0001,0.,-n.x));
       vec3 detailN=normalize(n+rockMix*.77*(tangent*mineralNormal.x+cross(n,tangent)*mineralNormal.y));
-      float diffuse=clamp(.23+.83*dot(detailN,sun),0.,1.);
+      // Bare stone has a harder terminator than turf.
+      float oeFacing=dot(detailN,sun);
+      float diffuse=clamp(mix(.23+.83*oeFacing,.07+1.08*oeFacing,rockMix*.8),0.,1.);
       float irradiance=exposure*diffuse;
       // The aerial source already contains terrain light and contact shadows. Preserve them and grade the evening light.
       rgb=mix(rgb,vec3(lum),.055);
       rgb=pow(max(rgb,vec3(0.)),vec3(.89));
       vec3 skyFill=vec3(.59,.69,.82)*(.65+.35*skyView);
+      // Skylight comes from above: ledges stay pale and undercuts dark even
+      // where no direct sun reaches, and the shade is not a flat smear.
+      skyFill*=mix(1.,.74+.74*max(detailN.y,0.),rockMix*(1.-.6*exposure));
+      skyFill*=1.+.16*(1.-exposure);
       vec3 wallBounce=vec3(.062,.035,.019)*(1.-skyView);
       rgb*=skyFill+wallBounce+irradiance*vec3(.96,.61,.29);
       if(rockMix>.20){
@@ -607,9 +684,103 @@ class Water extends Mesh {
         rgb=mix(rgb,registeredWall*wallLight*(1.02+.06*detail),wallCoverage*.97);
       }
       rgb+=vec3(.012,.019,.029)*(1.-exposure);
+      rgb*=oeStrata;
       float peak=max(rgb.r,max(rgb.g,rgb.b));
       if(peak>.74)rgb*= (.74+(peak-.74)/(1.+2.4*(peak-.74)))/peak;
       /* landscape swiss */
+      // Eastern wall and its foot within a few hundred metres: jointed limestone,
+      // black seeps, ochre rockfall scars, turf, scree and broken rock.
+      float oeqPx=max(length(fwidth(wp)),.001);
+      // The same cliff runs on north round the end of the lake. That stretch
+      // lies behind and below the opening lake view, which keeps its picture.
+      float oeqNorth=smoothstep(385.,440.,wp.x)*smoothstep(-380.,-310.,wp.z)*(1.-smoothstep(430.,520.,wp.z))
+                    *(1.-smoothstep(1260.,1500.,d));
+      float oeqRange=max((1.-smoothstep(640.,900.,d))*smoothstep(230.,430.,wp.z),oeqNorth)
+                    *smoothstep(25.,70.,d)*smoothstep(2.5,9.,wp.y)
+                    *(1.-smoothstep(400.,450.,wp.y))*smoothstep(150.,400.,wp.x);
+      if(oeqRange>.002){
+        float oeqS=axis>.5?wp.z:wp.x;
+        float oeqA=oeqNoise(wp.xz*.055+wp.y*.03),oeqB=oeqNoise(vec2(oeqS,wp.y)*.31);
+        float oeqTear=(oeqA-.5)*.20+(oeqB-.5)*.12;
+        float oeqWall=1.-smoothstep(.655,.695,n.y+oeqTear);
+        float oeqFootArea=smoothstep(780.,830.,wp.x)*(1.-smoothstep(1130.,1190.,wp.x))
+          *smoothstep(520.,580.,wp.z)*(1.-smoothstep(880.,940.,wp.z))*smoothstep(90.,170.,d);
+        vec2 oeqSun=normalize(sun.xz);
+        vec3 oeqSky=vec3(.605,.645,.70)*(.66+.34*skyView);
+        vec3 oeqBeam=vec3(.93,.80,.64)*exposure;
+        float oeqGrit=clamp(1.+.55*(dot(grain,vec3(.28,.55,.17))/.41-1.),.68,1.32);
+        vec3 oeqScan=mix(texture2D(strata,uvZ*vec2(.041,.047)).rgb,texture2D(strata,uvX*vec2(.041,.047)).rgb,axis);
+        float oeqCrack=clamp(1.+1.3*(dot(oeqScan,vec3(.3,.59,.11))/.66-1.),.42,1.3);
+        if(oeqWall>.002){
+          vec3 q=vec3(wp.x,bedding,wp.z)+(vec3(oeqNoise(wp.yz*.07),oeqNoise(wp.xz*.045),oeqNoise(wp.xy*.07))-.5)*vec3(8.,3.6,8.);
+          vec3 qs=q+(vec3(oeqNoise(wp.zy*.31),oeqNoise(wp.zx*.27),oeqNoise(wp.xy*.31))-.5)*vec3(1.9,1.,1.9);
+          float seen=1.-smoothstep(1.,2.2,oeqPx);
+          vec4 big=oeqSteps(q,vec3(14.,8.5,14.),oeqSun,max(.4,oeqPx*.6));
+          vec4 small=mix(vec4(1.,0.,0.,0.),oeqSteps(qs,vec3(4.2,2.4,4.2),oeqSun,max(.24,oeqPx*.6)),seen);
+          vec3 cb=oeqCell(q,vec3(14.,8.5,14.)),cs=oeqCell(qs,vec3(4.2,2.4,4.2));
+          vec3 tilt=(vec3(oeqHash(cb+11.),oeqHash(cb+23.),oeqHash(cb+37.))-.5)*.8
+                   +(vec3(oeqHash(cs+13.),oeqHash(cs+29.),oeqHash(cs+41.))-.5)*.62*seen;
+          vec3 nF=normalize(n+tilt+(tangent*mineralNormal.x+cross(n,tangent)*mineralNormal.y)*.20);
+          // Broken overhanging lips every thirty metres or so of bedding.
+          float lipAt=(bedding+oeqNoise(wp.xz*.013)*26.)/34.,lipF=fract(lipAt);
+          float lipHas=smoothstep(.40,.56,oeqNoise(wp.xz*.024+floor(lipAt)*17.3));
+          float hang=lipHas*smoothstep(.68,.93,lipF)*(1.-smoothstep(.935,.945,lipF));
+          float brow=lipHas*smoothstep(.945,.955,lipF)*(1.-smoothstep(.985,.998,lipF));
+          float och=smoothstep(.62,.76,oeqNoise(vec2(oeqS*.030,wp.y*.048))*.68+oeqNoise(vec2(oeqS*.13,wp.y*.17))*.32);
+          vec3 alb=mix(vec3(.44,.45,.462),vec3(.59,.585,.555),smoothstep(.40,.72,oeqNoise(vec2(oeqS*.06+5.,bedding*.11))));
+          alb=mix(alb,vec3(.53,.43,.29),och*(.55+.35*max(hang,big.y)));
+          alb*=(.87+.26*oeqHash(vec3(floor(bedding/2.3+oeqA),3.,1.)))*(.87+.26*oeqHash(cs+5.))*oeqCrack*oeqGrit;
+          float run=oeqNoise(vec2(oeqS*.46,wp.y*.011))*.6+oeqNoise(vec2(oeqS*.16+31.,wp.y*.007))*.4;
+          float seep=smoothstep(.55,.70,run+(oeqB-.5)*.09)*smoothstep(.28,.55,oeqNoise(vec2(oeqS*.045,wp.y*.028+9.)));
+          float wash=smoothstep(.48,.72,oeqNoise(vec2(oeqS*.085,wp.y*.004)));
+          alb*=mix(vec3(1.),vec3(.74,.75,.78),wash*.65)*mix(vec3(1.),vec3(.29,.31,.34),seep*.80);
+          float hollow=clamp(big.y*.42+small.y*.34+hang*.66+max(big.w*.34,small.w*.26),0.,.80);
+          vec3 rock=alb*(oeqSky*(.72+.40*max(nF.y,0.))*(1.-hollow)
+                        +oeqBeam*max(dot(nF,sun),0.)*1.18*mix(.14,1.,big.x*small.x*(1.-hang)));
+          rock+=alb*oeqSky*(big.z*.14+small.z*.11+brow*.20);
+          float tuft=max(max(big.z,small.z*.8)*smoothstep(.56,.70,oeqNoise(vec2(oeqS,wp.y)*.42)),
+                         max(brow,max(big.w,small.w)*.85)*smoothstep(.58,.72,oeqNoise(vec2(oeqS,wp.y*1.4)*.55+3.)));
+          vec3 leaf=mix(vec3(.11,.17,.06),vec3(.34,.34,.14),oeqNoise(vec2(oeqS,wp.y)*1.7))*(oeqSky+oeqBeam*.7);
+          // Round the north end the survey's green ledges stay green.
+          float ledgeTurf=smoothstep(.012,.045,oeqPhoto.g-oeqPhoto.r*.99+(oeqB-.5)*.04)
+                         *smoothstep(.34,.56,n.y)*(1.-smoothstep(230.,430.,wp.z));
+          rgb=mix(rgb,mix(rock,leaf,clamp(tuft,0.,1.)),oeqRange*oeqWall*(1.-.85*ledgeTurf));
+        }
+        float oeqLay=oeqRange*oeqFootArea*(1.-oeqWall);
+        if(oeqLay>.002){
+          float sward=smoothstep(.004,.022,oeqPhoto.g-oeqPhoto.r*.99+(oeqA-.5)*.07+(oeqB-.5)*.05);
+          sward=max(sward,smoothstep(.79,.83,n.y+oeqTear)*smoothstep(.47,.53,oeqNoise(wp.xz*.085+11.)));
+          float rubble=smoothstep(.50,.54,oeqNoise(wp.xz*.042+3.)*.68+oeqB*.32);
+          vec3 g=vec3(wp.x,0.,wp.z)+vec3(oeqNoise(wp.xz*.8)-.5,0.,oeqNoise(wp.xz*.8+9.)-.5)*1.7;
+          float stoneH=oeqStand(g,vec3(1.7,9.,1.7));
+          float thrown=max(oeqStand(g+vec3(oeqSun.x,0.,oeqSun.y)*.6,vec3(1.7,9.,1.7))-stoneH,0.);
+          vec3 scree=mix(vec3(.27,.27,.26),vec3(.60,.585,.535),stoneH)*oeqGrit*(1.-.72*clamp(thrown*1.9,0.,1.));
+          vec3 gq=wp+(vec3(oeqNoise(wp.xz*.19),oeqNoise(wp.xz*.23+4.),oeqNoise(wp.xz*.21+8.))-.5)*vec3(5.,2.,5.);
+          vec4 lump=oeqSteps(gq,vec3(5.5,4.,5.5),oeqSun,max(.3,oeqPx*.6));
+          vec3 cg=oeqCell(gq,vec3(5.5,4.,5.5));
+          vec3 block=vec3(.45,.45,.43)*(.80+.42*oeqHash(cg+3.))*oeqCrack*oeqGrit*(1.-.55*lump.y)*(1.-.45*lump.w);
+          float tussock=oeqNoise(wp.xz*1.25),patchy=oeqNoise(wp.xz*.27+5.);
+          vec3 turf=mix(vec3(.12,.17,.065),vec3(.34,.33,.15),smoothstep(.34,.72,patchy))*(.62+.76*tussock)*mix(1.,oeqGrit,.8);
+          vec3 lay=mix(mix(scree,block,rubble),turf,sward);
+          vec3 tiltG=(vec3(oeqHash(cg+11.),0.,oeqHash(cg+37.))-vec3(.5,0.,.5))*.9*rubble*(1.-sward);
+          vec3 nG=normalize(n+tiltG+vec3(tussock-.5,0.,patchy-.5)*.7*sward);
+          lay*=oeqSky*(.70+.40*max(nG.y,0.))+oeqBeam*max(dot(nG,sun),0.)*1.15*mix(.45,1.,max(sward,lump.x));
+          rgb=mix(rgb,lay,oeqLay);
+        }
+        // Spray from the eastern cascade keeps the rock below it dark and glossy.
+        float wet=(1.-smoothstep(7.,28.,abs(wp.z-634.+(oeqA-.5)*17.+(oeqB-.5)*7.)))
+          *smoothstep(928.,952.,wp.x)*(1.-smoothstep(1100.,1145.,wp.x))*(1.-smoothstep(170.,215.,wp.y));
+        rgb*=mix(vec3(1.),vec3(.42,.47,.54),wet*.92*oeqRange);
+      }
+      // The survey flew at high water, so the flat beside the western shore
+      // shows lake in the photograph. It is meadow above the cobble strand.
+      float oeqStrand=(1.-smoothstep(-330.,-290.,wp.x))*smoothstep(1.6,2.8,wp.y+1.3*oeqNoise(wp.xz*.13)-.65)
+                     *(1.-smoothstep(15.,21.,wp.y))*smoothstep(.86,.93,n.y)*(1.-smoothstep(450.,750.,d));
+      if(oeqStrand>.002){
+        float patchy=oeqNoise(wp.xz*.085)*.62+oeqNoise(wp.xz*.47)*.38;
+        vec3 sod=mix(vec3(.16,.23,.08),vec3(.42,.40,.17),smoothstep(.36,.70,patchy))*(.78+.44*oeqNoise(wp.xz*1.9));
+        rgb=mix(rgb,sod*(.72+.60*max(dot(n,sun),0.)),oeqStrand);
+      }
       gl_FragColor=vec4(aerial(rgb,d),1.);
     }`;
   function terrainMaterial(photo) {
@@ -713,6 +884,120 @@ class Water extends Mesh {
   waterfalls.chute('Eastwall west braid',[[867,556],[863,549],[859,545],[852,543],[846,542],[841,539],[835,533],[832,528],[824,524],[818,521],[811,519],[805,515],[801,510],[797,504],[791,498],[786,492],[781,489],[775,484],[769,480],[765,476]],2.3,{poolLevel:lake.position.y});
   waterfalls.chute('Eastwall north braid',[[867,556],[873,551],[877,548],[877,542],[874,535],[871,530],[868,523],[865,515],[866,508],[869,502],[870,496],[871,488],[870,483],[865,475],[861,468],[857,460],[853,453],[852,447],[849,442],[844,435],[840,429],[837,424],[835,421]],3.4,{poolLevel:lake.position.y});
   waterfalls.couple(lake);
+  // Weathered cobbles and driftwood lie along the western strand, where the
+  // lake leaves them as it falls from its spring height.
+  {
+    let spin=4211;const roll=()=>((spin=(Math.imul(spin,1664525)+1013904223)>>>0)/4294967296);
+    const stoneForm=new THREE.IcosahedronGeometry(1,1),corner=stoneForm.attributes.position,lump=new THREE.Vector3();
+    for(let i=0;i<corner.count;i++){lump.fromBufferAttribute(corner,i);
+      lump.multiplyScalar(1+.22*Math.sin(lump.x*7.1+lump.y*3.3)*Math.sin(lump.z*5.7));corner.setXYZ(i,lump.x,lump.y,lump.z);}
+    stoneForm.computeVertexNormals();
+    const limbForm=new THREE.CylinderGeometry(.62,1,1,8,6),bark=limbForm.attributes.position;
+    for(let i=0;i<bark.count;i++){const x=bark.getX(i),y=bark.getY(i),z=bark.getZ(i),a=Math.atan2(z,x);
+      const ridge=1+.16*Math.sin(a*5+y*9)+.09*Math.sin(a*3-y*23);
+      bark.setXYZ(i,x*ridge+.9*Math.sin(y*3.1),y,z*ridge+.6*Math.sin(y*4.7+1));}
+    limbForm.computeVertexNormals();
+    const stones=[],limbs=[];
+    for(let tries=0;tries<26000&&(stones.length<900||limbs.length<46);tries++){
+      const x=-690+roll()*300,z=330+roll()*230,y=elevation(x,z);
+      if(!(y>.12&&y<2.6))continue;
+      if(limbs.length<46&&y>.5&&y<1.8&&roll()<.05)limbs.push([x,y,z]);
+      else if(stones.length<900&&(y<1.7||roll()<.2))stones.push([x,y,z]);
+    }
+    const place=new THREE.Object3D(),shade=new THREE.Color();
+    const cobbles=new THREE.InstancedMesh(stoneForm,new THREE.MeshLambertMaterial({color:0xffffff}),stones.length);
+    stones.forEach(([x,y,z],i)=>{const r=.07+.26*roll()*roll();
+      place.position.set(x,y+r*.18,z);place.rotation.set(roll()*.5,roll()*6.3,roll()*.5);
+      place.scale.set(r*(1+roll()*.5),r*(.48+roll()*.24),r);place.updateMatrix();cobbles.setMatrixAt(i,place.matrix);
+      cobbles.setColorAt(i,shade.setRGB(1,.98,.93).multiplyScalar((y<.5?.16:.26)+.22*roll()));});
+    cobbles.name='Oeschinensee strand cobbles';cobbles.receiveShadow=true;scene.add(cobbles);
+    const wood=new THREE.InstancedMesh(limbForm,new THREE.MeshLambertMaterial({color:0xffffff}),limbs.length*3);
+    limbs.forEach(([x,y,z],i)=>{const length=1.1+2.8*roll(),girth=.05+.11*roll(),turn=roll()*6.3;
+      for(let k=0;k<3;k++){const branch=k>0,at=branch?(roll()-.35)*length*.6:0;
+        const long=branch?length*(.18+.22*roll()):length,thick=branch?girth*.42:girth;
+        place.position.set(x+Math.cos(turn)*at,y+girth*.8+(branch?long*.16:0),z-Math.sin(turn)*at);
+        place.rotation.set(0,turn+(branch?(k===1?.9:-1.1):0),0);place.rotateZ(Math.PI/2-(branch?.45:.05*(roll()-.5)));
+        place.scale.set(thick,long,thick);place.updateMatrix();wood.setMatrixAt(i*3+k,place.matrix);
+        wood.setColorAt(i*3+k,shade.setRGB(1,.95,.86).multiplyScalar(.30+.16*roll()));}});
+    wood.name='Oeschinensee driftwood';wood.receiveShadow=true;scene.add(wood);
+  }
+  // The eastern stream leaves its last ledge in mid air and the channel ribbon
+  // stops there. Carry it to the scree as loose strands, spray and low cloud.
+  {
+    const ribbon=scene.getObjectByName('Eastwall headwaters · falling water');
+    if(!ribbon)throw new Error('Eastwall headwaters ribbon is missing');
+    const at=ribbon.geometry.attributes.position,along=ribbon.geometry.attributes.uv;
+    const end=along.getY(at.count-1);let across=0;
+    while(across<at.count&&Math.abs(along.getY(at.count-1-across)-end)<.01)across++;
+    const path=[],mid=across>>1;
+    for(let row=0;row<at.count/across;row++){
+      const i=row*across+mid;
+      if(along.getY(i)>end-42&&(row%3===0||i>=at.count-across))path.push(new THREE.Vector3().fromBufferAttribute(at,i));
+    }
+    const lip=path[path.length-1].clone(),foot=new THREE.Vector3(lip.x-8,0,lip.z-.5);
+    foot.y=elevation(foot.x,foot.z);
+    const height=lip.y-foot.y;
+    if(height>2)for(let k=1;k<=24;k++){const s=k/24;
+      path.push(new THREE.Vector3(lip.x+(foot.x-lip.x)*s,lip.y-height*(.35*s+.65*s*s),lip.z+(foot.z-lip.z)*s));}
+    const run=[0];for(let i=1;i<path.length;i++)run.push(run[i-1]+path[i].distanceTo(path[i-1]));
+    const total=run[run.length-1],position=[],uv=[],seed=[],index=[];
+    // Two crossed curtains and a thin loose one beside them.
+    for(const [ax,az,near,far,shift,key] of [[0,1,7,19,0,0],[1,0,5,13,0,3.7],[0,1,3,8,-8,9.1]]){
+      const base=position.length/3,cols=8;
+      for(let i=0;i<path.length;i++){const s=run[i]/total,width=near+(far-near)*s*s;
+        for(let j=0;j<=cols;j++){const u=j/cols,c=(u-.5)*width+shift*s;
+          position.push(path[i].x+ax*c-1.2,path[i].y,path[i].z+az*c);uv.push(u,run[i]);seed.push(key);
+          if(i&&j){const q=base+i*(cols+1)+j;index.push(q-cols-2,q-1,q,q-cols-2,q,q-cols-1);}}}
+    }
+    const strands=new THREE.BufferGeometry();
+    strands.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+    strands.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    strands.setAttribute('seed',new THREE.Float32BufferAttribute(seed,1));strands.setIndex(index);
+    const grain=`float oeqH(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+      float oeqN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(oeqH(i),oeqH(i+vec2(1.,0.)),f.x),mix(oeqH(i+vec2(0.,1.)),oeqH(i+1.),f.x),f.y);}`;
+    const veil=new THREE.Mesh(strands,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      uniforms:{time:clock,total:{value:total}},
+      vertexShader:`attribute float seed;varying vec2 oeqUv;varying float oeqSeed;
+        void main(){oeqUv=uv;oeqSeed=seed;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`uniform float time,total;varying vec2 oeqUv;varying float oeqSeed;
+        ${grain}
+        void main(){
+          float u=oeqUv.x,m=oeqUv.y,s=m/total;
+          // Falling parcels speed up, so the strands lengthen on the way down.
+          float fall=sqrt(m+6.)*11.;
+          float a=oeqN(vec2(u*9.+oeqSeed,fall*.34-time*1.9)),b=oeqN(vec2(u*27.+oeqSeed*3.,fall*.9-time*4.6));
+          float strand=a*.64+b*.36;
+          float side=min(u,1.-u)+(oeqN(vec2(u*5.+oeqSeed,fall*.55-time*2.3))-.5)*.30;
+          float body=smoothstep(.33,.64,strand+.20*(1.-s));
+          float alpha=smoothstep(.02,.34,side)*mix(body,.55*body+.22,smoothstep(.7,1.,s))*mix(.96,.74,s)*smoothstep(0.,7.,m);
+          if(alpha<.02)discard;
+          gl_FragColor=vec4(mix(vec3(.66,.73,.81),vec3(.98,.98,.96),smoothstep(.38,.74,strand)),alpha);}`}));
+    veil.name='Eastwall free fall';veil.renderOrder=1;veil.frustumCulled=false;scene.add(veil);
+    const centre=[],corner=[],size=[];let spin=91;const roll=()=>((spin=(Math.imul(spin,1664525)+1013904223)>>>0)/4294967296);
+    for(let k=0;k<46;k++){
+      const low=k<32,up=low?roll()*roll()*12:8+roll()*height*.45,r=low?5+roll()*9:2.5+roll()*4,kind=roll();
+      const c=[foot.x-11+(roll()-.6)*(low?30:9),foot.y+up+6,foot.z+6+(roll()-.5)*(low?34:13)];
+      for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){centre.push(...c);corner.push(x,y);size.push(r,kind);}
+    }
+    const puffs=new THREE.BufferGeometry();
+    puffs.setAttribute('position',new THREE.Float32BufferAttribute(centre,3));
+    puffs.setAttribute('corner',new THREE.Float32BufferAttribute(corner,2));
+    puffs.setAttribute('size',new THREE.Float32BufferAttribute(size,2));
+    const cloud=new THREE.Mesh(puffs,new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+      uniforms:{time:clock},
+      vertexShader:`attribute vec2 corner,size;uniform float time;varying vec2 oeqUv;varying float oeqSeed;
+        void main(){oeqUv=corner;oeqSeed=size.y*37.;vec4 eye=modelViewMatrix*vec4(position,1.);
+          eye.xy+=corner*size.x*(1.+.08*sin(time*.9+size.y*17.));gl_Position=projectionMatrix*eye;}`,
+      fragmentShader:`uniform float time;varying vec2 oeqUv;varying float oeqSeed;
+        ${grain}
+        void main(){
+          float wisp=oeqN(oeqUv*2.6+vec2(oeqSeed,-time*.5))*.65+oeqN(oeqUv*7.+vec2(oeqSeed,-time*1.3))*.35;
+          float alpha=(1.-smoothstep(0.,1.,length(oeqUv)+(wisp-.5)*1.1))*.34*smoothstep(.20,.80,wisp);
+          if(alpha<.01)discard;
+          gl_FragColor=vec4(mix(vec3(.74,.79,.86),vec3(.95,.95,.94),wisp),alpha);}`}));
+    cloud.name='Eastwall plunge cloud';cloud.renderOrder=2;cloud.frustumCulled=false;scene.add(cloud);
+  }
   // Regional canopy sequence is independent of spray density.
   let rng=2480920427;const rand=()=>((rng=(Math.imul(rng,1664525)+1013904223)>>>0)/4294967296);
   // Orthophotos and sky plates are authored in display colour. The mirror

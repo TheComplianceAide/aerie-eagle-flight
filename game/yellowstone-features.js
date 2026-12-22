@@ -247,36 +247,204 @@
       }
       panes.name='Yellowstone · timber building windows';group.add(panes);
     }
-    const deckMat=new T.MeshStandardMaterial({map:wood,color:0xbfb29a,roughness:.99,side:T.DoubleSide});
-    const walk=[], uv=[],tris=[];
-    function vertex(x,z,d,along) {
-      walk.push(x,ground(x,z)+d,z);uv.push(along*.55,z*.74);
+    // Park decking weathers to a silver grey.
+    // Planks 23 cm wide, each weathered a little differently.
+    const boards=new Uint8Array(128*16*4);
+    for(let j=0;j<16;j++)for(let i=0;i<128;i++){
+      const plank=Math.floor(i/16),tone=(i%16===0?.56:.86+.24*((plank*.618)%1))*(.94+.12*(((i*7+j*(plank+3))*.137)%1));
+      boards.set([150*tone,145*tone,134*tone,255],(j*128+i)*4);
+    }
+    const plankMap=new T.DataTexture(boards,128,16,T.RGBAFormat);
+    plankMap.wrapS=plankMap.wrapT=T.RepeatWrapping;plankMap.colorSpace=T.SRGBColorSpace;
+    plankMap.magFilter=T.LinearFilter;plankMap.minFilter=T.LinearMipmapLinearFilter;plankMap.generateMipmaps=true;
+    plankMap.anisotropy=8;plankMap.needsUpdate=true;
+    const deckMat=new T.MeshStandardMaterial({map:plankMap,color:0xffffff,roughness:.99,side:T.DoubleSide});
+    // Posts, rails and paths are batched by 400 m cell, so most can be culled.
+    const timbers=new Map(),gravels=new Map();
+    function batch(map,x,z){
+      const key=Math.floor(x/400)+':'+Math.floor(z/400);
+      if(!map.has(key))map.set(key,{points:[],tones:[],ix:[]});
+      return map.get(key);
+    }
+    const postStep=window.matchMedia('(pointer: coarse)').matches?3:2;
+    // A square timber between two points, without its hidden underside.
+    function beam(a,b,wide,tall){
+      const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],flat=Math.hypot(dx,dz);
+      const sx=flat<.01?wide:-dz/flat*wide,sz=flat<.01?0:dx/flat*wide;
+      const ux=flat<.01?0:0,uy=flat<.01?0:tall,uz=flat<.01?wide:0;
+      const corner=(p,i)=>{const u=i<2?1:-1,v=i===0||i===3?-1:1;return [p[0]+sx*v+ux*u,p[1]+uy*u,p[2]+sz*v+uz*u];};
+      const {points,ix}=batch(timbers,a[0],a[2]),at=points.length/3;
+      for(const p of [a,b])for(let i=0;i<4;i++)points.push(...corner(p,i));
+      for(let i=0;i<4;i++){const j=(i+1)%4;ix.push(at+i,at+4+i,at+j,at+j,at+4+i,at+4+j);}
+    }
+    const walk=[], uv=[],tris=[],tone=[],shade=[],fade=[];
+    // Mapped ways carry survey jogs. Drop points that add nothing, round the
+    // corners within a few metres, and sample the result evenly.
+    function easeWalk(points){
+      const keep=new Set([0,points.length-1]);
+      (function split(a,b){
+        const [x,z]=points[a],[u,w]=points[b],length=Math.hypot(u-x,w-z);
+        let far=0,at=-1;
+        for(let i=a+1;i<b;i++){
+          const [p,q]=points[i],d=length<.5?Math.hypot(p-x,q-z):Math.abs((u-x)*(z-q)-(x-p)*(w-z))/length;
+          if(d>far){far=d;at=i;}
+        }
+        if(far>1.8){keep.add(at);split(a,at);split(at,b);}
+      })(0,points.length-1);
+      let line=points.filter((_,i)=>keep.has(i));
+      for(let pass=0;pass<3;pass++){
+        const out=[line[0]];
+        for(let i=0;i<line.length-1;i++){
+          const [x,z]=line[i],[u,w]=line[i+1],cut=Math.min(.25,9/Math.max(.1,Math.hypot(u-x,w-z)));
+          out.push([x+(u-x)*cut,z+(w-z)*cut],[u-(u-x)*cut,w-(w-z)*cut]);
+        }
+        out.push(line[line.length-1]);line=out;
+      }
+      const even=[line[0]];
+      for(let i=0;i<line.length-1;i++){
+        const [x,z]=line[i],[u,w]=line[i+1],n=Math.max(1,Math.round(Math.hypot(u-x,w-z)/1.6));
+        for(let k=1;k<=n;k++){
+          const p=[x+(u-x)*k/n,z+(w-z)*k/n],last=even[even.length-1];
+          if(Math.hypot(p[0]-last[0],p[1]-last[1])>.7||i===line.length-2&&k===n)even.push(p);
+        }
+      }
+      return even;
+    }
+    // A second mapped track beside one already laid is left out.
+    const laid=new Map(),cellOf=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
+    function beside(x,z,dx,dz){
+      for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)
+        for(const [a,b,c,d] of laid.get(cellOf(x+4*i,z+4*j))||[])
+          if((a-x)**2+(b-z)**2<72&&Math.abs(c*dx+d*dz)>.8)return true;
+      return false;
+    }
+    // Cross section as offsets from the centre and heights above the deck.
+    const profile=[[-1,-.12,.48],[-1,.05,.66],[-.9,.05,.66],[-.9,0,1],[.9,0,1],[.9,.05,.66],[1,.05,.66],[1,-.12,.48]];
+    function lay(run,ramps){
+      if(run.length<2)return;
+      const frame=run.map(([x,z],i)=>{
+        const [a,b]=run[Math.max(0,i-1)],[c,d]=run[Math.min(run.length-1,i+1)],l=Math.hypot(c-a,d-b)||1;
+        return {x,z,nx:(d-b)/l,nz:-(c-a)/l,y:ground(x,z)};
+      });
+      const level=frame.map((f,i)=>{
+        let sum=0,n=0;
+        for(let k=-3;k<=3;k++){const q=frame[i+k];if(q){sum+=q.y;n++;}}
+        const deck=Math.max(sum/n+.34,f.y+.2,ground(f.x+f.nx,f.z+f.nz)+.1,ground(f.x-f.nx,f.z-f.nz)+.1);
+        // A walk that ends on the ground steps down to it.
+        const step=Math.min(ramps[0]?i/5:1,ramps[1]?(run.length-1-i)/5:1);
+        return f.y+.07+(deck-f.y-.07)*Math.min(1,step);
+      });
+      for(let i=0;i<run.length;i++){
+        const f=frame[i];
+        for(const side of [-.96,.96]){
+          const x=f.x+f.nx*side,z=f.z+f.nz*side;
+          const post=i%postStep===0||i===run.length-1;
+          if(!post)continue;
+          beam([x,ground(x,z)-.1,z],[x,level[i]+.52,z],.055,.055);
+          if(i<run.length-1){
+            const j=Math.min(run.length-1,i+postStep),g=frame[j];
+            beam([x,level[i]+.47,z],[g.x+g.nx*side,level[j]+.47,g.z+g.nz*side],.05,.045);
+          }
+        }
+      }
+      let along=0;
+      for(let i=0;i<run.length-1;i++){
+        const a=frame[i],b=frame[i+1],step=Math.hypot(b.x-a.x,b.z-a.z);
+        for(let k=0;k<profile.length-1;k++){
+          const at=walk.length/3,tint=profile[k][2]===profile[k+1][2]?profile[k][2]:Math.min(profile[k][2],profile[k+1][2]);
+          for(const [f,h,u] of [[a,level[i],along],[b,level[i+1],along+step]])
+            for(const [across,up] of [profile[k],profile[k+1]]){
+              walk.push(f.x+f.nx*across,h+up,f.z+f.nz*across);uv.push(u*.55,across*.74);tone.push(tint,tint,tint);
+            }
+          tris.push(at,at+2,at+1,at+1,at+2,at+3);
+        }
+        // Soft shade on the ground, falling away from the low sun.
+        const at=shade.length/3;
+        for(const f of [a,b])for(const [across,alpha] of [[-1.55,0],[-.85,.26],[.85,.26],[1.55,0]]){
+          const x=f.x+f.nx*across+.42,z=f.z+f.nz*across+.14;
+          shade.push(x,ground(x,z)+.07,z);fade.push(0,0,0,alpha);
+        }
+        for(let k=0;k<3;k++)shadeTris.push(at+k,at+k+4,at+k+1,at+k+1,at+k+4,at+k+5);
+        managedAt(a.x,a.z,2.6);
+        along+=step;
+      }
+    }
+    const shadeTris=[];
+    // Open ways first. A closed outline drawn around the same deck comes last.
+    const ways=meta.paths.filter(([kind,points])=>kind==='boardwalk'&&points.length>1).map(([,points])=>{
+      const line=easeWalk(points),first=points[0],end=points[points.length-1];
+      const length=line.reduce((sum,[x,z],i)=>i?sum+Math.hypot(x-line[i-1][0],z-line[i-1][1]):0,0);
+      return {line,length,closed:Math.hypot(end[0]-first[0],end[1]-first[1])<3};
+    }).sort((a,b)=>a.closed-b.closed||b.length-a.length);
+    for(const {line} of ways){
+      const marks=line.map(([x,z],i)=>{
+        const [a,b]=line[Math.max(0,i-1)],[c,d]=line[Math.min(line.length-1,i+1)],l=Math.hypot(c-a,d-b)||1;
+        return [x,z,(c-a)/l,(d-b)/l];
+      });
+      if(marks.filter(mark=>beside(...mark)).length>.55*marks.length)continue;
+      lay(line,[line[0],line[line.length-1]].map(([x,z])=>
+        !ways.some(other=>other.line!==line&&other.line.some(([a,b])=>(a-x)**2+(b-z)**2<36))));
+      for(const mark of marks){
+        const key=cellOf(mark[0],mark[1]);
+        if(!laid.has(key))laid.set(key,[]);
+        laid.get(key).push(mark);
+      }
+    }
+    // Gravel and paved paths carry the walks on to where people come from.
+    const [ox,oz]=meta.landmarks.faithful;
+    function onDeck(x,z){
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+        for(const [a,b] of laid.get(cellOf(x+4*i,z+4*j))||[])if((a-x)**2+(b-z)**2<5)return true;
+      return false;
     }
     for(const [kind,points] of meta.paths){
-      if(kind!=='boardwalk')continue;
-      let along=0;
-      for(let i=0;i<points.length-1;i++){
-        const [x,z]=points[i],[a,b]=points[i+1], length=Math.hypot(a-x,b-z);
-        if(length<.1||length>150)continue;
-        const dx=(a-x)/length,dz=(b-z)/length,n=Math.ceil(length/3);
-        for(let j=0;j<n;j++){
-          const f=j/n,g=(j+1)/n,X=x+(a-x)*f,Z=z+(b-z)*f,U=x+(a-x)*g,W=z+(b-z)*g;
-          const index=walk.length/3,w=.75;
-          vertex(X+dz*w,Z-dx*w,.29,along+f*length);vertex(X-dz*w,Z+dx*w,.29,along+f*length);
-          vertex(U+dz*w,W-dx*w,.29,along+g*length);vertex(U-dz*w,W+dx*w,.29,along+g*length);
-          tris.push(index,index+1,index+2,index+1,index+3,index+2);
-          managedAt(X,Z,2.3);
+      if(kind!=='path'||points.length<2||!points.some(([x,z])=>Math.hypot(x-ox,z-oz)<900))continue;
+      const line=easeWalk(points);
+      for(let i=0;i<line.length-1;i+=2){
+        const next=Math.min(line.length-1,i+2),[x,z]=line[i],[u,w]=line[next];
+        if(onDeck(x,z)&&onDeck(u,w))continue;
+        const {points,tones,ix}=batch(gravels,x,z),at=points.length/3;
+        for(const j of [i,next]){
+          const [a,b]=line[Math.max(0,j-1)],[c,d]=line[Math.min(line.length-1,j+1)],l=Math.hypot(c-a,d-b)||1;
+          const [p,q]=line[j],nx=(d-b)/l,nz=-(c-a)/l,tone=.90+.18*randomAt(Math.round(p*3+q*7));
+          for(const [across,alpha] of [[-1.45,0],[-.85,.92],[.85,.92],[1.45,0]]){
+            const px=p+nx*across,pz=q+nz*across;
+            points.push(px,ground(px,pz)+.13,pz);tones.push(tone,tone,tone,alpha);
+          }
         }
-        along+=length;
+        for(let k=0;k<3;k++)ix.push(at+k,at+k+4,at+k+1,at+k+1,at+k+4,at+k+5);
+        managedAt(x,z,1.5);managedAt((x+u)/2,(z+w)/2,1.5);
       }
+    }
+    const gravel=new T.MeshStandardMaterial({color:0xa49c8d,roughness:1,vertexColors:true,side:T.DoubleSide,
+      transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+    for(const {points,tones,ix} of gravels.values()){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(tones,4));g.setIndex(ix);g.computeVertexNormals();
+      const mesh=new T.Mesh(g,gravel);mesh.name='Yellowstone · mapped paths';scene.add(mesh);
+    }
+    const timber=new T.MeshStandardMaterial({color:0x777166,roughness:1,flatShading:true,side:T.DoubleSide});
+    for(const {points,ix} of timbers.values()){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(ix);
+      const mesh=new T.Mesh(g,timber);mesh.name='Yellowstone · boardwalk posts and rails';scene.add(mesh);
     }
     if(walk.length){
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(walk,3));
-      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(tris);g.computeVertexNormals();
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('color',new T.Float32BufferAttribute(tone,3));g.setIndex(tris);g.computeVertexNormals();
+      deckMat.vertexColors=true;
       const mesh=new T.Mesh(g,deckMat);mesh.name='Yellowstone · mapped boardwalk timber';
       mesh.userData.terrainCaster=true;scene.add(mesh);
       registerSurface(g.attributes.position.array,tris);
+      const under=new T.BufferGeometry();
+      under.setAttribute('position',new T.Float32BufferAttribute(shade,3));
+      under.setAttribute('color',new T.Float32BufferAttribute(fade,4));under.setIndex(shadeTris);
+      const soft=new T.Mesh(under,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+        side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+      soft.name='Yellowstone · shade under the boardwalk';scene.add(soft);
     }
     function managed(x,z){
       for(const [a,b,r] of managedBins.get(index(x,z))||[])if((x-a)**2+(z-b)**2<r*r)return true;
@@ -285,126 +453,244 @@
     return {managed,clearance};
   }
 
-  function condensate(T,scene,ground,info,sun,fog,river) {
+  function condensate(T,scene,ground,info,sun,fog,river,loader) {
     const mobile=window.matchMedia('(pointer: coarse)').matches;
     const clock={value:0};
     const glory={value:1};
-    const noise=`
-      float h(vec3 a){a=fract(a*.1031);a+=dot(a,a.zyx+31.32);return fract((a.x+a.y)*a.z);}
-      float noise(vec3 x){
-        vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
-        return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
-          mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);
-      }`;
+    // Tiling cloud noise already fetched for the falls. One read gives a puff
+    // both its ragged outline and the lumps that catch the sun.
+    // The headless geometry check builds steam without a loader.
+    const billow=loader?loader.load(window.aerieAssetURL?.('falls-entrainment.webp')||'falls-entrainment.webp'):new T.Texture();
+    billow.wrapS=billow.wrapT=T.RepeatWrapping;
     const entries=[];
     function add(name,point,sourceRadius,buoyancy,period,offset,jet) {
       const [x,z]=point;
       const outlet=name==='excelsior runoff';
       const y=(!jet?river.poolAt(x,z)?.level:undefined)??ground(x,z)+.32;
-      const stamps=mobile?24:(jet?46:64);
+      const puffs=mobile?26:(jet?60:64);
+      // An erupting column is mostly water: thrown parcels that stall, shred
+      // and fall back. Condensate alone reads as smoke.
+      const parcels=jet?Math.round((mobile?260:640)*Math.min(1,.35+jet/60)):0;
+      // Two cards stand inside the spray as the column's dense core and skirt.
+      const cores=jet?2:0,water=cores+parcels;
+      const total=puffs+water;
       const geometry=new T.InstancedBufferGeometry();
       const plane=new T.PlaneGeometry(2,2);
       geometry.setIndex(plane.index);geometry.setAttribute('position',plane.attributes.position);geometry.setAttribute('uv',plane.attributes.uv);
-      const r=new Float32Array(stamps*4);
-      for(let i=0;i<stamps;i++)for(let j=0;j<4;j++)r[i*4+j]=randomAt(i+1049*j+Math.round(Math.abs(x*1.15)));
-      geometry.setAttribute('particle',new T.InstancedBufferAttribute(r,4));
-      geometry.instanceCount=stamps;
-      geometry.boundingSphere=new T.Sphere(new T.Vector3(x,y+17,z),sourceRadius+buoyancy*2+jet+46);
+      const seeds=new Float32Array(total*4);
+      for(let i=0;i<total;i++)for(let j=0;j<4;j++)seeds[i*4+j]=randomAt(i+1049*j+Math.round(Math.abs(x*1.15)));
+      // Even birth times, so the plume never thins to gaps between chance clumps.
+      for(let i=0;i<puffs;i++)seeds[i*4]=(i+.6*seeds[i*4])/puffs;
+      for(let i=0;i<cores;i++)seeds[(puffs+i)*4+1]=i;
+      for(let i=0;i<parcels;i++)seeds[(puffs+cores+i)*4]=(i+seeds[(puffs+cores+i)*4])/parcels;
+      const particle=new T.InstancedBufferAttribute(seeds.slice(),4);
+      const role=new T.InstancedBufferAttribute(new Float32Array(total).fill(1,puffs).fill(2,puffs,puffs+cores),1);
+      particle.setUsage(T.DynamicDrawUsage);role.setUsage(T.DynamicDrawUsage);
+      geometry.setAttribute('particle',particle);geometry.setAttribute('role',role);
+      geometry.instanceCount=total;
+      geometry.boundingSphere=new T.Sphere(new T.Vector3(x,y+17,z),sourceRadius+buoyancy*2+jet+120);
       const uniforms={
-        clock, glory, sun:{value:sun}, fog:{value:fog}, wind:{value:new T.Vector2(1.6,.6)},
+        clock, glory, billow:{value:billow}, sun:{value:sun}, fog:{value:fog}, wind:{value:new T.Vector2(1.6,.6)},
         vent:{value:new T.Vector3(x,y,z)}, form:{value:new T.Vector4(sourceRadius,buoyancy,0,jet)},
-        density:{value:(outlet?.137:jet?.43:.29)*(mobile&&!jet?1.52:1)},
+        density:{value:(outlet?.15:jet?.74:sourceRadius>9?.30:.23)*(mobile&&!jet?1.45:1)},
         runoff:{value:outlet?1:0}
       };
       const sm=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
         vertexShader:`
-          attribute vec4 particle;
-          uniform float clock,runoff;uniform vec3 vent;uniform vec2 wind;uniform vec4 form;
-          varying vec2 card;varying vec3 center,steamPoint;varying vec4 db;
+          attribute vec4 particle;attribute float role;
+          uniform float clock,runoff;uniform vec3 vent,sun;uniform vec2 wind;uniform vec4 form;
+          varying vec2 card;varying vec3 steamPoint,sunCard;varying vec4 db;varying vec2 lit;
+          float ystSurge(float b){
+            return clamp(.84+.10*sin(2.3*b+vent.x)+.08*sin(5.9*b+1.7)+.08*sin(.83*b+vent.z),.55,1.08);
+          }
           void main(){
-            float water=step(.72,particle.w)*step(.16,form.z);
-            float life=mix(10.,20.,particle.z);
-            life=mix(life,3.1+particle.z*1.1,water);
-            float age=fract(clock/life+particle.x);
             float a=particle.y*6.2831853;
-            float r=sqrt(particle.z)*form.x;
-            vec2 p=vec2(cos(a),sin(a))*r*(1.-water)*(.35+.65*step(9.,form.x));
-            float jetPosition=form.w*sin(age*2.94)*(.64+.36*particle.y)*form.z;
-            // Keep a low bank of condensate on the pool. Independent eddies
-            // lift clear of that layer and bend downwind as they cool.
+            vec3 world;
+            if(role>1.5){
+              float high=form.w*.92*ystSurge(clock)*form.z,halfW=(3.2+form.w*.125)*(1.+particle.y*.80);
+              vec3 toEye=cameraPosition-vent,right=normalize(vec3(toEye.z+.0001,0.,-toEye.x));
+              float h=position.y*.5+.5;
+              vec2 lean=wind*high*.055*h;
+              world=vent+right*position.x*halfW+vec3(lean.x,h*(high+1.2)-1.2,lean.y);
+              card=position.xy;steamPoint=world;
+              db=vec4(particle.y,particle.w,3.,length(cameraPosition-world));
+              lit=vec2(dot(right,sun),0.);
+              sunCard=vec3(halfW,high,dot(sun,normalize(cameraPosition-world)));
+              gl_Position=form.z<.02?vec4(0.,0.,3.,1.):projectionMatrix*viewMatrix*vec4(world,1.);
+              return;
+            }
+            if(role>.5){
+              float span=2.05*sqrt(form.w/4.905);
+              float age=fract(clock/span+particle.x)*span;
+              float surge=ystSurge(clock-age);
+              // Most parcels climb near the full height; the weak ones pack the base.
+              float launch=sqrt(19.62*form.w*mix(.07,1.,pow(particle.y,.62))*surge*form.z)*1.07;
+              float ang=particle.w*6.2831853,slow=exp(-.14*age);
+              float y=(launch+70.07)*(1.-slow)/.14-70.07*age;
+              vec2 out2=vec2(cos(ang),sin(ang))*launch*(.006+.060*particle.z*particle.z);
+              vec2 across=out2*(1.-slow)/.14+wind*(age-(1.-exp(-.45*age))/.45)*.34;
+              across+=vec2(sin(ang*3.+age*2.1),cos(ang*5.+age*1.7))*age*age*.085;
+              across+=vec2(cos(ang),sin(ang))*(.25+.5*particle.z);
+              vec3 speed=vec3(out2.x*slow+wind.x*.2,(launch+70.07)*slow-70.07,out2.y*slow+wind.y*.2);
+              world=vent+vec3(across.x,y,across.y);
+              float p=age/span;
+              float width=(.42+2.3*p*p+.5*p)*(.55+.9*particle.z)*(.55+.45*min(1.,form.w/30.));
+              // Water on the way down has broken into thinner, fainter rain.
+              float falling=smoothstep(2.,-16.,speed.y);
+              width*=mix(1.,.66,falling);
+              vec2 heading=(viewMatrix*vec4(speed,0.)).xy;
+              float pace=length(heading);
+              heading=pace>.3?heading/pace:vec2(0.,1.);
+              // What falls back is soft mist, not drawn streaks.
+              width*=mix(.80,1.9,falling);
+              float stretch=width+min(3.2,pace*.10)*(1.-.8*falling);
+              vec4 eye=viewMatrix*vec4(world,1.);
+              eye.xy+=heading*position.y*stretch+vec2(heading.y,-heading.x)*position.x*width;
+              gl_Position=(y<0.||form.z<.02)?vec4(0.,0.,3.,1.):projectionMatrix*eye;
+              card=position.xy;steamPoint=world;
+              db=vec4(p,particle.w,1.+falling,length(cameraPosition-world));
+              vec2 side=across/max(1.2,length(across));
+              lit=vec2(dot(side,sun.xz),smoothstep(0.,form.w*.3,y));
+              sunCard=vec3(max(falling,smoothstep(1.2,6.5,length(across))),0.,dot(sun,normalize(cameraPosition-world)));
+              return;
+            }
+            float erupting=step(.1,form.w)*form.z;
             float pool=1.-step(.01,form.w);
-            float low=pool*(1.-smoothstep(.19,.49,particle.w));
-            p*=1.+.34*low;
+            float big=step(9.,form.x);
+            float life=mix(10.,19.,particle.z)*mix(1.,.72,pool*(1.-big));
+            float age=fract(clock/life+particle.x)*life;
+            float born=clock-age;
+            float t=age/life;
+            float r=sqrt(particle.z)*form.x;
+            vec2 p=vec2(cos(a),sin(a))*r*mix(mix(.45,.85,pool),1.,big);
             p+=runoff*vec2(.75,1.17)*(particle.z-.5)*18.;
-            float mistRise=form.y*(.52+1.76*particle.w)*pow(age,.86)*(1.+form.z*.63);
-            mistRise*=1.-.67*low;
-            float lift=mix(mistRise,jetPosition,water);
-            vec2 drift=wind*age*mix(7.9,.85,water)+vec2(sin(a+age*4.),cos(a+age*4.))*age*(2.+form.x*.19);
-            drift+=pool*wind*age*(6.+9.*low)+pool*age*vec2(cos(a*4.+age*5.),sin(a*3.+age*6.))*5.;
-            center=vent+vec3(p.x+drift.x,lift+.2,p.y+drift.y);
-            vec3 v=normalize(cameraPosition-center);
+            // Steam from an eruption leaves the column all the way up.
+            float from=form.w*ystSurge(born)*erupting*mix(.42,1.,pow(particle.w,.75));
+            float buoy=form.y*(.45+1.3*particle.w)*(1.-exp(-age/mix(6.,3.5,pool)));
+            buoy*=mix(.55,1.5,erupting);
+            buoy=mix(buoy,form.y*(.08+1.15*particle.w*particle.w)*pow(t,.9),pool);
+            float lift=from+buoy+age*(.10+.45*erupting);
+            float lag=mix(2.6,4.5,pool);
+            vec2 drift=wind*(age-lag*(1.-exp(-age/lag)))*mix(.95,.72,pool);
+            vec2 curl=vec2(sin(a*2.+born*.7+age*.45),cos(a*3.+born*.9+age*.38));
+            vec2 off=p+curl*(.6+age*mix(.22,.42,pool)+form.x*age*.012);
+            vec3 centre=vent+vec3(off.x+drift.x,lift,off.y+drift.y);
+            vec3 v=normalize(cameraPosition-centre);
             vec3 right=normalize(vec3(v.z+.00001,0.,-v.x)),up=cross(v,right);
-            float size=mix(form.x*.14+2.06+(form.x*.40+5.3)*age,.48+3.9*age,water)*(.60+.85*particle.z);
-            vec2 uvAngle=vec2(cos(a+age*.85),sin(a+age*.85));
-            vec2 uvPos=vec2(dot(position.xy,uvAngle),dot(position.xy,vec2(-uvAngle.y,uvAngle.x)));
-            card=uvPos;
-            vec3 world=center+(right*position.x+up*position.y*mix(.99-.65*low,1.66,water))*size;
-            steamPoint=world;
-            db=vec4(age,particle.y,water,length(cameraPosition-world));
+            float jetSize=(1.6+1.6*erupting+(.34+.36*erupting)*age);
+            float poolSize=.7+form.x*.11+(.20+form.x*.028)*age;
+            float size=mix(jetSize+form.x*.16,poolSize,pool)*(.66+.68*particle.z);
+            if(form.w>.1)centre.y+=size*.2*(1.-erupting);
+            float flatten=mix(1.,mix(.55,.92,smoothstep(0.,.4,t)),pool);
+            world=centre+(right*position.x*mix(1.,1.25,pool)+up*position.y*flatten)*size;
+            card=position.xy;steamPoint=world;
+            db=vec4(t,fract(particle.y*7.31+particle.w),0.,length(cameraPosition-world));
+            sunCard=vec3(dot(sun,right),dot(sun,up),dot(sun,v));
+            // Puffs on the far side of the plume from the sun sit in its shade.
+            vec3 nest=vec3(curl.x+cos(a)*.6,(particle.w-.5)*1.6,curl.y+sin(a)*.6);
+            lit=vec2(dot(normalize(nest),sun),erupting*(particle.w-.55));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
           }`,
         fragmentShader:`
-          uniform float clock,density,glory;uniform vec3 sun,fog,vent;uniform vec4 form;
-          varying vec2 card;varying vec3 center,steamPoint;varying vec4 db;
-          ${noise}
+          uniform float clock,density,glory;uniform vec3 sun,fog,vent;uniform vec4 form;uniform sampler2D billow;
+          varying vec2 card;varying vec3 steamPoint,sunCard;varying vec4 db;varying vec2 lit;
           float ring(float angle,float radius,float width){
             float offset=(angle-radius)/width;
             return exp(-offset*offset);
           }
           void main(){
-            float w=db.z,edge=dot(card,card);
-            if(edge>1.)discard;
-            vec3 p=vec3(card*3.4+db.y*4.+center.xz*.031,.13*clock-db.x*1.3);
-            float turbulence=.61*noise(p)+.25*noise(p*2.3)+.14*noise(p*4.7);
-            float outline=smoothstep(.104,.78,1.-edge-1.24*(.52-turbulence));
-            float age=smoothstep(0.,.16,db.x)*(1.-smoothstep(.50,1.,db.x));
-            float opacity=outline*age*density*(.22+.93*turbulence)*(1.-smoothstep(720.,1620.,db.w));
-            opacity=mix(opacity,.75*outline*age,w);
-            vec3 view=normalize(cameraPosition-center);
-            float rim=pow(max(0.,dot(-view,sun)),3.);
-            float core=smoothstep(.23,.78,turbulence);
-            float face=dot(normalize(steamPoint-center+.001),sun);
-            float beam=smoothstep(-.66,.8,face+.26*(1.-core));
-            vec3 color=mix(vec3(.30,.42,.51),vec3(1.12,.985,.78),.18+.55*beam+.24*rim);
-            color+=vec3(.16,.19,.21)*core;
-            opacity*=mix(.80,1.17,core);
-            // Light scattered upward by the large blue pools tints the
-            // underside of drifting condensate. As the cloud rises, the
-            // solid angle of the hot water shrinks and sunlight takes over.
-            if(form.x>9.){
-              vec3 above=steamPoint-vent;
-              float height=max(0.,above.y);
-              float reach=1.-smoothstep(.44,1.94,length(above.xz)/form.x);
-              float bounce=reach*exp(-height*.065);
-              vec3 vapour=mix(vec3(.42,.65,.80),vec3(.22,.85,.86),core);
-              color*=mix(vec3(1.),vapour,bounce);
-              float lift=smoothstep(2.,24.,height);
-              opacity*=smoothstep(.0,1.5,above.y)*mix(1.04,1.62,lift);
-              color*=mix(vec3(.82,.88,.96),vec3(1.13,1.00,.91),lift*beam);
+            float edge=dot(card,card);
+            if(edge>1.&&db.z<2.5)discard;
+            float seed=db.y,p=db.x;
+            float toSun=max(0.,-sunCard.z);
+            vec3 color;float opacity;
+            if(db.z>2.5){
+              // Water and steam climbing together: thick at the heart, torn at
+              // the rim, with loose drops outside it.
+              float h=card.y*.5+.5;
+              vec2 at=vec2(card.x*sunCard.x/13.+seed*3.7,(h*sunCard.y-clock*13.)/34.);
+              float broad=texture2D(billow,at).r,fine=texture2D(billow,at*vec2(3.1,1.7)+vec2(.37,-clock*.11)).g;
+              float profile=mix(.40,.80,smoothstep(0.,.8,h));
+              float x=abs(card.x+(broad-.5)*.70+(fine-.5)*.34);
+              float mass=(1.-smoothstep(profile*.40,profile*1.20,x))*(1.-smoothstep(.62,1.,h+(broad-.5)*.60));
+              // loose drops stay small and round as they fall outside the core
+              float speck=texture2D(billow,vec2(card.x*sunCard.x/5.3+seed,(h*sunCard.y-clock*15.)/6.4)).b;
+              float drops=smoothstep(.50,.80,speck*.62+broad*.38)*(1.-smoothstep(.40,1.,x))*(1.-smoothstep(.40,.80,h));
+              opacity=mix(clamp(mass*(.80+.45*fine),0.,.95),drops*.34,p);
+              opacity*=1.-smoothstep(.86,1.,abs(card.x));
+              float light=clamp(.66+.42*lit.x*card.x/profile+1.1*(broad-.5)+.5*(fine-.5),0.,1.);
+              color=mix(vec3(.45,.55,.70),vec3(.99,.96,.91),light);
+              color+=vec3(.26,.20,.13)*toSun*toSun*smoothstep(.3,1.1,x/profile);
+            }else if(db.z>.5){
+              // A thrown parcel: a bright rounded head drawing a thinning tail.
+              float along=card.y*.5+.5;
+              float loose=sunCard.x,body=1.-smoothstep(.15,1.,length(vec2(card.x/mix(mix(.35,1.,along),1.,loose),card.y)));
+              vec3 grain=texture2D(billow,card*vec2(.21,.045)+vec2(seed*7.3,seed*3.1-clock*.05)).rgb;
+              opacity=body*smoothstep(.28,.72,grain.r*.7+grain.g*.3+body*.45-p*.22)
+                *(.92-.45*p)*(1.-.4*(db.z-1.))*smoothstep(0.,.03,p)*(1.-smoothstep(.82,1.,p));
+              // Falling water has broken into separate fine drops.
+              float fineDrops=texture2D(billow,card*vec2(.33,.47)+vec2(seed*13.,seed*5.-clock*.21)).g;
+              float speck=texture2D(billow,card*vec2(1.3,1.7)+vec2(seed*5.3,seed*11.-clock*.33)).b;
+              opacity*=mix(1.,smoothstep(.40,.68,fineDrops)*1.1,.30+.65*clamp(db.z-1.,0.,1.));
+              opacity*=mix(1.,smoothstep(.34,.72,speck)*.55,loose);
+              float light=.60+.34*lit.x+.55*(grain.b-.5)-.14*(1.-lit.y)+.12*card.y;
+              color=mix(vec3(.34,.43,.55),vec3(.98,.93,.83),clamp(light,0.,1.));
+              color+=vec3(.30,.24,.16)*toSun*toSun*(1.-body*.6);
+            }else{
+              float turn=seed*6.2831853+p*(seed-.5)*1.7;
+              mat2 spin=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
+              vec2 uv=spin*card*.115+vec2(seed*3.7,seed*9.1);
+              vec3 coarse=texture2D(billow,uv+vec2(0.,clock*.004)).rgb;
+              vec3 fine=texture2D(billow,uv*2.6-vec2(clock*.009,seed)).rgb;
+              float grain=coarse.r*.62+coarse.g*.22+fine.b*.16;
+              // Old puffs erode into separate tatters before they vanish.
+              // Steam off still water is all wisps and holes; a jet's cloud is solid.
+              float wisp=1.-step(.01,form.w)*form.z;
+              // Bend the rim by the same eddies, so no puff shows as a disc.
+              vec2 torn=card+(vec2(fine.r,coarse.b)-.5)*.66;
+              float body=(1.-dot(torn,torn))+(grain-.5)*(1.9+1.6*wisp)-.22*wisp-p*p*.75;
+              float outline=smoothstep(.02,.34+.5*p,body)*(1.-smoothstep(.55,1.,edge));
+              float age=smoothstep(0.,mix(.10,.24,step(.01,form.w)*form.z),p)*(1.-smoothstep(.45,1.,p));
+              opacity=outline*age*density*(1.-.66*step(.01,form.w)*(1.-form.z))*(1.-smoothstep(720.,1620.,db.w));
+              vec3 bend=texture2D(billow,uv+spin*sunCard.xy*.034+vec2(0.,clock*.004)).rgb;
+              float slope=(coarse.r*.72+coarse.g*.28)-(bend.r*.72+bend.g*.28);
+              vec3 normal=vec3(card,sqrt(max(0.,1.-edge)));
+              // Fresh spray at the column is thin droplets: it passes light
+              // and must not read as a shaded ball against the water.
+              float spray=step(.01,form.w)*form.z*(1.-smoothstep(.10,.45,p));
+              opacity*=1.-.40*spray;
+              float light=.47+.40*dot(normal,sunCard)*(1.-.75*spray)+1.25*slope*(1.-.6*toSun)+.40*lit.x+.34*lit.y+.12*(fine.r-.5)+.34*spray*toSun;
+              light=clamp(light,0.,1.);
+              color=mix(vec3(.33,.42,.54),vec3(1.00,.93,.80),light*light*(3.-2.*light));
+              // Against the sun the thin margins blaze and the thick core greys.
+              float rim=toSun*toSun*(1.-smoothstep(.15,.95,body))*smoothstep(.15,.85,edge);
+              color=mix(color,color*.86,toSun*smoothstep(.4,1.,body)*(1.-spray));
+              color+=vec3(.75,.58,.36)*rim*rim*.8;
+              if(form.x>9.){
+                vec3 above=steamPoint-vent;
+                float height=max(0.,above.y);
+                float reach=1.-smoothstep(.44,1.94,length(above.xz)/form.x);
+                vec3 vapour=mix(vec3(.42,.65,.80),vec3(.22,.85,.86),grain);
+                color*=mix(vec3(1.),vapour,reach*exp(-height*.065));
+              }
+              // Backscatter is visible only in droplets along the antisolar
+              // sightline. It moves with the observer rather than the plume card.
+              float back=dot(normalize(cameraPosition-steamPoint),sun);
+              if(back>.959&&glory>.0){
+                float angle=degrees(acos(min(1.,back)));
+                vec3 ringLight=vec3(.12,.20,.39)*ring(angle,4.45,1.02)
+                  +vec3(.11,.34,.16)*ring(angle,5.55,.81)
+                  +vec3(.49,.18,.08)*ring(angle,6.82,1.15)
+                  +vec3(.22,.16,.16)*ring(angle,10.4,1.16);
+                color+=ringLight*glory*(1.-smoothstep(150.,460.,db.w))*(.35+.65*grain);
+              }
             }
-            // Backscatter is visible only in droplets along the antisolar
-            // sightline. It moves with the observer rather than the plume card.
-            float back=dot(normalize(cameraPosition-steamPoint),sun);
-            if(back>.959&&w<.5&&glory>.0){
-              float angle=degrees(acos(min(1.,back)));
-              vec3 ringLight=vec3(.12,.20,.39)*ring(angle,4.45,1.02)
-                +vec3(.11,.34,.16)*ring(angle,5.55,.81)
-                +vec3(.49,.18,.08)*ring(angle,6.82,1.15)
-                +vec3(.22,.16,.16)*ring(angle,10.4,1.16);
-              color+=ringLight*glory*(1.-smoothstep(150.,460.,db.w))*(.35+.65*core);
-            }
+            // Nothing is cut square where a card meets the ground.
+            opacity*=smoothstep(-.3,1.1+form.x*.04,steamPoint.y-vent.y);
+            // A lens inside the cloud loses the card that would fill it.
+            opacity*=smoothstep(1.,6.,db.w);
             color=mix(color,fog,1.-exp(-db.w*.000068));
-            if(opacity<.003)discard;
+            if(opacity<.004)discard;
             gl_FragColor=vec4(color,opacity);
             #include <colorspace_fragment>
           }`});
@@ -412,7 +698,69 @@
       stampsMesh.name = 'Yellowstone · windborne steam · '+name;
       stampsMesh.renderOrder=7;
       scene.add(stampsMesh);
-      entries.push({x,y,z,name,period,offset,jet,stampsMesh,uniforms, last:0});
+      if(jet)soak(name,x,z,10+jet*.34,uniforms);
+      entries.push({x,y,z,name,period,offset,jet,stampsMesh,uniforms,seeds,particle,role,puffs,parcels,
+        order:new Uint16Array(puffs+1),drawn:new Uint16Array(puffs+1),range:new Float64Array(puffs+1),water});
+    }
+    // Spray keeps the crust round a geyser dark, stained and shining.
+    function soak(name,x,z,radius,steamUniforms){
+      const rings=8,around=44,points=[],far=[],ix=[];
+      for(let r=0;r<=rings;r++)for(let k=0;k<=around;k++){
+        const a=k/around*6.2831853,d=radius*r/rings,px=x+d*Math.cos(a),pz=z+d*Math.sin(a);
+        points.push(px,ground(px,pz)+.14,pz);far.push(d*Math.cos(a)/radius,d*Math.sin(a)/radius);
+      }
+      for(let r=0;r<rings;r++)for(let k=0;k<around;k++){
+        const i=r*(around+1)+k,j=i+around+1;ix.push(i,i+1,j,j,i+1,j+1);
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      g.setAttribute('spread',new T.Float32BufferAttribute(far,2));g.setIndex(ix);g.computeBoundingSphere();
+      const wet=new T.ShaderMaterial({uniforms:{billow:steamUniforms.billow,fog:steamUniforms.fog},
+        transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,
+        vertexShader:`attribute vec2 spread;varying vec2 reach;varying vec3 at;
+          void main(){reach=spread;at=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+        fragmentShader:`uniform sampler2D billow;uniform vec3 fog;varying vec2 reach;varying vec3 at;
+          void main(){
+            float broad=texture2D(billow,at.xz/31.).r,fine=texture2D(billow,at.xz/7.3+.31).g;
+            float angle=atan(reach.y,reach.x+.00001),run=texture2D(billow,vec2(angle*.9549,length(reach)*.23)).b;
+            float soaked=1.-smoothstep(.28,1.,length(reach)+(broad-.5)*.80+(run-.5)*.90+(fine-.5)*.30);
+            if(soaked<.01)discard;
+            vec3 color=mix(vec3(.040,.034,.029),vec3(.115,.072,.038),smoothstep(.40,.68,fine));
+            float grazing=pow(1.-abs(normalize(cameraPosition-at).y),3.);
+            color+=vec3(.16,.21,.28)*grazing*smoothstep(.50,.70,broad);
+            color=mix(color,fog,1.-exp(-distance(cameraPosition,at)*.000068));
+            gl_FragColor=vec4(color,soaked*.80);
+            #include <colorspace_fragment>
+          }`});
+      const mesh=new T.Mesh(g,wet);mesh.name='Yellowstone · soaked ground at '+name;mesh.renderOrder=1;scene.add(mesh);
+    }
+    // Puffs are blended back to front, with the water column as one item among
+    // them, so near steam veils the jet and far steam stays behind it.
+    function sortBackToFront(v,eye,t){
+      const {puffs,parcels,water,seeds,order,range}=v,wind=v.uniforms.wind.value,form=v.uniforms.form.value;
+      const pool=v.jet?0:1,big=form.x>9;
+      for(let i=0;i<puffs;i++){
+        const px=seeds[i*4],py=seeds[i*4+1],pz=seeds[i*4+2],pw=seeds[i*4+3];
+        const life=(10+9*pz)*(pool&&!big?.72:1),age=((t/life+px)%1)*life,lag=pool?4.5:2.6;
+        const drift=(age-lag*(1-Math.exp(-age/lag)))*(pool?.72:.95),r=Math.sqrt(pz)*form.x*(big?1:pool?.85:.45);
+        const dx=v.x+Math.cos(py*6.2831853)*r+wind.x*drift-eye.x;
+        const dz=v.z+Math.sin(py*6.2831853)*r+wind.y*drift-eye.z;
+        const dy=v.y+(v.jet?v.jet*form.z*(.16+.81*Math.pow(pw,.7)):form.y*(.18+1.5*pw*pw)*age/life)-(eye.y??v.y);
+        range[i]=dx*dx+dy*dy+dz*dz;order[i]=i;
+      }
+      range[puffs]=parcels?(v.x-eye.x)**2+(v.y+v.jet*.45-(eye.y??v.y))**2+(v.z-eye.z)**2:-1;order[puffs]=puffs;
+      order.sort((a,b)=>range[b]-range[a]);
+      if(order.every((i,k)=>i===v.drawn[k]))return;
+      v.drawn.set(order);
+      let at=0;
+      for(const i of order){
+        const count=i===puffs?water:1,from=i===puffs?puffs:i;
+        v.particle.array.set(seeds.subarray(from*4,(from+count)*4),at*4);
+        v.role.array.fill(i===puffs?1:0,at,at+count);
+        if(i===puffs)v.role.array.fill(2,at,at+water-parcels);
+        at+=count;
+      }
+      v.particle.needsUpdate=v.role.needsUpdate=true;
     }
     for(const [id,key,radius,rise,period,offset,jet] of ventOptions){
       if(info[key])add(id,info[key],radius,rise,period,offset,jet);
@@ -439,6 +787,7 @@
           const f=field?.sample(v.x,v.y+3,v.z,t,sample);
           v.uniforms.wind.value.set(clamp((f?.windX??1.9)*.58,-5.0,5.0),clamp((f?.windZ??.8)*.58,-5.0,5.0));
           v.uniforms.form.value.z=this.cycle(v.name,t).power;
+          sortBackToFront(v,player,t);
         }
       }
     };
@@ -466,7 +815,7 @@
       pts['Castle Geyser']=[(min.x+max.x)*.5,(min.z+max.z)*.5];
     }
     const buildings=architecture(T,scene,meta,elevation,loader);
-    const steam=condensate(T,scene,elevation,pts,sun,fog,river);
+    const steam=condensate(T,scene,elevation,pts,sun,fog,river,loader);
     return {...buildings,castleSurface:castle.surface??null,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
   };
 })();

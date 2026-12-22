@@ -95,9 +95,13 @@ window.addAcadiaCoast=function addAcadiaCoast(T,scene,world){
         strength=max(strength,aeration*(roller*(.63+.55*filmValue)+
           spent*(.16+.42*raftCoverage)*(.54+filmValue)+reach*.19));
         strength*=mix(1.,.89,sand)*smoothstep(-16.,-8.,bank)*(1.-smoothstep(43.,70.,bank));
-        float alpha=min(.84,strength)*(1.-inletShelter(p))*(1.-smoothstep(1250.,4500.,cameraRange));
+        // Holes open through the raft as it spreads; only the lip stays whole.
+        float raftGaps=smoothstep(.30,.72,.55*texture2D(film,p*.093+chop*.5+drift*.03).r+
+          .45*texture2D(film,p*.29-chop*.3-drift*.05).r);
+        strength*=mix(mix(.08,1.6,raftGaps),.62,smoothstep(.6,3.2,footprint));
+        float alpha=min(.72,strength)*(1.-inletShelter(p))*(1.-smoothstep(1250.,4500.,cameraRange));
         if(alpha<.006)discard;
-        vec3 nocturne=mix(vec3(.095,.17,.22),vec3(.42,.53,.62),clamp(max(collapse,roller)*.81+bubbles*.24,0.,1.));
+        vec3 nocturne=mix(vec3(.090,.115,.135),vec3(.23,.26,.29),clamp(max(collapse,roller)*.62+bubbles*.34,0.,1.));
         gl_FragColor=vec4(nocturne,alpha);
         #include <colorspace_fragment>
       }`
@@ -281,7 +285,7 @@ window.addAcadiaCoast=function addAcadiaCoast(T,scene,world){
           float grazing=pow(1.-abs(toEye.y),3.);
           vec3 waterLight=mix(vec3(.012,.029,.041),vec3(.056,.095,.12),
             clamp(grazing+shear.y*.24,0.,1.));
-          vec3 color=mix(waterLight,vec3(.34,.43,.51),foamCover);
+          vec3 color=mix(waterLight,vec3(.20,.23,.26),foamCover);
           float edge=1.-smoothstep(.87,1.,side);
           gl_FragColor=vec4(color,blend*edge*(.42+.45*foamCover));
           #include <colorspace_fragment>

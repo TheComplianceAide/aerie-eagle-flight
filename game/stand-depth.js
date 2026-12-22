@@ -8,7 +8,10 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
   // Confine the extra stems to mapped forest. Keep clearings, roads, peat,
   // water and buildings open, using the same exclusions as the wider grid.
   const boreal=world.region==='labrador';
-  const pitch=boreal?(touch?8:5):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
+  // The closed spruce forest on the Oeschinen shores carries several hundred
+  // stems a hectare on ground up to about fifty-five degrees.
+  const oeschinen=world.region==='swiss',steepest=oeschinen?7.2:5.8;
+  const pitch=boreal?(touch?8:5):oeschinen?(touch?10:6.5):spruce?(touch?15:10):(touch?18:13),spacing=10,bins=new Map();
   const key=(i,j)=>i+','+j;
   function add(x,z){
     const cell=key(Math.floor(x/spacing),Math.floor(z/spacing));
@@ -59,7 +62,7 @@ window.addStandInterior=function(world,survey,left,top,size,touch,roots,append){
         y<(world.waterLevel??-Infinity)+.65||Number.isFinite(world.channelWater?.(x,z))||
         world.blocksInfillTree?.(x,z)||world.blockVegetationAt?.(x,z,y)||world.glacierDistance?.(x,z)>0||
         (world.buildings?.clearance(x,z)??-Infinity)>y+.5)continue;
-      if(Math.hypot(base(x+5,z)-y,base(x,z+5)-y)>5.8)continue;
+      if(Math.hypot(base(x+5,z)-y,base(x,z+5)-y)>steepest)continue;
       append(x,y,z,h,width,needle,true,false,null,false);add(x,z);
     }
 };

@@ -29,6 +29,7 @@
   function disposeCanopy(){
     world?.flightTerrain?.dispose();if(world)world.flightTerrain=null;
     world?.landscape?.dispose();if(world)world.landscape=null;
+    world?.meadow?.dispose();if(world)world.meadow=null;
     yosemiteGranite?.dispose();yosemiteGranite=null;
     if(world?.castleSurface){
       world.castleSurface.dispose();
@@ -346,7 +347,9 @@
       if(wingCycle) {
         // The loaded downstroke takes longer than the flexed recovery.
         // Wild bald eagles average about 2.5 beats a second, quicker when slow.
-        const hz=(2.36+.50*(1-smooth(10,23,s.airspeed)))*(1-.15*Math.sin(s.phase))*(wantsStroke?1:.95);
+        // No two beats take quite the same time or reach quite as far.
+        const hz=(2.36+.50*(1-smooth(10,23,s.airspeed)))*(1-.15*Math.sin(s.phase))*(wantsStroke?1:.95)*
+          (1+.05*Math.sin(strokes*1.7+.6)+.03*Math.sin(strokes*4.3));
         const nextPhase=s.phase+Math.PI*2*hz*dt;
         const finished=s.phase<levelOnRecovery && nextPhase>=levelOnRecovery;
         if(finished){strokes++;if(easyStroke&&!--boutStrokes)restingSince=s.elapsed;}
@@ -359,7 +362,7 @@
       // forward speed is scarce, when climbing, and when supporting a bank.
       const amplitude=clamp(.68+.32*(1-smooth(12,23,s.airspeed))+
         .09*Math.max(0,s.climb)+.07*Math.abs(s.bank),.68,1)*
-        (wantsStroke?1:.70)*(.955+.045*Math.sin(strokes*2.4));
+        (wantsStroke?1:.70)*(.94+.06*Math.sin(strokes*2.4));
       s.effort+=((wingCycle?amplitude:0)-s.effort)*easing(wingCycle?8.3:5.9,dt);
       s.strokeBeat=s.effort*Math.sin(s.phase);
       const downstroke=Math.max(0,Math.sin(s.phase));
@@ -681,6 +684,7 @@
         world.flightTerrain?.clearance(x,z)??-Infinity
       );
       world.windField=window.makeWindField(world,region);
+      world.clearBoom=window.aerieLens?.boom(world,()=>canopy);
       perching=window.makePerchFlight(THREE,world,perchHabitat,perchRoute);
       perchMarker=new THREE.Vector3();
       if(factory&&region!=='yellowstone')updateHabitat=addHabitat(THREE,scene,world,region);
@@ -732,6 +736,8 @@
       catch(error){console.warn('Aerie is using the original land survey for '+region+'.',error);}
       try{world.flightTerrain=await window.installFlightTerrain(THREE,scene,world);}
       catch(error){console.warn('Regional ground relief could not load.',error);}
+      try{world.meadow=window.makeMeadowCover(THREE,renderer,scene,world);}
+      catch(error){console.warn('Meadow grass could not load.',error);}
       if(region==='surry'&&renderer.capabilities.isWebGL2&&window.installSurryRockfill){
         try{scene.userData.surryFill=await window.installSurryRockfill(THREE,scene,world);}
         catch(error){console.warn('Surry Dam uses its default rockfill material.',error);}
@@ -773,8 +779,15 @@
     const w=app.clientWidth,h=app.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
   }
   window.addEventListener("resize",resize);
+  // Only a start low enough to sit among trunks is moved.
+  function clearStart(launch){
+    if(!window.aerieLens||launch.y-world.height(launch.x,launch.z)>45)return launch;
+    return window.aerieLens.launch(world,canopy,launch);
+  }
   function startFlight(departure=launchPicker.value){
-    const launch=world.launches?.[departure] || world.spawn;
+    const chosen=world.launches?.[departure] || world.spawn;
+    // Departures set beside a tree on purpose keep their place.
+    const launch=['canopy','kineo','lookout','grand'].includes(departure)?chosen:clearStart(chosen);
     landmarkLook=subject=previousSubject=null;nextSighting=1.4;
     dynamics=makeFlight(launch,world);
     const s=dynamics.state;
@@ -1074,6 +1087,7 @@
     }
     const arrivalCore=world.windField.ensureLaunchCore(launch);
     if(world.region==='surry'&&place.approach&&place.approach[4]<=20)clearStreetArrival(launch);
+    else Object.assign(launch,clearStart(launch));
     dynamics=makeFlight(launch,world);
     Object.assign(dynamics.state,{elapsed,distance});
     landmarkLook={x:place.x,y:(world.clearance||world.height)(place.x,place.z),z:place.z};
@@ -1116,8 +1130,8 @@
     glanceTime=0;
     const mounted=cameraMode==="shoulder";
     cameraYaw=s.yaw+(mounted?(s.yawSlip||0):0);cameraPath=mounted?s.pitch:s.path*.54;
-    cameraBank=mounted?s.bank*.72:0;cameraFov=mounted?72:76;
-    camera.fov=cameraFov;camera.updateProjectionMatrix();
+    cameraBank=mounted?s.bank*.72:0;cameraFov=mounted?72:68;
+    camera.fov=cameraFov;camera.updateProjectionMatrix();camera.userData.air=null;camera.userData.sight=null;
   }
   function positionShoulder(s,dt){
     // The mount translates with the right scapula. A partly stabilized lens
@@ -1153,36 +1167,63 @@
     // Damp the attitude of the boom, never the world-space translation of its
     // anchor. This keeps the same framing at 15 and 45 m/s.
     const yawError=Math.atan2(Math.sin(s.yaw-cameraYaw),Math.cos(s.yaw-cameraYaw));
-    cameraYaw+=clamp(yawError*easing(4.9,dt),-1.9*dt,1.9*dt);
+    // The second aircraft is late into a turn, so the bird shows its flank first.
+    cameraYaw+=clamp(yawError*easing(4,dt),-1.9*dt,1.9*dt);
     cameraPath+=(s.path*.54-cameraPath)*easing(3.2,dt);
     cameraBank+=(s.bank*.13-cameraBank)*easing(3,dt);
-    cameraFov+=(76+clamp((s.airspeed-15)*.12,0,5)-cameraFov)*easing(1.4,dt);
+    // A drone lens in level flight; a dive opens it out and the bird draws ahead.
+    cameraFov+=(68+clamp((s.airspeed-18)*.24,0,10)-cameraFov)*easing(1.4,dt);
     camera.fov=cameraFov;camera.updateProjectionMatrix();
     // Orbit the boom around the bird for a landmark reveal. Keeping boom and
     // lens on the same bearing leaves the bird in frame during the glance.
     glanceTime+=dt;
     const reveal=clamp((3.6+panoramaHold-glanceTime)/1.8,0,1);
-    const headingX=Math.sin(cameraYaw+arrivalGlance*reveal),headingZ=Math.cos(cameraYaw+arrivalGlance*reveal);
     // Match the bird's projected width across portrait and landscape views.
     // A high boom shows the mantle and wing coverts, while its independent
     // near-horizontal optical axis keeps the ridgelines and sky in frame.
     const framing=clamp(1.65/camera.aspect,.80,3.3);
     const wingRoom=Math.min(1,.72*Math.abs(Math.sin(s.bank))+2.3*Math.abs(cameraBank)+.15*s.effort);
-    const range=2.09*framing*(1+.085*wingRoom);
-    const up=(1.145+.278*wingRoom)*framing+range*Math.tan(arrivalLookDown*reveal*.76);
+    // Stand back far enough that the longer lens keeps the bird its size.
+    const range=2.42*framing*(1+.085*wingRoom);
+    const up=(1.17+.284*wingRoom)*framing+range*Math.tan(arrivalLookDown*reveal*.76);
     const back=range*Math.cos(cameraPath)+up*Math.sin(cameraPath);
     // Let the boom follow a small part of the roll. Shift toward the
     // raised wing so the bird's back remains visible during the turn.
-    const lateral=-1.92*cameraBank*framing;
-    cameraTarget.set(s.x+headingX*back+headingZ*lateral,
-      s.y+up*Math.cos(cameraPath)-range*Math.sin(cameraPath),
-      s.z+headingZ*back-headingX*lateral);
+    const lateral=-2.22*cameraBank*framing;
+    const vert=up*Math.cos(cameraPath)-range*Math.sin(cameraPath);
+    // Among trees the boom swings, shortens or lifts to keep the bird in sight.
+    const sight=camera.userData.sight||(camera.userData.sight={swing:0,reach:1,rise:0});
+    world.clearBoom?.(sight,s,cameraYaw+arrivalGlance*reveal,back,vert,lateral,dt);
+    const bearing=cameraYaw+arrivalGlance*reveal+sight.swing;
+    const headingX=Math.sin(bearing),headingZ=Math.cos(bearing),reach=sight.reach;
+    cameraTarget.set(s.x+(headingX*back+headingZ*lateral)*reach,
+      s.y+vert*reach+sight.rise,
+      s.z+(headingZ*back-headingX*lateral)*reach);
+    // A trunk beside the lens pushes it off; the lens turns to hold the bird.
+    const pushX=sight.pushX||0,pushZ=sight.pushZ||0;
+    cameraTarget.x+=pushX;cameraTarget.z+=pushZ;
+    const turned=bearing+(pushX*headingZ-pushZ*headingX)/Math.max(1,Math.hypot(back,lateral)*reach);
+    const lensX=Math.sin(turned),lensZ=Math.cos(turned);
     cameraTarget.y=Math.max(cameraTarget.y,world.height(cameraTarget.x,cameraTarget.z)+.72);
     camera.position.copy(cameraTarget);
-    const look=30, lensPitch=cameraPath-.094-.17*wingRoom-arrivalLookDown*reveal*.76;
-    gaze.set(camera.position.x-headingX*look,camera.position.y+Math.tan(lensPitch)*look,camera.position.z-headingZ*look);
+    // A lifted boom tips the lens by the same angle, so the bird keeps its place.
+    const flat=Math.hypot(back,lateral)*reach;
+    const tip=Math.atan2(vert*reach+sight.rise,flat)-Math.atan2(vert*reach,flat);
+    const look=30, lensPitch=cameraPath-.094-.17*wingRoom-arrivalLookDown*reveal*.76-tip;
+    gaze.set(camera.position.x-lensX*look,camera.position.y+Math.tan(lensPitch)*look,camera.position.z-lensZ*look);
     camera.up.set(-headingZ*Math.sin(cameraBank),Math.cos(cameraBank),headingX*Math.sin(cameraBank));
     camera.lookAt(gaze);
+    // Gusts toss the camera craft too. Its gimbal holds the aim, so the lens
+    // mostly shifts and barely turns. Still air leaves it exactly steady.
+    const air=camera.userData.air||(camera.userData.air={level:0,time:0});
+    const left=s.wingLoadLeft||0,right=s.wingLoadRight||0;
+    const rough=clamp(.6*(s.gust||0)+.8*(Math.abs(left-right)+Math.abs(left+right)),0,1);
+    air.level+=(rough-air.level)*easing(rough>air.level?4:1.1,dt);air.time+=dt;
+    const t=air.time,side=.036*air.level*(.65*Math.sin(t*5.3)+.35*Math.sin(t*11.7+2.1));
+    camera.position.x+=headingZ*side;camera.position.z-=headingX*side;
+    camera.position.y+=.046*air.level*(.6*Math.sin(t*7.1+.4)+.4*Math.sin(t*13.9+1.3));
+    camera.rotateX(.0028*air.level*(.6*Math.sin(t*17.3)+.4*Math.sin(t*29.1+.7)));
+    camera.rotateZ(.0036*air.level*(.7*Math.sin(t*9.7+1.9)+.3*Math.sin(t*23.3)));
   }
   function positionPerched(s,dt){
     const view=perching.view,mounted=cameraMode==="shoulder";
@@ -1272,6 +1313,9 @@
       camera.quaternion.slerp(transitionRotation,1-blend);
     }
     previousOffset.copy(camera.position).sub(player);previousRotation.copy(camera.quaternion);
+    // Tree shaders open whatever stands between the lens and the drawn bird.
+    const drawn=eagle.object.position;
+    if(window.aerieLens)Object.assign(window.aerieLens.bird.value,{x:drawn.x,y:drawn.y,z:drawn.z,w:cameraMode==="chase"?1:0});
     updateTalus?.(player,elapsed);updateForest?.(player,elapsed);updateHabitat?.(player,elapsed);
     updateUnderstory(player,elapsed);
     yosemiteGranite?.update(player);
@@ -1287,6 +1331,7 @@
     fieldScenery?.update(player,elapsed);
     world.buildings?.update(player);
     terrainShadows?.update(player);
+    world.meadow?.update(camera,elapsed);
     flightView.render(scene,camera);updatePerchHUD(s);gameVision.update(player,camera,elapsed);
     if(s.contact){showDialog("contact");return;}
     if(elapsed>=nextReadout){

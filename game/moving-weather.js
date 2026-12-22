@@ -73,15 +73,18 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   // Each world has its own photographed sky, so the moving layers must leave
   // it visible. clear is humidity withheld from the towers: 0 is a broken
   // overcast (about 70% hidden), 0.4 a few separate fair-weather cumulus.
-  // deck is the strength of the thin layer above them. Shadows on the land
-  // keep the unreduced humidity, a soft dapple under scattered cloud.
+  // deck is the strength of the thin layer above them. ice adds a high cirrus
+  // photograph, only over panoramas that lack cloud of their own: stretched
+  // across the others it was a soft grey smear. Shadows on the land keep the
+  // unreduced humidity, a soft dapple under scattered cloud. Surry's deck is
+  // faint: a heavier one laid a mottled slate wash over its clear sky.
   const weather=({
-    yosemite:{clear:.33,deck:.12},swiss:{clear:.36,deck:.10},canyon:{clear:.30,deck:.12},
-    winnipesaukee:{clear:.43,deck:.08},dixville:{clear:.38,deck:.12},surry:{clear:.14,deck:.18},
-    yellowstone:{clear:.40,deck:.07},moosehead:{clear:.40,deck:.20},alaska:{clear:.28,deck:.20},
+    yosemite:{clear:.33,deck:.12,ice:.16},swiss:{clear:.36,deck:.10},canyon:{clear:.30,deck:.12},
+    winnipesaukee:{clear:.43,deck:.08},dixville:{clear:.38,deck:.12},surry:{clear:.14,deck:.05,ice:.14},
+    yellowstone:{clear:.40,deck:.07},moosehead:{clear:.40,deck:.20,tone:.83},alaska:{clear:.28,deck:.20},
     labrador:{clear:.20,deck:.22},lofoten:{clear:.20,deck:.20},crater:{clear:.28,deck:.40},
     acadia:{clear:.34,deck:0}
-  })[world.region]||{clear:.20,deck:.30};
+  })[world.region]||{clear:.20,deck:.30,ice:.24};
   // Horizontal radius of a tower and mean humidity bias. The stable air
   // over the desert leaves windows between large updrafts. Marine banks
   // are lower and broader. Keep the footprint shared by the light pass.
@@ -193,21 +196,23 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         float curl=textureLod(valleyVapour,displaced,edgeMip).r-.5;
         // Two radii of rising cells. Bend each outline with the same
         // moving humidity as the rest of the bank. Filter over the step.
-        vec3 cell=(start+h*sweep)/(cellSpan*vec3(bankScale,1.23,bankScale))+.085*vec3(detail,field,curl);
+        // A gentle warp only. Offsets larger than a lobe drew it into hair.
+        vec3 cell=(start+h*sweep)/(cellSpan*vec3(bankScale,1.23,bankScale))+.022*vec3(detail,field,curl);
         float dome=textureLod(valleyVapour,cell,cellMip).g;
-        vec3 fringe=cell.yzx*2.78+vec3(.14*curl,.03*field,.09*detail);
+        vec3 fringe=cell.yzx*2.78+vec3(.045*curl,.02*field,.03*detail);
         float bead=textureLod(valleyVapour,fringe,cellMip+.84).g;
-        vec3 lace=cell.zxy*8.74+fringe*.54;
+        // The finest lobes. Turn their lattice off the shells the march samples,
+        // or its straight rows read as a weave across the cloud.
+        vec3 lace=mat3(.80,.36,-.48,-.60,.48,-.64,0.,.80,.60)*(cell.zxy*8.74+fringe*.54);
         float level=min(4.3,max(cellMip+.72,log2(along*pixelCone*.134)));
         vec2 fold=textureLod(valleyVapour,lace,level).rg-.5;
-        vec3 smallCell=lace.yzx*2.37+vec3(fold.x,fold.y,-fold.x)*.32;
-        float tuft=textureLod(valleyVapour,smallCell,level+.83).g-.5;
-        float scallop=dot(fold,vec2(.093,.151))+.051*tuft;
+        float scallop=dot(fold,vec2(.093,.151));
         float draftShape=.47*(dome-.462)+.26*(bead-.462)+scallop;
         float full=coarse+.15*detail+.075*curl+1.24*draftShape-.027;
         float towerHeight=.29+.64*push+.174*detail;
         full-=.36*smoothstep(towerHeight-.15,towerHeight+.045,h);
-        float density=border*smoothstep(-.070,.215,full);
+        // Water cloud ends sharply where the air turns dry.
+        float density=border*smoothstep(-.028,.148,full);
         if(density<.001)continue;
         // Three distances on the way to the sun. A bulging foreground
         // lobe can receive direct light while a hollow behind it is dark.
@@ -223,8 +228,13 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         vec3 probeCell=cell+sunStep;
         float domeSun=textureLod(valleyVapour,probeCell,cellMip).g;
         float beadSun=textureLod(valleyVapour,fringe+2.78*sunStep.yzx,cellMip+.84).g;
+        // Fine lobes are shaded one by one only up the towers. Along the flat
+        // base the same shading turned into speckle.
         vec2 litFold=textureLod(valleyVapour,lace+sunStep.zxy*3.96,level).rg-.5;
-        float rimShape=.47*(domeSun-.462)+.26*(beadSun-.462)+dot(litFold,vec2(.093,.151));
+        // Overhead, where a texel spans several pixels, they are shaded as well.
+        float magnified=smoothstep(2.5,5.5,cellSpan*bankScale/640.*exp2(level)/(along*pixelCone));
+        float relit=mix(scallop,dot(litFold,vec2(.093,.151)),max(.8*smoothstep(.12,.6,h),magnified));
+        float rimShape=.47*(domeSun-.462)+.26*(beadSun-.462)+relit;
         // Thinned towers shade themselves less, or only their dark cores remain.
         float towerHumidity=humidityBias-${(.45*weather.clear).toFixed(3)};
         float shade=max(0.,lip+towerHumidity+.21*(fine-.5)-.51-profile.x+rimShape);
@@ -259,12 +269,13 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
         source+=bounce*((.030+.140*relief+.120*cap)*exp(-3.75*shade))*${night?'.014':'1.'};
         // Scattering evens out light inside a water cloud. Keep the contrast
         // between neighbouring lobes small or the bank looks dabbed on.
-        source*=clamp(.87+.24*relief+.22*draftShape+.12*scallop,.82,1.16);
+        source*=clamp(.87+.24*relief+.22*draftShape,.82,1.16);
         // Preserve colour where direct and multiply scattered light meet.
         float peak=max(source.r,max(source.g,source.b));
         float excess=max(0.,peak-.76-.17*phase);
         source*=1.-excess*excess/((.54+excess)*max(.1,peak));
-        float integral=1.-exp(-density*6.6*along*logStep/depth*(1.42-.61*ray.y));
+        // Thick enough to hide its own depth, or the towers show as rays.
+        float integral=1.-exp(-density*12.*along*logStep/depth*(1.42-.61*ray.y));
         scatter+=source*(integral*trans);
         trans*=1.-integral;
         if(trans<.018)break;
@@ -275,7 +286,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       // the translucent fringes. Opaque cores contribute their own light.
       float key=dot(sky,vec3(.23,.62,.15));
       vec3 reflected=mix(vec3(1.),sky/max(.078,key),.32);
-      scatter*=mix(vec3(1.),clamp(reflected,vec3(.67),vec3(1.24)),.45);
+      // tone dims the lit cloud under a panorama whose own sky is dim.
+      scatter*=mix(vec3(1.),clamp(reflected,vec3(.67),vec3(1.24)),.45)*${(weather.tone||1).toFixed(2)};
       return mix(sky,sky*trans+scatter,optical*${night?'.67':world.region==='crater'?'.47':'.92'});
     }
   `:'';
@@ -409,8 +421,10 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
   // when it is low, only slightly warm when it is high.
   const lowShare=1-Math.min(1,Math.max(0,(world.sunDirection.y-.07)/.27));
   const gapLight=(low,high)=>'vec3('+low.map((v,i)=>(high[i]+(v-high[i])*lowShare).toFixed(3)).join(',')+')';
-  const linearGap=gapLight([4.52,2.87,1.36],[2.9,2.5,1.85]);
-  const srgbGap=gapLight([2.05,1.42,.66],[1.32,1.20,.95]);
+  // Clear dusk over Reine. An amber break at full strength turns olive shrubs rust.
+  const clearDusk=world.region==='lofoten';
+  const linearGap=clearDusk?'vec3(2.100,1.750,1.300)':gapLight([4.52,2.87,1.36],[2.9,2.5,1.85]);
+  const srgbGap=clearDusk?'vec3(.900,.750,.550)':gapLight([2.05,1.42,.66],[1.32,1.20,.95]);
   const projectedCover = `
     float belowCloud=cloudHeight-cloudWorld.y;
     vec2 onDeck=cloudWorld.xz+cloudSun.xz*(max(0.,belowCloud)/max(.15,cloudSun.y));
@@ -501,7 +515,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           accum+=amount;
           light+=amount*(.48+.39*h+.28*curl);
         }
-        float opacity=.56*(1.-exp(-accum*stride*${world.region==='yellowstone'?'.0033':'.0027'}));
+        // The fjord stays clear enough to show its walls and its own colour.
+        float opacity=${world.region==='lofoten'?'.24':'.56'}*(1.-exp(-accum*stride*${world.region==='yellowstone'?'.0033':'.0027'}));
         vec3 tint=mix(vec3(.31,.43,.55),vec3(.97,.75,.57),.15+.73*max(0.,dot(ray,valleySun)));
         airLight.rgb=mix(airLight.rgb,tint*(light/max(.001,accum)),opacity);
         airLight.a=mix(airLight.a,1.,opacity);
@@ -667,14 +682,15 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
     image.wrapS = image.wrapT = THREE.RepeatWrapping;
     const sky = scene.children.find(object => object.renderOrder === -1000).material;
     // The Winnipesaukee panorama keeps the ghost of a removed foreground
-    // object, seven degrees wide, standing on its horizon. Cover it with sky
-    // from beside it.
+    // object, seven degrees wide, standing on its horizon. Cover it by joining
+    // the sky on its two sides: a copy from one side left a straight edge.
     if(world.region==='winnipesaukee'){
       const photo='gl_FragColor=vec4(texture2D(map,uv).rgb,1.);';
       if(!sky.fragmentShader.includes(photo))console.warn('Aerie could not cover the mark on the Winnipesaukee horizon.');
       sky.fragmentShader=sky.fragmentShader.replace(photo,photo+`
-        float ghost=(1.-smoothstep(.009,.016,abs(uv.x-.132)))*(1.-smoothstep(.522,.533,uv.y));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,texture2D(map,uv+vec2(.022,0.)).rgb,ghost);`);
+        float ghost=(1.-smoothstep(.012,.022,abs(uv.x-.133)))*(1.-smoothstep(.523,.548,uv.y));
+        vec3 beside=mix(texture2D(map,vec2(.110,uv.y)).rgb,texture2D(map,vec2(.156,uv.y)).rgb,smoothstep(.112,.154,uv.x));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,beside,ghost);`);
     }
     const wind = world.windField;
     const span = 43000; // metres along wind per repeat of the photographed field
@@ -685,7 +701,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       cirrusWind: {value:new THREE.Vector2(wind.direction.x, wind.direction.z)},
       cirrusHeight: {value:9000 - (world.altitudeOffset || 0)},
       cirrusSun: {value:world.sunDirection}, cirrusLight: {value:sun.color},
-      cirrusDensity: {value:night ? .34 : .24}
+      cirrusDensity: {value:night ? .34 : weather.ice||0}
     });
     if(bank)sky.uniforms.cloudStructure={value:bank};
     const source = sky.fragmentShader;

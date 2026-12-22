@@ -12,12 +12,12 @@
   const palettes={
     yellowstone:['tussock','bilberry','alder'],
     milford:['tree-fern','tussock','bilberry'],canyon:['ephedra','tussock'],lofoten:['heath','tussock','alder'],
-    swiss:['tussock','bilberry'],crater:['bilberry','tussock'],alaska:['alder','fern','tussock'],
+    swiss:['tussock','bilberry'],crater:['heath','tussock'],alaska:['alder','fern','tussock'],
     labrador:['tea','heath','tussock'],yosemite:['bilberry','fern','tussock'],
     acadia:['heath','fern','alder'],moosehead:['tea','fern','alder'],surry:['fern','alder','bilberry'],
     winnipesaukee:['fern','bilberry','alder'],dixville:['fern','bilberry','tussock']
   };
-  function specimen(T,kind){
+  function specimen(T,kind,coast){
     const p=[],c=[],uv=[],ix=[];
     function vertex(x,y,z,u,v,gain){
       p.push(x,y,z);uv.push(u,v);c.push(...gain);return p.length/3-1;
@@ -92,6 +92,8 @@
       let seed=heath?2482:tea?921:alder?614:415;
       const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
       const stems=heath?13:tea?9:alder?5:8;
+      // Coastal heather: green young stems, a few dull russet shoots.
+      const heather=heath&&coast,wood=heather?[.72,.84,.62]:bark,shoot=heather?[.80,1.34,.66]:bark;
       for(let j=0;j<stems;j++){
         const a=j*golden+rand()*.31,h=.50+rand()*.46,r=(heath?.85:tea?.37:alder?.62:.48)*(.29+rand()*.77);
         const rise=a+.22*(rand()-.45),foot=.05+.10*rand();
@@ -99,18 +101,18 @@
         const forks=heath?6:tea?5:7;
         for(let k=0;k<forks;k++){
           const f=(k+1)/forks,root=path(f-.75/forks),tip=path(f);
-          stem(path(k/forks),tip,(alder?.015:.009)*(1-.64*k/forks),.004,bark,3);
+          stem(path(k/forks),tip,(alder?.015:.009)*(1-.64*k/forks),.004,wood,3);
           const b=rise+(k%2?1:-1)*(.50+rand()*.91);
           const extent=(heath?.18:tea?.18:alder?.37:.23)*(.67+.65*rand())*(.95-.39*f);
           const lift=(heath?.16:tea?.19:.21)*(.53+.89*rand());
           const twig=t=>[root[0]+t*extent*Math.cos(b+.1*t),root[1]+lift*t-.04*t*t,root[2]+t*extent*Math.sin(b+.1*t)];
-          stem(root,twig(1),heath?.007:.005,.002,bark,3);
+          stem(root,twig(1),heath?.007:.005,.002,shoot,3);
           const leaves=heath?6:tea?5:4;
           for(let m=0;m<leaves;m++){
             const start=twig(.12+.85*(m+.25*rand())/leaves),heading=b+(m%2?-1:1)*(.52+rand()*1.20);
             const length=(heath?.069:tea?.125:alder?.13:.10)*(.71+.56*rand());
             const angle=heath?.41+rand()*.76:.79*(rand()-.28);
-            const tone=rand()>.16?leaf:[1.04,1.01,.68];
+            const tone=heather?(rand()>.28?[.90,1.03,.80]:[1.16,.86,.80]):rand()>.16?leaf:[1.04,1.01,.68];
             ribbon(1,heading,2,t=>[start[0]+length*Math.cos(heading)*t,start[1]+length*(angle*t-.28*t*t),start[2]+length*Math.sin(heading)*t],
               ()=>length*(heath?.14:tea?.16:alder?.33:.25),tone,(rand()-.5)*1.48);
           }
@@ -129,7 +131,9 @@
     if(region==='labrador')return wet>.31||shelter<.44?'tea':open>.7&&draw>.60?'tussock':'heath';
     if(region==='milford')return alpine>.47?'tussock':draw<.83?'tree-fern':'bilberry';
     if(region==='alaska')return alpine>.46?'tussock':wet>.35||land===2||shelter<.44?'alder':'fern';
-    if(region==='swiss'||region==='crater')return alpine>.40||open>.65?'tussock':'bilberry';
+    if(region==='swiss')return alpine>.40||open>.65?'tussock':'bilberry';
+    // The pumice rim carries sparse sedge and dark mats of pinemat manzanita.
+    if(region==='crater')return open>.40||draw>.42?'tussock':'heath';
     if(region==='yosemite')return wet>.42?'fern':open>.68?'tussock':'bilberry';
     if(region==='dixville')return open>.72?'tussock':shelter>.46?'fern':'bilberry';
     if(region==='moosehead')return wet>.45?(draw>.44?'alder':'tea'):draw>.36?'fern':'tea';
@@ -140,7 +144,8 @@
     const sun=world.sunDirection||new T.Vector3(-.5,.6,-.5).normalize();
     const near=coarse?14:22,far=coarse?66:95;
     const geometries=names.map(kind=>{
-      const localGain=styles[kind].gain;
+      // Unlit leaves glowed against Surry's shaded woods; its summer green is darker.
+      const localGain=world.region==='surry'?styles[kind].gain.map((v,i)=>v*[.52,.62,.60][i]):styles[kind].gain;
       const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...wind.uniforms,clock,photo:{value:photo},gain:{value:new T.Vector3(...localGain)},sun:{value:sun}},
         vertexShader:wind.glsl+`
           attribute vec4 planting,trait;attribute vec3 color; uniform float clock;uniform vec3 sun;
@@ -164,7 +169,8 @@
             if(seen.a<.36||d>edge)discard;gl_FragColor=vec4(seen.rgb*gain*tint,1.);
             #include <colorspace_fragment>
           }`});
-      return batch(specimen(T,kind),mat,coarse?20:52);
+      window.aerieLens?.material(mat,.9,1.8);
+      return batch(specimen(T,kind,world.region==='lofoten'),mat,coarse?20:52);
     });
     const standPhoto=loader.load('regional-growth-stands.webp');standPhoto.colorSpace=T.SRGBColorSpace;standPhoto.anisotropy=4;
     const standOrder=['tree-fern','fern','tussock','ephedra','heath','tea','alder','bilberry'];
@@ -191,9 +197,10 @@
         }`,
       fragmentShader:`uniform sampler2D photo;varying vec2 tex;varying float edge,gain;
         void main(){vec4 c=texture2D(photo,tex);float d=fract(dot(gl_FragCoord.xy,vec2(.75487767,.5698403)));
-          if(c.a<.28||1.-d>edge)discard;gl_FragColor=vec4(c.rgb*gain,1.);
+          if(c.a<.28||1.-d>edge)discard;gl_FragColor=vec4(c.rgb*gain${world.region==='surry'?'*vec3(.48,.58,.54)':''},1.);
           #include <colorspace_fragment>
         }`});
+    window.aerieLens?.material(standMat,.9,1.8);
     const distant=batch(new T.PlaneGeometry(1,1),standMat,coarse?280:780);
     return {geometries,names,distant,near,far,choose(zone,draw){
       const kind=select(world.region,zone,draw),index=names.indexOf(kind);

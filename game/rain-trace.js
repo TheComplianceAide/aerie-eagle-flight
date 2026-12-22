@@ -125,7 +125,7 @@ window.makeRainTrace=function makeRainTrace(T,scene,{world,terrain,water,cabin,s
         float localCamp=campDistance(wp.xz);
         float shadeCamp=campShadow(wp.xz);
         float sunPatch=smoothstep(.02,.43,dot(normal,sun));
-        vec3 litCamp=mix(vec3(1.04,1.01,.97),vec3(1.65,1.29,.89),sunPatch);
+        vec3 litCamp=mix(vec3(1.02,1.01,.99),vec3(1.24,1.17,1.04),sunPatch);
         float currentFront=1.-smoothstep(85.,210.,stormTime);
         c*=mix(vec3(1.),mix(litCamp,vec3(.44,.55,.70),shadeCamp),localCamp*currentFront);
         float dep=1.-exp(-d*`);
@@ -139,7 +139,7 @@ window.makeRainTrace=function makeRainTrace(T,scene,{world,terrain,water,cabin,s
       const near=(1-T.MathUtils.smoothstep(Math.hypot(eye.x-anchor.x,eye.z-anchor.y),300,720))*(1-T.MathUtils.smoothstep(time.value,85,210));
       const cloud=(1-T.MathUtils.smoothstep(p.age,4,18))*p.area;
       key.intensity=baseKey*(1+near*(.48-1.29*cloud));
-      key.color.copy(baseSunColor).lerp(clearingTint,near*(1-cloud)*.85);
+      key.color.copy(baseSunColor).lerp(clearingTint,near*(1-cloud)*.42);
       hemi.intensity=baseHemi*(1-near*.22*cloud);
     };
   }
@@ -180,9 +180,9 @@ window.makeRainTrace=function makeRainTrace(T,scene,{world,terrain,water,cabin,s
     float rainDetail=showers*(1.-smoothstep(.045,.20,footprint));
     float rainFill=showers*(1.-smoothstep(.18,.9,footprint));
     vec3 stormColour=mix(vec3(.009,.041,.047),vec3(.062,.102,.124),fetch);
-    radiance=mix(radiance,stormColour,.57*rainFill*(1.-.52*waterSky));
-    radiance*=1.+.48*rainDetail*clamp(ringSheen,-.65,1.);
-    radiance+=vec3(.14,.18,.19)*rainDetail*max(0.,ringSheen);
+    radiance=mix(radiance,stormColour,${world.region==='labrador'?'0.':'.57'}*rainFill*(1.-.52*waterSky));
+    radiance*=1.+${world.region==='labrador'?'.16':'.48'}*rainDetail*clamp(ringSheen,-.65,1.);
+    radiance+=${world.region==='labrador'?'vec3(.022,.028,.033)':'vec3(.14,.18,.19)'}*rainDetail*max(0.,ringSheen);
     gl_FragColor=vec4(radiance,alpha);`);
   if(cabin){
     const anchor='vec3 h=normalize(v+sunDirection);';
@@ -230,15 +230,23 @@ window.makeRainTrace=function makeRainTrace(T,scene,{world,terrain,water,cabin,s
   let randomState=930187;
   const random=()=>((randomState=(Math.imul(randomState,1664525)+1013904223)>>>0)/4294967296);
   const seed=[],tip=[];
-  for(let i=0;i<(cabin?3200:560);i++){const p=[random()*30,random()*16,random()*30];seed.push(...p,...p);tip.push(0,1);}
+  // Labrador's streaks are many and faint, each with its own length and weight.
+  const fine=world.region==='labrador';
+  for(let i=0;i<(fine?7000:cabin?3200:560);i++){const p=[random()*30,random()*16,random()*30];seed.push(...p,...p);tip.push(0,1);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(seed,3));g.setAttribute('tip',new T.Float32BufferAttribute(tip,1));
   const drops=new T.LineSegments(g,new T.ShaderMaterial({uniforms:{clock:time,origin:{value:new T.Vector3()},travel:{value:new T.Vector2()},wind:{value:new T.Vector2()},amount:{value:0}},depthWrite:false,transparent:true,
     vertexShader:`attribute float tip;uniform float clock;uniform vec3 origin;uniform vec2 wind,travel;varying float alpha;
       void main(){vec3 box=vec3(30.,16.,30.);
         vec3 d=mod(position+vec3(travel.x,-8.1*clock,travel.y)-origin+box*.5,box)-box*.5;
         alpha=(1.-smoothstep(8.,15.,length(d.xz)))*(1.-smoothstep(5.5,8.,abs(d.y)))*(.35+.65*tip);
-        gl_Position=projectionMatrix*viewMatrix*vec4(origin+d+tip*vec3(wind.x,-8.1,wind.y)*${cabin?'.032':'.024'},1.);}`,
-    fragmentShader:`uniform float amount;varying float alpha;void main(){gl_FragColor=vec4(${cabin?'.74,.82,.86':'.63,.72,.75'},amount*alpha*${cabin?'.67':'.29'});
+        float exposure=${cabin?'.032':'.024'};${fine?`
+        // Drop size sets both how long and how strong a streak reads.
+        float size=fract(position.x*7.31+position.z*3.17+position.y*1.93);
+        float weight=fract(size*13.7);
+        exposure=.009+.019*size;
+        alpha*=(.22+.78*weight*weight)*smoothstep(1.,3.5,length(d));`:''}
+        gl_Position=projectionMatrix*viewMatrix*vec4(origin+d+tip*vec3(wind.x,-8.1,wind.y)*exposure,1.);}`,
+    fragmentShader:`uniform float amount;varying float alpha;void main(){gl_FragColor=vec4(${fine?'.40,.45,.52':cabin?'.74,.82,.86':'.63,.72,.75'},amount*alpha*${fine?'.68':cabin?'.67':'.29'});
       #include <colorspace_fragment>
     }`}));
   drops.frustumCulled=false;drops.name='Passing local shower';scene.add(drops);
