@@ -1901,12 +1901,16 @@
       veteranSprite?.reset();
       fineShoots?.begin(detailEye,detailCamera);
       maskBytes.fill(0);maskStart.value.set(Math.floor(eye.x/maskStep)*maskStep-maskWorld*.5,Math.floor(eye.z/maskStep)*maskStep-maskWorld*.5);
+      const settled=world.region==='winnipesaukee';
       for(const {t,d,old} of selected){
         const lod=nearRoots.has(t)?0:middleRoots.has(t)?1:2;
         const outer=Math.min(far,capEdge),fadeDist=Math.max(9,outer*.18);
         const reach=outer-fadeDist*((t.seed%997)/997);
         let wanted=maine?1-rangeFade(reach-4,reach+4,d):1-rangeFade(outer-fadeDist,outer,d);
         if(t.kind==='stand')wanted*=1-rangeFade(standReach*.88,standReach,d);
+        // Seen against the lake, a tree held part way through its fade is loose
+        // sprigs in the air. Settle each one; the blend below still eases it.
+        if(settled)wanted=wanted>.5?1:0;
         const opacity=opening?wanted:move(old?.opacity||0,wanted,timeStep*2.5);
         if(opacity<.004)continue;
         const near=move(old?.near??(lod===0?1:0),lod===0?1:0,timeStep*2.4);
