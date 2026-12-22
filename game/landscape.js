@@ -456,15 +456,36 @@
       float tone=aerieCragHash(vec3(block,spacing,7.))-.5;
       return vec3(flank,crack,tone)*see;
     }
+    // A quarried wall is a stack of flat faces, each turned its own way. The
+    // elevation survey rounds them off. Find the block of rock this point
+    // belongs to, tilt its face, and return how near the block's edge is.
+    vec4 aerieCragBlock(vec3 p){
+      vec3 home=floor(p-.5),best=vec3(0.),q;
+      float d1=9.,d2=9.;
+      for(int k=0;k<8;k++){
+        vec3 cell=home+vec3(k&1,(k>>1)&1,(k>>2)&1);
+        q=cell+.5+.72*(vec3(aerieCragHash(cell),aerieCragHash(cell+17.3),aerieCragHash(cell+41.9))-.5)-p;
+        // Joints are planar: measure along the axes more than round them.
+        float d=max(max(abs(q.x),abs(q.y)),abs(q.z))*.75+.25*length(q);
+        if(d<d1){d2=d1;d1=d;best=cell;}else if(d<d2)d2=d;
+      }
+      return vec4(vec3(aerieCragHash(best+5.1),aerieCragHash(best+11.7),aerieCragHash(best+29.3))-.5,d2-d1);
+    }
     // Steep rock breaks along beds and joints. Water leaves dark tracks on it.
     // All of it is fixed in the world, in metres, and fades before it can shimmer.
     vec3 aerieCrag(vec3 ground,vec3 p,vec3 n,vec3 sun,float woody,float protect){
-      float px=length(fwidth(p));
+      // Metres of rock under one pixel.
+      vec3 across=dFdx(p),down=dFdy(p);
+      float px=sqrt(max(dot(across,across),dot(down,down)));
       // Snow, ice and water keep their own surface.
+      // The surveys call mossy walls woodland. No wood stands on a face this
+      // steep, so plant cover counts for less as the ground tips up.
+      float footing=smoothstep(.40,.78,n.y);
+      woody*=footing;
       float weight=.85*aerieSheer(n)*(1.-.85*clamp(woody,0.,1.))*smoothstep(.2,.95,protect)*
                    smoothstep(.6,4.,p.y-landscapeLevel);
       if(weight<.01)return ground;
-      weight*=1.-.7*smoothstep(.02,.22,(ground.g-max(ground.r,ground.b))/(ground.g+.004));
+      weight*=1.-(.18+.52*footing)*smoothstep(.02,.22,(ground.g-max(ground.r,ground.b))/(ground.g+.004));
       float bedM=AERIE_CRAG.x,jointM=AERIE_CRAG.z;
       float broad=aerieCragNoise(p/53.),fine=aerieCragNoise(p/17.+7.1);
       // Beds of uneven thickness. A shadow under each lip and light on the tread above.
@@ -501,6 +522,24 @@
       float grit=(aerieCragNoise(p/vec3(13.,8.,13.))-.5)*(1.-smoothstep(2.,6.,px))
                 +.8*(aerieCragNoise(p/vec3(4.7,3.1,4.7)+1.3)-.5)*(1.-smoothstep(.7,2.2,px));
       float tone=(broad-.5)*.34+(fine-.5)*.22+grit*.42+(aerieCragHash(vec3(floor(bed),3.,11.))-.5)*.16*seen;
+      // Buttresses, blocks and broken steps, each while it is still wider than a pixel.
+      vec3 lean=vec3(p.x*.94+p.z*.34,p.y+dot(p.xz,AERIE_CRAG_DIP),p.z*.94-p.x*.34)+(vec3(broad,fine,broad)-.5)*vec3(9.,3.,9.);
+      vec3 tilt=vec3(0.);float cleft=0.;
+      for(int k=0;k<4;k++){
+        float size=k==0?128.:k==1?47.:k==2?17.:6.2;
+        float clear=1.-smoothstep(.22,.60,px/size);
+        if(clear<=0.)continue;
+        vec4 block=aerieCragBlock(lean/(size*vec3(1.,1.7,1.)));
+        tilt+=block.xyz*clear*(k==0?.80:k==1?.85:k==2?.80:.62);
+        cleft+=clear*(1.-smoothstep(0.,.05+1.2*px/size,block.w))*(k==0?.16:.30);
+      }
+      vec3 face=normalize(n+tilt);
+      // A wall turned from the sun is lit by the sky, which is brightest on
+      // the sun's side and overhead. Without that its blocks would vanish.
+      vec3 glow=normalize(vec3(sun.x,.55,sun.z)+.55*vec3(-sun.z,0.,sun.x));
+      float before=.36*(.50+.50*dot(n,glow))+.66*max(0.,dot(n,sun));
+      float after=.36*(.50+.50*dot(face,glow))+.66*max(0.,dot(face,sun));
+      float planes=clamp((after+.03)/(before+.03),.42,1.75)*(1.-.62*min(1.,cleft));
       float light=1.+AERIE_CRAG.y*ledge+AERIE_CRAG.w*(.34*joints.x-.55*joints.y+.13*joints.z)+tone;
       float drip=.55*aerieCragNoise(p/vec3(23.,190.,23.))+
                  .45*mix(.5,aerieCragNoise(p/vec3(6.3,96.,6.3)+3.7),1.-smoothstep(1.4,4.,px));
@@ -510,7 +549,7 @@
       float level=1.+.05*seen+.10*AERIE_CRAG_STAIN*sharp;
       // Iron warms some panels and leaves others grey.
       float warm=clamp((broad-.5)*2.4,-1.,1.);
-      vec3 rock=ground*clamp(light,.34,1.6)*level*mix(vec3(1.),vec3(.48,.50,.56),stain)*(1.+warm*vec3(.07,0.,-.10));
+      vec3 rock=ground*clamp(light*planes,.22,1.85)*level*mix(vec3(1.),vec3(.48,.50,.56),stain)*(1.+warm*vec3(.07,0.,-.10));
       return mix(ground,rock,weight);
     }
     vec3 landscapeGround(vec3 native,vec3 p,vec3 n,vec3 sun,float forest,float protection) {

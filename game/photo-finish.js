@@ -202,7 +202,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           *smoothstep(.10,.22,daylight)*smoothstep(.30,.55,(light.g-light.b)/max(.006,light.g))
           *smoothstep(-.32,-.12,(light.g-light.r)/max(.006,light.g))*(1.-ice);
         ${surface===null?'':`turf*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
-        light=mix(light,daylight*vec3(.76,.85,.45),.55*turf);
+        light=mix(light,daylight*vec3(.81,.84,.53),.74*turf);
         crop*=1.-turf;`}
         if(crop>.02&&path<5200.){
           vec3 rooted=vec3(point.x,.35*point.y,point.z);

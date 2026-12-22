@@ -66,8 +66,8 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.040,.047,.055)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
     reflectedLight.directDiffuse*=mix(.92,1.,vanePigment);
-    // Light scattered back out of white barbs keeps shaded ivory bright.
-    reflectedLight.indirectDiffuse*=mix(${world.region==='acadia'?'1.':'1.45'},1.,vanePigment);
+    // White barbs scatter light, but in shade they still fall well below sunlit white.
+    reflectedLight.indirectDiffuse*=mix(${world.region==='acadia'?'1.':'1.02'},1.,vanePigment);
     ${world.skyTexture?.isTexture?`
     // A soft highlight where the vanes mirror the sun, and warm light through
     // the thin trailing ends when the bird is between the lens and the sun.
