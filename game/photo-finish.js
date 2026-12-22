@@ -181,7 +181,10 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         // and species. Read from the ground position, the variation is the
         // same on every representation of a tree, so no handoff can show.
         float crop=smoothstep(${world.region==='yellowstone'?'-.12,.03':'.02,.15'},(light.g-light.r)/max(.006,light.g))*smoothstep(${world.region==='yellowstone'?'.45,.80':'-.22,.06'},(light.g-light.b)/max(.006,light.g));
-        crop*=1.-smoothstep(.34,.62,light.g);
+        ${world.region==='yellowstone'||world.region==='dixville'?'':`// A sunlit crown can measure as much red as green. Its very low blue
+        // still tells it from rock and straw. Autumn leaves stay outside.
+        crop=max(crop,smoothstep(-.08,.04,(light.g-light.r)/max(.006,light.g))*smoothstep(.30,.55,(light.g-light.b)/max(.006,light.g)));`}
+        crop*=1.-smoothstep(.46,.76,light.g);
         ${surface===null?'':`crop*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
         ${night?'crop=0.;':''}
         ${river?`// Navajo sandstone runs from cream to rust. It is never lime.
@@ -190,6 +193,17 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         light=mix(light,light*(1.-.35*smoothstep(.45,.9,light.r)),stone);
         crop=0.;`:''}
         crop*=1.-ice;
+        ${night||river||world.region==='dixville'?'':`// Sunlit turf is not a crown. Sorting it by hue split one meadow into dark
+        // green and untouched lemon, with a hard edge where red passed green.
+        // Level ground takes one muted olive grade that varies smoothly.
+        vec3 plane=cross(px,py);
+        float daylight=dot(light,vec3(.2126,.7152,.0722));
+        float turf=smoothstep(.45,.75,abs(plane.y)*inversesqrt(max(1.e-24,dot(plane,plane))))
+          *smoothstep(.10,.22,daylight)*smoothstep(.30,.55,(light.g-light.b)/max(.006,light.g))
+          *smoothstep(-.32,-.12,(light.g-light.r)/max(.006,light.g))*(1.-ice);
+        ${surface===null?'':`turf*=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});`}
+        light=mix(light,daylight*vec3(.76,.85,.45),.55*turf);
+        crop*=1.-turf;`}
         if(crop>.02&&path<5200.){
           vec3 rooted=vec3(point.x,.35*point.y,point.z);
           float crownScale=1.-smoothstep(.20,.60,max(path*lens.z,quant)/7.4);
@@ -199,13 +213,21 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           // Leaves reflect little blue. Skylight cools the shade between them
           // without turning a whole forest teal.
           float leafLight=dot(light,vec3(.2126,.7152,.0722));
-          vec3 sunLeaf=vec3(.98,1.06,.42),shadeLeaf=vec3(.80,1.05,.70);
+          // Seen from the air, sunlit needles are a muted olive and the
+          // shaded ones lean blue green. Neither comes near yellow.
+          vec3 sunLeaf=vec3(.80,1.07,.50),shadeLeaf=vec3(.74,1.06,.74);
           vec3 pigment=mix(shadeLeaf,sunLeaf,smoothstep(.012,.16,leafLight));
           // A forest is one of the darkest things in daylight.
           leafLight*=1.-.34*smoothstep(.03,.22,leafLight);
-          light=mix(light,leafLight*pigment/dot(pigment,vec3(.2126,.7152,.0722)),.80*mixWeight);
-          light*=exp2(mixWeight*(.95*each+.62*stand));
-          light*=1.+mixWeight*(.62*each+.55*stand)*vec3(.52,.06,-.44);
+          // Grey green rock keeps more of its own colour than a leaf does.
+          float brightest=max(light.r,max(light.g,light.b));
+          float vivid=smoothstep(.08,.32,(brightest-min(light.r,min(light.g,light.b)))/max(.006,brightest));
+          light=mix(light,leafLight*pigment/dot(pigment,vec3(.2126,.7152,.0722)),.80*mixWeight*vivid);
+          light*=exp2(mixWeight*(.90*each+.58*stand));
+          // Crowns differ from olive to blue green. Red stays below green.
+          light*=1.+mixWeight*(.62*each+.55*stand)*vec3(.22,0.,-.14);
+          // The brightest sprays roll off before they reach a pale yellow.
+          light/=1.+mixWeight*2.2*max(0.,dot(light,vec3(.2126,.7152,.0722))-.11);
         }
         ${night?`// Moonlight is dim, faintly cool sunlight. Rock and forest keep little
         // colour under it; the aurora keeps its own in the sky and the sea.
@@ -232,9 +254,9 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       vec2 off=(at-.5)*vec2(1.06,1.);
       light*=${exposure.toFixed(3)}*held*(1.-texelFetch(adapted,ivec2(0),0).r)*(1.-.42*dot(off,off));
       float y=dot(light,vec3(.2126,.7152,.0722));
-      // Chlorophyll photographs yellower and duller than a display green.
+      // Chlorophyll photographs duller than a display green.
       float leaf=clamp((light.g-max(light.r,light.b))/max(.02,light.g),0.,1.);
-      light=mix(light,vec3(y)*vec3(1.05,1.02,.80),.50*leaf);
+      light=mix(light,vec3(y)*vec3(.95,1.03,.84),.50*leaf);
       light=max(vec3(0.),mix(vec3(y),light,${colour.toFixed(3)}));
       vec3 film=pow(light,vec3(1./2.2));
       // A gentle S: open middle tones and dense shadows. Above white it runs

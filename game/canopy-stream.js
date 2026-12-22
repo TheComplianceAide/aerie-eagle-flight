@@ -368,6 +368,9 @@
       float resolved=1.-smoothstep(.21,.85,max(max(footprint.x,footprint.z),footprint.y));
       #endif
       if((foliage.a<.998||fadeLow>.0)&&(COVERAGE_VALUE>=foliage.a||COVERAGE_VALUE<fadeLow))discard;
+      // Foliage brushing past the lens would fill the frame with one flat leaf.
+      float lens=smoothstep(1.6,barkUV.w>.5?8.5:3.2,distance(wp,cameraPosition));
+      if(lens<1.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=lens)discard;
       vec4 albedo=sampleCanopyColor();
       #ifdef LOCAL_LEAF_SPRAY
       if(barkUV.w>.5){
@@ -593,15 +596,15 @@
         float forwards=pow(max(0.,-dot(toEye,sunVector)),4.);
         float through=directSun*pass*(.39+.67*facet+.56*forwards);
         float blades=clamp(.18+.54*tip+.53*lighting.z,0.,1.);
-        vec3 spruce=mix(vec3(.39,.73,.79),vec3(1.09,1.13,.45),blades);
-        vec3 aspen=mix(vec3(.54,.76,.21),vec3(1.15,1.14,.36),blades);
+        vec3 spruce=mix(vec3(.39,.73,.79),vec3(.80,1.12,.56),blades);
+        vec3 aspen=mix(vec3(.54,.76,.21),vec3(.80,1.13,.40),blades);
         if(leafSeason==1.)aspen=mix(vec3(1.32,.16,.038),vec3(1.55,.94,.09),blades);
         vec3 pigment=mix(spruce,aspen,broad);
         vec3 tissue=mix(c,dot(c,vec3(.23,.61,.16))*pigment,.66);
         vec3 diffuse=vec3(.34,.58,.88)*(.19+1.23*vault);
-        vec3 direct=vec3(2.24,1.98,1.09)*through;
+        vec3 direct=vec3(1.72,1.62,1.22)*through;
         vec3 shoot=tissue*(diffuse+direct);
-        shoot+=pigment*(vec3(.104,.132,.078)*vault+vec3(.24,.22,.085)*through);
+        shoot+=pigment*(vec3(.104,.132,.078)*vault+vec3(.13,.16,.075)*through);
         shoot+=vec3(.011,.016,.014)*(.49+.51*h);
         shoot/=1.+2.7*max(.0,dot(shoot,vec3(.24,.61,.15))-.18);
         crown=mix(crown,shoot,.87*(1.-smoothstep(107.,249.,dist)));

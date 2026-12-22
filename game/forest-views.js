@@ -206,7 +206,7 @@ window.aerieForestViews=(()=>{
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;uniform vec4 forestShape[8];
         attribute vec4 treeRoot,crownSize,standExposure,skyline;attribute vec3 solarLine;
         varying vec2 forestA,forestB,forestC;
-        varying vec3 forestMix,forestTint;
+        varying vec3 forestMix,forestTint;varying float forestSeed;
         varying vec4 forestStand;varying vec3 forestAxisX,forestAxisZ;varying float forestVisible,forestRange;
         flat varying vec2 forestCellA,forestCellB,forestCellC,forestPage;
         vec2 onView(vec2 cell,vec3 d,vec3 q,float ring){
@@ -248,11 +248,12 @@ window.aerieForestViews=(()=>{
           vec4 field=landscapeSurvey(landscapeUV(treeRoot.xz));
           sunlit*=clamp((field.a-.35)/.5,.12,1.);
           forestStand=vec4(sunlit,clamp(solarLine.y,0.,1.3),dot(skyline,vec4(.25))*1.5,needle);
+          forestSeed=phase;
           float grove=standGrowth(treeRoot.xyz),own=fract(phase*9.81),other=fract(phase*31.7);
           // Neighbours share soil and age. Every tree still differs a little.
           float luma=dot(field.rgb,vec3(.24,.61,.15));
           vec3 regional=clamp((field.rgb+.05)/(luma+.05),vec3(.80),vec3(1.22));
-          forestTint=regional*mix(vec3(.80,.90,1.02),vec3(1.12,1.07,.88),clamp(.7*grove+.45*(own-.35),0.,1.))*(.74+.52*other);
+          forestTint=regional*mix(vec3(.80,.90,1.02),vec3(1.12,1.07,.88),clamp(.7*grove+.45*(own-.35),0.,1.))*(.58+.72*other*other+.22*own);
           ${autumn?`
           if(needle<.5){
             vec3 fall=own<.30?vec3(1.62,.62,.20):own<.62?vec3(1.60,1.02,.26):own<.82?vec3(1.36,.42,.20):vec3(.92,1.02,.40);
@@ -264,7 +265,7 @@ window.aerieForestViews=(()=>{
         uniform sampler2D forestColour,forestSurface;
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
         varying vec2 forestA,forestB,forestC;
-        varying vec3 forestMix,forestTint;
+        varying vec3 forestMix,forestTint;varying float forestSeed;
         varying vec4 forestStand;varying vec3 forestAxisX,forestAxisZ;varying float forestVisible,forestRange;
         flat varying vec2 forestCellA,forestCellB,forestCellC,forestPage;
         vec2 forestSheet(vec2 cell,vec2 at){
@@ -278,16 +279,27 @@ window.aerieForestViews=(()=>{
           vec4 leaf=textureGrad(forestColour,a,ddx,ddy)*inside.x+textureGrad(forestColour,b,ddx,ddy)*inside.y+textureGrad(forestColour,c,ddx,ddy)*inside.z;
           // Small mips average leaf and gap. Lower the cut to keep the crown's mass.
           float footprint=max(length(dFdx(forestA)),length(dFdy(forestA)))*${(views.tile/2).toFixed(1)};
-          float cut=mix(.40,.20,smoothstep(1.,6.,footprint));
+          float cut=mix(.42,.30,smoothstep(1.,6.,footprint));
           float hide=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-          if(leaf.a<cut||forestVisible<hide)discard;
+          if(leaf.a<.12||forestVisible<hide)discard;
           vec4 body=(textureGrad(forestSurface,a,ddx,ddy)*inside.x+textureGrad(forestSurface,b,ddx,ddy)*inside.y+
                      textureGrad(forestSurface,c,ddx,ddy)*inside.z)/leaf.a;
           vec3 shown=clamp(leaf.rgb/leaf.a,0.,1.);
           vec2 level=body.xy*2.-1.;
+          // A crown is a heap of boughs. The small pictures average them away, so
+          // restore them as clumps fixed to this tree: gaps in the outline, and
+          // lit shoulders over shaded hollows inside it.
+          vec3 spot=vec3(level.x,body.z*2.2,level.y)*mix(vec3(4.6,4.2,4.6),vec3(3.6,9.5,3.6),forestStand.w)+forestSeed*vec3(41.,67.,23.);
+          vec3 lump=sin(spot+1.7*sin(spot.zxy*1.31+.7));
+          vec3 twig=spot*2.7+lump.yzx*1.4;
+          vec3 sprig=sin(twig+1.5*sin(twig.yzx*1.17))*(1.-smoothstep(3.,8.,footprint));
+          float heap=.40*(lump.x+lump.y+lump.z)+.26*(sprig.x+sprig.y+sprig.z);
+          float rim=1.-smoothstep(.45,.97,leaf.a);
+          if(leaf.a<cut+rim*.46*clamp(.12-heap,0.,1.))discard;
           vec3 n=normalize(vec3(level.x,sqrt(max(.02,1.-dot(level,level))),level.y));
           n=normalize(forestAxisX*n.x+vec3(0.,n.y,0.)+forestAxisZ*n.z);
-          float tallness=body.z,open=max(body.w,.10),needle=forestStand.w;
+          n=normalize(n+.34*lump+.26*sprig);
+          float tallness=body.z,open=max(body.w,.10)*clamp(.80+.62*heap,.16,1.45),needle=forestStand.w;
           vec3 base=pow(shown,vec3(2.2));
           float value=dot(base,vec3(.24,.61,.15));
           float green=smoothstep(0.,.08,body.w);

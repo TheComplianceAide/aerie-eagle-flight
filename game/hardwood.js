@@ -72,7 +72,13 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
     float value=dot(color,vec3(.24,.61,.15));
     vec3 summerTone=mix(vec3(.57,.81,.61),vec3(.70,.90,.62),fract(species*.39));
     color=mix(color,summerTone*value,foliage*.96);
-  `:'';
+  `:maritime?'':`
+    // The scanned twigs were picked late in the season. In summer the same
+    // leaves are a deep, slightly cool green.
+    float foliage=smoothstep(.012,.074,max(color.r,color.g)-color.b);
+    float value=dot(color,vec3(.24,.61,.15));
+    color=mix(color,value*mix(vec3(.60,.84,.50),vec3(.70,.90,.48),fract(species*.39)),foliage*.86);
+  `;
   const finish=`
     vec3 linearColor=mix(pow((color+.055)/1.055,vec3(2.4)),color/12.92,lessThanEqual(color,vec3(.04045)));
     gl_FragColor=vec4(mix(linearColor,haze,atmosphere),1.);
@@ -210,7 +216,7 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
     ${wind.glsl}
     ${crownTransition}
     attribute float kind;uniform float clock,span;uniform vec3 sun;uniform sampler2D forestLight;
-    varying vec2 coord;varying float species,illum,fade,atmosphere;
+    varying vec2 coord;varying float species,illum,fade,atmosphere,lensGap;
     void main(){
       vec3 root=instanceMatrix[3].xyz;vec3 p=position;
       float height=length(instanceMatrix[1].xyz),tip=clamp(p.y,0.,1.);
@@ -231,11 +237,12 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
       float flank=smoothstep(-.48,.73,dot(lobe,sun));
       illum=(.35+.31*opening+.14*normalWorld.y)+light*opening*(.55*flank+.25*transmission+.12*max(0.,dot(normalWorld,sun)));
       illum*=.85+.17*uv.y;
+      lensGap=smoothstep(2.,9.,distance(world,cameraPosition));
       coord=uv;species=mod(kind,4.);
       atmosphere=0.;
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,fragmentShader:`uniform sampler2D leaves;uniform vec3 haze;
-      varying vec2 coord;varying float species,illum,fade,atmosphere;
+      varying vec2 coord;varying float species,illum,fade,atmosphere,lensGap;
       ${tileUV}
       ${crownTransition}
       void main(){
@@ -243,6 +250,8 @@ window.addHardwoods=function addHardwoods(T,scene,trees,options){
         // Retire the spray from its tips inward. A per-texel screen
         // threshold would leave grain stationary under a turning camera.
         float centre=1.-length(coord-vec2(.5,.52))*1.18;
+        // A spray that brushes past the lens thins out instead of filling the frame.
+        if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=lensGap)discard;
         if(leaf.a<.39||fade<.16+.72*(1.-centre)+.12*(1.-leaf.a))discard;
         vec3 color=leaf.rgb;
         ${leafColor}

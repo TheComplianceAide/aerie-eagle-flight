@@ -32,257 +32,59 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float quillLight=clamp(dot(material.diffuseColor,vec3(.24,.64,.12)),0.,1.);
     float brownVane=1.-smoothstep(.065,.38,quillLight);
     float sheen=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
-    vec3 skyFill=mix(vec3(.15,.18,.23),vec3(.44,.34,.23),birdSunVisibility);
+    vec3 skyFill=mix(vec3(.15,.18,.23),vec3(.32,.29,.26),birdSunVisibility);
     ${world.region==='acadia'?'skyFill=vec3(.039,.065,.115);':''}
-    reflectedLight.indirectDiffuse+=material.diffuseColor*skyFill*(.4+.83*brownVane);
-    reflectedLight.indirectSpecular+=skyFill*(.065*sheen+.009)*brownVane*(1.-.65*cover);`;
-  // A broad reflection of the sky moves across the vane as the eagle
-  // rolls, even in the shade of a mountain. Keep the light off the bill,
-  // cornea and feet. White feathers retain the photographed exposure.
+    reflectedLight.indirectDiffuse+=material.diffuseColor*skyFill*(.4+.35*brownVane);
+    reflectedLight.indirectSpecular+=skyFill*(.040*sheen+.004)*brownVane*(1.-.65*cover);`;
+  // Melanin absorbs nearly all the light that enters a dark vane. Its colour is
+  // its albedo under sun and sky; keratin adds only a thin sheen that strengthens
+  // at grazing angles. White tracts scatter, so they need less help than brown.
   const vaneLighting=`
     float vanePigment=1.-smoothstep(.15,.42,quillLight);
     float celestial=clamp(.46+.54*facing.y,.04,1.)*(1.-.74*cover);
     float graze=1.-clamp(dot(normal,geometryViewDir),.0,1.);
     vec3 reflectedRay=reflect(-inverseTransformDirection(geometryViewDir,viewMatrix),facing);
-    float upperSky=smoothstep(-.33,.67,reflectedRay.y);
-    float featherLobe=(.27+.73*upperSky)*(.16+.84*graze*graze);
+    vec3 plumage=material.diffuseColor;
     vec3 coldSky=${world.region==='acadia'?'vec3(.053,.098,.118)':'vec3(.214,.203,.197)'};
     vec3 bounceTint=mix(coldSky,sideLight,clamp(cover,.0,.46));
-    vec3 plumage=material.diffuseColor;
-    float relief=smoothstep(.006,.115,quillLight);
-    reflectedLight.indirectDiffuse+=plumage*bounceTint*(1.03+.41*relief)*celestial*vanePigment;
-    reflectedLight.indirectSpecular+=coldSky*featherLobe*(.12+.41*relief)*vanePigment;
-    // A cool reflection of the northern sky along the outer vanes. Keep
-    // the dark shafts distinct, even as a wing sweeps through the lobe.
+    reflectedLight.indirectDiffuse+=plumage*bounceTint*1.1*celestial*vanePigment;
+    float skyFace=smoothstep(-.35,.8,reflectedRay.y);
+    vec3 sheenSky=${world.region==='acadia'?'mix(vec3(.02,.04,.07),vec3(.10,.19,.27),skyFace)':'mix(vec3(.13,.13,.13),vec3(.47,.50,.55),skyFace)'};
+    reflectedLight.indirectSpecular+=sheenSky*(.008+.085*graze*graze*graze)*celestial*vanePigment;
+    #ifdef AERIE_FLIGHT_WEB
+      // Long flat vanes return a little more of the sky than the ruffled coverts.
+      reflectedLight.indirectSpecular+=sheenSky*.014*celestial*vanePigment;
+    #endif
     ${world.region==='acadia'?`
+    // Moonlight keeps the dark silhouette readable against a night sea.
     float arc=smoothstep(-.42,.84,reflectedRay.y+.55*reflectedRay.x);
     vec3 moon=mix(vec3(.12,.20,.30),vec3(.20,.37,.40),arc);
     float mantle=clamp(.4+.6*facing.y,.0,1.)*(1.-.72*cover);
-    reflectedLight.indirectDiffuse+=plumage*moon*(1.55+1.74*arc)*mantle;
-    reflectedLight.indirectSpecular+=moon*(.006+.14*relief)*(.27+graze)*mantle*vanePigment;`:''}
+    reflectedLight.indirectDiffuse+=plumage*moon*(1.3+1.4*arc)*mantle*vanePigment;
+    reflectedLight.indirectSpecular+=moon*(.010+.09*graze*graze)*mantle*vanePigment;`:''}
     // Optical scattering in the unpigmented head and tail tracts.
-    vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.105,.119,.131)'};
+    vec3 ivorySky=${world.region==='acadia'?'vec3(.012,.025,.032)':'vec3(.040,.047,.055)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
-    reflectedLight.directDiffuse*=mix(.83,1.,vanePigment);
-    reflectedLight.indirectDiffuse*=mix(.89,1.,vanePigment);
+    reflectedLight.directDiffuse*=mix(.92,1.,vanePigment);
+    // Light scattered back out of white barbs keeps shaded ivory bright.
+    reflectedLight.indirectDiffuse*=mix(${world.region==='acadia'?'1.':'1.45'},1.,vanePigment);
     ${world.skyTexture?.isTexture?`
-    // A vane has a broad reflective side and an overlapping, shadowed
-    // edge. Follow its photographic resting coordinates through skinning.
-    // Fade the shaft profile before its spacing drops below two pixels.
-    float spanM=abs(featherRest.x);
-    float chordM=featherRest.z;
-    float row=chordM/.838+.44;
-    float flightBlade=(spanM-(.061+.24*spanM)*(row-.38))/.044;
-    float interval=fwidth(flightBlade);
-    float overlap=.5+.5*cos(6.2831853*(flightBlade-.07));
-    float wingArea=smoothstep(.095,.265,spanM);
-    float freeEdge=smoothstep(-.076,.116,chordM+.31*max(0.,spanM-.53));
-    float clearVane=wingArea*freeEdge*(1.-smoothstep(.31,.74,interval));
-    // The slotted hand changes direction beyond the carpus. Use the
-    // actual shaft and its overlapping lip, even as the fingers spread.
-    #ifdef AERIE_FLIGHT_WEB
-      float handVane=step(1.5,vaneCoord.w);
-      float widthPixels=fwidth(vaneCoord.x);
-      float lip=smoothstep(-.76,.42,vaneCoord.x)*(1.-smoothstep(.6,.99,vaneCoord.x));
-      overlap=mix(.49,lip,1.-smoothstep(.48,1.32,widthPixels));
-      clearVane=smoothstep(.29,.63,vaneCoord.y);
-      flightBlade=vaneCoord.x;
-    #endif
-    float outerWeb=smoothstep(.64,.96,spanM);
-    float fan=smoothstep(.176,.324,chordM)*(1.-smoothstep(.09,.235,spanM));
+    // A soft highlight where the vanes mirror the sun, and warm light through
+    // the thin trailing ends when the bird is between the lens and the sun.
     vec3 toEye=inverseTransformDirection(geometryViewDir,viewMatrix);
-    float againstSun=pow(max(0.,dot(-toEye,plumageSun)),3.);
-    float oblique=dot(facing,plumageSun);
-    float daylight=smoothstep(.02,.29,plumageSun.y)*birdSunVisibility;
-    float raking=pow(clamp(dot(reflectedRay,plumageSun),0.,1.),6.);
-    float gloss=raking*(.12+.88*graze)*mix(.61,.19+.81*overlap,clearVane);
-    float amber=1.-smoothstep(.08,.43,plumageSun.y);
-    vec3 solar=mix(vec3(1.,.92,.77),vec3(1.,.52,.19),amber);
-    float lobe=mix(.76,1.28,overlap);
-    float ink=mix(1.,lobe,clearVane);
-    vec2 panorama=vec2(.5+atan(reflectedRay.z,reflectedRay.x)*.15915494,
-                       .5+asin(clamp(reflectedRay.y,-.999,.999))*.31830989);
-    vec3 horizon=texture2D(plumageSky,panorama,3.6).rgb;
-    float vaultLight=smoothstep(-.13,.52,reflectedRay.y);
-    vec3 dome=mix(bounceTint*.44,horizon,vaultLight);
-    float facingSky=smoothstep(-.38,.84,facing.y);
-    // The down-going wing reflects the valley, while the raised wing
-    // opens to the local sky. Keep dark primaries out of the white lobe.
-    vec3 skyReturn=mix(vec3(.55,.61,.69),vec3(.71,.74,.78)+.96*dome,facingSky);
-    ${world.region==='acadia'?'skyReturn=mix(skyReturn,vec3(.83,1.04,1.11),.68);':''}
-    float wrap=smoothstep(-.35,.75,oblique);
-    vec3 direct=mix(vec3(.79,.88,1.),solar*1.53,.16+.84*wrap);
-    ${world.region==='acadia'?'direct=vec3(.87,1.07,1.12);':''}
-    float shingle=1.-clearVane*(.12+.23*(1.-overlap));
-    float flank=1.-.22*wingArea*(1.-wrap);
-    reflectedLight.indirectDiffuse*=skyReturn*shingle*flank;
-    reflectedLight.indirectSpecular*=skyReturn*shingle;
-    reflectedLight.directDiffuse*=direct*ink;
-    reflectedLight.directSpecular*=direct;
-    float tips=outerWeb*.68+freeEdge*.32;
-    float trans=againstSun*(.22+.78*(1.-smoothstep(.0,.81,oblique)));
-    float sunEdge=${world.region==='acadia'?'.08':'(.34+.66*daylight)'}*birdSunVisibility;
-    float scatter=trans*(.18+.82*tips)*wingArea*ink;
-    vec3 through=solar*vec3(1.,.66,.37)*scatter*(.026+.087*relief);
-    vec3 gleam=solar*gloss*(.014+.095*relief)*wingArea;
-    vec3 enamel=dome*celestial*ink*(.002+.018*graze)*wingArea;
-    reflectedLight.indirectSpecular+=(enamel+sunEdge*(through+gleam))*vanePigment;
-    // Grazing rays cross the thin trailing webs. Reflect the local
-    // bright horizon across the shoulders as the raised wing rolls.
-    float mantleArea=smoothstep(.058,.18,spanM)*(1.-smoothstep(.69,.92,spanM));
-    float shoulder=mantleArea*(1.-smoothstep(.28,.49,row));
-    float sail=mantleArea*smoothstep(.43,.64,row);
-    vec3 wingSheen=mix(dome,solar,.32*daylight*sunEdge);
-    float specAngle=clamp(dot(reflectedRay,plumageSun),0.,1.);
-    float grazing=.11+.61*pow(graze,2.)+.28*pow(specAngle,8.);
-    vec3 ridge=wingSheen*shoulder*(.017+.104*grazing);
-    float wingRim=smoothstep(.55,.94,againstSun+.22*graze);
-    vec3 transmitted=solar*vec3(1.,.56,.24)*sunEdge*wingRim*(.013+.037*relief);
-    reflectedLight.indirectSpecular+=(ridge+transmitted*sail*ink)*vanePigment;
-    // Primaries reflect a narrow strip of sky as their curved ends
-    // point upward. Preserve the dark silhouette on the ventral side.
-    float handGloss=smoothstep(.68,.98,spanM)*facingSky*celestial;
-    vec3 handSky=mix(dome,wingSheen,.52*sunEdge);
-    reflectedLight.indirectSpecular+=handSky*handGloss*(.006+.061*graze+.014*wrap)*vanePigment;
-    // The reflection stretches along each curved primary. Recover its
-    // shaft direction from the deformed skin, keeping the tangent on the
-    // actual wing as it banks. The alternate side of a vane tilts away.
-    vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);
-    vec3 bladeVector=sx*dFdy(flightBlade)-sy*dFdx(flightBlade);
-    float length2=dot(bladeVector,bladeVector);
-    vec3 along=(bladeVector*mat3(viewMatrix))*inversesqrt(max(length2,1.e-19));
-    vec3 transverse=cross(facing,along);
-    vec3 halfLight=toEye+plumageSun;
-    halfLight*=inversesqrt(max(.0001,dot(halfLight,halfLight)));
-    float alongShaft=dot(along,halfLight);
-    float acrossShaft=dot(transverse,halfLight);
-    float spread=exp(-17.*alongShaft*alongShaft-3.*acrossShaft*acrossShaft);
-    float reflectance=spread*sunEdge*smoothstep(-.18,.50,oblique);
-    float vaneFace=mix(.53,.045+1.13*overlap,clearVane);
-    float bladeWeight=wingArea*vanePigment*smoothstep(.0,1.e-12,length2);
-    float skyWindow=smoothstep(-.23,.65,reflectedRay.y+.36*facing.y);
-    vec3 skylight=mix(coldSky,dome,.65)*(.14+.86*skyWindow);
-    vec3 glint=mix(skylight,skylight*vec3(1.33,.96,.67),sunEdge);
-    vec3 silk=glint*(.18+.37*graze)+solar*.39*reflectance;
-    reflectedLight.indirectSpecular+=silk*bladeWeight*vaneFace*celestial*(.41+.59*relief);
-    // Warm transmitted light is strongest through the exposed ends of
-    // a feather. Preserve the dark overlap at its root and the tips.
-    float thin=smoothstep(.37,.66,row+.38*outerWeb);
-    vec3 webLight=solar*vec3(1.,.61,.31)*sunEdge*(.21+.79*againstSun);
-    reflectedLight.indirectDiffuse+=webLight*bladeWeight*thin*(.024+.16*relief)*vaneFace;
-    reflectedLight.indirectDiffuse+=plumage*skyReturn*celestial*(.75+.79*wrap)*vanePigment*wingArea;
+    float sunUp=smoothstep(.02,.29,plumageSun.y)*birdSunVisibility;
+    vec3 solar=mix(vec3(1.,.52,.19),vec3(1.,.92,.77),smoothstep(.08,.43,plumageSun.y));
+    float mirror=clamp(dot(reflectedRay,plumageSun),0.,1.);
+    reflectedLight.indirectSpecular+=solar*(.050*pow(mirror,9.))*sunUp*vanePigment;
+    float thin=0.;
+    #ifdef AERIE_CONTOUR_ATLAS
+      thin=smoothstep(.55,.98,1.-vMapUv.y);
+    #endif
     #ifdef AERIE_FLIGHT_WEB
-      // Dark, densely pigmented hand feathers absorb most of the
-      // transmission. The oblique lobe still follows their twisted tips.
-      float pigmentDepth=handVane*smoothstep(.47,.95,vaneCoord.y);
-      // Underlying secondary webs are shaded where they emerge beneath
-      // the shorter, overlapping feathers of the mantle.
-      float tucked=(1.-handVane)*(1.-smoothstep(.58,.87,vaneCoord.y));
-      reflectedLight.indirectDiffuse*=1.-.24*tucked;
-      reflectedLight.indirectSpecular*=1.-.27*tucked;
-      reflectedLight.directDiffuse*=1.-.18*tucked;
-      reflectedLight.indirectSpecular*=1.-.15*pigmentDepth;
-      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.78,.81,.84),pigmentDepth);
+      thin=smoothstep(.55,.98,vaneCoord.y);
     #endif
-    // Cool sky return is broad across the darker leading edge. The
-    // swept-back inner webs stay sheltered even as a wing rises.
-    float mantleShade=smoothstep(.085,.279,spanM)*(1.-smoothstep(.68,.91,spanM));
-    float underRow=smoothstep(.36,.54,row+.12*spanM);
-    float raised=smoothstep(-.13,.73,oblique)*daylight;
-    vec3 mantleIrradiance=mix(vec3(.69,.75,.85),vec3(.88,.83,.78),raised);
-    reflectedLight.indirectSpecular*=1.-mantleShade*(.30+.14*underRow);
-    reflectedLight.indirectDiffuse*=mix(vec3(1.),mantleIrradiance,mantleShade);
-    reflectedLight.directDiffuse*=1.-mantleShade*(.095+.14*underRow);
-    // Light penetrates the thin white fan beyond the rump shadow.
-    float fringe=fan*smoothstep(.30,.46,chordM);
-    reflectedLight.indirectDiffuse+=fringe*(1.-vanePigment)*plumage*(.67*skyReturn+.53*solar*sunEdge);
-    // The shadow of the rump falls across the root of the white fan.
-    float shelter=fan*(1.-smoothstep(.23,.37,chordM));
-    reflectedLight.indirectDiffuse*=1.-.33*shelter;
-    reflectedLight.directDiffuse*=1.-.47*shelter;
-    reflectedLight.indirectDiffuse+=fan*solar*trans*plumage*sunEdge*.26;
-    // Broad skylight on the curved upper web. Model the exposed ends of
-    // overlapping coverts separately from the long vanes beneath them.
-    {
-      float wing=smoothstep(.086,.21,spanM)*vanePigment;
-      float tip=smoothstep(.32,.66,row+.16*outerWeb);
-      float width=fwidth(flightBlade);
-      float arc=.5;
-      float shaft=.0;
-      float lip=.0;
-      float gain=.48;
-      #ifdef AERIE_CONTOUR_ATLAS
-        // Eight columns, root at the top. Compute width before wrapping.
-        float u=vMapUv.x*8.;
-        float w=max(.01,fwidth(u));
-        float x=fract(u)-.5;
-        tip=1.-vMapUv.y;
-        float sharp=1.-smoothstep(.31,.84,w);
-        arc=mix(.46,1.-smoothstep(.02,.44,abs(x+.092)),sharp);
-        shaft=(1.-smoothstep(.01,.045+.5*w,abs(x)))*min(1.,.085/w);
-        lip=smoothstep(.68,.97,tip)*(.56+.44*sharp);
-        // Stagger the light along the shorter feather tips on the back.
-        float back=1.-smoothstep(.05,.16,spanM);
-        wing=max(wing,back*.78*vanePigment*step(vMapUv.x,.5));
-        gain=1.16;
-      #endif
-      #ifdef AERIE_FLIGHT_WEB
-        float sharp=1.-smoothstep(.42,1.27,width);
-        float vaneX=vaneCoord.x;
-        tip=smoothstep(.24,.91,vaneCoord.y);
-        arc=mix(.45,1.-smoothstep(.0,.77,abs(vaneX-.16)),sharp);
-        shaft=(1.-smoothstep(.015,.078+.56*width,abs(vaneX)))*min(1.,.148/max(.01,width));
-        lip=smoothstep(.54,.98,vaneX)*tip*sharp;
-        // Wear differs from one feather to the next, with a darker
-        // leading vane. The seeded value is constant along each quill.
-        gain=(.78+.18*tip)*(1.+.215*vaneCoord.z)*(1.-.39*outerWeb*tip);
-      #endif
-      float shoulderSky=smoothstep(-.68,.87,facing.y);
-      float catchSky=smoothstep(-.52,.81,reflectedRay.y+.21*(arc-.5));
-      float openAir=(.36+.64*shoulderSky)*(1.-.39*cover);
-      vec3 overcast=mix(vec3(.38,.36,.34),min(dome,vec3(.91)),.36*catchSky);
-      vec3 canopy=mix(overcast,vec3(.83,.63,.39),.48*daylight*wrap);
-      ${world.region==='acadia'?'canopy=vec3(.15,.26,.39);':''}
-      // Keep sunlit vanes dark brown. As a bank rolls the wing
-      // away from the sun, lift the shadows with the open sky.
-      vec3 received=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+
-                    reflectedLight.directSpecular+reflectedLight.indirectSpecular;
-      float metered=dot(received,vec3(.25,.65,.1));
-      float opening=wing*gain*openAir*(1.-.76*smoothstep(.034,.21,metered));
-      float rounded=.26+.85*arc+.28*lip;
-      float bed=.22+.78*smoothstep(.18,.83,tip);
-      vec3 fibre=mix(vec3(.084,.052,.028),vec3(.032,.026,.025),outerWeb);
-      vec3 vaneFill=mix(fibre,min(plumage,vec3(.17)),.43);
-      reflectedLight.indirectDiffuse+=vaneFill*canopy*opening*(.95+2.2*bed)*rounded;
-      // Each short feather above a long one shades its root.
-      float joint=wing*openAir*clamp(1.-bed-.26*arc,.0,.61);
-      reflectedLight.indirectDiffuse*=1.-.43*joint;
-      reflectedLight.indirectSpecular*=1.-.58*joint;
-      vec3 satin=canopy*(.008+.039*catchSky+.018*graze);
-      vec3 shaftLight=mix(canopy,solar,.47*sunEdge*wrap)*(.134*shaft+.039*lip);
-      reflectedLight.indirectSpecular+=opening*bed*(satin*rounded+shaftLight);
-    }
-    #ifdef AERIE_IVORY_FAN
-      // Neighbouring white feathers overlap toward the outside of the
-      // spread fan. Fade the contact shadow where the rounded tips part.
-      {
-        float u=fanUV.x*2.-1.;
-        float footprint=max(.012,fwidth(u));
-        float spread=1.-smoothstep(.43,1.23,footprint);
-        float openTip=smoothstep(.77,.98,fanUV.y);
-        float root=smoothstep(.21,.72,fanUV.y);
-        float seam=smoothstep(-.24,.51,u)*(1.-smoothstep(.84,1.,u));
-        float occluded=seam*spread*(1.-.61*openTip)*root;
-        float shaft=1.-smoothstep(.014,.081+.55*footprint,abs(u));
-        float relief=1.-.32*occluded-.12*(1.-openTip)*root;
-        vec3 white=mix(vec3(.86,.91,.99),vec3(1.),relief);
-        reflectedLight.indirectDiffuse*=white*relief;
-        reflectedLight.directDiffuse*=.22+.78*relief;
-        reflectedLight.indirectSpecular*=relief;
-        reflectedLight.indirectSpecular+=ivorySky*shaft*root*min(1.,.21/footprint);
-      }
-    #endif
-    `:''}`;
+    float against=pow(max(0.,dot(-toEye,plumageSun)),3.);
+    reflectedLight.indirectDiffuse+=plumage*solar*vec3(2.4,1.3,.55)*against*thin*sunUp*vanePigment;`:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',

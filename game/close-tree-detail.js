@@ -420,6 +420,100 @@
     uniform sampler2D closeMaineShoots;
     uniform float closeMaineReady;
     #endif
+    #ifdef REGIONAL_SPECIMEN
+    float aerieGrainHash(vec2 p){
+      vec3 q=fract(vec3(p.xyx)*.1031);
+      q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    // A leaf card is a photograph only about a hundred texels across, and a hard
+    // cutoff on its mipmaps turns each card into one solid stroke. Vary the
+    // threshold over grains fixed to the card: the same average cover then reads
+    // as separate needles and leaves, some lit and some shaded.
+    vec4 aerieLeafGrain(vec4 leaf){
+      vec2 card=barkUV.xy*8.,pixel=fwidth(card);
+      vec2 tile=floor(card),st=fract(card);
+      if(barkUV.w<.5)return leaf;
+      #ifdef REGIONAL_NEEDLES
+      // Needles rake forward from the twig, so their grains lie that way.
+      vec2 grain=vec2(st.x-1.1*abs(st.y-.5),st.y);
+      const vec2 shape=vec2(1.,3.);
+      #else
+      // The lower tile of a broadleaf form is one whole leaf. Keep it whole.
+      if(mod(tile.y,2.)>.5)return leaf;
+      vec2 grain=st;
+      const vec2 shape=vec2(1.);
+      #endif
+      // Power-of-two steps keep grains from swimming as the distance changes.
+      float span=max(pixel.x,pixel.y);
+      float size=exp2(floor(log2(clamp(1.8*span,1./64.,1./6.))));
+      float h=aerieGrainHash(floor(grain/(size*shape))+tile*71.);
+      // Centred so that each tile keeps the cover of the plain cutoff.
+      leaf.a+=min(.42,(canopyAlphaCut-.05)*1.8)*(.52-h);
+      // Foliage is bimodal: many lit leaves, and a few deep shadows between.
+      // The mean stays near one. Within arm's length the photograph resolves
+      // its own leaves, and a grain held to two texels would show as a block.
+      float shade=fract(h*17.31+.37);
+      shade=shade<.24?.62:.95+.37*(shade-.24);
+      leaf.rgb*=mix(1.,shade,.3+.7*smoothstep(1./200.,1./80.,span));
+      return leaf;
+    }
+    #else
+    #define aerieLeafGrain(leaf) (leaf)
+    #endif
+    #if defined(REGIONAL_SPECIMEN) && (defined(REGIONAL_NEEDLES) || defined(REGIONAL_BROADLEAF))
+    // One shoot (or leaf) per grid cell, turned away from the twig, cut from the
+    // sharp photograph in the lower right of this form's atlas cell.
+    vec4 aerieSprigLayer(vec2 st,vec2 tile,vec2 shift,vec2 count,vec2 dx,vec2 dy){
+      #ifdef REGIONAL_NEEDLES
+      const float crop=.72;
+      #else
+      const float crop=1.04;
+      #endif
+      vec2 g=st*count+shift;
+      g.x+=floor(g.y)*.37-abs(st.y-.5)*count.x*.45;
+      vec2 f=fract(g)-.5;
+      float h=aerieGrainHash(floor(g)+tile*71.+shift*34.);
+      float turn=(h-.5)*1.1+(st.y>.5?.55:-.55);
+      #ifdef REGIONAL_BROADLEAF
+      turn+=(fract(h*13.7)-.5)*2.6;
+      f+=vec2(fract(h*5.31),fract(h*9.77))*.42-.21;
+      #endif
+      float co=cos(turn),si=sin(turn);
+      f=vec2(co*f.x+si*f.y,co*f.y-si*f.x)*crop*(.86+.3*fract(h*7.13));
+      vec2 sharp=vec2(floor(tile.x*.5)*2.+1.,tile.y+1.);
+      vec2 grad=count*crop*.1084;
+      return textureGrad(photo,(sharp+.06640625+.8671875*clamp(f+.5,0.,1.))*.125,dx*grad,dy*grad);
+    }
+    // Many sprays are metres long, yet their photograph is of one small bough, so
+    // close to they read as broad brush strokes and giant leaves. Keep only the
+    // spray's outline, and fill it with small shoots in two depths along a twig.
+    vec4 aerieSprigs(vec4 leaf,sampler2D source,vec2 sourceAt,float sourceLod){
+      vec2 card=barkUV.xy*8.,dx=dFdx(card),dy=dFdy(card);
+      vec2 tile=floor(card),st=fract(card),pixel=abs(dx)+abs(dy);
+      float span=max(pixel.x,pixel.y);
+      float metres=length(fwidth(localMetres))/max(span,.00001);
+      // Small sprays, and sprays small on screen, keep their own photograph.
+      float closeUp=(1.-smoothstep(1./80.,1./50.,span))*smoothstep(.8,1.4,metres);
+      if(barkUV.w<.5||mod(tile.y,2.)>.5||aerieGrainHash(floor(card*64.))>=closeUp)return leaf;
+      #ifdef REGIONAL_NEEDLES
+      vec2 count=vec2(3.5,3.)*exp2(floor(log2(clamp(metres/1.6,1.,4.))));
+      #else
+      vec2 count=vec2(5.,4.)*exp2(floor(log2(clamp(metres/.9,1.,4.))));
+      #endif
+      float outline=textureLod(source,sourceAt,max(0.,sourceLod)).a;
+      vec4 upper=aerieSprigLayer(st,tile,vec2(0.),count,dx,dy);
+      vec4 under=aerieSprigLayer(st,tile,vec2(.5,.47),count,dx,dy);
+      // The deeper layer shows only through the upper one, and in its shade.
+      vec4 shoot=upper.a>=min(under.a,canopyAlphaCut+.02)?vec4(upper.rgb*1.12,upper.a):vec4(under.rgb*.70,under.a);
+      shoot.a=max(upper.a,under.a)*smoothstep(.04,.2,outline);
+      float axis=abs(st.y-.5-.025*sin(st.x*9.));
+      if(st.x<.8&&outline>.1&&axis<max(.016*(1.-.7*st.x),.5*span))shoot=vec4(.20,.15,.10,1.);
+      return shoot;
+    }
+    #else
+    #define aerieSprigs(leaf,source,sourceAt,sourceLod) (leaf)
+    #endif
     vec4 sampleCanopyColor(){
       #ifdef CLOSE_NEEDLE_SHOOT
       // Opaque tissue: the needle silhouette is defined entirely by its mesh.
@@ -456,10 +550,11 @@
           vec2 source=(mix(from,to,st.x)+across*(2.*st.y-1.))/352.;
           shootUV=(vec2(upright?2.:0.,1.)+vec2(source.x,1.-source.y))*.25;
         }
-        return texture2D(closeMaineShoots,shootUV);
+        return aerieLeafGrain(aerieSprigs(texture2D(closeMaineShoots,shootUV),closeMaineShoots,shootUV,4.));
       }
       #endif
-      return texture2D(photo,atlas(.005859375));
+      vec2 leafAt=atlas(.005859375),cardStep=fwidth(barkUV.xy)*8.;
+      return aerieLeafGrain(aerieSprigs(texture2D(photo,leafAt),photo,leafAt,log2(max(cardStep.x,cardStep.y)*128.)+2.5));
     }
   `;
   // The prototype is in metres. The photographed crown absorbs the young
