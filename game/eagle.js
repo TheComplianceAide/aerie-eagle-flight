@@ -1070,7 +1070,7 @@ window.makeEagle = function makeEagle(THREE) {
   const stepRotation=new THREE.Quaternion(),standingAxis=new THREE.Vector3(0,1,0),weightShift=new THREE.Vector3();
   const blend=(flight,landing,amount)=>flight+(landing-flight)*amount;
   let phase = 0, effort = 0, tuck = 0, lastBank = 0, turnDemand = 0;
-  let armSweep=0,handSweep=0,tailBrake=0,wingBrake=0,handBrake=0;
+  let armSweep=0,handSweep=0,tailBrake=0,wingBrake=0,handBrake=0,glideFlex=0;
   let previousHeading,previousFlight,perchPivot=0;
   const wrap = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
   const lastPosition=new THREE.Vector3(),gazeOrigin=new THREE.Vector3();
@@ -1240,7 +1240,7 @@ window.makeEagle = function makeEagle(THREE) {
     const brake=Math.max(clamp(air.brakeSpread||0,0,1),flare);
     if(reset){
       // A restart or landmark arrival starts a new flight in this same rig.
-      armSweep=handSweep=desiredSweep;tailBrake=wingBrake=handBrake=brake;
+      armSweep=handSweep=desiredSweep;tailBrake=wingBrake=handBrake=brake;glideFlex=NaN;
     }else{
       armSweep+=(desiredSweep-armSweep)*approach(12);
       handSweep+=(armSweep-handSweep)*approach(9);
@@ -1254,6 +1254,10 @@ window.makeEagle = function makeEagle(THREE) {
     const rollTrim=clamp(air.turnTrim??(-turnDemand*.45),-1,1);
     const arrest=smooth(.15,.92,wingBrake);
     const speed=air.airspeed??17.5;
+    // A gliding eagle sheds span as dynamic pressure builds: the wrists come
+    // forward and the hands sweep back. Strokes, brakes and a tuck override it.
+    const flexWanted=smooth(19,32,speed)*(1-brake)*(1-.85*effort)*(1-tuck)*(1-folded);
+    glideFlex=Number.isFinite(glideFlex)?glideFlex+(flexWanted-glideFlex)*approach(2.6):flexWanted;
     const fixation=Math.max(tuck,arrest*.86,smooth(21,36,speed)*.75,stall*.5);
     const liftStroke=Math.cos(phase),drive=Math.sin(phase);
     const recovery=smooth(-.14,.95,-drive);
@@ -1271,8 +1275,9 @@ window.makeEagle = function makeEagle(THREE) {
     const legSupport=footPlant*(.061*(1-folded)+.032*gatheringWings+.026*perchPivot);
     // The breast heaves against each stroke, and nods as the wings pass ahead
     // of it at the bottom and behind it at the top.
-    chest.position.y = -.011 * effort * liftStroke;
-    chest.rotation.x = -.052 * effort * Math.cos(phase - .45);
+    const breastHeave = -.008 * effort * liftStroke, breastNod = -.045 * effort * Math.cos(phase - .45);
+    chest.position.y = breastHeave;
+    chest.rotation.x = breastNod;
     const soaring=(1-folded)*(1-.75*effort)*(1-.8*tuck)*(1-.7*wingBrake);
     chest.rotation.x+=.016*soaring*trimWave(time,.57,1.19,.8);
     chest.position.y=blend(chest.position.y,.053+.002*Math.sin(time*2.2),folded)+legSupport*Math.cos(pitch);
@@ -1336,24 +1341,27 @@ window.makeEagle = function makeEagle(THREE) {
       // Both arms ride up and down together; the hands also correct each side.
       const ride=soar*trimWave(time,.43,1.07,.3),correct=soar*trimWave(time,.83,1.91,1.7+sign*1.9);
       const flex=soar*handFlex(time,sign);
-      const armLift=.047+.088*ride+.052*correct-.075*flex+trim+.053*load-.095*roll+.28*wingBrake+.245*sideLoad-.30*gustTuck;
+      const armLift=.047+.088*ride+.052*correct-.075*flex+trim+.053*load-.13*roll+.28*wingBrake+.245*sideLoad-.30*gustTuck;
       const humerusSweep=(.70+.18*tuck)*armSweep+.135*roll+.035*innerBank-.14*wingBrake-.19*flareFlex;
       shoulder.rotation.order=elbow.rotation.order=wrist.rotation.order='YZX';
       // The hands describe a loop: forward and down under load, then back and
       // up with the elbow drawn in. The arm lingers at the top of the stroke.
-      const swing=.68*liftStroke+.075*Math.cos(2*phase-.35);
+      // The arm leads the beat and the hand trails it, so the wrist starts up
+      // while the tips are still travelling down.
+      const swing=.68*Math.cos(phase+.22)+.075*Math.cos(2*phase-.35);
+      const pressing=Math.max(0,Math.sin(phase-.35));   // the hand under load
       shoulder.rotation.z=sign*(armLift+effort*(swing-.075));
-      shoulder.rotation.y=-sign*(humerusSweep+.055*correct+.11*flex+effort*(.17*recovery-.175*drive+.05*liftStroke));
+      shoulder.rotation.y=-sign*(humerusSweep+.10*glideFlex+.055*correct+.11*flex+effort*(.17*recovery-.175*drive+.05*liftStroke));
       shoulder.rotation.x=.23*wingBrake-.071*roll+effort*(.15*drive-.10*recovery)-.19*gustTuck+.022*correct;
       elbow.rotation.z=sign*(-.055+.14*tuck+.12*load+.17*wingBrake+.105*wristLoad-.10*gustTuck+
-        .055*soar*trimWave(time,.61,1.33,2.2+sign)+.075*flex+effort*(.19*Math.cos(phase-.58)-.10*recovery));
-      elbow.rotation.y=sign*((.22+.20*tuck)*armSweep-.16*innerBank-.13*unloaded+
+        .055*soar*trimWave(time,.61,1.33,2.2+sign)+.075*flex+effort*(.10*liftStroke+.14*drive-.10*recovery));
+      elbow.rotation.y=sign*((.22+.20*tuck)*armSweep+.40*glideFlex-.16*innerBank-.20*unloaded+
         .075*correct+.20*flex+effort*(.34*recovery-.085*Math.max(0,drive)));
       // The outer hand feathers twist and lag. On recovery the wrist turns
       // back toward the tail, reducing area exposed during the upstroke.
       wrist.rotation.z=sign*(.025-.26*tuck+.105*load-.22*wingBrake+.155*tipLoad+
-        .085*soar*trimWave(time,.77,1.71,4.4+sign*.7)-.09*flex+effort*(.29*Math.cos(phase-1.05)-.25*recovery));
-      wrist.rotation.y=-sign*((1.02+.15*tuck)*handSweep+.18*unloaded+.04*innerBank+.52*flareFlex+
+        .085*soar*trimWave(time,.77,1.71,4.4+sign*.7)-.09*flex+effort*(.05*liftStroke+.29*drive-.22*recovery));
+      wrist.rotation.y=-sign*((1.02+.15*tuck)*handSweep+.78*glideFlex+.30*unloaded+.04*innerBank+.52*flareFlex+
         .13*ride+.12*correct+.42*flex+effort*(.92*recovery-.06*Math.max(0,drive)));
       wrist.rotation.x=.10*wingBrake-.05*load-.064*roll-.145*tipLoad-.08*gustTuck-effort*(.27*recovery-.035*drive);
       alula.rotation.z=sign*(.48*separation)*(1-folded);
@@ -1373,12 +1381,14 @@ window.makeEagle = function makeEagle(THREE) {
       wrist.rotation.x=blend(wrist.rotation.x,wristPose.x,f);
       for (let i = 0; i < fan.length; i++) {
         const s = i / (fan.length - 1),fanPose=closedRotation.get(fan[i]);
-        const fingerDelay=1.14+.35*s;
+        const fingerDelay=1.45+.45*s;
         const sweptLoad=Math.max(0.,tipLoad);
-        const spread=.53*wingBrake+.16*stall+.19*effort*recovery-.29*tuck+.14*sweptLoad;
+        // The slots open under the load of the downstroke and again as the
+        // hand lets air through on the way up.
+        const spread=.53*wingBrake+.16*stall+effort*(.19*recovery+.22*pressing)-.29*tuck-.12*glideFlex+.14*sweptLoad;
         const fingerTwist=(.16+.09*(1-s))*wingBrake-.19*effort*recovery-.10*tipLoad;
         fan[i].rotation.z=blend(sign*((.039-.077*s)*(1+.72*load)+
-          (.5-s)*.24*wingBrake+(.05+.06*s)*tipLoad+.081*effort*Math.cos(phase-fingerDelay)),fanPose.z,f);
+          (.5-s)*(.24*wingBrake+.14*effort*pressing)+(.05+.06*s)*tipLoad+.081*effort*Math.cos(phase-fingerDelay)),fanPose.z,f);
         fan[i].rotation.y=blend(sign*(.5-s)*spread,fanPose.y,f);
         fan[i].rotation.x=blend(fingerTwist*(1-.58*s),fanPose.x,f);
       }
@@ -1439,7 +1449,10 @@ window.makeEagle = function makeEagle(THREE) {
     const neckVelocity=step>.0001&&!reset?(neckPose.y-priorYaw)/step:0;
     napeTwist.value.x=neckPose.y;
     napeTwist.value.y+=(clamp(neckVelocity*.60,-1,1)-napeTwist.value.y)*approach(12);
-    motion?.update(step,time,air,{folded,effort,tuck,stall,separation,reset});
+    // What the wingbeat moves the neck root by, here and in the ride above the
+    // camera, for the neck to take up so that the eyes stay level.
+    const headDrop=(breastHeave+(air.beatHeave||0)+.26*(breastNod+(air.beatPitch||0)))*(1-folded);
+    motion?.update(step,time,air,{folded,effort,tuck,stall,separation,reset,headDrop,headNod:(air.beatPitch||0)*(1-folded)});
   }
   return {object, update, motion};
 };

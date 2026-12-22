@@ -69,7 +69,7 @@
       ride.speed=s.airspeed;ride.climb=s.verticalSpeed;
       // Side: the wings pull into the turn before the camera follows. Up: a gust or
       // a pull-up lifts the bird first. Fore and aft: strokes gain on the camera.
-      const aim=[clamp(-.15*s.bank-.07*s.rollRate,-.20,.20),clamp(.012*rise,-.12,.12)-.03*Math.abs(s.bank),-clamp(.035*surge,-.10,.10)];
+      const aim=[clamp(-.18*s.bank-.12*s.rollRate,-.28,.28),clamp(.012*rise,-.12,.12)-.03*Math.abs(s.bank),-clamp(.035*surge,-.10,.10)];
       ["x","y","z"].forEach((k,i)=>{
         const v="v"+k;
         ride[v]+=(26*(aim[i]-ride[k])-7.2*ride[v])*h;ride[k]+=ride[v]*h;
@@ -77,12 +77,14 @@
     }
     const wander=(a,b,c)=>.55*Math.sin(t*a+c)+.30*Math.sin(t*b+2.1*c)+.15*Math.sin(t*(a+b)*1.31+c*3.7);
     // The breast rises through the downstroke and sinks as the wings recover.
-    const beat=-.046*s.effort*Math.cos(s.phase-.62);
+    const beat=-.030*s.effort*Math.cos(s.phase-.62), nod=.020*s.effort*Math.sin(s.phase-.5);
+    // The eagle's neck takes these up so the head does not ride them.
+    s.beatHeave=w*beat;s.beatPitch=w*nod;
     const rough=1+1.6*Math.min(1,Math.abs(s.wingLoadLeft-s.wingLoadRight)+Math.abs(s.gust||0)*.4);
     const x=w*(ride.x+.050*glide*wander(.47,1.03,.4)),y=w*(ride.y+beat+.042*glide*wander(.61,1.37,1.9)),z=w*(ride.z+.05*glide*wander(.33,.79,5.2));
     const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
     eagle.object.position.x+=x*cy+z*sy;eagle.object.position.y+=y;eagle.object.position.z+=z*cy-x*sy;
-    eagle.object.rotation.x+=w*(.030*s.effort*Math.sin(s.phase-.5)+.014*glide*wander(.71,1.61,3.3));
+    eagle.object.rotation.x+=w*(nod+.014*glide*wander(.71,1.61,3.3));
     eagle.object.rotation.y+=w*.020*glide*wander(.39,.97,.9);
     eagle.object.rotation.z+=w*rough*.032*glide*wander(.53,1.27,2.6);
   }
@@ -343,7 +345,8 @@
       }
       if(wingCycle) {
         // The loaded downstroke takes longer than the flexed recovery.
-        const hz=(2.17+.43*(1-smooth(10,23,s.airspeed)))*(1-.15*Math.sin(s.phase))*(wantsStroke?1:.93);
+        // Wild bald eagles average about 2.5 beats a second, quicker when slow.
+        const hz=(2.36+.50*(1-smooth(10,23,s.airspeed)))*(1-.15*Math.sin(s.phase))*(wantsStroke?1:.95);
         const nextPhase=s.phase+Math.PI*2*hz*dt;
         const finished=s.phase<levelOnRecovery && nextPhase>=levelOnRecovery;
         if(finished){strokes++;if(easyStroke&&!--boutStrokes)restingSince=s.elapsed;}

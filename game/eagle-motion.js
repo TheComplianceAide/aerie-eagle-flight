@@ -374,10 +374,10 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
 
   // Channels eagle.js does not set every frame. They are restored to their
   // rest values before this layer adds to them, so offsets never accumulate.
-  const neckRest = neckBase.position.clone(), chestRestY = chest.rotation.y, chestRestZ = chest.rotation.z;
+  const neckRest = neckBase.position.clone(), headRest = neck.position.clone(), chestRestY = chest.rotation.y, chestRestZ = chest.rotation.z;
   const alulaRestX = wings.map(w => w.alula.rotation.x);
   function restoreUnanimated() {
-    neckBase.position.copy(neckRest);
+    neckBase.position.copy(neckRest); neck.position.copy(headRest);
     chest.rotation.y = chestRestY; chest.rotation.z = chestRestZ;
     wings.forEach((w, i) => { w.alula.rotation.x = alulaRestX[i]; });
     feet.forEach((f, i) => { f.position.y = feetRest[i].y; f.position.z = feetRest[i].z; f.rotation.x = feetRest[i].rx; });
@@ -569,9 +569,13 @@ window.makeEagleMotion = function makeEagleMotion(THREE, parts) {
       if (peerAxis === 0) neckBase.position.x += bob; else neckBase.position.y += bob * .8;
       if (k >= 1) peerT = -1;
     }
-    // The thorax pumps about 8 mm with each wingbeat while the head rides
-    // almost level, as in slow-motion footage of flapping eagles.
-    neckBase.position.y += .0068 * (pose.effort ?? 0) * Math.cos(air.phase ?? 0) * freeFlight;
+    // The body heaves several centimetres with each wingbeat while the head
+    // rides level, as a flapping bird's does: the neck flexes to take it up,
+    // shared between its two joints so the plumage bends rather than kinks.
+    const drop = clamp(pose.headDrop ?? 0, -.045, .045);
+    neckBase.position.y -= .45 * drop;
+    neck.position.y -= .30 * drop;
+    if (pose.headNod) neck.quaternion.premultiply(scanQ.setFromAxisAngle(SIDE, -pose.headNod));
     // Under G the neck shortens and the head sinks; at negative G it stretches.
     const gLoad = clamp(n - 1, -1.2, 2.5);
     neckBase.position.y += clamp(drive(neckSink, (-.003 * Math.max(0, gLoad) + .003 * Math.max(0, -gLoad)) * freeFlight, step), -.008, .006);
