@@ -412,6 +412,13 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
   const shadow=world.ridgeAir;
   const river=world.region==='canyon';
   const lake=Number.isFinite(world.waterLevel);
+  // Surry's valley lies below its pool. A height test alone took dry ground at
+  // pool level for water and mirrored a lake onto it, which drew rows of grey
+  // huts under the trees below the dam. Keep those tests to the surveyed pool.
+  const ring=world.region==='surry'&&world.shorelines?.[0];
+  const box=ring&&ring.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],
+    [Infinity,Infinity,-Infinity,-Infinity]);
+  const poolGLSL=box?`bool onPool(vec2 p){return all(greaterThan(p,vec2(${(box[0]-12).toFixed(1)},${(box[1]-12).toFixed(1)})))&&all(lessThan(p,vec2(${(box[2]+12).toFixed(1)},${(box[3]+12).toFixed(1)})));}`:'';
   const reflection=air&&(river||lake);
   const street=air&&world.streetDepth;
   const skyReturn=air&&world.skyTexture?.isTexture;
@@ -923,6 +930,7 @@ window.makeFlightView=function makeFlightView(T,renderer,world){
       }`:'void main(){gl_Position=vec4(position,1.);}',
     fragmentShader:`
       ${skyTerms}
+      ${poolGLSL}
       uniform sampler2D image;
       uniform highp sampler2D depth,lastDepth;
       uniform sampler2D lastImage;
@@ -1362,7 +1370,7 @@ ${driftLayer?`
         gap=mix(sunlit,gap,below*(1.-.28*lowSun));
         float key=localSun*gap*(.72+.44*slopeSun);
         ${Number.isFinite(world.waterLevel)?`
-        groundWeight*=smoothstep(.86+stepWidth,4.+3.*stepWidth,abs(endPoint.y-(${world.waterLevel.toFixed(4)}))${world.region==='acadia'?'*(1.-seaMark)':''});
+        ${poolGLSL?'if(onPool(endPoint.xz))':''}groundWeight*=smoothstep(.86+stepWidth,4.+3.*stepWidth,abs(endPoint.y-(${world.waterLevel.toFixed(4)}))${world.region==='acadia'?'*(1.-seaMark)':''});
         `:river?`groundWeight*=smoothstep(2.+stepWidth,8.+3.*stepWidth,abs(endPoint.y-2.60-.0006*(endPoint.x+920.)));`:''}
         // The colour of a shadow is set by its view of the sky. Keep
         // pigments visible in a hollow and compress bright rock gently.
@@ -1480,7 +1488,8 @@ ${driftLayer?`
       vec3 waterReturn(vec3 color,vec3 lit,vec3 ray,float eye,ivec2 sz){
         vec3 facing=viewToWorld*ray;
         if(facing.y>-.038||eye>6200.)return lit;
-        vec3 point=origin+facing*eye;
+        vec3 point=origin+facing*eye;${poolGLSL?`
+        if(!onPool(point.xz))return lit;`:''}
         float datum=${river?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)};
         float pixelWidth=eye*lens.z;
         float quant=-facing.y*eye*eye/(lens.x*16777216.);
@@ -1604,7 +1613,7 @@ ${world.region!=='acadia'?`
         float own=flatness*(1.-green*(1.-smoothstep(.45,.7,up))*(1.-smoothstep(300.,900.,eye)))*smoothstep(6.,14.,eye)*(1.-smoothstep(1500.,4000.,eye));
         ${air&&Number.isFinite(world.waterLevel)?`
         vec3 point=origin+viewToWorld*ray*eye;
-        own*=smoothstep(.4,1.6,abs(point.y-(${world.region==='canyon'?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)})));`:''}
+        ${poolGLSL?'if(onPool(point.xz))':''}own*=smoothstep(.4,1.6,abs(point.y-(${world.region==='canyon'?'2.60+.0006*(point.x+920.)':world.waterLevel.toFixed(4)})));`:''}
         return own;
       }`:''}
       vec3 deltaAt(ivec2 p,ivec2 stepPx,vec3 ray,float eye){
