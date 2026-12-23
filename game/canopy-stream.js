@@ -1521,7 +1521,9 @@
     const spill=mobile?32:72,envCapacity=limit+spill;
     // Mapped-forest stems get a full crown only near the lens, as far as their
     // old limb stand-ins reached; farther off their pictures carry them.
-    const standReach=mobile?36:56;
+    // At Surry the eagle looks level into the crowns below the dam from 60 to
+    // 110 m, where their pictures read as black masses, so real crowns reach farther.
+    const standReach=mobile?36:world.region==='surry'?110:56;
     const surveyRegion=world.region;
     const profile=window.aerieCanopyProfile(world);
     const grid=world.treeGrid;
