@@ -379,10 +379,19 @@
     bool aerieBough(){return barkUV.w>.5&&barkUV.z<2.5&&mod(floor(barkUV.y*8.),2.)<.5;}
     vec4 aerieCanopySample(){
       // The photograph is mirrored to repeat over a fan, so a leaf is near life size.
+      #ifdef LEAF_CLUMPS
+      const float repeats=2.9;
+      #else
       const float repeats=1.8;
+      #endif
       vec2 dx=dFdx(barkUV.xy).yx*(8./.8671875*.49*repeats),dy=dFdy(barkUV.xy).yx*(8./.8671875*.49*repeats);
       if(!aerieBough())return sampleCanopyColor();
       vec2 st=clamp((fract(barkUV.xy*8.)-.06640625)/.8671875,0.,1.).yx;
+      #ifdef LEAF_CLUMPS
+      // Bend the repeats, or the mirrored copies line up into a lattice.
+      float bend=dot(canopyLocal,vec3(23.,31.,19.));
+      st+=.16*vec2(sin(st.y*8.3+st.x*3.1+bend),sin(st.x*7.1-st.y*4.7+bend*1.7));
+      #endif
       vec2 tile=vec2(mod(aerieLeafSpec.x,2.),1.-floor(aerieLeafSpec.x*.5))*.5;
       vec2 fold=mod(st*repeats+vec2(.12,.08),2.)-1.,flip=1.-2.*step(0.,fold);
       // A mirrored copy needs mirrored gradients, or oblique views smear the wrong way.
@@ -442,6 +451,12 @@
         pigment*=1.+clump*vec3(.22,.10,-.14)+(own-.5)*vec3(.14,.02,-.08);
         pigment*=mix(vec3(1.),foliage.rgb,.35);
       }
+      #ifdef LEAF_CLUMPS
+      // Small leaves seen from the bird average to one green: little spread
+      // from leaf to leaf, as dark as the forest around.
+      grain=mix(1.,grain,.22);
+      pigment=(aerieLeafSpec.y>.5&&aerieLeafSpec.y<1.5?vec3(.29,.37,.16):vec3(.26,.34,.15))*(1.+clump*vec3(.06,.04,-.03)+(own-.5)*vec3(.06,.03,-.03));
+      #endif
       vec3 leaf=pow(pigment*grain,vec3(2.2));
       // Twigs in the photograph stay wood.
       if(bough)leaf=mix(leaf,vec3(.030,.020,.013),smoothstep(.0,.05,photograph.r-photograph.g));
@@ -463,7 +478,14 @@
       vec3 sunTint=mix(vec3(1.18,.90,.66),vec3(1.14,1.07,.94),smoothstep(.15,.60,sunVector.y));
       // Inside a crown the fill has already passed through leaves, so it is less blue than open sky.
       vec3 skyLight=vec3(.31,.33,.33)*mix(.30,1.,shell)*(.80+.25*face.y);
+      #ifdef LEAF_CLUMPS
+      through*=.25;
+      #endif
       vec3 lit=leaf*(skyLight+sunTint*toward*beam)+leaf*vec3(1.5,1.25,.45)*sunTint*through;
+      #ifdef LEAF_CLUMPS
+      // The heart and underside of each lobe sit in the leaves' own shade.
+      lit*=mix(.42,1.,smoothstep(-.55,.65,normalize(wn).y));
+      #endif
       return pow(lit,vec3(.4545));
     }
     #endif
@@ -1449,6 +1471,128 @@
       for(const i of list){turn(p,base,3*i,32767);turn(n,[0,0,0],3*i,127);}
     }
   }
+  // The Maine broadleaf packs carry each spray as one ribbon several metres long
+  // and a quarter as wide, so close to a crown read as flat green paddles. Swap
+  // every ribbon for a few short leaf clusters along the same stem line, turned
+  // every way. The clusters stay in the sprays' own atlas column, on the even
+  // (bough) row, where the shader lays the photographed leafy branch over them.
+  function leafClumps(record){
+    const scanned=record.geometry,src=scanned.attributes,surface=src.surface.array,uv=src.uv.array,
+      pos=src.position.array,index=scanned.index.array,count=surface.length;
+    const parent=Int32Array.from({length:count},(_,i)=>i);
+    const find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i;};
+    // Ribbons already handed to a Maine shore photograph (even codes above
+    // wood) are the same long strips, so they are rebuilt with the rest.
+    const spray=i=>(surface[i]===2||surface[i]>=4&&surface[i]%2===0)&&((uv[2*i+1]>>10)&1)===0;
+    for(let k=0;k<index.length;k+=3){
+      if(!spray(index[k]))continue;
+      const a=find(index[k]);parent[find(index[k+1])]=a;parent[find(index[k+2])]=a;
+    }
+    const sprays=new Map(),kept=[];
+    for(let i=0;i<count;i++){
+      if(!spray(i))continue;
+      const id=find(i);let list=sprays.get(id);if(!list)sprays.set(id,list=[]);
+      list.push(i);
+    }
+    for(let k=0;k<index.length;k+=3)if(!spray(index[k]))kept.push(index[k],index[k+1],index[k+2]);
+    if(!sprays.size)return 0;
+    // Spacing and size of a cluster, as shares of the tree's height.
+    const step=[.108,.130,.175][record.l],side=[.058,.073,.105][record.l];
+    const made={position:[],normal:[],uv:[],surface:[]},fresh=[];
+    let seed=0x2f6b1d;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const unit=v=>{const n=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/n,v[1]/n,v[2]/n];};
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    let clumps=0;
+    const spots=[];
+    for(const list of sprays.values()){
+      const base=[0,0,0],tip=[0,0,0];let bases=0,tips=0,column=uv[2*list[0]]>>10,row=uv[2*list[0]+1]>>10;
+      for(const i of list){
+        const along=((uv[2*i]%1024)/1024-.0664)/.8672;
+        if(along<.3){bases++;for(let a=0;a<3;a++)base[a]+=pos[3*i+a];}
+        else if(along>.7){tips++;for(let a=0;a<3;a++)tip[a]+=pos[3*i+a];}
+      }
+      if(!bases||!tips)continue;
+      for(let a=0;a<3;a++){base[a]/=bases;tip[a]/=tips;}
+      const axis=[tip[0]-base[0],tip[1]-base[1],tip[2]-base[2]],length=Math.hypot(...axis)/22000;
+      if(!length)continue;
+      const many=Math.max(1,Math.floor(length/step+random()));
+      for(let c=0;c<many;c++){
+        // Toward the outer end, where a bough carries its leaves.
+        const t=many===1?.75:.34+.72*(c+.2+.6*random())/many;
+        const size=side*(.78+.48*random())*22000,centre=base.map((v,a)=>v+axis[a]*t+(random()-.5)*size*(a===1?.55:.75));
+        spots.push({centre,size,column,row});
+      }
+    }
+    // The stem lines alone fill a square-topped column. Gather their clusters
+    // into a domed head of unequal lobes, with sky between at the rim.
+    const heights=spots.map(q=>q.centre[1]).sort((a,b)=>a-b),radii=spots.map(q=>Math.hypot(q.centre[0],q.centre[2])).sort((a,b)=>a-b);
+    const at=(list,f)=>list[Math.min(list.length-1,Math.floor(list.length*f))]||0;
+    const low=at(heights,.02),high=at(heights,.99),reach=at(radii,.90),mid=low+(high-low)*.46,phase=random()*6.28;
+    const lobes=Array.from({length:11},(_,i)=>{
+      const h=1-2*(i+.5)/11,ring=Math.sqrt(1-h*h),angle=i*2.39996+phase,out=.62+.34*random();
+      return {c:[Math.cos(angle)*ring*reach*out,mid+h*(h>0?high-mid:mid-low)*out,Math.sin(angle)*ring*reach*out],r:reach*(.24+.22*random())};
+    });
+    lobes.push({c:[0,high-reach*.34,0],r:reach*.34},{c:[0,mid,0],r:reach*.46});
+    // Wood stays where the new leaves cover or frame it. Bare upper twigs, which
+    // the long ribbons used to hide, would stand out of the head.
+    const held=[];
+    for(let k=0;k<kept.length;k+=3){
+      const tri=[kept[k],kept[k+1],kept[k+2]],m=[0,1,2].map(a=>(pos[3*tri[0]+a]+pos[3*tri[1]+a]+pos[3*tri[2]+a])/3);
+      const bare=surface[tri[0]]===3&&(m[1]>high-reach*.55||m[1]>mid-reach*.3&&Math.hypot(m[0],m[2])>reach*.16&&
+        !lobes.some(q=>Math.hypot(m[0]-q.c[0],m[1]-q.c[1],m[2]-q.c[2])<q.r*.72));
+      if(!bare)held.push(...tri);
+    }
+    kept.length=0;for(const i of held)kept.push(i);
+    for(const {centre:was,size,column,row} of spots){
+      let lobe=lobes[0],nearest=1e9;
+      for(const q of lobes){const d=Math.hypot(was[0]-q.c[0],was[1]-q.c[1],was[2]-q.c[2])/q.r;if(d<nearest){nearest=d;lobe=q;}}
+      const inner=random()<.22,dir=unit(was.map((w,a)=>w-lobe.c[a]+(random()-.5)*lobe.r*.4));
+      const depth=lobe.r*(inner?.20+.45*random():.68+.40*Math.sqrt(random()));
+      const centre=lobe.c.map((w,a)=>w+dir[a]*depth*(a===1?.86:1));
+      {
+        const out=unit([centre[0],0,centre[2]]);
+        // Most leaf layers face up and out; some hang and show their faces level.
+        const face=unit([out[0]*(.35+.7*random())+(random()-.5)*1.1,random()<.34?.15:.55+.6*random(),
+          out[2]*(.35+.7*random())+(random()-.5)*1.1]);
+        const spin=random()*Math.PI*2,flat=unit(cross(face,Math.abs(face[1])>.92?[1,0,0]:[0,1,0])),other=cross(face,flat);
+        const u=flat.map((v,a)=>v*Math.cos(spin)+other[a]*Math.sin(spin)),v=cross(face,u);
+        const flip=random()<.5,first=made.surface.length,fold=(.16+.16*random())*size;
+        // A shallow roof: two halves about a raised middle line.
+        for(const [s,q] of [[0,0],[0,1],[.5,0],[.5,1],[1,0],[1,1]]){
+          const x=(s-.5)*size,y=(q-.5)*size,lift=(s===.5?fold:0)-fold*.5;
+          const p=centre.map((w,a)=>w+u[a]*x+v[a]*y+face[a]*lift);
+          made.position.push(...p.map(w=>clamp(Math.round(w),-32767,32767)));
+          // Normals fan out from the cluster, so one card is lit as a mound.
+          made.normal.push(...unit(face.map((w,a)=>inner?(a===1?-.8:dir[a]*.25):dir[a]*1.1+w*.35+(u[a]*x+v[a]*y)/size*.5)).map(w=>Math.round(w*127)));
+          made.uv.push(column*1024+68+Math.round((flip?1-s:s)*888),row*1024+68+Math.round(q*888));
+          made.surface.push(2);
+        }
+        for(const [a,b,d] of [[0,2,1],[1,2,3],[2,4,3],[3,4,5]])fresh.push(first+a,first+b,first+d);
+        clumps++;
+      }
+    }
+    // Keep only the vertices still drawn, then add the clusters after them.
+    const remap=new Int32Array(count).fill(-1);let used=0;
+    for(const i of kept)if(remap[i]<0)remap[i]=used++;
+    const total=used+made.surface.length;
+    // A new geometry: the distant pictures keep the scanned one, to redraw from.
+    const g=new scanned.constructor();
+    for(const [name,size] of [['position',3],['normal',3],['uv',2],['surface',1]]){
+      const from=src[name],data=new from.array.constructor(total*size);
+      for(let i=0;i<count;i++)if(remap[i]>=0)for(let a=0;a<size;a++)data[remap[i]*size+a]=from.array[i*size+a];
+      data.set(made[name],used*size);
+      g.setAttribute(name,new from.constructor(data,size,from.normalized));
+    }
+    const Index=total>65535?Uint32Array:Uint16Array,indices=new Index(kept.length+fresh.length);
+    for(let k=0;k<kept.length;k++)indices[k]=remap[kept[k]];
+    for(let k=0;k<fresh.length;k++)indices[kept.length+k]=used+fresh[k];
+    g.setIndex(new scanned.index.constructor(indices,1));
+    Object.assign(g.userData,scanned.userData,{leafClumps:clumps});
+    scanned.dispose();
+    Object.assign(record,{geometry:g,v:total,i:indices.length});
+    return clumps;
+  }
   // The packs hold forest forms too: poles, suppressed stems, bare spires. A
   // tree standing by itself grows a low, full crown. List the forms that look
   // wrong alone, and the sound, full ones that can stand in for them.
@@ -1858,6 +2002,14 @@
           specimens.push(...models);nextModel+=meta.cells.length;loadedRegional.push(meta.id);
         }
         const park=surveyRegion==='yellowstone'?yellowstoneForms(T,specimens,color):null;
+        // The Maine lake country takes its near and middle broadleaves as leaf
+        // clusters. They need the photographed branch to wear.
+        const clumped=new Set();
+        const clumpable=record=>{
+          const kind=modelSources.get(record.m);
+          return surveyRegion==='moosehead'&&kind?.family==='broad'&&record.l<2&&
+            !!(window.aerieLeafLook&&scene.userData.hardwoodBoughs);
+        };
         // Photograph this region's own trees for the forest beyond the models.
         if(!world.forestViews&&window.aerieForestViews){
           const families=new Map();
@@ -1880,6 +2032,9 @@
           if(kind?.sheet==='yosemite-tree'&&record.l<2){
             madeConifer(T,record,kind.cell,kind.sheet,true);tufted.add(record.m*3+record.l);
           }
+          if(!clumpable(record))continue;
+          try{if(leafClumps(record))clumped.add(record.m);}
+          catch(error){console.warn('Leaf clusters '+record.m+':',error.message||error);}
         }
         const batchInputs=new Map(),lakeBatches=new Map();
         const lakeCrowns=surveyRegion==='moosehead'?window.mooseheadCrowns(T,scene,common.clock):null;
@@ -1931,9 +2086,12 @@
             uniforms.sierraLeaf={value:new T.Vector3(...habit.leaf)};uniforms.sierraBark={value:new T.Vector3(...habit.bole)};
           }
           let shade=fragment;
-          if(window.aerieLeafLook&&!habit&&scene.userData.hardwoodBoughs&&regional?.family==='broad'&&regional.sheet!=='moosehead-mature'){
+          if(window.aerieLeafLook&&!habit&&scene.userData.hardwoodBoughs&&regional?.family==='broad'&&
+             (regional.sheet!=='moosehead-mature'||clumped.has(record.m))){
             defines.AERIE_PHOTO_LEAF=1;shade=fragment.replace('/* aerie leaf look */',window.aerieLeafLook);
-            const name=regional.species||'';
+            if(clumped.has(record.m)&&record.l<2)defines.LEAF_CLUMPS=1;
+            // The mature Maine sheet mixes genera, so its forms go by their own names.
+            const name=(regional.sheet==='moosehead-mature'?regional.label:regional.species)||'';
             // Which photographed branch the boughs wear, and how the genus turns.
             const genus=/birch|aspen|cottonwood|poplar/i.test(name)?1:/beech|oak/i.test(name)?2:0;
             uniforms.aerieLeafSpec={value:new T.Vector2([0,3,1][genus],genus)};
@@ -1948,7 +2106,9 @@
             allocated.push(g);continue;
           }
           if(canBatch&&regional&&record.l>0){
-            const id=regional.sheet+'/'+record.l+(regional.sheet==='moosehead-mature'?(regional.cell===13?'/birch':regional.family==='broad'?'/leaf':'/needle'):'');
+            // One batch shares one photographed branch, so split the leaves by genus.
+            const id=regional.sheet+'/'+record.l+(regional.sheet==='moosehead-mature'?(regional.cell===13?'/birch':
+              regional.family==='broad'?'/leaf'+(uniforms.aerieLeafSpec?.value.y??''):'/needle'):'');
             let b=batchInputs.get(id);
             if(!b){
               const vs=(squall?'#define CANOPY_CALDERA\n'+squall.glsl:'')+wind.glsl+vertex;
