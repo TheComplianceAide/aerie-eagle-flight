@@ -870,13 +870,13 @@
         vec3 mass=normalize(wn);
         float grain=clamp(dot(albedo.rgb,vec3(.24,.61,.15))/.30,.55,1.45);
         float own=fract(sin(dot(floor(canopyLocal*23.),vec3(12.99,78.23,37.72)))*437.585);
-        vec3 blade=pow(sierraLeaf*grain*mix(vec3(.82,.88,.95),vec3(1.20,1.12,.80),own),vec3(2.2));
+        vec3 blade=pow(sierraLeaf*grain*mix(vec3(.86,.91,.96),vec3(1.12,1.08,.90),own),vec3(2.2));
         float facing=clamp(dot(mass,sunVector)*.88+.18,0.,1.);
         float open=.25+.75*smoothstep(.10,.90,lighting.y+.55*(lighting.x-.55));
         vec3 fill=mix(vec3(.34,.40,.22),vec3(.50,.70,1.00),.5+.5*mass.y)*1.30*open;
         float back=pow(max(0.,-dot(toEye,sunVector)),3.);
         vec3 lin=blade*(sunlight*vec3(4.0,3.6,3.0)*facing*mix(.14,1.,directSun)*(.35+.65*open)+fill)
-                +blade*vec3(1.6,1.5,.5)*back*directSun;
+                +blade*vec3(1.1,1.25,.6)*back*directSun;
         lin/=1.+1.1*max(0.,dot(lin,vec3(.21,.72,.07))-.16);
         crown=pow(lin,vec3(1./2.2));
       }else{
@@ -1013,10 +1013,10 @@
     // Broad crowns are built as a few leafy masses on forking limbs, from the
     // same sheet's sprays. Here the leaf colour is that of a sunlit leaf.
     // Black oak: a short bole and a wide, deeply lobed round head.
-    'yosemite-oak':{broad:true,fork:[.19,.09],lobes:9,wide:[.35,.09],tall:[.28,.07],stem:.032,leaf:[.34,.49,.135],bole:[.92,.80,.64],
+    'yosemite-oak':{broad:true,fork:[.19,.09],lobes:9,wide:[.35,.09],tall:[.28,.07],stem:.032,leaf:[.222,.320,.166],bole:[.92,.80,.64],
       tiles:[0,1,2,3,5,6,7,16,17,19,22,32,33,34,35,36,37,48,49,50,52,54,55]},
     // Black cottonwood: taller and narrower, yellowing green, pale bark.
-    'yosemite-cottonwood':{broad:true,fork:[.26,.10],lobes:11,wide:[.21,.08],tall:[.35,.06],stem:.024,leaf:[.49,.57,.19],bole:[1.65,1.45,1.15],
+    'yosemite-cottonwood':{broad:true,fork:[.26,.10],lobes:11,wide:[.21,.08],tall:[.35,.06],stem:.024,leaf:[.272,.368,.204],bole:[1.65,1.45,1.15],
       tiles:[0,1,2,3,4,5,6,7,32,33,34,37,38,39,48,49,50,52,53,54,55]},
   };
   // Crater's mountain hemlock, red fir and whitebark are built here from whole
@@ -1075,46 +1075,136 @@
           (column+3)%8,row,[c*.80-n*.25,.36,n*.80+c*.25],2);
       }
     }
+    // A broadleaf head is no ball. Heavy limbs fork into leaf masses of very
+    // different sizes, ragged at the edge, with sprigs standing out of them and
+    // sky and wood between. Black oak spreads in flat open tiers; cottonwood
+    // goes up in loose upright masses.
     function broadCrown(){
-      const {fork:[low,lift],lobes,wide,tall,tiles,stem}=sierra;
+      const {fork:[low,lift],lobes,wide,tall,tiles,stem}=sierra,oak=sheet==='yosemite-oak';
       const base=low+lift*rand(),across=wide[0]+wide[1]*(rand()-.5)*2,deep=tall[0]+tall[1]*(rand()-.5)*2;
       const mid=Math.min(.96-deep,base+deep*.86),leanX=(rand()-.5)*.13,leanZ=(rand()-.5)*.13;
-      const clumps=[[leanX,mid+deep*.62,leanZ,.135+.025*rand()]];
-      for(let i=0;i<lobes;i++){
-        const up=1-2*(i+.5)/lobes,round=Math.sqrt(1-up*up),angle=i*2.39996+phase,out=.58+.34*rand();
-        clumps.push([leanX+Math.cos(angle)*round*across*out,mid+up*deep*.82*out,leanZ+Math.sin(angle)*round*across*out,
-          .115+.055*rand()]);
+      const flat=oak?.66:1.15,mains=oak?4:5,swell=.90+.20*rand();
+      const unit=(up,angle)=>{const round=Math.sqrt(Math.max(0,1-up*up));return [Math.cos(angle)*round,up,Math.sin(angle)*round];};
+      const lobe=(x,y,z,R,parent)=>({x,y:Math.min(y,.985-R*flat*1.15),z,R,parent,
+        axis:rand()*3.1416,stretch:.76+.62*rand(),
+        knots:Array.from({length:3},(_,i)=>{const a=i*2.09+rand()*1.6,off=R*(.40+.34*rand());
+          return {size:.54+.26*rand(),shift:[Math.cos(a)*off,(rand()-.5)*R*flat*.9,Math.sin(a)*off]};}),
+        bumps:Array.from({length:7},(_,i)=>[unit(rand()*1.6-.7,rand()*6.2832),i<4?.30+.50*rand():-.20-.25*rand()]),
+        sprigs:Array.from({length:9},()=>[unit(rand()*1.3-.5,rand()*6.2832),.028+.038*rand(),(rand()-.5)*1.6])});
+      // How far the leaves of one mass stand from its heart in a given direction.
+      const shape=(q,d)=>Math.max(.42,q.bumps.reduce((r,[f,a])=>{const k=Math.max(0,d[0]*f[0]+d[1]*f[1]+d[2]*f[2]);return r+a*k*k*k;},.78))*q.R;
+      const reach=(q,d,r)=>{
+        const c=Math.cos(q.axis),n=Math.sin(q.axis),a=(d[0]*c+d[2]*n)*q.stretch,b=(d[2]*c-d[0]*n)/q.stretch;
+        return [q.x+(a*c-b*n)*r,q.y+d[1]*r*flat,q.z+(a*n+b*c)*r];
+      };
+      // Nothing may float free of its own mass.
+      const hold=(q,p,most)=>{
+        const x=p[0]-q.x,y=(p[1]-q.y)/flat,z=p[2]-q.z,k=Math.min(1,most*q.R/Math.max(1e-6,Math.hypot(x,y,z)));
+        return [q.x+x*k,q.y+y*k*flat,q.z+z*k];
+      };
+      const clumps=[];
+      // The crown's head, then one mass at the end of each heavy limb.
+      clumps.push(lobe(leanX*1.4,mid+deep*(oak?.62:.96),leanZ*1.4,(.100+.030*rand())*swell,null));
+      for(let i=0;i<mains;i++){
+        const angle=phase+i*6.2832/mains+(rand()-.5)*.8,out=across*(.60+.24*rand());
+        const rise=((i*3)%mains)/(mains-1)-.5;
+        clumps.push(lobe(leanX+Math.cos(angle)*out,mid+deep*(rise*(oak?.78:1.15)-(oak?.04:.02))+(rand()-.5)*.04,
+          leanZ+Math.sin(angle)*out,(.108+.040*rand())*swell*(oak?1:.92),{angle}));
+      }
+      // Smaller masses on side branches, each put where there is most room.
+      for(let i=mains+1;i<lobes+(oak?2:2);i++){
+        const R=(.054+.056*rand())*swell;
+        let best=null,misfit=1e9;
+        for(let k=0;k<10;k++){
+          const from=clumps[1+Math.floor(rand()*mains)],angle=from.parent.angle+(rand()-.5)*2.4,out=across*(.22+.78*rand());
+          const q=[leanX+Math.cos(angle)*out,Math.min(.95,Math.max(mid-deep*.46,mid+deep*((rand()-.5)*(oak?1.5:1.8)))),leanZ+Math.sin(angle)*out];
+          const space=Math.min(...clumps.map(o=>Math.hypot(q[0]-o.x,(q[1]-o.y)/flat,q[2]-o.z)/(R+o.R)));
+          if(Math.abs(space-.62)<misfit){misfit=Math.abs(space-.62);best=[q,from];}
+        }
+        clumps.push(lobe(...best[0],R,{from:best[1]}));
       }
       // Fewer and broader cards further away keep the same outline.
-      const cards=[92,30,9][record.l],size=[.036,.062,.106][record.l];
-      for(const [index,[cx,cy,cz,radius]] of clumps.entries()){
-        for(let k=0;k<cards;k++){
-          const up=rand()*1.75-.75,round=Math.sqrt(Math.max(0,1-up*up)),angle=rand()*6.2832;
-          const dx=Math.cos(angle)*round,dz=Math.sin(angle)*round,out=radius*(.50+.55*rand());
-          const x=cx+dx*out,y=cy+up*out*.82,z=cz+dz*out;
-          // Two axes across the card, turned at random about its outward face.
-          const spin=rand()*6.2832,ax=-Math.sin(angle),az=Math.cos(angle),bx=-up*Math.cos(angle),by=round,bz=-up*Math.sin(angle);
-          const c=Math.cos(spin),n=Math.sin(spin),half=size*(.75+.55*rand());
-          const e=[(ax*c+bx*n)*half,by*n*half,(az*c+bz*n)*half],f=[(bx*c-ax*n)*half*.86,by*c*half*.86,(bz*c-az*n)*half*.86];
-          // Lit as part of its clump and of the whole head, not as a flat card.
-          const nx=dx*.8+(x-leanX)*1.6,ny=up*.8+(y-mid)*1.6+.15,nz=dz*.8+(z-leanZ)*1.6;
-          const tile=tiles[Math.floor(rand()*tiles.length)];
-          strip([0,1].map(t=>{const m=2*t-1,q=[x+e[0]*m,y+e[1]*m,z+e[2]*m];
-            return [t,[q[0]-f[0],q[1]-f[1],q[2]-f[2]],[q[0]+f[0],q[1]+f[1],q[2]+f[2]]];}),tile%8,Math.floor(tile/8),[nx,ny,nz],2);
+      const level=record.l,total=(lobes+1)*[92,30,9][level]*[.78,.84,1][level];
+      const size=[.035,.060,.104][level],area=clumps.reduce((a,q)=>a+q.R*q.R,0);
+      // Tapering wood through the given points.
+      const tube=(points,radii,sides)=>{
+        const rings=points.map((q,i)=>Array.from({length:sides+1},(_,side)=>{
+          const a=side/sides*6.2832;
+          return vert(q[0]+Math.cos(a)*radii[i],q[1],q[2]+Math.sin(a)*radii[i],Math.cos(a),.2,Math.sin(a),...bark(side/sides,i*.34),3);
+        }));
+        for(let i=1;i<rings.length;i++)for(let side=0;side<sides;side++){
+          const a=rings[i-1],b=rings[i];I.push(a[side],a[side+1],b[side+1],a[side],b[side+1],b[side]);
         }
-        // A limb reaches from the fork into each clump.
-        if(record.l<2&&index){
-          const start=[0,base+(.47-base)*((index*.37)%1),0],thick=[stem*.46,stem*.16],sides=record.l?3:4;
-          const rings=[[start,thick[0]],[[cx*.55,start[1]+(cy-start[1])*.66,cz*.55],thick[0]*.62],[[cx,cy,cz],thick[1]]]
-            .map(([q,r],step)=>Array.from({length:sides+1},(_,side)=>{
-              const a=side/sides*6.2832;
-              return vert(q[0]+Math.cos(a)*r,q[1],q[2]+Math.sin(a)*r,Math.cos(a),.2,Math.sin(a),...bark(side/sides,step*.5),3);
-            }));
-          for(let step=0;step<2;step++)for(let side=0;side<sides;side++){
-            const a=rings[step],b=rings[step+1];I.push(a[side],a[side+1],b[side+1],a[side],b[side+1],b[side]);
+      };
+      const crook=()=>(rand()-.5)*.05;
+      // The limbs: up from a low fork, crooked, thinning into each mass.
+      for(const [index,q] of clumps.entries()){
+        const end=[q.x,q.y-q.R*flat*.20,q.z];
+        if(!q.parent){
+          q.path=[[0,.47,0],[end[0]*.45+crook(),.47+(end[1]-.47)*.55,end[2]*.45+crook()],end];
+          if(level<2)tube(q.path,[stem*.42,stem*.24,stem*.08],level?3:4);
+        }else if(!q.parent.from){
+          const y0=Math.max(.08,Math.min(.50,base*(.62+.62*((index*.618)%1))));
+          q.path=[[0,y0,0],[end[0]*.30+crook(),y0+(end[1]-y0)*(oak?.50:.58),end[2]*.30+crook()],
+            [end[0]*.68+crook(),y0+(end[1]-y0)*(oak?.84:.86)+crook()*.5,end[2]*.68+crook()],end];
+          if(level<2)tube(q.path,[stem*.58,stem*.38,stem*.24,stem*.09],level?3:4);
+        }else{
+          const from=q.parent.from.path,start=end[1]>from[2][1]?from[2]:from[1];
+          q.path=[start,[(start[0]+end[0])/2+crook(),(start[1]+end[1])/2+.012+crook()*.5,(start[2]+end[2])/2+crook()],end];
+          if(level<2)tube(q.path,[stem*.24,stem*.14,stem*.05],3);
+        }
+      }
+      for(const [index,q] of clumps.entries()){
+        const centre=[q.x,q.y,q.z];
+        // Bare forks reaching out through the leaves of the mass.
+        if(!level)for(let k=0;k<4;k++){
+          const d=unit(rand()*1.4-.4,rand()*6.2832),from=q.path[q.path.length-1],knot=q.knots[k%3];
+          const tip=hold(q,reach(q,d,shape(q,d)*knot.size*.9).map((v,i)=>v+knot.shift[i]),1.1);
+          const ids=[[from[0],from[1]+stem*.07,from[2]],[from[0],from[1]-stem*.07,from[2]],tip].map((p,i)=>
+            vert(p[0],p[1],p[2],0,.4,.1,...bark(.2+.3*i,.5),3));
+          I.push(ids[0],ids[1],ids[2]);
+        }
+        const count=Math.max(level===2?3:8,Math.round(total*q.R*q.R/area)),loose=[.022,.026,.020][level];
+        let d=null,heart=null,inner=false,stray=false;
+        for(let k=0;k<count;k++){
+          if(k%4===0){
+            d=unit(rand()*1.75-.75,rand()*6.2832);
+            const knot=q.knots[Math.floor(rand()*3)],edge=shape(q,d)*knot.size,pick=rand();inner=pick<.22;stray=level<2&&pick>.92;
+            heart=reach(q,d,edge*(inner?.20+.45*rand():stray?1.06+.24*rand():.60+.50*Math.sqrt(rand())))
+              .map((v,i)=>v+knot.shift[i]);
+            heart=hold(q,heart,1.22);
+          }
+          const x=heart[0]+(rand()-.5)*loose*2,y=Math.min(.978,heart[1]+(rand()-.5)*loose*1.4),z=heart[2]+(rand()-.5)*loose*2;
+          // Two axes across the card, turned at random about its outward face.
+          const angle=Math.atan2(d[2],d[0]),up=d[1],round=Math.sqrt(Math.max(0,1-up*up));
+          const spin=rand()*6.2832,ax=-Math.sin(angle),az=Math.cos(angle),bx=-up*Math.cos(angle),by=round,bz=-up*Math.sin(angle);
+          const c=Math.cos(spin),n=Math.sin(spin),half=size*(.62+.66*rand())*(inner?1.18:stray?.72:1);
+          const e=[(ax*c+bx*n)*half,by*n*half,(az*c+bz*n)*half],f=[(bx*c-ax*n)*half*.80,by*c*half*.80,(bz*c-az*n)*half*.80];
+          // Lit as part of its own mass first. The heart and the underside of a
+          // mass face down, so they sit in the leaves' own shade.
+          let nx=d[0]+(x-leanX)*.9,ny=up+(y-mid)*.9+.14,nz=d[2]+(z-leanZ)*.9;
+          if(inner){nx=d[0]*.25;ny=-.75;nz=d[2]*.25;}
+          else if(up<-.15)ny-=.55;
+          const tile=tiles[Math.floor(rand()*tiles.length)];
+          strip([0,1].map(t=>{const m=2*t-1,p=[x+e[0]*m,y+e[1]*m,z+e[2]*m];
+            return [t,[p[0]-f[0],p[1]-f[1],p[2]-f[2]],[p[0]+f[0],p[1]+f[1],p[2]+f[2]]];}),tile%8,Math.floor(tile/8),[nx,ny,nz],2);
+        }
+        // Small bunches standing just past the rim break its round edge. Square
+        // cards: long ones read as streaks when seen edge on.
+        for(const [index,[d,length]] of (level===2||q.R<.062?[]:q.sprigs.slice(0,level?3:6)).entries()){
+          const knot=q.knots[index%3],p=hold(q,reach(q,d,shape(q,d)*knot.size+length*.35).map((v,i)=>v+knot.shift[i]),1.3);
+          for(let k=0;k<(level?1:2);k++){
+            const a=rand()*6.2832,up=rand()*1.4-.7,half=size*(level?.80:.50);
+            const e=unit(up,a).map(v=>v*half),f=unit((rand()-.5)*1.2,a+1.57).map(v=>v*half*.85);
+            const c=[p[0]+(rand()-.5)*.028,Math.min(.978,p[1]+(rand()-.5)*.022),p[2]+(rand()-.5)*.028];
+            const tile=tiles[Math.floor(rand()*tiles.length)];
+            strip([0,1].map(t=>{const m=2*t-1,o=[c[0]+e[0]*m,c[1]+e[1]*m,c[2]+e[2]*m];
+              return [t,[o[0]-f[0],o[1]-f[1],o[2]-f[2]],[o[0]+f[0],o[1]+f[1],o[2]+f[2]]];}),tile%8,Math.floor(tile/8),[d[0],d[1]+.5,d[2]],2);
           }
         }
       }
+      // Strays and sprigs overhang the crown; the planted width is the crown's own.
+      reachMost*=.87;
     }
     function sierraCrown(){
       const {foot:[low,spread],whorls,arms,droop,lift,bare,wide,deep,tiles,tiers,gappy}=sierra;
