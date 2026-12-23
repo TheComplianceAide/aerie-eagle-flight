@@ -498,10 +498,13 @@ window.aerieForestViews=(()=>{
   function material(T,world,params,surveyGLSL,views,reach){
     const autumn=world.region==='dixville',maine=world.region==='moosehead';
     const woods=window.aerieWoodland;
+    // Yellowstone's lodgepoles: metres off the stem, height, tree height, and how
+    // much room the tree has.
+    const poles=world.region==='yellowstone',poleVarying=poles?'varying vec4 forestPole;\n':'';
     return new T.ShaderMaterial({side:T.DoubleSide,userData:{crownLight:true},
       uniforms:{...params,branchRadius:{value:0},forestColour:{value:views.colour},forestSurface:{value:views.surface},
         forestShape:{value:views.shape},forestHue:{value:views.hue},forestShoots:{value:views.shoots},standSun:{value:world.sunMask||null}},
-      vertexShader:surveyGLSL+woods.rangeGLSL+woods.standGLSL+viewGLSL+`
+      vertexShader:poleVarying+surveyGLSL+woods.rangeGLSL+woods.standGLSL+viewGLSL+`
         uniform vec3 landscapeSun;uniform sampler2D standSun;uniform float branchRadius;uniform vec4 forestShape[8],forestHue[8];
         attribute vec4 treeRoot,crownSize,standExposure,skyline;attribute vec3 solarLine;
         varying vec2 forestA,forestB,forestC;
@@ -533,6 +536,11 @@ window.aerieForestViews=(()=>{
           float turned=fract(phase*53.73)<.5?-1.:1.;
           wide*=.90+.24*fract(phase*23.17);
           vec2 sway=(vec2(fract(phase*61.31),fract(phase*83.93))-.5)*.10*tall;
+          ${poles?`
+          // A pine with room about it keeps a broad, thin crown on a bare pole.
+          float lone=needle*(1.-smoothstep(.12,.45,standExposure.y));
+          wide=max(wide,lone*tall*.15/max(.05,form.y));
+          sway*=1.-.7*lone;`:''}
           // Crater's near trees stand exactly where their pictures did.
           ${world.region==='crater'?'turned=1.;sway=vec2(0.);':''}
           vec3 eye=cameraPosition-treeRoot.xyz;forestRange=length(eye-vec3(0.,.5*tall,0.));
@@ -548,6 +556,7 @@ window.aerieForestViews=(()=>{
           // texels would weave their grid into the needles.
           float up=.5+position.y*form.x/max(.6,sqrt(1.-d.y*d.y));
           forestShootAt=vec3((atan(d.x,d.z)+aside)*.6366+phase*7.,up*6.+phase*13.,aside);
+          ${poles?`forestPole=vec4(position.x*form.x*wide,up,tall,lone);`:''}
           vec2 right=spin*vec2(turned*side.x,side.z);
           forestRight=normalize(vec3(right.x,0.,right.y)+vec3(1e-5,0.,0.));
           forestFront=normalize(vec3(eye.x,0.,eye.z)+vec3(0.,0.,1e-5));
@@ -591,7 +600,7 @@ window.aerieForestViews=(()=>{
           forestTint*=(forestTint.x>0.?forestHue[kind].rgb:vec3(1.))*forestHue[kind].w;
           gl_Position=projectionMatrix*viewMatrix*vec4(treeRoot.xyz+vec3(foot.x,p.y*tall-.12,foot.y),1.);
         }`,
-      fragmentShader:`
+      fragmentShader:poleVarying+`
         uniform sampler2D forestColour,forestSurface,forestShoots;
         varying vec3 forestShootAt,forestRight,forestFront;
         uniform vec3 landscapeSun,landscapeBeam,landscapeSky,landscapeAir;
@@ -614,10 +623,13 @@ window.aerieForestViews=(()=>{
           // Leaf clusters fixed in the card, so a fading tree never turns to netting.
           vec3 clump=mat3(.80,.48,-.36,-.60,.64,-.48,0.,.60,.80)*forestBough;
           float hide=fract(sin(dot(floor(clump+.35*sin(clump.yzx*3.1+clump.zxy*1.7)),vec3(12.9898,78.233,37.719)))*4375.85);
-          if(leaf.a<.12||forestVisible<hide)discard;
+          bool pole=false;
+          ${poles?`pole=forestStand.w>.5&&forestPole.y>0.&&forestPole.y<.86&&forestRange<900.&&
+            abs(forestPole.x)<max(forestPole.z*.016*(1.-.72*forestPole.y),.55*fwidth(forestPole.x));`:''}
+          if((leaf.a<.12&&!pole)||forestVisible<hide)discard;
           vec4 body=(textureGrad(forestSurface,a,ddx,ddy)*inside.x+textureGrad(forestSurface,b,ddx,ddy)*inside.y+
-                     textureGrad(forestSurface,c,ddx,ddy)*inside.z)/leaf.a;
-          vec3 shown=clamp(leaf.rgb/leaf.a,0.,1.);
+                     textureGrad(forestSurface,c,ddx,ddy)*inside.z)/max(leaf.a,.001);
+          vec3 shown=clamp(leaf.rgb/max(leaf.a,.001),0.,1.);
           // Filtering can put the two atlases out of step at an edge.
           body=min(body,vec4(1.));
           vec2 level=body.xy*2.-1.;
@@ -650,8 +662,14 @@ window.aerieForestViews=(()=>{
           // Twigs may only eat into the outline. Texels beyond it hold no true
           // colour and would draw a bright rim round every crown.
           float edge=cut*(1.-.55*aerieLeader);
-          if(leaf.a<max(edge,edge+rim*.46*clamp(.12-heap,0.,1.)*(1.-aerieLeader)
-              +fine*fringe*(.45-shoot.y+.45*(.45-bough))*mix(.62,.30,aerieLeader)))discard;
+          bool holed=leaf.a<max(edge,edge+rim*.46*clamp(.12-heap,0.,1.)*(1.-aerieLeader)
+              +fine*fringe*(.45-shoot.y+.45*(.45-bough))*mix(.62,.30,aerieLeader));
+          ${poles?`if(forestPole.w>0.){
+            // Sky shows between the boughs, and the lower stem has shed them.
+            float thin=fract(sin(dot(floor(clump*1.6+.5*sin(clump.zxy*2.3)),vec3(39.35,11.13,83.15)))*2631.7);
+            holed=holed||(body.z<.93&&thin<.36*forestPole.w)||forestPole.y<forestPole.w*(.30+.16*fract(forestSeed*7.7))-.04*thin;
+          }`:''}
+          if(holed&&!pole)discard;
           vec3 n=normalize(vec3(level.x,sqrt(max(.02,1.-dot(level,level))),level.y));
           n=normalize(forestAxisX*n.x+vec3(0.,n.y,0.)+forestAxisZ*n.z);
           n=normalize(n+.18*lump+.22*sprig);
@@ -719,6 +737,9 @@ window.aerieForestViews=(()=>{
           // Low sun comes through the thin outer shoots, seen only against it.
           lit+=base*beam*needle*aerieNearTone*forestStand.x*.45*open*smoothstep(.15,-.75,facing)*
             smoothstep(0.,.8,-dot(forestFront,landscapeSun));
+          ${poles?`// Lone lodgepoles are a yellow olive; their bark is grey brown.
+          lit*=1.+forestPole.w*vec3(.42,.38,.16);
+          if(pole&&(holed||forestPole.y<.34))lit=vec3(.040,.035,.031)*(landscapeSky*.75+dot(beam,vec3(.3,.5,.2))*forestStand.x*.40);`:''}
           lit=mix(lit,landscapeAir,${world.region==='surry'?'0.':'.47*(1.-exp(-forestRange*.000071))'});
           gl_FragColor=vec4(lit,1.);
           #include <tonemapping_fragment>

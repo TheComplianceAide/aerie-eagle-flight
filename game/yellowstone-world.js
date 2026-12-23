@@ -161,6 +161,24 @@
     float ystgLine(float away,float width,float fp){
       return (1.-smoothstep(width,width+max(width*.6,fp*.8),away))*min(1.,1.5*width/(width+fp*.6));
     }
+    // Thin plates of broken crust. x metres to the nearest joint, y the plate's
+    // own tone, z how far this point lies toward the sun side of its plate.
+    vec3 ystgPlate(vec2 q,float cell,vec2 sunward){
+      vec2 g=q/cell,i=floor(g),f=g-i,near_=vec2(0.),own=vec2(0.);float a=8.,b=8.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        vec2 o=vec2(float(x),float(y)),c=i+o;
+        vec2 r=o+.1+.8*vec2(ystgHash(c+3.1),ystgHash(c+57.9))-f;
+        float d=dot(r,r);
+        if(d<a){b=a;a=d;near_=r;own=c;}else b=min(b,d);
+      }
+      return vec3((sqrt(b)-sqrt(a))*cell*.5,ystgHash(own+11.7),-dot(near_,sunward));
+    }
+    // One of a ring of crooked channels round a vent. x metres from the nearest,
+    // y its own random number.
+    vec2 ystgChannel(float turn,float away,float count,float seed){
+      float f=turn*count/6.2831853+seed,id=floor(f+.5);
+      return vec2(abs(f-id)*6.2831853*away/count,ystgHash(vec2(mod(id,count),seed*31.)));
+    }
     vec3 ystgFloor(vec3 ortho,float blurred,vec3 p,vec3 n,vec3 sun,float grain){
       vec2 q=p.xz,qx=dFdx(q),qy=dFdy(q);
       float fp=max(sqrt(abs(qx.x*qy.y-qx.y*qy.x)),.3*max(length(qx),length(qy)));
@@ -171,16 +189,18 @@
       float green=(ortho.g-max(ortho.r,ortho.b*1.15))/max(.02,lum);
       // Break the photograph's 60 cm texels along cover boundaries.
       float ragged=(ystgNoise(q/1.9)-.5)*.07*ystgSeen(1.9,fp)+(ystgNoise(q/.47)-.5)*.05*ystgSeen(.47,fp);
-      float sinter=smoothstep(.23,.44,lum+ragged)*(1.-smoothstep(-.02,.13,green));
+      ystgVents(q);
+      float thermal=1.-smoothstep(.55,1.,ystgVent);
+      float sinter=smoothstep(.23-.10*thermal,.44-.13*thermal,lum+ragged)*(1.-smoothstep(-.02+.02*thermal,.13+.03*thermal,green));
       float forest=(1.-smoothstep(.055,.14,lum+ragged*.5))*(1.-sinter);
       float paved=(1.-smoothstep(.13,.24,sat))*(1.-sinter)*(1.-forest);
       float meadow=max(0.,1.-sinter-forest-paved);
       // Silica sinter is grey white. The aerial print is white on white there,
       // so lift its own local contrast to bring out the surveyed channels.
       float relief0=clamp((lum-blurred)/max(.06,blurred),-.4,.4);
-      vec3 silica=mix(ortho,vec3(lum)*vec3(.995,1.,.985),.90)*.60*(1.+1.7*relief0);
-      vec3 turf=mix(ortho*mix(vec3(1.10,.98,.80),vec3(.96,.98,.84),smoothstep(.0,.25,green)),
-        lum*mix(vec3(1.24,1.02,.64),vec3(.96,1.03,.60),smoothstep(.02,.22,green)),.66);
+      vec3 silica=mix(ortho,vec3(lum)*vec3(.975,1.,1.015),.92)*(.62+.05*thermal)*(1.+1.5*relief0);
+      vec3 turf=mix(ortho*mix(vec3(1.10,.98,.80),vec3(.98,.98,.86),smoothstep(.0,.25,green)),
+        lum*mix(vec3(1.18,1.02,.68),vec3(1.05,1.01,.68),smoothstep(.02,.22,green)),.72);
       vec3 duff=mix(mix(ortho,vec3(lum)*vec3(1.18,1.,.74),.38)*.80,vec3(.105,.083,.052),.72*ystgSeen(.8,fp));
       vec3 road=mix(ortho,vec3(lum)*vec3(1.03,1.,.94),.85)*.86;
       vec3 base=silica*sinter+turf*meadow+duff*forest+road*paved;
@@ -193,61 +213,61 @@
         float step_=.13;
         float level=p.y/step_+1.6*(ystgNoise(q/3.1)-.5)+.3*(ystgNoise(q/.83+7.)-.5);
         float f=fract(level);
-        float terraces=.7*smoothstep(.030,.090,slope)*(1.-smoothstep(.30,.55,slope))*
-          (1.-smoothstep(.10,.34,fp*max(slope,.03)/step_))*smoothstep(.48,.74,ystgNoise(q/13.+2.7));
+        float terraces=.85*smoothstep(.030,.090,slope)*(1.-smoothstep(.30,.55,slope))*
+          (1.-smoothstep(.10,.34,fp*max(slope,.03)/step_))*smoothstep(.42,.70,ystgNoise(q/13.+2.7));
         float lip=smoothstep(.0,.08,f)*(1.-smoothstep(.08,.30,f));
         float drop=smoothstep(.68,.90,f)*(1.-smoothstep(.93,1.,f));
-        float relief=terraces*(.15*lip-.19*drop+.05*(f-.5));
+        float relief=terraces*(.17*lip-.22*drop+.05*(f-.5));
         // Knobby geyserite catches the low sun on one side of every nodule.
         vec2 toSun=sunward;
         float s1=ystgSeen(.55,fp),s2=ystgSeen(.19,fp);
         float knobs=0.;
-        if(s1>0.){mat2 turn=mat2(.80,.60,-.60,.80);knobs+=(ystgNoise(turn*q/.55)-ystgNoise(turn*(q+toSun*.16)/.55))*.55*s1;}
-        if(s2>0.){mat2 turn=mat2(.37,.93,-.93,.37);knobs+=(ystgNoise(turn*q/.19+5.3)-ystgNoise(turn*(q+toSun*.055)/.19+5.3))*.35*s2;}
-        // Thin dry plates part along crooked hairline cracks.
-        float crack=0.;
-        float cs=ystgSeen(.22,fp);
-        if(cs>0.){
-          vec2 bent=q/1.35+.45*vec2(ystgNoise(q/.6),ystgNoise(q/.6+31.));
-          crack=(1.-smoothstep(.006,.020+fp*.5,abs(ystgNoise(bent)-.5)))*
-            smoothstep(.56,.78,ystgNoise(q/5.3+9.))*cs;
+        if(s1>0.){mat2 turn=mat2(.80,.60,-.60,.80);knobs+=(ystgNoise(turn*q/.55)-ystgNoise(turn*(q+toSun*.16)/.55))*.40*s1;}
+        if(s2>0.){mat2 turn=mat2(.37,.93,-.93,.37);knobs+=(ystgNoise(turn*q/.19+5.3)-ystgNoise(turn*(q+toSun*.055)/.19+5.3))*.28*s2;}
+        float detail=1.+relief+knobs*.80;
+        // The crust has parted into thin plates. Each has its own tone and a
+        // raised edge: pale toward the sun, shadowed away from it.
+        float ps=ystgSeen(2.6,fp);
+        if(ps>0.){
+          vec2 bent=q+.8*(vec2(ystgNoise(q/1.4),ystgNoise(q/1.4+19.))-.5)+.2*(vec2(ystgNoise(q/.37),ystgNoise(q/.37+5.))-.5);
+          float broken=.30+.70*smoothstep(.36,.62,ystgNoise(q/15.+2.));
+          vec3 plate=ystgPlate(bent,2.4,sunward);
+          float edge=1.-smoothstep(.04,.26+.6*fp,plate.x);
+          detail+=ps*broken*((plate.y-.5)*.18+edge*clamp(plate.z*3.,-1.,1.)*.21
+            -.38*ystgLine(plate.x,.028,fp)*smoothstep(.22,.52,ystgNoise(q/2.3+8.)));
         }
-        float detail=1.+relief+knobs*.85-crack*.14;
-        // Scalloped rims and little basins, from a photograph of real sinter,
-        // embossed toward the low sun at two sizes.
-        float rimA=ystgSeen(1.5,fp),rimB=ystgSeen(.55,fp);
-        if(rimA>0.){
-          mat2 turn=mat2(.80,.60,-.60,.80);vec2 at=turn*q/12.6+.13;
-          float here=sqrt(texture2D(deposit,at).r),up=sqrt(texture2D(deposit,at+turn*sunward*.030).r);
-          float patchy=.45+.55*smoothstep(.34,.66,ystgNoise(q/17.+3.3));
-          detail+=rimA*patchy*((here-.56)*.85+(here-up)*1.7);
-        }
-        if(rimB>0.){
-          mat2 turn=mat2(.28,.96,-.96,.28);vec2 at=turn*q/4.3+.57;
-          float here=sqrt(texture2D(deposit,at).r),up=sqrt(texture2D(deposit,at+turn*sunward*.033).r);
-          detail+=rimB*((here-.56)*.45+(here-up)*1.1);
+        // Small scalloped rims step round shallow basins.
+        float rs=ystgSeen(1.3,fp);
+        float basins=rs*smoothstep(.50,.70,ystgNoise(q/11.+40.));
+        if(basins>0.){
+          vec2 sc=q+1.3*(vec2(ystgNoise(q/1.9+5.),ystgNoise(q/1.9+71.))-.5);
+          float here=ystgNoise(sc/5.3)*.72+ystgNoise(sc/1.9+3.)*.28;
+          vec2 sd=sc+sunward*.12;
+          float there=ystgNoise(sd/5.3)*.72+ystgNoise(sd/1.9+3.)*.28;
+          float rim=1.-smoothstep(.03,.15+fp*.4,abs(fract(here*7.+.5)-.5));
+          detail+=basins*rim*(there<here?.17:-.24);
         }
 #ifndef YSTG_LIGHT
         // Loose slabs of broken crust, then grit between them.
         float ru=ystgSeen(.6,fp);
         if(ru>0.){
-          vec4 slab=ystgScatter(q+71.3,.93,.10+.45*smoothstep(.40,.72,ystgNoise(q/6.1+29.)),fp,sunward,2.0);
-          detail*=1.+ru*(slab.x*(mix(.70,1.22,slab.w)-1.+.22*slab.z)-.20*slab.y);
+          vec4 slab=ystgScatter(q+71.3,.93,.04+.30*smoothstep(.44,.72,ystgNoise(q/6.1+29.)),fp,sunward,2.0);
+          detail*=1.+ru*(slab.x*(mix(.80,1.16,slab.w)-1.+.18*slab.z)-.16*slab.y);
         }
         float ch=ystgSeen(.2,fp);
         if(ch>0.){
-          vec4 chip=ystgScatter(q+9.1,.31,.18+.42*smoothstep(.35,.75,ystgNoise(q/3.7+1.)),fp,sunward,2.2);
-          detail*=1.+ch*(chip.x*(mix(.62,1.32,chip.w)-1.+.24*chip.z)-.24*chip.y);
+          vec4 chip=ystgScatter(q+9.1,.31,.10+.32*smoothstep(.40,.75,ystgNoise(q/3.7+1.)),fp,sunward,2.2);
+          detail*=1.+ch*(chip.x*(mix(.72,1.24,chip.w)-1.+.20*chip.z)-.20*chip.y);
         }
 #endif
-        // Faint rusty and tan films where warm water has spread.
-        float film=smoothstep(.70,.92,ystgNoise(q/vec2(7.3,6.1)+13.))*.45;
+        // Faint buff films where warm water has spread.
+        float film=smoothstep(.72,.92,ystgNoise(q/vec2(7.3,6.1)+13.))*.30;
         // Older crust weathers grey in ragged, sharp edged sheets.
         float aged=smoothstep(.50,.57,ystgNoise(q/1.6+19.)*.66+ystgNoise(q/.43)*.34)*
           smoothstep(.42,.66,ystgNoise(q/9.+3.))*ystgSeen(1.6,fp);
-        vec3 crust=colour*mix(vec3(1.),vec3(1.05,.95,.83),film)*mix(vec3(1.),vec3(.82,.83,.84),aged)*clamp(detail,.42,1.55);
+        vec3 crust=colour*mix(vec3(1.),vec3(1.04,.96,.85),film)*mix(vec3(1.),vec3(.83,.85,.87),aged)*clamp(detail,.45,1.45);
         float bleach=ystgNoise(q/31.+8.)*.65+ystgNoise(q/9.7)*.35;
-        crust*=mix(vec3(.74,.73,.70),vec3(1.08,1.09,1.10),smoothstep(.30,.68,bleach));
+        crust*=mix(vec3(.80,.80,.80),vec3(1.07,1.08,1.10),smoothstep(.30,.68,bleach));
         colour=mix(colour,crust,sinter);
       }
       if(meadow>.02){
@@ -276,9 +296,14 @@
           sward*=1.-ss*shrub.y*.40;
         }
 #endif
-        // Bare pale soil shows between the clumps.
+        // Bare pale soil shows between the clumps. By the vents the plants break
+        // into ragged tussocks with white crust between them.
         float bare=smoothstep(.62,.80,ystgNoise(q/1.7+23.))*(1.-thick)*ystgSeen(1.7,fp);
         sward=mix(sward,vec3(dot(sward,vec3(.25,.6,.15)))*vec3(1.32,1.12,.88),bare*.55);
+        float clump=ystgNoise(q/1.45+2.)*.55+ystgNoise(q/.43+9.)*.45;
+        float gap=(1.-smoothstep(.40,.60,clump+.35*(thick-.5)))*ystgSeen(1.45,fp);
+        vec3 soil=vec3(dot(sward,vec3(.25,.6,.15)))*vec3(1.42,1.38,1.28)+vec3(.05);
+        sward=mix(sward,soil,gap*(.30+.55*thermal));
         // Turquoise in the photograph is water over a bare bed.
         colour=mix(colour,sward,meadow*(1.-smoothstep(-.03,.09,(ortho.b-ortho.r)/max(.02,lum))));
       }
@@ -322,7 +347,7 @@
       pale*=1.-ystgStand;
       if(pale>.02){
         float buff=smoothstep(.47,.58,ystgNoise(q/23.+5.)*.62+ystgNoise(q/6.5)*.38);
-        vec3 tint=mix(vec3(1.),vec3(1.00,.94,.85),buff*.55);
+        vec3 tint=mix(vec3(1.),vec3(1.00,.95,.87),buff*.34);
         float gravel=smoothstep(.55,.63,ystgNoise(q/11.+31.)*.6+ystgNoise(q/2.7)*.4);
         float grit=ystgNoise(q/.31)*.6+ystgNoise(q/.9+4.)*.4;
         tint*=mix(1.,.79+(grit-.5)*.85*ystgSeen(.7,fp),gravel);
@@ -338,28 +363,38 @@
         under=mix(under,colour*.55,smoothstep(.55,.75,ystgNoise(q/6.7+9.))*.5);
         colour=mix(colour,mix(under,canopy,smoothstep(.10,.60,fp)),wood);
       }
-      // Mineral grain of the ground scan, only where it is resolved.
-      colour*=1.+(grain-.37)*.55*ystgSeen(.25,fp)*(1.-forest);
-      // Water leaves each vent in braided threads. It runs clear and pale at the
-      // source, then carries yellow, orange and brown microbial mats as it cools.
+      // Mineral grain of the ground scan, only where it is resolved. Sinter takes
+      // plain grit: the deposit picture's pits all lie one way and read as ripples.
+      colour*=1.+mix((grain-.37)*.55,(ystgNoise(mat2(.80,.60,-.60,.80)*q/.12)-.5)*.17,sinter)*ystgSeen(.25,fp)*(1.-forest);
+      // Water leaves each vent in a few crooked channels that fork as they go.
+      // It runs clear by the source and stains its margins tan, then brown and
+      // orange, where it has cooled. Colour stays in the channels.
       float hot=sinter*(1.-ystgStand),wet=0.;
-      if(hot>.02){
-        ystgVents(q);
-        float within=1.-smoothstep(.55,1.,ystgVent);
-        float sheet=smoothstep(.60,.76,ystgNoise(q/vec2(9.3,6.7)+51.)*.68+ystgNoise(q/2.3+7.)*.32);
-        if(within>0.){
-          float away=length(ystgRay);vec2 ray=ystgRay/max(away,1.);
-          vec2 warp=vec2(ystgNoise(q/9.),ystgNoise(q/9.+41.))-.5;
-          float fan=ystgNoise(ray*6.3+warp*2.3+vec2(away*.021,13.));
-          float fine=ystgNoise(ray*17.+warp*3.1+vec2(3.,away*.047));
-          float run=fan*.66+fine*.34-.55*relief0+(ystgNoise(q/.9)-.5)*.14*ystgSeen(.9,fp);
-          // Keep a mean tone when the threads are thinner than a pixel.
-          float thread=mix(.20,smoothstep(.55,.66,run),ystgSeen(2.6,fp))*within;
-          wet=max(thread*.85,(1.-smoothstep(.07,.40,ystgVent+warp.x*.18))*.75);
-          sheet=max(sheet*.55,wet);
-        }else sheet*=.55;
-        wet=sheet*hot*(1.-smoothstep(.10,.30,length(n.xz)/max(.25,n.y)));
-        colour*=mix(1.,.66,wet);
+      if(hot>.02&&ystgVent<1.){
+        float away=length(ystgRay);vec2 ray=ystgRay/max(away,.5);
+        float within=1.-smoothstep(.60,1.,ystgVent);
+        vec2 kink=vec2(ystgNoise(q/7.),ystgNoise(q/7.+41.))-.5;
+        float turn=atan(ystgRay.y,ystgRay.x+1e-4)+.34*kink.x*smoothstep(2.,14.,away)
+          +.55*(ystgNoise(ray*2.3+vec2(away/19.,7.))-.5)+.07*(ystgNoise(q/2.1)-.5);
+        float stain=0.,water=0.;
+        for(int k=0;k<2;k++){
+          float finer=float(k),start_=finer*16.;
+          vec2 run=ystgChannel(turn+finer*.16*kink.y,away,k==0?9.:23.,finer*.37+.11);
+          float carries=step(run.y,k==0?.62:.42)*smoothstep(start_,start_+9.,away)*within;
+          float width=(.16+.011*min(away,50.))*(k==0?1.:.55)*(.35+1.3*ystgNoise(q/4.3+run.y*17.));
+          water=max(water,carries*ystgLine(run.x,width,fp));
+          stain=max(stain,carries*ystgLine(run.x,width*1.35+.20+.70*ystgNoise(q/1.9),fp)
+            *(.30+.70*smoothstep(.22,.78,ystgNoise(q/3.3+5.))));
+        }
+        float cooled=smoothstep(9.,30.,away);
+        vec3 mat_=mix(vec3(.40,.31,.19),mix(vec3(.23,.135,.065),vec3(.41,.21,.07),smoothstep(.35,.70,ystgNoise(q/5.9+27.))),
+          smoothstep(20.,44.,away))*(.72+.56*ystgNoise(q/.47))*(.85+.30*ystgNoise(q/.16+3.));
+        float level_=max(.25,1.-smoothstep(.10,.30,length(n.xz)/max(.25,n.y)));
+        colour=mix(colour,mat_,stain*cooled*hot*.70*level_);
+        // The crust stays dark and shining right round the vent.
+        float apron=(1.-smoothstep(1.5,7.+6.*kink.x,away))*(.55+.45*ystgNoise(q/1.1));
+        wet=max(water*.80,apron*.40)*hot;
+        colour*=mix(1.,.68,wet);
       }
       float sunny=clamp(dot(n,sun)/max(.25,sun.y),0.,1.25);
       vec3 shown=colour*(vec3(.71,.72,.75)+vec3(.53,.44,.31)*sunny);
@@ -369,20 +404,22 @@
         vec3 eye=normalize(cameraPosition-p);
         float ripple=(ystgNoise(q/1.3)-.5)*.11*ystgSeen(1.3,fp)+(ystgNoise(q/.37)-.5)*.07*ystgSeen(.37,fp);
         float mirror=pow(clamp(1.-eye.y+ripple,0.,1.),3.);
-        shown=mix(shown,vec3(.34,.42,.56),wet*clamp(.04+.80*mirror,0.,.72));
+        shown=mix(shown,vec3(.40,.47,.58),wet*clamp(.04+.70*mirror,0.,.64));
         vec3 back=reflect(-eye,normalize(vec3(ripple,1.,-ripple)));
         shown+=vec3(1.,.70,.38)*pow(clamp(dot(back,sun),0.,1.),48.)*wet*.55;
       }
       return shown;
     }`;
 
-  function terrainMaterial(T, photo, details, rock, soil, sinter, rect, sun, fog, poolBounds, cliffPhoto, vents=[]) {
+  function terrainMaterial(T, photo, details, rock, soil, sinter, rect, sun, fog, poolBounds, cliffPhoto, vents=[], scan=null) {
     const uniforms = {
       photo: {value: photo.image}, frame: {value: new T.Vector4(...rect)},
       stone: {value: rock}, soil: {value: soil}, deposit: {value: sinter},
       sun: {value: sun}, haze: {value: fog}
     };
     let declarations = '', sampler = '';
+    if(scan){uniforms.ystgScan={value:scan};uniforms.ystgScanVent={value:new T.Vector2(vents[0][0],vents[0][1])};
+      declarations+='uniform sampler2D ystgScan;uniform vec2 ystgScanVent;varying vec2 ystgScanUv;\n';}
     // Hot ground: the vents whose runoff reaches this tile.
     const ystgVentCode=vents.filter(([x,z,r])=>x+r>=rect[0]&&z+r>=rect[1]&&x-r<=rect[0]+rect[2]&&z-r<=rect[1]+rect[2])
       .map(([x,z,r])=>`{vec2 d=q-vec2(${x.toFixed(2)},${z.toFixed(2)});float r=length(d)/${r.toFixed(1)};if(r<ystgVent){ystgVent=r;ystgRay=d;}}`).join('');
@@ -432,7 +469,7 @@
     return new T.ShaderMaterial({
       uniforms,
       vertexShader: `
-        varying vec3 wp, n;attribute float ystgWood;varying float ystgStand;void main(){ystgStand=ystgWood;wp=(modelMatrix*vec4(position,1.)).xyz;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+        varying vec3 wp, n;attribute float ystgWood;varying float ystgStand;${scan?'varying vec2 ystgScanUv;':''}void main(){ystgStand=ystgWood;${scan?'ystgScanUv=uv;':''}wp=(modelMatrix*vec4(position,1.)).xyz;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
       `,
       fragmentShader: `
         uniform sampler2D photo, stone, soil, deposit;
@@ -550,6 +587,17 @@
           // Level and rolling ground takes the floor material. Faces too
           // steep for the overhead photograph keep the rock treatment above.
           rgb=mix(ystgFloor(ystgSurvey,ystgBlurred,wp,normal,sun,micro),rgb,smoothstep(.06,.45,steep)*(1.-ystgStand));
+          ${scan?`
+          // The mound is the park's scan in the basin's own crust and light. Its
+          // picture adds only the small knobs, not the colour of the capture day.
+          rgb=ystgFloor(ystgSurvey,ystgBlurred,wp,normal,sun,micro);
+          {float here=dot(texture2D(ystgScan,ystgScanUv).rgb,vec3(.25,.6,.15));
+           float round_=dot(texture2D(ystgScan,ystgScanUv,4.5).rgb,vec3(.25,.6,.15));
+           rgb*=mix(1.,clamp(here/max(.02,round_),.60,1.40),.75);
+           // Fresh geyserite on the cone is paler than the flat, in knobs.
+           float high_=1.-smoothstep(4.,17.,length(wp.xz-ystgScanVent));
+           float knob=(ystgNoise(wp.xz/.85+wp.y)-.5)*.62+(ystgNoise(wp.xz/.31+2.*wp.y)-.5)*.38;
+           rgb*=1.+high_*(.16+knob*.55);}`:''}
           ${aprons?`
           // Estimate a small relief normal across the photographed drainages.
           // Recover the horizontal gradient in metres from both pixel axes so
@@ -1456,6 +1504,9 @@
       scene.userData.geodata??={};
       scene.userData.geodata.landCover=habitat;
     }
+    // Old Faithful erupts from the summit of its lidar mound, where the vent of
+    // the park's scan lands. The published point is 14 m down the west flank.
+    meta.vent=[meta.landmarks.faithful[0]+14.14,meta.landmarks.faithful[1]+1.70];
     const heights=await loadElevations(meta);
     const nativeElevation=elevationReader(meta,heights);
     const ground=scene.userData.flightGround;
@@ -1533,13 +1584,16 @@
     const vents=Object.entries({faithful:95,'Castle Geyser':70,'Grand Geyser':75,'Giant Geyser':60,
       'Beehive Geyser':50,'Sawmill Geyser':40,'Anemone Geyser':28,'Riverside Geyser':40,'White Dome Geyser':55,
       'Great Fountain Geyser':70,'Cliff Geyser':45,'Lone Star Geyser':40,morning:34,sapphire:48,'black-sand':42,fountain:36})
-      .flatMap(([key,r])=>meta.landmarks[key]?[[...meta.landmarks[key],r]]:[]);
+      .flatMap(([key,r])=>meta.landmarks[key]?[[...(key==='faithful'?meta.vent:meta.landmarks[key]),r]]:[]);
+    let moundTile=null;
     for(const [x,z,step] of meta.tiles){
       const targets=details.filter(d=>d.x<x+SPAN&&d.x+1000>x&&d.z<z+SPAN&&d.z+1000>z);
       const stone=x===-4000&&z===-8000?fairyStone:null;
       const tilePhoto=surfacePhoto(x+'_'+z,x,z,SPAN);
       tilePhotos.push({x,z,size:SPAN,texture:tilePhoto.image});
       const mat=terrainMaterial(T,tilePhoto,targets,rock,soil,sinter,[x,z,SPAN,0],sun,fog,poolBounds,stone,vents);
+      if(meta.vent[0]>=x&&meta.vent[0]<x+SPAN&&meta.vent[1]>=z&&meta.vent[1]<z+SPAN)
+        moundTile={photo:{image:tilePhoto.image},targets:targets.filter(d=>meta.vent[0]>=d.x&&meta.vent[0]<d.x+1000&&meta.vent[1]>=d.z&&meta.vent[1]<d.z+1000),rect:[x,z,SPAN,0]};
       // Split the route tiles for visibility while using the same ortho and sample grid.
       const chunks=step===8?4:2;
       const size=SPAN/chunks;
@@ -1592,6 +1646,12 @@
       return smooth(-18,16,(inside?-1:1)*Math.sqrt(d2));
     }
     const features=await window.makeYellowstoneFeatures(T,scene,meta,elevation,river,sun,fog,loader);
+    if(features.mound&&moundTile){
+      const {mesh,map}=features.mound;
+      mesh.material.dispose();
+      mesh.material=terrainMaterial(T,moundTile.photo,moundTile.targets,rock,soil,sinter,moundTile.rect,sun,fog,poolBounds,null,vents,map);
+      mesh.geometry.setAttribute('ystgWood',new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count),1));
+    }
     const forest=growForest(T,scene,crowns,elevation,sun,river,dry,habitat,features.clearance,[[...faithful,1750],[...mid,1300]]);
     const fallsClock={value:0};
     const waterfalls=window.makeWaterfallSystem(T,scene,{

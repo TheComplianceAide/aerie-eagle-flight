@@ -30,6 +30,33 @@
     ['giant','Giant Geyser'],['lone-star','Lone Star Geyser']
   ];
 
+  // A scan with a local origin has to be set down by hand. Pull its outer three
+  // metres under the ground, so it has no edge, and let nothing sink into it.
+  function settleRim(pos,n,ground){
+    const CELL=.8;let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+    for(let i=0;i<n;i++){x0=Math.min(x0,pos[i*3]);x1=Math.max(x1,pos[i*3]);z0=Math.min(z0,pos[i*3+2]);z1=Math.max(z1,pos[i*3+2]);}
+    x0-=2*CELL;z0-=2*CELL;
+    const wide=Math.ceil((x1-x0)/CELL)+3,deep=Math.ceil((z1-z0)/CELL)+3,used=new Uint8Array(wide*deep);
+    const cell=(x,z)=>Math.floor((z-z0)/CELL)*wide+Math.floor((x-x0)/CELL);
+    for(let i=0;i<n;i++)used[cell(pos[i*3],pos[i*3+2])]=1;
+    // Steps in from open ground. Holes in the middle of the scan stay whole.
+    const far=new Float32Array(wide*deep).fill(1e3),queue=[0];far[0]=0;
+    for(let at=0;at<queue.length;at++){
+      const c=queue[at],i=c%wide,j=(c-i)/wide;
+      for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+        const u=i+a,v=j+b;if(u<0||v<0||u>=wide||v>=deep)continue;
+        const d=v*wide+u,step=used[d]?far[c]+(a&&b?1.414:1):0;
+        if(step<far[d]){far[d]=step;queue.push(d);}
+      }
+    }
+    for(let i=0;i<n;i++){
+      const x=pos[i*3],z=pos[i*3+2],g=(x-x0)/CELL-.5,h=(z-z0)/CELL-.5,u=Math.floor(g),v=Math.floor(h),a=g-u,b=h-v,o=v*wide+u;
+      const d=(far[o]*(1-a)+far[o+1]*a)*(1-b)+(far[o+wide]*(1-a)+far[o+wide+1]*a)*b;
+      const w=smooth(.4,4.2,d*CELL),floor=ground(x,z);
+      pos[i*3+1]=floor-.2+(Math.max(pos[i*3+1],floor+.07)-floor+.2)*w;
+    }
+  }
+
   async function surveyedSurface(T,scene,loader,ground,points,stem,key) {
     const response=await fetch(asset(stem+'.mesh'));
     if(!response.ok)throw new Error('Yellowstone 3D scan '+stem+': HTTP '+response.status);
@@ -42,14 +69,25 @@
     const [ax,az]=points[key];
     let minY=Infinity, maxY=-Infinity;
     for(let i=0;i<n;i++){minY=Math.min(input[i*5+1],minY);maxY=Math.max(input[i*5+1],maxY);}
-    const yShift=geo?.055:ground(ax,az)-minY-(maxY-minY)*.11;
+    // Old Faithful's scan counts from one corner of itself. Its heights match
+    // the lidar mound (0.19 m rms, no turn needed) when the scanned summit sits
+    // on the lidar summit, 13 m east of the published point.
+    const mound=stem==='old-faithful';
+    let ox=geo?0:ax,oz=geo?0:az,yShift=geo?.055:ground(ax,az)-minY-(maxY-minY)*.11;
+    if(mound){
+      ox=ax+13+19.34;oz=az+16.50;
+      let sum=0,count=0;
+      for(let i=0;i<n;i+=23){const a=i*5;sum+=ground(input[a]+ox,input[a+2]+oz)-input[a+1];count++;}
+      yShift=sum/count+.08;
+    }
     for(let i=0;i<n;i++){
       const a=i*5;
-      pos[i*3]=input[a]+(geo?0:ax);
+      pos[i*3]=input[a]+ox;
       pos[i*3+1]=input[a+1]+yShift;
-      pos[i*3+2]=input[a+2]+(geo?0:az);
+      pos[i*3+2]=input[a+2]+oz;
       uv[i*2]=input[a+3]+.0005;uv[i*2+1]=input[a+4];
     }
+    if(mound)settleRim(pos,n,ground);
     geometry.setAttribute('position',new T.BufferAttribute(pos,3));
     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
     const indices=new Uint32Array(bytes,16+n*20,indexCount);
@@ -67,7 +105,7 @@
     mesh.userData.terrainCaster=true;
     mesh.userData.prepareFlightMaterial=true;
     scene.add(mesh);
-    return {key,geo,mesh,range:geometry.boundingBox};
+    return {key,geo,mesh,map,mound,range:geometry.boundingBox};
   }
 
   // Keep the streamed Inn in its own local coordinates, sharing the
@@ -713,7 +751,8 @@
       stampsMesh.name = 'Yellowstone · windborne steam · '+name;
       stampsMesh.renderOrder=7;
       scene.add(stampsMesh);
-      if(jet)soak(name,x,z,10+jet*.34,uniforms);
+      // Old Faithful's wet ground and run-off are part of the sinter itself.
+      if(jet&&name!=='faithful')soak(name,x,z,10+jet*.34,uniforms);
       entries.push({x,y,z,name,period,offset,jet,stampsMesh,uniforms,seeds,particle,role,puffs,parcels,
         order:new Uint16Array(puffs+1),drawn:new Uint16Array(puffs+1),range:new Float64Array(puffs+1),water});
     }
@@ -833,7 +872,8 @@
       pts['Castle Geyser']=[(min.x+max.x)*.5,(min.z+max.z)*.5];
     }
     const buildings=architecture(T,scene,meta,elevation,loader);
-    const steam=condensate(T,scene,elevation,pts,sun,fog,river,loader);
-    return {...buildings,castleSurface:castle.surface??null,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
+    const steam=condensate(T,scene,elevation,meta.vent?{...pts,faithful:meta.vent}:pts,sun,fog,river,loader);
+    const mound=meshes.find(q=>q.mound);
+    return {...buildings,mound,castleSurface:castle.surface??null,cycle:steam.cycle,setGlory:steam.setGlory,update(_dt,t,player,wind){steam.update(t,player,wind);}};
   };
 })();

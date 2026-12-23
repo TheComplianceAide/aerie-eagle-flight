@@ -137,9 +137,19 @@
           `:''}
           vec4 riffle=vec4(0.);
           vec3 fold=vec3(.0,.0,.5);
+          // How ruffled this stretch is. Patches of every size drift down with
+          // the current between smooth slicks, so no one ripple repeats.
+          float ruffle=1.;
           if(stream>.5){
             vec2 parcel=coord-vec2(1.04*time,0.);
-            fold=riverFolds(coord,parcel,parcel,0.,time,noise(coord*.31),noise(coord.yx*.52));
+            vec2 carried=coord-vec2(.55*time,0.);
+            ruffle=smoothstep(.30,.72,noise(carried*vec2(.028,.075)+3.)*.50
+              +noise(carried*vec2(.11,.23)+9.)*.32+noise(parcel*vec2(.36,.55)+1.)*.18);
+            // Bend the straight wave trains out of line.
+            vec2 bendBy=vec2(noise(parcel*.27),noise(parcel*.27+vec2(7.7,3.1)))*2.6
+              +vec2(noise(parcel*.83+2.),noise(parcel*.83+19.))*.8-1.7;
+            fold=riverFolds(coord+bendBy,parcel+bendBy,parcel+bendBy,0.,time,noise(coord*.31),noise(coord.yx*.52));
+            fold.xy*=.12+1.45*ruffle;fold.z=.5+(fold.z-.5)*(.10+1.15*ruffle);
             // Convert station and cross-channel slope to the river's
             // actual bearing. The orientation follows the bend on screen.
             vec2 sx=dFdx(coord),sy=dFdy(coord);
@@ -159,6 +169,7 @@
           if(stream>.5){
             glide=1.-smoothstep(.46,.62,noise(coord*vec2(.031,.085)+17.)*.68+noise(coord*vec2(.093,.21))*.32);
             curl*=1.-.80*glide;
+            curl*=.45+.85*ruffle;
           }
           vec3 surface=normalize(vec3(curl.x*(.45+.55*stream),1.,curl.y*(.45+.55*stream)));
           vec3 bounce=reflect(-view,surface);
@@ -367,6 +378,16 @@
             surfaceRGB+=vec3(.37,.46,.44)*quick*resolve;
           }
           surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream*(1.-.8*glide);
+          if(stream>.5){
+            // Slicks and seams lie along the current, seen against the sky.
+            float wander=coord.y+2.2*noise(coord*vec2(.035,.09)+31.)+.6*noise(coord*vec2(.16,.3));
+            float seam_=noise(vec2((coord.x-.8*time)*.045,wander*1.15))*.65
+              +noise(vec2((coord.x-.8*time)*.13,wander*3.1+5.))*.35;
+            float resolved=1.-smoothstep(.25,1.1,max(foot.x,foot.y));
+            float calm=(1.-ruffle)*(1.-smoothstep(.55,.95,edge));
+            surfaceRGB=mix(surfaceRGB,sky*vec3(.55,.66,.72),calm*.20*smoothstep(.02,.30,fresnel+.12));
+            surfaceRGB*=1.+(seam_-.5)*.55*resolved;
+          }
           if(stream>.5){
             float toe=edge+(noise(p*.34)-.5)*.20+(noise(p*1.3)-.5)*.11;
             float silt=smoothstep(.76,.90,toe);

@@ -893,6 +893,8 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
       const eagleLight=material.userData?.eagleLight===true;
       material.onBeforeCompile=function(shader,renderer){
         prior.call(this,shader,renderer);
+        // Pale lichen ground under cloud stays grey; the general tint turned it blue.
+        const neutral=!water&&world.region==='labrador';
         Object.assign(shader.uniforms,uniforms,lowLayer);
         if(penumbra&&!sky)shader.uniforms.cloudField=penumbra;
         if(sky){
@@ -935,11 +937,11 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             float gap=max(0.,-cloudShade);
             float occlusion=max(0.,cloudShade);
             vec3 spectral=vec3(1.)+${linear?linearGap:srgbGap}*gap*reserve
-              -${linear?'vec3(1.19,1.04,.72)':greyShade?'vec3(.95,.89,.765)':'vec3(1.07,.87,.52)'}*occlusion;
+              -${linear?(neutral?'vec3(1.12,1.06,.92)':'vec3(1.19,1.04,.72)'):greyShade||neutral?'vec3(.95,.89,.765)':'vec3(1.07,.87,.52)'}*occlusion;
             // Preserve indirect light in crevices. The bright side reflects
             // the warmer solar disc, the dark side the local blue sky.
             float value=dot(softened,vec3(.2126,.7152,.0722));
-            vec3 reflected=${linear?'vec3(.012,.016,.026)*smoothstep(.002,.036,value)':(greyShade?'vec3(.058,.063,.071)':'vec3(.045,.063,.082)')+'*smoothstep(.015,.16,value)'};
+            vec3 reflected=${linear?(neutral?'vec3(.0155,.0167,.0195)':'vec3(.012,.016,.026)')+'*smoothstep(.002,.036,value)':(greyShade||neutral?'vec3(.058,.063,.071)':'vec3(.045,.063,.082)')+'*smoothstep(.015,.16,value)'};
             reflected*=(1.-smoothstep(.23,.51,value))*
               (.17+.63*smoothstep(.03,.51,occlusion));
             softened+=reflected*(.39+.92*occlusion);
@@ -982,7 +984,7 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
             const varying='varying float cloudShade;\n';
             shader.vertexShader=varying+densitySource+cloudSampling+appendMain(shader.vertexShader,worldPosition+projectedCover);
             shader.fragmentShader=varying+appendMain(shader.fragmentShader,`
-              vec3 underCloud=vec3(1.)-vec3(1.19,1.04,.72)*max(0.,cloudShade);
+              vec3 underCloud=vec3(1.)-${neutral?'vec3(1.12,1.06,.92)':'vec3(1.19,1.04,.72)'}*max(0.,cloudShade);
               vec3 sunSpot=${linearGap}*max(0.,-cloudShade);
               gl_FragColor.rgb*=sqrt(max(vec3(.10),underCloud+sunSpot));
             `);

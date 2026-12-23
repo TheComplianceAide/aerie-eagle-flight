@@ -769,7 +769,7 @@ window.makeEagle = function makeEagle(THREE) {
           const across=web*u*(1-.11*u*sign)-sign*.004*t*t+(shadeSeed-.5)*.007*Math.sin(t*Math.PI*.9)*t;
           const round=.020*edge*edge+.020*edge**4;
           const along=(reach-round*smooth(.74,1,t)-.0035*edge*Math.sin(u*5.3+shadeSeed*19)*t**6)*t;
-          const arch=.0031*(1-edge*edge)-.0016*u*sign;
+          const arch=.0017*(1-edge*edge)-.0012*u*sign;
           const lift=arch+crown-.022*outer-.006*t+.007*Math.sin(t*Math.PI);
           function place(dst,a,b){
             dst.push(root.x+Math.sin(a)*along+Math.cos(a)*b,root.y+lift,
@@ -1047,13 +1047,13 @@ window.makeEagle = function makeEagle(THREE) {
           float under=1.-step(.5,rectrixKind.y);
           float contact=under*(1.-smoothstep(lap,lap+.46+footprint,web))*smoothstep(.06,.30,root);
           // A second, tight line right at the edge of the covering vane.
-          contact+=.30*under*(1.-smoothstep(.03,.14+footprint,abs(web-lap-.05)))*smoothstep(.16,.45,root);
+          contact+=.20*under*(1.-smoothstep(.03,.14+footprint,abs(web-lap-.05)))*smoothstep(.16,.45,root);
           float shaft=(1.-smoothstep(.012,.05+.5*footprint,abs(web)))*min(1.,.12/max(.01,footprint));
           float margin=smoothstep(.74-footprint,1.,abs(web))*smoothstep(.40,.9,root);
           float hatch=root*45.-abs(web)*3.;
           float barbs=cos(hatch*6.2831853)*(1.-smoothstep(.21,.53,fwidth(hatch)));
           float tipRim=smoothstep(.955-fwidth(root),1.,root);
-          float light=.93*(1.-.30*min(1.,contact)-.14*shaft-.12*margin-.14*tipRim+.012*barbs)*mix(.76,1.,smoothstep(.08,.50,root));
+          float light=.93*(1.-.30*min(1.,contact)-.14*shaft-.07*margin-.14*tipRim+.008*barbs)*mix(.76,1.,smoothstep(.08,.50,root));
           light*=1.+.17*(rectrixKind.x-.5);
           // Fine streaking and a soiled wash where the vanes leave the coverts.
           float streak=sin(web*11.+rectrixKind.x*40.+sin(root*13.)*1.3)*sin(web*29.+root*7.+rectrixKind.x*9.);
