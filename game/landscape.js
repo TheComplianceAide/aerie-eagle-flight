@@ -1540,7 +1540,9 @@
     if(projection<0||output<0)return false;
     const end=mat.fragmentShader.indexOf(';',output)+1;
     const reach=mat.userData.pairedCrownReach;
-    const leafyBranches=root==='anchor'&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
+    // Yosemite's built conifers shade their own boughs, so they take the photographed
+    // tone without this second darkening of the crown's interior.
+    const leafyBranches=root==='anchor'&&!mat.defines?.SIERRA_CONIFER&&mat.fragmentShader.includes('regionalCanopySun(wp+n');
     const matchStand=!!reach;
     if(matchStand)mat.userData.groveLight=true;
     const vary=(card?'varying vec4 standRay;\n':'')+(matchStand?window.aerieWoodland.groveGLSL+'varying vec3 groveField;\n':'')+(reach?'varying float woodlandReplacement;\n':'')+'varying vec4 crownObservation,crownFrame;varying vec3 crownPhase;\n';

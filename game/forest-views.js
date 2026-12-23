@@ -565,6 +565,11 @@ window.aerieForestViews=(()=>{
           float sunlit=${world.sunMask?'texture2D(standSun,clamp(.5+vec2(treeRoot.x,-treeRoot.z)/'+(world.forestLightSpan||8000).toFixed(1)+',.001,.999)).r':'1.'};
           vec4 field=landscapeSurvey(landscapeUV(treeRoot.xz));
           sunlit*=clamp((field.a-.35)/.5,.12,1.);
+          ${world.region==='yosemite'&&world.sunMask?`
+          // As on the close crowns: the tops leave a wall's shadow before the ground
+          // does, and light off the granite reaches the stand.
+          vec2 rayGround=treeRoot.xz-landscapeSun.xz*(tall*.7/max(.08,landscapeSun.y));
+          sunlit=mix(texture2D(standSun,clamp(.5+vec2(rayGround.x,-rayGround.y)/${(world.forestLightSpan||8000).toFixed(1)},.001,.999)).r,1.,.55);`:''}
           forestStand=vec4(sunlit,clamp(solarLine.y,0.,1.3),dot(skyline,vec4(.25))*1.5,needle);
           forestSeed=phase;
           float grove=standGrowth(treeRoot.xyz),own=fract(phase*9.81),other=fract(phase*31.7);
@@ -687,6 +692,13 @@ window.aerieForestViews=(()=>{
           vec3 beam=landscapeBeam*cloud*(1.+vec3(.95,.72,.45)*gap);
           vec3 lit=base*(landscapeSky*sky*1.15+beam*direct*1.30);
           lit+=base*landscapeSky*.05;
+          ${world.region==='yosemite'?`// Sierra conifers in open shade are blue-green with the boughs still
+          // readable, and their sunlit flanks are warm yellow-green.
+          lit=lit*vec3(1.42,1.42,1.24)+needle*base*(vec3(.13,.20,.28)*sky+vec3(.025,.034,.038));
+          // Across the valley, scattered daylight fills the shade between crowns.
+          float aerieOff=smoothstep(90.,330.,forestRange);
+          lit=lit*(1.+1.05*aerieOff)+vec3(.015,.026,.023)*aerieOff*(.4+.6*sky);
+          lit=mix(lit,vec3(.135,.200,.245),.36*smoothstep(130.,1600.,forestRange));`:''}
           ${world.region==='alaska'?`// Sitka spruce and hemlock in daylight are blue green with one flank lit
           // and hanging tiers, not black cut outs.
           {

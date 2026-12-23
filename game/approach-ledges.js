@@ -11,10 +11,13 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
     if(Number.isFinite(score)&&score>best){best=score;ux=x;uz=z;}
   }
   const crest=field.topAt(ux,uz);if(!Number.isFinite(crest))return null;
-  const material=new T.ShaderMaterial({side:T.DoubleSide,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp,uniforms:{...params,scanTint:{value:scan.tint}},
+  // In the canyon a ledge is the same sandstone as the bench round it: bedded,
+  // lit as the ground is lit and shaded with the wall's shadow map.
+  const walled=world.region==='canyon'&&!!world.rockLight;
+  const material=new T.ShaderMaterial({side:T.DoubleSide,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp,uniforms:{...params,scanTint:{value:scan.tint},...(walled?{rockHorizon:world.rockLight}:{})},
     vertexShader:`varying vec3 wp,wn;attribute float seatHeight;varying float seatLift;
       void main(){seatLift=seatHeight;wp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+(world.region==='lofoten'?window.aerieGneiss:'')+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
+    fragmentShader:window.aerieApproachSurface.common+window.aerieSceneryRelief.fieldSource+(world.region==='lofoten'?window.aerieGneiss:'')+(walled?'uniform sampler2D rockHorizon;':'')+`uniform vec3 landscapeSky,landscapeSun,landscapeBeam,scanTint;
       varying vec3 wp,wn;varying float seatLift;
       float tuftHash(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
       // A boulder stands in its own contact shade, and where plants grow,
@@ -41,6 +44,29 @@ window.makeApproachLedges=function(T,world,group,outcrops,params,touch){
         vec3 regional=mix(vec3(dot(sampleColor,vec3(.25,.61,.14))),sampleColor,.75);
         vec3 rock=pow(max(regional,vec3(.001)),vec3(2.2))*scanTint;
         ${world.region==='lofoten'?`rock=aerieGneissSkin(rock,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
+        ${walled?`
+        // Thin cross beds of salmon and buff, dipping as on the slickrock.
+        float bed=(wp.y+.16*wp.x-.09*wp.z+.07*sin(wp.x*1.7+sin(wp.z*2.3))+.05*sin(wp.z*3.1))/.17;
+        float breadth=fwidth(bed),row=floor(bed);
+        float tone=mix(tuftHash(row),tuftHash(row+1.),smoothstep(1.-clamp(breadth,.02,1.),1.,fract(bed)));
+        tone=mix(tone,.5,smoothstep(.45,1.1,breadth));
+        float grain=dot(sampleColor,vec3(.25,.61,.14));
+        vec3 sandstone=mix(vec3(.300,.118,.058),vec3(.500,.285,.155),tone)*clamp(.45+1.25*grain,.70,1.25);
+        float inc=max(0.,dot(n,landscapeSun));
+        float open=smoothstep(-.25,.55,seatLift);
+        vec2 toSun=landscapeSun.xz/max(.05,length(landscapeSun.xz));
+        float facingBack=.5-.5*dot(n.xz,toSun);
+        float lit=mix(1.,texture2D(rockHorizon,clamp(vec2(wp.x,-wp.z)/6400.+.5,0.,1.)).b,
+                      1.-smoothstep(2960.,3195.,max(abs(wp.x),abs(wp.z))));
+        vec3 beam=vec3(1.,.62,.41)*.56*inc/(1.+.20*inc)*lit;
+        vec3 ambient=(vec3(.43,.43,.57)*(.60+.40*n.y)+
+                     vec3(.40,.215,.130)*(.28+.72*facingBack)*clamp(.22+.80*(1.-n.y),0.,1.1))*(.55+.45*open);
+        vec3 shown=pow(sandstone,vec3(1./2.2))*pow(ambient+beam,vec3(1./2.2));
+        shown*=mix(.55,1.,smoothstep(-.05,.45,seatLift));
+        float far=distance(cameraPosition,wp);
+        shown=mix(shown,vec3(.69,.63,.63),1.-exp(-far*.00006));
+        gl_FragColor=vec4(standGroundLight(shown,wp),1.);
+        return;`:''}
         vec3 light=landscapeSky*(.48+.44*max(0.,n.y))+landscapeBeam*(.08+.92*max(0.,dot(n,landscapeSun)));
         ${world.region==='acadia'?`
         // The fitted perch is a freestanding extension of the ledge.

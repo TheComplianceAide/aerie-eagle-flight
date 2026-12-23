@@ -318,3 +318,363 @@ window.berteCanopyAir=source=>{
       'gl_FragColor.rgb=mix(gl_FragColor.rgb,crownAir.rgb,crownAir.a);\n'+color);
   };
 };
+
+// The lake outline is a trace of a 40 m class raster: straight runs, square
+// steps and bevelled corners, up to 40 m outside the lidar waterline, with a
+// flat gravel shelf filling the gap. Away from the surveyed camp and the
+// Cabert outlet, move it onto the lidar waterline, round it, and break it into
+// the small points and coves of a boulder shore. The same outline then drives
+// the water sheet, the gravel shelf, the ground under it, the distance texture
+// of the water and the boulders, so what is flown over is what is drawn.
+window.refineBerteShore=function refineBerteShore(survey,{dem,level,indexLake}){
+  if(survey.berteShore)return survey.berteShore;
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const ramp=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  // Banks already measured by hand keep their line: the camp narrows, the
+  // Cabert corridor and the mouth of its outlet. The lidar inset around the
+  // camp has its own ground, so there the trace is only rounded, never moved
+  // on to the coarse height survey.
+  const measured=[[-430,1515,155,1935],[-4016,1096,-3264,1624],[-3420,1450,-3290,1570]];
+  const inset=[-544,1312,384,2224];
+  const outside=(x,z,[l,t,r,b])=>ramp(Math.hypot(Math.max(l-x,0,x-r),Math.max(t-z,0,z-b)),0,90);
+  function round(x,z){
+    let w=1-ramp(Math.max(Math.abs(x),Math.abs(z)),4480,4790);
+    for(const rect of measured){if(w<=0)return 0;w*=outside(x,z,rect);}
+    return w;
+  }
+  const free=(x,z)=>{const w=round(x,z);return w>0?w*outside(x,z,inset):0;};
+  const hash=(i,j)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)|0;n=Math.imul(n^n>>>13,1274126177);return ((n^n>>>16)>>>0)/4294967296};
+  function noise(x,z){
+    const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,a=u*u*(3-2*u),b=v*v*(3-2*v);
+    return lerp(lerp(hash(i,j),hash(i+1,j),a),lerp(hash(i,j+1),hash(i+1,j+1),a),b)*2-1;
+  }
+  const ragged=(x,z)=>9.5*noise(x/61+3.1,z/61+9.7)+4.6*noise(x/23+17.3,z/23+1.9)+1.7*noise(x/9.1+5.9,z/9.1+23.1);
+
+  // Where the lidar ground crosses the lake surface along a line from the
+  // mapped bank, land behind and water ahead. The nearest such place wins.
+  function waterline(x,z,nx,nz){
+    let best=null,prior=null,land=0;
+    for(let t=-44;t<=20;t+=2){
+      const h=dem(x+nx*t,z+nz*t)-(level+.05);
+      if(h>0)land++;
+      if(prior!==null&&prior>0&&h<=0){
+        const at=t-2+2*prior/(prior-h);
+        if(best===null||Math.abs(at)<Math.abs(best))best=at;
+      }
+      prior=h;
+    }
+    return {best,land,drowned:best===null&&land===0};
+  }
+
+  function prepare(ring,index){
+    const path=ring.filter((p,i)=>{const q=ring[(i+1)%ring.length];return Math.hypot(p[0]-q[0],p[1]-q[1])>.03});
+    if(path.length<3)return {path:ring,points:null};
+    let area=0,perimeter=0;
+    for(let i=0;i<path.length;i++){const a=path[i],b=path[(i+1)%path.length];area+=a[0]*b[1]-b[0]*a[1];perimeter+=Math.hypot(b[0]-a[0],b[1]-a[1]);}
+    // Toward water: out of an island, into the lake from its outer bank.
+    const side=(area>0?1:-1)*(index===0?1:-1);
+    const points=[];
+    for(let i=0;i<path.length;i++){
+      const a=path[i],b=path[(i+1)%path.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      const touched=round(a[0],a[1])+round(b[0],b[1])+round(a[0]+dx*.5,a[1]+dz*.5)>0;
+      const steps=touched?Math.max(1,Math.ceil(len/5)):1;
+      for(let j=0;j<steps;j++){const x=a[0]+dx*j/steps,z=a[1]+dz*j/steps;points.push({x,z,w:round(x,z),m:free(x,z),level:0});}
+    }
+    const n=points.length;
+    if(n<5||!points.some(p=>p.w>0))return {path,points:null};
+    const at=i=>points[((i%n)+n)%n];
+    const along=new Float64Array(n);
+    for(let i=1;i<n;i++)along[i]=along[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+    // A Gaussian along the bank, in metres, so islets are not rounded away.
+    function blur(value,sigma){
+      return points.map((p,i)=>{
+        let sum=value[i],weight=1;
+        for(const dir of [-1,1]){
+          let d=0,k=i;
+          for(let step=1;step<n*.5;step++){
+            const a=at(k),b=at(k+dir);d+=Math.hypot(b.x-a.x,b.z-a.z);k+=dir;
+            if(d>sigma*2.5)break;
+            const g=Math.exp(-.5*(d/sigma)**2);sum+=value[((k%n)+n)%n]*g;weight+=g;
+          }
+        }
+        return sum/weight;
+      });
+    }
+    const sigma=clamp(perimeter/26,4,17);
+    const bx=blur(points.map(p=>p.x),sigma),bz=blur(points.map(p=>p.z),sigma);
+    const offset=new Array(n).fill(0);
+    for(let i=0;i<n;i++){
+      const p=points[i];
+      let k=1,dx=0,dz=0;
+      while(k<6){
+        dx=bx[(i+k)%n]-bx[(i-k+n)%n];dz=bz[(i+k)%n]-bz[(i-k+n)%n];
+        if(Math.hypot(dx,dz)>12)break;k++;
+      }
+      const len=Math.hypot(dx,dz)||1;
+      p.bx=bx[i];p.bz=bz[i];p.nx=-side*dz/len;p.nz=side*dx/len;
+      if(p.m>0){
+        const found=waterline(p.bx,p.bz,p.nx,p.nz);
+        offset[i]=p.m*(found.best!==null?clamp(found.best+2.2,-40,9):found.drowned?-1.5:0);
+      }
+    }
+    const median=offset.map((_,i)=>{const v=[-2,-1,0,1,2].map(k=>offset[((i+k)%n+n)%n]).sort((a,b)=>a-b);return v[2]});
+    const smooth=blur(median,clamp(perimeter/40,3,9));
+    const small=clamp(perimeter/260,.25,1);
+    points.forEach((p,i)=>{p.s=smooth[i];p.r=ragged(p.bx,p.bz)*small;});
+    return {path,points};
+  }
+  const outline=[survey.shore,...(survey.shoreHoles||[])].map(prepare);
+  function ringOf(item){
+    if(!item.points)return item.path;
+    return item.points.map(p=>{
+      if(p.w<=0||p.level>1)return [p.x,p.z];
+      const s=p.s+(p.level?0:p.r);
+      return [lerp(p.x,p.bx+p.nx*s,p.w),lerp(p.z,p.bz+p.nz*s,p.w)];
+    });
+  }
+  // Coves and points must not cross one another. Where they would, give up
+  // the raggedness first, then the move itself.
+  function crossings(rings){
+    const bins=new Map(),hits=[];
+    const turn=(ax,az,bx,bz,cx,cz)=>(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
+    rings.forEach((ring,r)=>{
+      for(let i=0;i<ring.length;i++){
+        const a=ring[i],b=ring[(i+1)%ring.length];
+        for(let x=Math.floor(Math.min(a[0],b[0])/32);x<=Math.floor(Math.max(a[0],b[0])/32);x++)
+          for(let z=Math.floor(Math.min(a[1],b[1])/32);z<=Math.floor(Math.max(a[1],b[1])/32);z++){
+            const key=x*4096+z;let list=bins.get(key);if(!list)bins.set(key,list=[]);
+            for(const [s,j,c,d] of list){
+              if(s===r&&(Math.abs(i-j)<=1||Math.abs(i-j)>=ring.length-1))continue;
+              if(turn(a[0],a[1],b[0],b[1],c[0],c[1])*turn(a[0],a[1],b[0],b[1],d[0],d[1])<0&&
+                 turn(c[0],c[1],d[0],d[1],a[0],a[1])*turn(c[0],c[1],d[0],d[1],b[0],b[1])<0)hits.push([r,i,s,j]);
+            }
+            list.push([r,i,a,b]);
+          }
+      }
+    });
+    return hits;
+  }
+  let rings=outline.map(ringOf),left=crossings(rings);
+  const first=left.length;
+  for(let pass=0;pass<8&&left.length;pass++){
+    for(const [r,i,s,j] of left)for(const [ring,at] of [[r,i],[s,j]]){
+      const points=outline[ring].points;if(!points)continue;
+      const reach=2+pass*2,n=points.length,worst=points[at%n].level;
+      for(let k=-reach;k<=reach+1;k++){const p=points[((at+k)%n+n)%n];p.level=Math.min(2,Math.max(p.level,worst+1));}
+    }
+    rings=outline.map(ringOf);left=crossings(rings);
+  }
+  if(left.length)console.warn('Aerie shore: '+left.length+' crossing edges remain in the Lac Berté outline (first pass had '+first+').');
+  survey.mappedShore=survey.shore;survey.mappedShoreHoles=survey.shoreHoles;
+  survey.shore=rings[0];survey.shoreHoles=rings.slice(1);
+
+  // Nearest refined bank within 32 m, from a 32 m grid of its short edges.
+  const bins=new Map();
+  for(const ring of rings)for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],den=dx*dx+dz*dz;
+    if(den<.0001)continue;
+    if(Math.max(Math.abs(a[0]),Math.abs(a[1]))>4900)continue;
+    const edge=[a[0],a[1],dx,dz,1/den];
+    for(let x=Math.floor((Math.min(a[0],b[0])-32)/32);x<=Math.floor((Math.max(a[0],b[0])+32)/32);x++)
+      for(let z=Math.floor((Math.min(a[1],b[1])-32)/32);z<=Math.floor((Math.max(a[1],b[1])+32)/32);z++){
+        const key=x*4096+z;let list=bins.get(key);if(!list)bins.set(key,list=[]);list.push(edge);
+      }
+  }
+  function bankDistance(x,z){
+    let best=1024;
+    for(const [ax,az,dx,dz,inv] of bins.get(Math.floor(x/32)*4096+Math.floor(z/32))||[]){
+      const rx=x-ax,rz=z-az,t=clamp((rx*dx+rz*dz)*inv,0,1),ex=rx-dx*t,ez=rz-dz*t;
+      best=Math.min(best,ex*ex+ez*ez);
+    }
+    return best<1024?Math.sqrt(best):Infinity;
+  }
+  const inLake=indexLake(survey.shore,survey.shoreHoles);
+
+  // Ground under the new outline: below the surface on the water side, a low
+  // bank on the land side. The gravel shelf draws the metres between.
+  function bed(x,z,y){
+    if(y<level-2.5||y>level+40||Math.max(Math.abs(x),Math.abs(z))>4790)return y;
+    const d=bankDistance(x,z);
+    if(d===Infinity)return y;
+    const w=free(x,z);
+    if(w<=0)return y;
+    let ruled;
+    if(inLake(x,z))ruled=Math.min(y,level-.30-Math.min(2,d*.09));
+    else{
+      const cap=level-.20+Math.max(0,d-3)*.27+Math.max(0,d-14)**2*.05;
+      ruled=Math.max(Math.min(y,cap),Math.min(cap,level-.20+Math.min(.75,d*.07)));
+    }
+    return lerp(y,ruled,w);
+  }
+
+  // The regional distance picture of the water was baked from the old trace.
+  // Restate its first channel, the metres to the bank, for the new one.
+  function field(T,loader,url,span){
+    const texture=loader.load(url,loaded=>{
+      if(loaded.image instanceof HTMLCanvasElement)return;
+      const image=loaded.image,canvas=document.createElement('canvas');
+      canvas.width=image.width;canvas.height=image.height;
+      const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0);
+      const picture=g.getImageData(0,0,canvas.width,canvas.height),data=picture.data;
+      const near=Math.round(255*Math.sqrt(32/450));
+      for(let j=0;j<canvas.height;j++){
+        const z=((j+.5)/canvas.height-.5)*span;
+        for(let i=0;i<canvas.width;i++){
+          const x=((i+.5)/canvas.width-.5)*span,w=round(x,z),k=4*(j*canvas.width+i);
+          if(w<=0)continue;
+          const d=bankDistance(x,z),old=data[k];
+          if(!inLake(x,z))data[k]=0;
+          else if(d!==Infinity)data[k]=Math.round(255*Math.sqrt(d/450));
+          else if(old<near)data[k]=near;
+        }
+      }
+      g.putImageData(picture,0,0);
+      loaded.image=canvas;loaded.needsUpdate=true;
+    });
+    texture.anisotropy=12;
+    return texture;
+  }
+
+  // A wet dark foot and above it a broken band of rounded blocks, each with
+  // its own lichen tone and a dark joint, with sedge reaching down in places:
+  // the mark of a Cote-Nord lake from the air. No new texture.
+  function shade(terrain){
+    const anchor='/* canopy transmission */';
+    if(!terrain.fragmentShader.includes(anchor))throw new Error('Lac Berté shore shader anchor missing');
+    terrain.fragmentShader=`
+      vec3 berteShoreHash(vec2 p){
+        vec3 q=fract(mod(p,289.).xyx*vec3(.1031,.1030,.0973));
+        q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);
+      }
+      float berteShoreNoise(vec2 p){
+        vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(berteShoreHash(i).x,berteShoreHash(i+vec2(1.,0.)).x,f.x),
+          mix(berteShoreHash(i+vec2(0.,1.)).x,berteShoreHash(i+1.).x,f.x),f.y);
+      }
+    `+terrain.fragmentShader.replace(anchor,`
+      if(wp.y<shoreLevel+1.5&&!(xz.x>-430.&&xz.x<155.&&xz.y>1515.&&xz.y<1935.)){
+        float above=wp.y-shoreLevel;
+        float shorePx=max(length(dFdx(xz)),length(dFdy(xz)));
+        float shoreReach=berteShoreNoise(xz*.043+7.1),shoreClump=berteShoreNoise(xz*.17+2.3);
+        float shoreFine=mix(berteShoreNoise(xz*2.9+19.),.5,smoothstep(.2,.6,shorePx));
+        float shoreKind=berteShoreNoise(xz*.061+13.);
+        vec2 stoneAt=xz*(shoreKind>.58?.62:shoreKind>.40?1.25:2.1)
+          +.75*vec2(berteShoreNoise(xz*.8),berteShoreNoise(xz*.8+31.));
+        vec2 stoneCell=floor(stoneAt),stonePart=fract(stoneAt);
+        float stoneNear=8.,stoneTone=.5;vec2 stoneFace=vec2(0.);
+        if(shorePx<.75)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+          vec2 o=vec2(float(i),float(j));vec3 h=berteShoreHash(stoneCell+o);
+          vec2 q=stonePart-o-h.xy;float m=dot(q,q)*(.7+.6*h.z);
+          if(m<stoneNear){stoneNear=m;stoneTone=h.z;stoneFace=q;}
+        }
+        float stoneSeen=1.-smoothstep(.22,.72,shorePx);
+        float stoneJoint=smoothstep(.16,.44,stoneNear+.35*(shoreFine-.5)+.30*max(0.,.55-stoneTone));
+        // Each block is domed: its sunward and skyward side is the paler one.
+        float stoneDome=clamp(.82-.55*dot(stoneFace,normalize(sun.xz+vec2(.0001)))*-1.,.45,1.25);
+        vec3 shoreStone=mix(vec3(.050,.047,.040),vec3(.250,.232,.190),smoothstep(.15,.9,stoneTone));
+        shoreStone=mix(vec3(.105,.098,.080),mix(shoreStone*stoneDome,vec3(.018,.018,.013),stoneJoint),stoneSeen);
+        shoreStone*=.72+.56*mix(shoreFine,shoreClump,smoothstep(.6,2.5,shorePx));
+        float shoreBank=smoothstep(.50,.64,berteShoreNoise(xz*.083+5.)+.25*(shoreClump-.5));
+        float shoreSedge=max(smoothstep(.52,.68,.65*shoreClump+.35*shoreFine)*smoothstep(.10,.40,above),
+          shoreBank*smoothstep(.02,.16,above+.10*(shoreFine-.5)));
+        shoreStone=mix(shoreStone,mix(vec3(.026,.036,.012),vec3(.105,.098,.035),shoreFine),shoreSedge);
+        vec3 shoreLight=vec3(.66,.66,.66)*(.55+.45*skyView)+vec3(1.05,.95,.80)*max(0.,dot(normal,sun))*sunlit;
+        float shoreCrown=.22+.80*smoothstep(.25,.80,shoreReach)+.30*(shoreClump-.5);
+        float shoreRim=1.-smoothstep(shoreCrown*.6,shoreCrown,above);
+        c=mix(c,shoreStone*shoreLight,.93*shoreRim);
+        float shoreWet=1.-smoothstep(.06,.16+.16*(shoreFine-.5)+.08*shoreReach,above);
+        c=mix(c,c*vec3(.33,.31,.27),shoreWet);
+      }
+      `+anchor);
+  }
+
+  // Blocks along the waterline, in clumps, part drowned. Their tops join the
+  // shelf as ground.
+  const tops=new Map();
+  function rocks(T,scene,{ground,texture}){
+    let seed=90481;
+    const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+    const cells=new Map(),size=512;
+    for(const [index,ring] of rings.entries()){
+      let area=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];}
+      const side=(area>0?1:-1)*(index===0?1:-1);
+      let carry=rand()*4;
+      for(let i=0;i<ring.length;i++){
+        const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+        for(;carry<len;carry+=1.6+rand()*2.8){
+          const x=a[0]+dx*carry/len,z=a[1]+dz*carry/len;
+          if(round(x,z)<1)continue;
+          const clump=noise(x/31+40,z/31+8);
+          if(clump<-.58||rand()>.80+clump*.45)continue;
+          const count=1+Math.floor(rand()*rand()*(clump>.2?6:3));
+          for(let j=0;j<count;j++){
+            const across=(rand()*rand()*(rand()<.62?-3.4:4.2))+(rand()-.5),slide=(rand()-.5)*3.2;
+            const nx=-side*dz/len,nz=side*dx/len;
+            const px=x+nx*across+dx/len*slide,pz=z+nz*across+dz/len*slide;
+            const r=(.30+1.05*rand()**2.3)*(j?.72:1)*(clump>.35&&rand()<.07?1.7:1);
+            const wet=inLake(px,pz),floor=wet?level-.05-.10*r:Math.max(level-.05,ground(px,pz));
+            const stone={x:px,y:floor+r*.10,z:pz,r,sx:r*(.90+.45*rand()),sy:r*(.45+.28*rand()),sz:r*(.70+.40*rand()),
+              turn:rand()*6.283,lean:(rand()-.5)*.45,tone:rand(),shape:Math.floor(rand()*3)};
+            const key=Math.floor(px/size)+','+Math.floor(pz/size);
+            let list=cells.get(key);if(!list)cells.set(key,list=[]);list.push(stone);
+            const top=Math.floor(px/8)*4096+Math.floor(pz/8);
+            let at=tops.get(top);if(!at)tops.set(top,at=[]);at.push(stone);
+          }
+        }
+        carry-=len;
+      }
+    }
+    const material=new T.MeshStandardMaterial({map:texture('shore-stone.webp',true),roughness:.86,metalness:0});
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying float berteRise;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+        berteRise=(modelMatrix*instanceMatrix*vec4(transformed,1.)).y-${level.toFixed(3)};`);
+      shader.fragmentShader='varying float berteRise;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb*=mix(.30,1.,smoothstep(.04,.20,berteRise));`);
+    };
+    material.customProgramCacheKey=()=>'berte-shore-blocks';
+    const shapes=[0,1,2].map(k=>{
+      const core=new T.IcosahedronGeometry(1,1),p=core.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const f=1+.20*Math.sin(3.1*x+4.2*z+k*2.3)+.13*Math.cos(5.8*y-2.5*x+k*1.27);
+        p.setXYZ(i,x*f,Math.max(-.6,y*f),z*f);
+      }
+      core.computeVertexNormals();return core;
+    });
+    const transform=new T.Object3D(),tone=new T.Color(),meshes=[];
+    for(const list of cells.values())for(let shape=0;shape<3;shape++){
+      const part=list.filter(s=>s.shape===shape);if(!part.length)continue;
+      const mesh=new T.InstancedMesh(shapes[shape],material,part.length);
+      part.forEach((s,i)=>{
+        transform.position.set(s.x,s.y,s.z);transform.scale.set(s.sx,s.sy,s.sz);
+        transform.rotation.set(s.lean,s.turn,-s.lean*.6);transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
+        const k=.30+.38*s.tone*s.tone;tone.setRGB(k*1.04,k,k*.84);mesh.setColorAt(i,tone);
+      });
+      mesh.name='Lac Berté shore blocks';mesh.computeBoundingSphere();mesh.visible=false;
+      mesh.receiveShadow=true;scene.add(mesh);meshes.push(mesh);
+    }
+    // Past 900 m a metre block is under a pixel.
+    let lastX=Infinity,lastZ=Infinity;
+    return {
+      meshes,count:[...cells.values()].reduce((n,l)=>n+l.length,0),
+      update(player){
+        if(Math.abs(player.x-lastX)+Math.abs(player.z-lastZ)<24)return;
+        lastX=player.x;lastZ=player.z;
+        for(const mesh of meshes){
+          const s=mesh.boundingSphere;
+          mesh.visible=Math.hypot(player.x-s.center.x,player.z-s.center.z)-s.radius<900&&player.y-level<650;
+        }
+      },
+      top(x,z){
+        let y=-Infinity;
+        for(const s of tops.get(Math.floor(x/8)*4096+Math.floor(z/8))||[]){
+          const q=((x-s.x)**2+(z-s.z)**2)/(s.r*s.r*.8);
+          if(q<1)y=Math.max(y,s.y+s.sy*Math.sqrt(1-q));
+        }
+        return y;
+      }
+    };
+  }
+  return survey.berteShore={bed,field,shade,rocks,bankDistance,free,rings};
+};

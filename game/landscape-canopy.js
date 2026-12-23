@@ -179,16 +179,20 @@ window.makeLandscapeCanopy=function(T,scene,world,params,surveyGLSL,touch,textur
       return cells(x-r,z-r,x+r,z+r,t=>t.height>=4&&Math.abs(t.x-x)<=r&&Math.abs(t.z-z)<=r&&
         (t.x-x)*(t.x-x)+(t.z-z)*(t.z-z)<r*r);
     }
+    // A street tree's own model fills its whole crown, wider than its root.
+    const underStreet=(x,z)=>world.region==='surry'&&cells(x-7,z-7,x+7,z+7,t=>t.street&&
+      (t.x-x)*(t.x-x)+(t.z-z)*(t.z-z)<t.width*t.width*.25);
     cells(left,top,right,bottom,t=>{
       const scan=cardFirs.has(t);
-      if(t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&(scan||eligible(t))){
+      // Town trees with their own model take no pictured crown on top.
+      if(!t.street&&t.x>=left&&t.x<right&&t.z>=top&&t.z<bottom&&(scan||eligible(t))){
         const fir=scan||(t.conifer??(firs?firs.has(t):world.region==='swiss'||world.region==='alaska'));
         append(t.x,t.y,t.z,t.height,t.width||t.height*.36,fir,false,pairedRoots.has(t)&&(scan?2:1),t.aerieSpecies);
       }
       return false;
     });
-    survey?.addInBlock(left,top,right,bottom,containsNative,append);
-    window.addStandInterior(world,survey,left,top,span,touch,roots,append);
+    survey?.addInBlock(left,top,right,bottom,(x,z,r)=>underStreet(x,z)||containsNative(x,z,r),append);
+    window.addStandInterior(world,survey,left,top,span,touch,roots,(x,y,z,...form)=>underStreet(x,z)||append(x,y,z,...form));
     if(!roots.length)return null;
     const geo=new T.InstancedBufferGeometry();
     for(const name of Object.keys(base.attributes))geo.setAttribute(name,base.attributes[name]);

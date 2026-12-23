@@ -387,7 +387,17 @@ class Water extends Mesh {
   const forefield=window.aerieRegionalLandforms?.get('frunden');
   const lidar=scene.userData.geodata?.lidar;
   const groundMaterials=new Map([landmarkTerrain,strandSurvey,forefield].filter(Boolean).map(area=>[area,new Set()]));
-  function elevation(x,z){
+  // The east delta's two surveys were flown at different lake stages. One smooth
+  // shore joins them, where the wall survey otherwise began as a saw-toothed step.
+  function joinDelta(x,z,y){
+    const w=smooth(425,450,x)*(1-smooth(615,650,x))*smooth(540,570,z)*(1-smooth(760,790,z));
+    if(w<=0)return y;
+    const inland=z-(720-68*smooth(430,620,x)+5*Math.sin(x*.055)+2.5*Math.sin(x*.17)),open=(1-w)*14;
+    return inland>0?Math.max(Math.min(y,.25*inland+.02+open),Math.min(1.6,.05*inland)-open)
+                   :Math.max(Math.min(y,Math.max(-4,.06*inland)+open),.35*inland-open);
+  }
+  function elevation(x,z){return joinDelta(x,z,surveyElevation(x,z));}
+  function surveyElevation(x,z){
     const base=nativeElevation(x,z);
     if(forefield?.edge(x,z))return forefield.height(x,z,base);
     if(strandSurvey?.edge(x,z))return strandSurvey.height(x,z,base);
@@ -772,6 +782,61 @@ class Water extends Mesh {
           *smoothstep(928.,952.,wp.x)*(1.-smoothstep(1100.,1145.,wp.x))*(1.-smoothstep(170.,215.,wp.y));
         rgb*=mix(vec3(1.),vec3(.42,.47,.54),wet*.92*oeqRange);
       }
+      // East delta: the falls' streams spread limestone gravel across the flat,
+      // with braided channels, turf between them, fallen blocks and a wet rim.
+      float oeqFan=smoothstep(425.,465.,wp.x)*(1.-smoothstep(830.,890.,wp.x))*smoothstep(420.,480.,wp.z)
+        *(1.-smoothstep(900.,960.,wp.z))*(1.-smoothstep(13.,24.,wp.y+(oeqNoise(wp.xz*.04)-.5)*9.))
+        *smoothstep(.76,.88,n.y)
+        // Near only, except where the joined shore is new ground the photograph calls lake.
+        *max(1.-smoothstep(520.,650.,d),(1.-smoothstep(660.,720.,wp.x))*smoothstep(525.,560.,wp.z))
+        // The finished ground beside the eastern stream is left as it was up close.
+        *max(smoothstep(130.,210.,d),1.-smoothstep(690.,740.,wp.x));
+      if(oeqFan>.002){
+        float fanPx=max(length(fwidth(wp)),.001),near_=1.-smoothstep(1.3,3.,fanPx);
+        float grit=clamp(1.+.62*(dot(grain,vec3(.28,.55,.17))/.41-1.),.64,1.36);
+        vec2 sunAt=normalize(sun.xz);
+        float bend=oeqNoise(wp.xz*.021)*34.+oeqNoise(wp.xz*.09)*7.;
+        float across=dot(wp.xz,vec2(.8,-.6))+bend,down=dot(wp.xz,vec2(.6,.8));
+        float braid=abs(oeqNoise(vec2(across*.048,down*.008))-.5);
+        float rill=abs(oeqNoise(vec2(across*.13+7.,down*.022))-.5);
+        float bar=1.-smoothstep(.075,.135,min(braid,rill*1.5)+(oeqNoise(wp.xz*.33)-.5)*.05);
+        float pebble=oeqStand(vec3(wp.x,0.,wp.z),vec3(1.3,9.,1.3));
+        vec3 gravel=mix(vec3(.40,.39,.355),vec3(.62,.60,.54),oeqNoise(wp.xz*.11+vec2(3.,8.)))
+          // One-colour cells smaller than a few pixels read as camouflage.
+          *mix(1.,.62+.76*pebble,.6*(1.-smoothstep(.3,.8,fanPx)))*(.86+.28*oeqNoise(wp.xz*.55))*grit;
+        float tussock=oeqNoise(wp.xz*1.1),patchy=oeqNoise(wp.xz*.043+2.)*.62+oeqNoise(wp.xz*.19)*.38;
+        float sward=(1.-bar)*smoothstep(.32,.57,patchy+(tussock-.5)*.12)*smoothstep(1.1,2.1,wp.y+(tussock-.5));
+        vec3 turf=mix(vec3(.21,.27,.12),vec3(.43,.41,.19),smoothstep(.34,.70,oeqNoise(wp.xz*.12+11.)))
+          *(.78+.44*tussock)*mix(1.,grit,.7);
+        vec3 lay=mix(gravel,turf,sward);
+        // Green alder and willow clumps on the older ground, with their shade.
+        // Rounded from smooth noise: square cells turned into camouflage from the air.
+        float grove=smoothstep(.50,.64,oeqNoise(wp.xz*.031+19.))*(1.-bar)*smoothstep(1.4,2.6,wp.y)
+          *(1.-smoothstep(1.6,3.6,fanPx));
+        vec2 shadeAt=wp.xz+sunAt*1.9;
+        float bush=smoothstep(.57,.67,oeqNoise(wp.xz*.29+31.)*.68+oeqNoise(wp.xz*.97)*.32)*grove;
+        float bushShade=smoothstep(.57,.67,oeqNoise(shadeAt*.29+31.)*.68+oeqNoise(shadeAt*.97)*.32)*grove*(1.-bush);
+        lay*=1.-.36*bushShade;
+        lay=mix(lay,vec3(.11,.17,.07)*(.6+.9*oeqNoise(wp.xz*1.7))+vec3(.02)*grit,bush);
+        // Blocks off the walls: thickest toward the cliff foot, scattered elsewhere.
+        vec3 rockAt=vec3(wp.x,0.,wp.z)+vec3(oeqNoise(wp.xz*.7)-.5,0.,oeqNoise(wp.xz*.7+9.)-.5)*2.2;
+        float thick=.955-.15*smoothstep(700.,830.,wp.x+(patchy-.5)*90.)-.05*smoothstep(.5,.7,oeqNoise(wp.xz*.035+5.));
+        float blockId=oeqStand(rockAt,vec3(2.6,9.,2.6));
+        float block=step(thick,blockId)*near_;
+        float cast_=step(thick,oeqStand(rockAt+vec3(sunAt.x,0.,sunAt.y)*1.5,vec3(2.6,9.,2.6)))*near_*(1.-block);
+        lay*=1.-.40*cast_;
+        lay=mix(lay,mix(vec3(.46,.455,.43),vec3(.70,.68,.62),fract(blockId*17.))*grit,block);
+        // Meltwater in the braids, pale with glacial flour, in a darker damp bed.
+        float damp=(1.-smoothstep(.014,.034,braid))*(1.-block);
+        lay*=1.-.34*damp;
+        lay=mix(lay,vec3(.25,.40,.42),(1.-smoothstep(.005,.012,braid))*(1.-block)*.85);
+        float soak=1.-smoothstep(.40,1.25,wp.y+(oeqNoise(wp.xz*.3)-.5)*.6);
+        lay*=mix(vec3(1.),vec3(.52,.56,.60),soak*(1.-.55*block));
+        lay+=vec3(.20,.23,.25)*soak*smoothstep(.72,.90,oeqNoise(wp.xz*1.6))*(.4+pebble);
+        vec3 lift=normalize(n+vec3(tussock-.5,0.,oeqNoise(wp.xz*.6)-.5)*(.30+.55*sward));
+        lay*=vec3(.605,.645,.70)*(.66+.34*skyView)*(.74+.42*max(lift.y,0.))+vec3(.93,.80,.64)*exposure*max(dot(lift,sun),0.)*1.25;
+        rgb=mix(rgb,lay,oeqFan);
+      }
       // The survey flew at high water, so the flat beside the western shore
       // shows lake in the photograph. It is meadow above the cobble strand.
       float oeqStrand=(1.-smoothstep(-330.,-290.,wp.x))*smoothstep(1.6,2.8,wp.y+1.3*oeqNoise(wp.xz*.13)-.65)
@@ -793,6 +858,36 @@ class Water extends Mesh {
       color:'rgb',point:'wp.xz',protection:'smoothstep(2.,19.,wp.y)*smoothstep(.44,.84,n.y)'
     });
     return material;
+  }
+  // The native ground is hidden east of the east survey's west edge, and its own
+  // triangles run a little above or below that edge. Keep their profile along it.
+  const seamX=landmarkTerrain?.rect[0],seam=new Map();
+  function keepSeam(g){
+    const p=g.attributes.position.array,ix=g.index.array;
+    for(let f=0;f<ix.length;f+=3){
+      const a=3*ix[f],b=3*ix[f+1],c=3*ix[f+2];
+      if(Math.min(p[a],p[b],p[c])>=seamX||Math.max(p[a],p[b],p[c])<seamX)continue;
+      const cut=[];
+      for(const [i,j] of [[a,b],[b,c],[c,a]]){
+        const di=p[i]-seamX,dj=p[j]-seamX;
+        if(di===0)cut.push([p[i+2],p[i+1]]);
+        else if(di*dj<0){const t=di/(di-dj);cut.push([p[i+2]+(p[j+2]-p[i+2])*t,p[i+1]+(p[j+1]-p[i+1])*t]);}
+      }
+      if(cut.length!==2)continue;
+      for(let k=Math.floor(Math.min(cut[0][0],cut[1][0])/16);k<=Math.floor(Math.max(cut[0][0],cut[1][0])/16);k++){
+        if(!seam.has(k))seam.set(k,[]);seam.get(k).push(cut);
+      }
+    }
+  }
+  function seamGround(z){
+    for(const [[za,ya],[zb,yb]] of seam.get(Math.floor(z/16))||[])
+      if(z>=Math.min(za,zb)-.001&&z<=Math.max(za,zb)+.001)return Math.abs(zb-za)<.001?Math.max(ya,yb):ya+(yb-ya)*(z-za)/(zb-za);
+    return null;
+  }
+  function seamBends(lo,hi){
+    const at=[];
+    for(let k=Math.floor(lo/16);k<=Math.floor(hi/16);k++)for(const cut of seam.get(k)||[])for(const [z] of cut)if(z>lo&&z<hi)at.push(z);
+    return at;
   }
   function patch(minX,minZ,side,steps,material,isRegional,hole,photoTile) {
     for(const [survey,materials] of groundMaterials){
@@ -828,6 +923,7 @@ class Water extends Mesh {
     g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
     g.setIndex(new THREE.BufferAttribute(indices.subarray(0,indexCount),1));
     scene.userData.flightGround?.refine(THREE,g,elevation,steps,steps);g.computeBoundingSphere();
+    if(minX<seamX&&minX+side>=seamX&&minZ<landmarkTerrain.rect[3]&&minZ+side>landmarkTerrain.rect[1])keepSeam(g);
     const mesh=new THREE.Mesh(g,material);
     mesh.userData.reliefBase=true;
     mesh.userData.terrainCaster=true;
@@ -1075,7 +1171,8 @@ class Water extends Mesh {
   for(const [survey,materials] of groundMaterials){
     if(!materials.size)continue;
     const reference=materials.values().next().value;
-    const mesh=survey.add(THREE,scene,reference,nativeElevation,texture);
+    const mesh=survey.add(THREE,scene,reference,nativeElevation,texture,
+      survey===landmarkTerrain?{box:[425,540,650,860],shape:joinDelta,base:seamGround,bends:seamBends}:null);
     for(const source of materials)survey.maskOriginal(source);
     if(survey===strandSurvey)strandMesh=mesh;else if(survey===forefield)glacierMesh=mesh;else landformMesh=mesh;
   }

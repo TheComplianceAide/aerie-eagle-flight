@@ -151,15 +151,18 @@ window.makePerchHabitat=function makePerchHabitat(T,scene,world,region){
     return null;
   }
   function branchSite(tree,hint){
-    const {x,y,z,width,height}=tree;
+    const {x,y,z,width,height}=tree,crown=tree.streetCrown;
     const seed=noise(Math.round(x*4),Math.round(z*4),17);
-    const length=Math.max(2.15,width*.5+1.30),level=height*(.64+.13*seed);
+    const level=crown?crown.level(seed):height*(.64+.13*seed);
+    // A street tree's limb grows from its leader, which leans off the root.
+    const [sx,sz]=crown?crown.stem(y+level-Math.min(height*.15,2.9)):[x,z];
     const id='branch:'+x.toFixed(3)+','+z.toFixed(3);
     return orient(seed,hint,(dx,dz)=>{
-      const px=x+dx*length,pz=z+dz*length,top=y+level;
+      const length=Math.max(2.15,crown?crown.reach(sx,sz,dx,dz,y+level-.4)+.6:width*.5+1.30);
+      const px=sx+dx*length,pz=sz+dz*length,top=y+level;
       if(!boundsOK(px,pz,3)||floor(px,pz)>top-.32)return null;
       const slope=corridor(px,top,pz,dx,dz);if(slope===null)return null;
-      return finish({id,type:'branch',substrate:'bark',label:'Exposed tree limb',x:px,y:top,z:pz,seed,length,tree,root:{x,y,z}},dx,dz,slope);
+      return finish({id,type:'branch',substrate:'bark',label:'Exposed tree limb',x:px,y:top,z:pz,seed,length,tree,root:{x:sx,y,z:sz}},dx,dz,slope);
     });
   }
   const moosehead=region==='moosehead'&&!!world.regionalGeology?.perchNear;

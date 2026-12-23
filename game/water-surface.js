@@ -422,7 +422,7 @@
   }
 
   // Share a nearby planar reflection between streams, reservoirs and rain pools.
-  window.attachLocalWaterReflection=(T,surface,surfacePlane)=>{
+  window.attachLocalWaterReflection=(T,surface,surfacePlane,omit)=>{
     const u=surface.material.uniforms;
     const image=new T.WebGLRenderTarget(512,256,{stencilBuffer:false});
     surface.material.addEventListener('dispose',()=>image.dispose());
@@ -451,12 +451,15 @@
       corner.set((Math.sign(clip.x)+e[8])/e[0],(Math.sign(clip.y)+e[9])/e[5],-1,(1+e[10])/e[14]);
       clip.multiplyScalar(2/clip.dot(corner));e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+.997;e[14]=clip.w;
       const saved=renderer.getRenderTarget(),xr=renderer.xr.enabled,shadows=renderer.shadowMap.autoUpdate;
+      const unseen=[];
+      if(omit)viewScene.traverse(o=>{if(o.visible&&omit.test(o.name||o.parent?.name||'')){o.visible=false;unseen.push(o);}});
       surface.visible=false;renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;
       try{
         renderer.setRenderTarget(image);renderer.state.buffers.depth.setMask(true);if(!renderer.autoClear)renderer.clear();
         renderer.render(viewScene,mirror);
       }finally{
         renderer.setRenderTarget(saved);renderer.xr.enabled=xr;renderer.shadowMap.autoUpdate=shadows;surface.visible=true;
+        for(const o of unseen)o.visible=true;
         if(camera.viewport)renderer.state.viewport(camera.viewport);
       }
     };
@@ -643,7 +646,7 @@
                    points[a+3+axis]*(across-offset)+points[b+3+axis]*offset;
           }
           const x=point(0),y=point(1),z=point(2),angle=Math.atan2(-dz,dx)+1.79*(sample()-.5);
-          const key=Math.floor(x/320)+','+Math.floor(z/320);
+          const block=firehole?320:96,key=Math.floor(x/block)+','+Math.floor(z/block);
           if(!tiles.has(key))tiles.set(key,[]);
           tiles.get(key).push([x,y,z,angle,radius,.52+.37*sample(),sample()]);
         }
@@ -651,7 +654,8 @@
     }
     function build(){
       if(!tiles.size)return;
-      const rock=new T.IcosahedronGeometry(1,0);
+      // A Merced cobble is a few pixels wide: eight faces serve it.
+      const rock=firehole?new T.IcosahedronGeometry(1,0):new T.OctahedronGeometry(1,0);
       const pos=rock.attributes.position;
       for(let i=0;i<pos.count;i++){
         const x=pos.getX(i),z=pos.getZ(i);
@@ -665,7 +669,7 @@
           varying float height;
           void main(){
             vec3 centre=instanceMatrix[3].xyz;
-            float near=1.-smoothstep(135.,212.,distance(centre,cameraPosition));
+            float near=1.-smoothstep(${firehole?'135.,212.':'90.,150.'},distance(centre,cameraPosition));
             vec4 p=instanceMatrix*vec4(position*near,1.);
             mat3 axes=mat3(instanceMatrix);
             face=normalize(axes*(normal/vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2]))));
@@ -702,6 +706,12 @@
           mesh.setColorAt(i,hue);
         });
         mesh.computeBoundingSphere();scene.add(mesh);
+        if(!firehole){
+          const all=group.length,ball=mesh.boundingSphere,eye=new T.Vector3();
+          mesh.onBeforeRender=(renderer,world,camera)=>{
+            mesh.count=eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(ball.center)-ball.radius<150?all:0;
+          };
+        }
       }
       tiles.clear();
     }
@@ -711,7 +721,7 @@
   function streams(T,scene,w){
     const lines=window.aerieChannels;
     if(!lines?.length)return;
-    const positions=[],uv=[],grade=[],sections=[],viewStations=[],indices=[],cells=new Map();
+    const positions=[],uv=[],grade=[],sections=[],viewStations=[],indices=[],cells=new Map(),shore=[];
     const bars=window.makeRiverStones(T,scene,w.sunDirection);
     const valley=window.yosemiteRiverViews;
     const bankData=valley?.banks;
@@ -790,6 +800,7 @@
           viewStations.push(station);
           if(i&&j&&!customReach){const k=base+j;indices.push(k-8,k-7,k,k-8,k,k-1);}
         }
+        if(!customReach)shore.push({x:centerX,z:centerZ,nx,nz,half,level,bend,run,number});
         if(i&&!customReach){
           if(bankRange&&half>4){
             bars.span(positions,3*(base-7),3*base,1,base);
@@ -805,6 +816,7 @@
       }
     }
     bars.build();
+    const dressing=riverDressing(T,scene,w,shore);
     const localCurrent=w.surveyedCreek?.waterAt;
     w.channelWater=(x,z)=>{
       const observed=localCurrent?.(x,z);if(Number.isFinite(observed))return observed;
@@ -864,7 +876,7 @@
           float pebble=streamNoise(wp.xz*2.45);
           float stoneBank=min(1.,halfWidth*.18);
           wetLine+=stoneBank*(.52*macro*macro+.19*pebble);
-          if(fromBank<wetLine)discard;
+          if(fromBank<wetLine*(.15+.5*pebble))discard;
           float mainFlow=smoothstep(.12,min(4.3,halfWidth*.83),fromBank);
           float pool=.37+.63*streamNoise(vec2(flow.y*.058,flow.x*.68));
           // Backwaters sit in the lee of bank projections; only small pockets
@@ -1104,7 +1116,89 @@
           float frothMask=smoothstep(.28,.76,.5*bubbles+.32*wrinkle+.18*fold.z);
           foam*=mix(.29,.09+.76*frothMask,1.-smoothstep(.067,.27,px));
           foam*=.41+.59*shoal;
+          // The Merced runs clear over granite sand and cobbles, and turns deep
+          // green where it swings into the outer bank of a bend.
+          float bend=clamp(channel.w*3.6,-1.,1.);
+          float deepSide=smoothstep(0.,.75,-flow.x*bend),barSide=smoothstep(-.1,.7,flow.x*bend);
+          // The valley walls close in the sky: what the water returns is the bluer,
+          // higher part of it, and bright cloud loses its glare.
+          if(station>=0.){
+            skyLight*=vec3(.60,.76,.98);
+            skyLight/=1.+2.2*max(0.,dot(skyLight,vec3(.21,.72,.07))-.16);
+          }
+          // A ragged grassy lip in place of an even edge.
+          float fray=streamNoise(wp.xz*.83+3.);
+          if(fromBank<1.35*stoneBank*fray*fray*(1.-.7*deepSide))discard;
+          vec3 merced;float shallows;
+          {
+            float shelf=smoothstep(0.,1.,margin/max(1.8,halfWidth*.85-halfWidth*.62*deepSide));
+            float hollow=.5*pool+.5*streamNoise(wp.xz*.043+vec2(7.,3.));
+            float water=.04+clamp(halfWidth*.13,.3,1.35)*shelf*(.22+1.15*smoothstep(.28,.76,hollow))
+              +1.9*deepSide*shelf;
+            vec3 under=refract(-v,n,.7502);
+            vec2 at=wp.xz+under.xz*water/max(.45,-under.y);
+            float ripples=sin(dot(at,dir)*4.6+4.*streamNoise(at*.63))*(1.-smoothstep(.09,.50,px));
+            vec3 sand=vec3(.36,.245,.105)*(.74+.46*streamNoise(at*.47)+.11*ripples);
+            float drift=clamp(smoothstep(.44,.66,streamNoise(at*.17+vec2(2.,9.)))+.45*(1.-shelf),0.,1.);
+            vec3 cobbles=pow(texture2D(deposit,mat2(.8,-.6,.6,.8)*at*.37).rgb,vec3(2.2))*vec3(1.55,1.34,1.02);
+            vec3 bedColor=mix(sand,cobbles,drift);
+            // Sunken boulders and dark weed break up the floor.
+            float sunkRock=smoothstep(.70,.80,streamNoise(at*.71+vec2(13.,5.)))*(1.-smoothstep(.5,1.6,px));
+            bedColor=mix(bedColor,vec3(.040,.047,.030),.8*sunkRock);
+            float sunk=water*(1.+1./max(.45,-under.y));
+            vec3 pass=exp(-sunk*vec3(.80,.30,.42));
+            vec3 clearWater=bedColor*pass+mix(vec3(.004,.052,.032),vec3(.001,.024,.016),smoothstep(1.,2.8,water))*(1.-pass);
+            float graze=1.-clamp(dot(n,v),0.,1.);
+            // Drifting slicks carry the light down the current.
+            float slick=mix(streamNoise(parcel*vec2(.13,.85)+4.),streamNoise(parcel2*vec2(.13,.85)+4.),blend);
+            float gloss=clamp(.035+.85*graze*graze*graze+.30*(slick-.5)*(1.-smoothstep(1.2,3.5,px)),.02,.72);
+            vec3 mirrored=skyLight*vec3(.82,.90,1.);
+            // Pines lining the banks stand in the water along either side.
+            float ragged=streamNoise(wp.xz*.19+vec2(5.,1.))-.5+.35*(streamNoise(wp.xz*.71+9.)-.5);
+            float wooded=(1.-smoothstep(.10,.80,margin/max(1.8,halfWidth)+.75*ragged+.5*(slick-.5)*.4))*
+              smoothstep(.30,.52,streamNoise(vec2(flow.y*.031,sign(flow.x)*9.1+4.)));
+            wooded=max(wooded,deepSide*(1.-smoothstep(.1,.55,margin/max(1.8,halfWidth)+.6*ragged)));
+            mirrored=mix(mirrored,vec3(.008,.020,.012),.88*wooded);
+            merced=mix(clearWater,mirrored,max(gloss,.62*wooded))+vec3(.50,.40,.24)*spark;
+            shallows=(1.-smoothstep(.12,1.05,water))*(1.-.7*wooded);
+          }
+          c=merced;
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
+          // The current's own light has been laid over the water above. Give the
+          // bed back in the shallows, where it shows through.
+          c=mix(c,merced,.30+.55*shallows);
+          c+=vec3(.26,.33,.34)*whiteWater*(.20+.55*riffle)*(1.-smoothstep(.4,1.6,px));
+          {
+            // Point bars build on the inside of each bend; elsewhere sand lies
+            // only in patches. Cut banks drop dark soil along the outer side.
+            float bar1=streamNoise(vec2(flow.y*.036,sign(flow.x)*3.7+.5));
+            float reachBar=smoothstep(.54,.80,bar1);
+            float width=stoneBank*(5.6*barSide*abs(bend)*smoothstep(.20,.72,streamNoise(vec2(flow.y*.021,sign(flow.x)*5.3+8.)))
+              +3.4*reachBar*(1.-deepSide));
+            width*=.45+1.1*streamNoise(wp.xz*.23+vec2(1.,7.));
+            float torn=(streamNoise(wp.xz*.78)-.5)*1.5+(streamNoise(wp.xz*2.3+4.)-.5)*.55;
+            float bank=wetLine+width+torn*min(1.,.35+width);
+            float onBank=(1.-smoothstep(-max(px,.12),max(px,.12),fromBank-bank))*smoothstep(.15,.9,width);
+            float grain=streamNoise(wp.xz*2.3),patchy=streamNoise(wp.xz*.29+vec2(8.,2.));
+            vec3 stonesDry=pow(texture2D(deposit,wp.xz*.29).rgb,vec3(2.2))*vec3(1.30,1.18,.98);
+            vec3 sandDry=vec3(.255,.205,.128)*(.72+.56*grain);
+            float height=clamp((bank-fromBank)/max(.6,width),0.,1.);
+            vec3 dry=mix(sandDry,stonesDry,smoothstep(.35,.62,patchy+.30*height-.12));
+            dry*=mix(1.,.46,1.-smoothstep(0.,.55,bank-fromBank));
+            // Sedge takes hold along the back of the bar.
+            vec3 sedge=mix(vec3(.048,.076,.022),vec3(.170,.140,.052),smoothstep(.42,.68,streamNoise(wp.xz*.13+3.)))*(.55+.9*grain);
+            float back=1.-smoothstep(.25,1.1+1.6*patchy,fromBank-wetLine*.35+torn*.6);
+            dry=mix(dry,sedge,back);
+            c=mix(c,dry,onBank);
+            float cut=deepSide*smoothstep(.25,.7,abs(bend)+.5*(streamNoise(wp.xz*.11+6.)-.35))*(1.-onBank);
+            float soil=1.-smoothstep(.55,1.15+.5*patchy,fromBank+torn*.5-wetLine*.4);
+            c*=1.-.55*cut*(1.-smoothstep(.2,2.6,fromBank-wetLine));
+            c=mix(c,vec3(.034,.023,.013)*(.55+.9*grain),cut*soil);
+            // Turf overhangs the lip on both kinds of bank.
+            float turf=1.-smoothstep(.30,.75,fromBank+torn*.85-.25*wetLine*(1.-cut));
+            c=mix(c,sedge*.85,turf);
+            foam*=(1.-onBank)*(1.-turf)*.55;
+          }
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);
           #include <colorspace_fragment>
         }`});
@@ -1128,7 +1222,8 @@
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);`);
     }
     const mesh=new T.Mesh(g,m);mesh.name='Mapped stream channels';scene.add(mesh);
-    w.reflectLocalWater=(surface,plane)=>window.attachLocalWaterReflection(T,surface,plane);
+    const unmirrored=/Low meadow|Woodland regeneration|Surveyed stand crowns|Turf depth|approach|tussock|erratic|ledge/;
+    w.reflectLocalWater=(surface,plane)=>window.attachLocalWaterReflection(T,surface,plane,unmirrored);
     w.reflectLocalWater(mesh,(eye,centre,normal)=>{
       let best=105*105;
       for(let col=Math.floor((eye.x-95)/64);col<=Math.floor((eye.x+95)/64);col++)for(let row=Math.floor((eye.z-95)/64);row<=Math.floor((eye.z+95)/64);row++){
@@ -1142,7 +1237,148 @@
       }
       return Math.max(0,Math.min(1,(105-Math.sqrt(best))/32));
     });
-    const update=w.update.bind(w);w.update=(dt,t,p)=>{clock.value=t;update(dt,t,p);};
+    const update=w.update.bind(w);w.update=(dt,t,p)=>{clock.value=t;if(p)dressing(p);update(dt,t,p);};
+  }
+  // Willow clumps and drift logs along the Merced, in blocks so that only the
+  // reaches in view are drawn.
+  function riverDressing(T,scene,w,shore){
+    let seed=19;const rand=()=>(seed=seed*48271%2147483647)/2147483647;
+    const build=(positions,normals,colors)=>{
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(colors,3));return g;
+    };
+    // A willow is many narrow leaves in a few drooping heads over thin stems.
+    function willow(){
+      const P=[],N=[],C=[],put=(v,n,c)=>{P.push(...v);N.push(...n);C.push(...c);};
+      for(let head=0;head<9;head++){
+        const a=head*2.39996,out=head?.30+.55*rand():0,top=head?.45+.40*rand():.86;
+        const cx=Math.cos(a)*out,cz=Math.sin(a)*out,cy=top*(1.-.25*out),size=.34+.14*rand();
+        const tone=rand();
+        for(let k=0;k<32;k++){
+          const up=rand()*1.7-.7,round=Math.sqrt(Math.max(0,1-up*up)),b=rand()*6.2832;
+          const dx=Math.cos(b)*round,dz=Math.sin(b)*round,reach=size*(.55+.5*rand());
+          const at=[cx+dx*reach,Math.max(.04,cy+up*reach*.75),cz+dz*reach];
+          // Leaves hang a little, turned at random about their own stalk.
+          const long=.085+.060*rand(),wide=long*.32,turn=rand()*6.2832;
+          const axis=[dx*.55+Math.cos(turn)*.45,-.35+up*.4,dz*.55+Math.sin(turn)*.45];
+          const side=[-axis[2],.35*(rand()-.5),axis[0]],l=Math.hypot(...side)||1;
+          const n=[dx*.7,up*.6+.55,dz*.7],m=Math.hypot(...n);
+          const light=(.55+.6*Math.max(0,up+.35))*(.8+.4*rand());
+          const c=[(.085+.075*tone)*light,(.135+.060*tone)*light,.030*light];
+          const nn=[n[0]/m,n[1]/m,n[2]/m];
+          put(at.map((v,i)=>v-side[i]/l*wide),nn,c);
+          put(at.map((v,i)=>v+side[i]/l*wide),nn,c);
+          put(at.map((v,i)=>v+axis[i]*long*1.9),nn,c);
+        }
+        const stem=[.085,.040,.022];
+        put([cx*.12-.012,-.05,cz*.12],[cx,.4,cz+.01],stem);put([cx*.12+.012,-.05,cz*.12],[cx,.4,cz+.01],stem);
+        put([cx,cy,cz],[cx,.4,cz+.01],stem);
+      }
+      return build(P,N,C);
+    }
+    // A drift log: bleached, tapering, with a stub or two and a broken end.
+    function drift(){
+      const P=[],N=[],C=[],sides=7,steps=5;
+      const ring=(t)=>{
+        const r=(.5-.18*t)*(t<.06?1.45:1),bow=.16*Math.sin(t*3.6);
+        return Array.from({length:sides+1},(_,k)=>{
+          const a=k/sides*6.2832,n=[0,Math.cos(a),Math.sin(a)];
+          return {v:[t-.5,n[1]*r,bow+n[2]*r],n,a};
+        });
+      };
+      const tone=(q,t)=>{
+        const c=.80+.35*Math.abs(Math.sin(q.a*7.+t*13.));
+        return [.215*c,.180*c,.135*c];
+      };
+      const put=(q,t,shade)=>{P.push(q.v[0]*14,q.v[1],q.v[2]);const l=Math.hypot(...q.n);N.push(q.n[0]/l,q.n[1]/l,q.n[2]/l);C.push(...tone(q,t).map(v=>v*(shade||1)));};
+      for(let j=0;j<steps;j++){
+        const a=ring(j/steps),b=ring((j+1)/steps);
+        for(let k=0;k<sides;k++){
+          for(const [q,t] of [[a[k],j],[a[k+1],j],[b[k+1],j+1],[a[k],j],[b[k+1],j+1],[b[k],j+1]])put(q,t/steps);
+        }
+      }
+      for(const [end,t] of [[ring(0),0],[ring(1),1]]){
+        const mid={v:[t-.5,0,.16*Math.sin(t*3.6)],n:[t?1:-1,0,0],a:0};
+        for(let k=0;k<sides;k++)for(const q of [mid,end[k],end[k+1]])put({v:q.v,n:[t?1:-1,0,0],a:q.a},t,.7);
+      }
+      // Root plate and broken limbs.
+      for(const [t,a,reach] of [[0,.2,1.5],[0,1.6,1.3],[0,3.1,1.2],[0,4.6,1.4],[.42,.6,1.7],[.68,5.4,1.2]]){
+        const x=(t-.5)*14,dy=Math.cos(a),dz=Math.sin(a),lean=t?.9:-.5,w0=.17,bow=.16*Math.sin(t*3.6);
+        const tip=[x+lean*reach*.6,dy*reach,bow+dz*reach];
+        for(const [u,v] of [[[-w0,0,0],[0,-dz*w0,dy*w0]],[[0,-dz*w0,dy*w0],[w0,0,0]],[[w0,0,0],[0,dz*w0,-dy*w0]],[[0,dz*w0,-dy*w0],[-w0,0,0]]]){
+          for(const p of [[x+u[0],u[1]+dy*.25,bow+u[2]+dz*.25],[x+v[0],v[1]+dy*.25,bow+v[2]+dz*.25],tip]){
+            P.push(...p);N.push(0,dy*.8+.4,dz*.8);C.push(.17,.14,.105);
+          }
+        }
+      }
+      return build(P,N,C);
+    }
+    const sun=w.sunDirection.clone().normalize();
+    const material=new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:{sun:{value:sun}},
+      vertexShader:`varying vec3 tone,face,wp;void main(){
+        vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);wp=p.xyz;
+        face=normalize(mat3(instanceMatrix)*normal);
+        tone=color;
+        #ifdef USE_INSTANCING_COLOR
+        tone*=instanceColor;
+        #endif
+        gl_Position=projectionMatrix*viewMatrix*p;}`,
+      fragmentShader:`uniform vec3 sun;varying vec3 tone,face,wp;void main(){
+        vec3 n=normalize(face);
+        vec3 fill=mix(vec3(.30,.32,.22),vec3(.56,.72,.98),.5+.5*n.y);
+        float facing=clamp(dot(n,sun)*.7+.3,0.,1.);
+        vec3 c=tone*(fill+vec3(1.45,1.28,.95)*facing);
+        c=mix(c,vec3(.30,.38,.47),clamp(distance(wp,cameraPosition)*.00005,0.,.22));
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`});
+    const shapes={willow:willow(),drift:drift()},blocks=new Map(),size=320;
+    const add=(kind,matrix,x,z,shade)=>{
+      const key=kind+':'+Math.floor(x/size)+','+Math.floor(z/size);
+      if(!blocks.has(key))blocks.set(key,{kind,list:[],x:(Math.floor(x/size)+.5)*size,z:(Math.floor(z/size)+.5)*size});
+      blocks.get(key).list.push([matrix,shade]);
+    };
+    const dummy=new T.Object3D(),ground=(x,z)=>w.habitat.surface(x,z);
+    for(const s of shore){
+      if(s.half<6)continue; // the river itself, not the steep side creeks
+      for(const side of [-1,1]){
+        // Willows gather in thickets, thickest behind the point bars.
+        const thicket=Math.sin(s.run*.031+side*2.1+s.number)+Math.sin(s.run*.083+side*5.+s.number*3.);
+        const inside=side*s.bend>.06;
+        if(rand()<(thicket>.55?.42:thicket>-.2?.07:.012)*(inside?1.35:1)){
+          const off=(rand()-.30)*4.2,along=(rand()-.5)*3.5;
+          const x=s.x+s.nx*(s.half+off)*side-s.nz*along,z=s.z+s.nz*(s.half+off)*side+s.nx*along;
+          const tall=1.7+2.6*rand()*rand()+(thicket>1.?.8:0);
+          dummy.position.set(x,Math.max(ground(x,z),s.level-.15),z);
+          dummy.rotation.set(0,rand()*6.2832,0);dummy.scale.set(tall*(.55+.28*rand()),tall,tall*(.55+.28*rand()));
+          dummy.updateMatrix();
+          const warm=rand();
+          add('willow',dummy.matrix.clone(),x,z,[.88+.45*warm,.92+.22*warm,.85+.2*rand()]);
+        }
+        // Logs strand on the bars and hang off the undercut banks.
+        if(rand()<(Math.abs(s.bend)>.12?.040:.017)){
+          const reach=5+6*rand(),angle=Math.atan2(s.nx,-s.nz)+(rand()<.5?0:Math.PI)+(rand()-.5)*1.5;
+          const off=-rand()*3.2;
+          const x=s.x+s.nx*(s.half+off)*side,z=s.z+s.nz*(s.half+off)*side,thick=.55+.5*rand();
+          dummy.position.set(x,Math.max(s.level+thick*.16,ground(x,z)+thick*.3),z);
+          dummy.rotation.set(rand()*.5,angle,(rand()-.5)*.07);dummy.scale.set(reach/14,thick,thick);
+          dummy.updateMatrix();
+          const grey=.75+.5*rand();
+          add('drift',dummy.matrix.clone(),x,z,[grey,grey,grey*1.04]);
+        }
+      }
+    }
+    const meshes=[],colour=new T.Color();
+    for(const {kind,list,x,z} of blocks.values()){
+      const mesh=new T.InstancedMesh(shapes[kind],material,list.length);
+      list.forEach(([matrix,shade],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,colour.setRGB(...shade));});
+      mesh.name=kind==='willow'?'Merced willows':'Merced drift logs';
+      mesh.userData.centre=[x,z];mesh.computeBoundingSphere();mesh.matrixAutoUpdate=false;
+      scene.add(mesh);meshes.push(mesh);
+    }
+    return eye=>{for(const mesh of meshes){const [x,z]=mesh.userData.centre;mesh.visible=Math.hypot(eye.x-x,eye.z-z)<760;}};
   }
   window.addFlightWater=(T,scene,w)=>{
     lakes(T,scene,w);

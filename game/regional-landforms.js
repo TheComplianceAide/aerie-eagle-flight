@@ -197,7 +197,70 @@
         return null;
       };
     }
-    function add(T,scene,initialMaterial,baseAt,texture){
+    // Two surveys flown at different lake stages meet inside this one. The wide
+    // triangles there are halved until they can follow a single shore. None may
+    // be dropped: the base terrain stays masked under the whole survey.
+    function reshape(join,pos,norm,light,source,baseAt){
+      const [l,t,r,b]=join.box,reach=5,P=Array.from(pos),N=Array.from(norm),E=Array.from(light),out=[],seen=new Map();
+      const span=(i,j)=>Math.hypot(P[3*i]-P[3*j],P[3*i+2]-P[3*j+2]);
+      const half=(i,j)=>{
+        const key=i<j?i+','+j:j+','+i;let m=seen.get(key);
+        if(m===undefined){
+          m=P.length/3;seen.set(key,m);
+          for(let k=0;k<3;k++){P.push((P[3*i+k]+P[3*j+k])/2);N.push((N[3*i+k]+N[3*j+k])/2);}
+          for(let k=0;k<4;k++)E.push((E[4*i+k]+E[4*j+k]+1)>>1);
+        }
+        return m;
+      };
+      const cut=(a,b_,c)=>{
+        const ab=span(a,b_),bc=span(b_,c),ca=span(c,a),long=Math.max(ab,bc,ca);
+        if(long<=reach){out.push(a,b_,c);return;}
+        if(long===ab){const m=half(a,b_);cut(a,m,c);cut(m,b_,c);}
+        else if(long===bc){const m=half(b_,c);cut(a,b_,m);cut(a,m,c);}
+        else{const m=half(c,a);cut(a,b_,m);cut(m,b_,c);}
+      };
+      for(let f=0;f<source.length;f+=3){
+        const a=source[f],c=source[f+1],d=source[f+2],xs=[P[3*a],P[3*c],P[3*d]],zs=[P[3*a+2],P[3*c+2],P[3*d+2]];
+        if(Math.max(...xs)<l||Math.min(...xs)>r||Math.max(...zs)<t||Math.min(...zs)>b)out.push(a,c,d);
+        else cut(a,c,d);
+      }
+      const level=(x,z)=>join.shape(x,z,height(x,z,baseAt(x,z)));
+      for(let i=0;i<P.length/3;i++){
+        const x=P[3*i],z=P[3*i+2];
+        if(x<l||x>r||z<t||z>b)continue;
+        // Every tile takes the same height field here, which also closes the
+        // hairline gaps where neighbouring tiles thinned their shared edge apart.
+        P[3*i+1]=level(x,z);
+        const sx=level(x-2,z)-level(x+2,z),sz=level(x,z-2)-level(x,z+2),inv=1/Math.hypot(sx,4,sz);
+        N[3*i]=sx*inv;N[3*i+1]=4*inv;N[3*i+2]=sz*inv;
+      }
+      // A thin upright lip along the west edge covers the step between this
+      // survey and the native triangles, which otherwise shows sky.
+      const west=rect[0],edges=[];
+      for(let f=0;f<out.length;f+=3)for(const [i,j] of [[out[f],out[f+1]],[out[f+1],out[f+2]],[out[f+2],out[f]]])
+        if(Math.abs(P[3*i]-west)<.001&&Math.abs(P[3*j]-west)<.001)edges.push([i,j]);
+      for(const [i,j] of edges){
+        const za=P[3*i+2],zb=P[3*j+2];
+        if(za===zb)continue;
+        // Cut where the native profile bends, so the lip meets it exactly.
+        const stops=[0,1,...join.bends(Math.min(za,zb),Math.max(za,zb)).map(z=>(z-za)/(zb-za))].sort((a,b_)=>a-b_);
+        for(let s=0;s<stops.length-1;s++){
+          if(stops[s+1]-stops[s]<1e-5)continue;
+          const first=P.length/3;
+          for(const [u,up] of [[stops[s],1],[stops[s+1],1],[stops[s+1],0],[stops[s],0]]){
+            const z=P[3*i+2]+(P[3*j+2]-P[3*i+2])*u,own=P[3*i+1]+(P[3*j+1]-P[3*i+1])*u,under=join.base(z)??own,near=u<.5?i:j;
+            P.push(west,up?Math.max(own,under)+.03:Math.min(own,under)-.6,z);
+            N.push(N[3*near],N[3*near+1],N[3*near+2]);
+            E.push(E[4*near],E[4*near+1],E[4*near+2],E[4*near+3]);
+          }
+          const [a,b,c,d]=[first,first+1,first+2,first+3];
+          out.push(a,b,c,a,c,d,a,c,b,a,d,c);
+        }
+      }
+      return {pos:new Float32Array(P),norm:new Float32Array(N),light:new Uint8Array(E),
+        triangles:new (P.length/3>65535?Uint32Array:Uint16Array)(out)};
+    }
+    function add(T,scene,initialMaterial,baseAt,texture,join){
       const material=initialMaterial.clone();
       material.uniforms={...initialMaterial.uniforms};
       if(material.uniforms.linearOutput)material.uniforms.linearOutput={value:false};
@@ -502,11 +565,12 @@ if(stoneSite>.002){
           const diameter=2*normalStep,inv=1/Math.hypot(sx,diameter,sz);norm[j]=sx*inv;norm[j+1]=diameter*inv;norm[j+2]=sz*inv;
           ex[4*i+3]=Math.round(255*w);
         }
+        const shaped=join&&part!==horizon?reshape(join,pos,norm,ex,part.triangles,baseAt):{pos,norm,light:ex,triangles:part.triangles};
         const geometry=new T.BufferGeometry();
-        geometry.setAttribute('position',new T.BufferAttribute(pos,3));
-        geometry.setAttribute('normal',new T.BufferAttribute(norm,3));
-        geometry.setAttribute('landformExposure',new T.BufferAttribute(ex,4,true));
-        geometry.setIndex(new T.BufferAttribute(part.triangles,1));geometry.computeBoundingSphere();
+        geometry.setAttribute('position',new T.BufferAttribute(shaped.pos,3));
+        geometry.setAttribute('normal',new T.BufferAttribute(shaped.norm,3));
+        geometry.setAttribute('landformExposure',new T.BufferAttribute(shaped.light,4,true));
+        geometry.setIndex(new T.BufferAttribute(shaped.triangles,1));geometry.computeBoundingSphere();
         const mesh=new T.Mesh(geometry,material);
         mesh.userData.terrainCaster=true;
         mesh.name=spec.name+' · terrain section';
@@ -550,7 +614,11 @@ if(stoneSite>.002){
       const test=bounds(...rect)+holes.map(([l,t,r,b])=>'&&!('+bounds(l-holeOverlap,t-holeOverlap,r+holeOverlap,b+holeOverlap)+')').join('');
       const shadowCut=test.split(point).join('shadowGround.xz');
       material.userData.terrainShadowCut=material.userData.terrainShadowCut?'('+material.userData.terrainShadowCut+')||('+shadowCut+')':shadowCut;
-      material.fragmentShader=material.fragmentShader.replace(/void main\(\)\s*\{/,m=>m+'if('+test+')discard;');
+      // The discard is judged once a pixel but multisampled edges are not: let the
+      // Oeschinen ground run one pixel under its survey, or a thread of sky shows.
+      const overlap=spec.asset!=='swiss'?'':'&&all(greaterThanEqual('+point+'-fwidth('+point+'),vec2('+rect[0].toFixed(3)+','+rect[1].toFixed(3)+')))'+
+        '&&all(lessThanEqual('+point+'+fwidth('+point+'),vec2('+rect[2].toFixed(3)+','+rect[3].toFixed(3)+')))';
+      material.fragmentShader=material.fragmentShader.replace(/void main\(\)\s*\{/,m=>m+'if('+test+overlap+')discard;');
       material.needsUpdate=true;
     }
     return {rect,edge,sample,height,surfacePatch,add,maskOriginal,spec,woodland,canopyObserved,watercourse};

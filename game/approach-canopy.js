@@ -698,6 +698,8 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const sources=estate?[window.dixvilleResortPark?.crowns]:[window.KEENE_CITY?.trees,window.keeneCurbTrees];
       for(const roots of sources)for(const [x,z,h,w] of roots||[]){
         if(!(w>0&&h>=5)||Math.hypot(x-(estate?-155:1980),z-(estate?-309:4553))>108)continue;
+        // A street tree stands clear on its pavement, with no brush at its foot.
+        if(city&&window.keeneStreetTree?.(x,z))continue;
         margins.push([x,z,x,z,Math.min(city?1.43:4.7,w*.38)]);
       }
     }
@@ -804,12 +806,14 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
     if(region!=='yellowstone')meadow(out,x,z);
     const plantings=gardens.get(key(i,j));
     if(plantings)out.push(...plantings);
-    return out;
+    // Main Street is paved south of the common: no wild growth on it.
+    return region==='surry'?out.filter(p=>!(p.z>4420&&window.keeneStreetTree?.(p.x,p.z))):out;
   }
   function landing(t){
     if(!t)return [];
     const out=[],branch=t.type==='branch',x=branch?t.tree.x:t.x,z=branch?t.tree.z:t.z;
-    if(branch)out.push(tree(t.tree,true,t.label));
+    // A street tree is already drawn in full.
+    if(branch&&!t.tree.street)out.push(tree(t.tree,true,t.label));
     if(!branch){
       // Broken stone at the base of an existing shelf. Keep the bearing face and
       // the incoming wingspan clear, and bury each piece into the sampled ground.
@@ -1080,17 +1084,28 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
       const g=batch.views[depth]??=viewGeometry(batch);
       const {treeAnchor:a,treeBody:b,treeLight:l,groundGrade:q}=batch.geo.attributes;
       const {treeAnchor:anchor,treeBody:body,treeLight:light,groundGrade:grade}=g.attributes;
+      // This runs for every tree, for every camera, every frame. It reads and
+      // writes the typed arrays here: through the shared attribute accessors and
+      // vector methods, each number read became a new object for the collector.
+      const A=a.array,B=b.array,L=l.array,Q=q.array,radii=batch.radii,planes=frustum.planes;
+      const toA=anchor.array,toB=body.array,toL=light.array,toQ=grade.array,count=batch.geo.instanceCount;
+      const ex=eye.x,ey=eye.y,ez=eye.z;
       let n=0;
-      for(let i=0;i<batch.geo.instanceCount;i++){
-        const x=a.getX(i),y=a.getY(i),z=a.getZ(i),h=b.getY(i),d=l.getZ(i);
+      scan: for(let i=0;i<count;i++){
+        const at=i*4,lit=i*3,x=A[at],y=A[at+1],z=A[at+2],h=B[at+1],d=L[lit+2];
         // Match the shader's two distinct fade centres, with rounding slack.
-        volume.center.set(x,y+(d>0?.57*h:0),z);
+        const dx=x-ex,dy=y+(d>0?.57*h:0)-ey,dz=z-ez;
         const far=(d>0?d:reach)+1;
-        if(volume.center.distanceToSquared(eye)>far*far)continue;
-        volume.center.y=y+.5*h;
-        volume.radius=batch.radii[i];
-        if(!frustum.intersectsSphere(volume))continue;
-        anchor.copyAt(n,a,i);body.copyAt(n,b,i);light.copyAt(n,l,i);grade.copyAt(n,q,i);
+        if(dx*dx+dy*dy+dz*dz>far*far)continue;
+        const middle=y+.5*h,outside=-radii[i];
+        for(let p=0;p<6;p++){
+          const plane=planes[p],normal=plane.normal;
+          if(normal.x*x+normal.y*middle+normal.z*z+plane.constant<outside)continue scan;
+        }
+        const to=n*4,put=n*3,from=i*2;
+        for(let k=0;k<4;k++){toA[to+k]=A[at+k];toB[to+k]=B[at+k];}
+        toL[put]=L[lit];toL[put+1]=L[lit+1];toL[put+2]=L[lit+2];
+        toQ[n*2]=Q[from];toQ[n*2+1]=Q[from+1];
         n++;
       }
       g.instanceCount=n;

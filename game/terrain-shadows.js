@@ -541,7 +541,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const glazing=m.isMeshStandardMaterial&&m.roughness<.5&&!sash;
     const metal=glazing&&m.metalness>.23;
     const lit=m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial;
-    const shine=lit&&!customGlass&&!sash&&world.skyTexture?.isTexture;
+    // Dry-laid rock takes the structure shade but reflects no sky.
+    const shine=lit&&!customGlass&&!sash&&!m.userData.dryStone&&world.skyTexture?.isTexture;
     const mineral=world.approachMaterial?.approachGround?.value;
     const skin=mesh.name+' '+(m.map?.image?.currentSrc||m.map?.image?.src||'');
     const boards=/clapboard|siding|timber|boards|weatherboard|quayPlanks/i.test(skin);
@@ -641,7 +642,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
       const incident='builtIrradiance(builtPoint,'+(cloud?'directShare':'1.')+')';
       // The upward samples see the roof on both sides of a thin wall.
       // Restore lateral light only on the vertical part of the envelope.
-      const light=(shine&&!stone&&!glazing?
+      // An open ruin is lit from inside and out; keep only part of the shade.
+      const light=m.userData.dryStone?'mix('+incident+',vec3(1.),.55)':(shine&&!stone&&!glazing?
         'mix('+incident+',vec3(1.),.163*(1.-smoothstep(.12,.64,abs((normal*mat3(viewMatrix)).y))))':incident)
         +(texture?'*siteFinish(builtPoint)':'');
       // Reflect the world's own horizon in the glazing. A low sun catches

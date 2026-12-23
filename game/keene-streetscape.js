@@ -447,3 +447,276 @@ window.addKeeneStreetscape = function addKeeneStreetscape({T,data,height,face,cl
   }
   window.keeneCurbTrees=additions;
 };
+
+// Main Street's shade trees are built limb by limb. The pictured crowns and close
+// specimens used elsewhere read as solid dark shapes from the air over town.
+(()=>{
+const length=Math.hypot(.152,.98838),dx=.152/length,dz=.98838/length;
+window.keeneStreetTree=(x,z)=>{
+  const a=x-1903.5,b=z-4421.5,along=dx*a+dz*b,across=dz*a-dx*b;
+  return Math.abs(across)<32&&along>-60&&along<470;
+};
+// Habits, each built 13 m tall and about 9 m across: crown base and widest
+// place as fractions, radius and clump count, and the pictured leaf.
+const HABITS=[
+  {base:.27,mid:.40,radius:4.5,clumps:44,tile:0},
+  {base:.30,mid:.52,radius:4.8,clumps:48,tile:1},
+  {base:.24,mid:.46,radius:3.5,clumps:36,tile:1},
+  {base:.33,mid:.74,radius:4.8,clumps:36,tile:3},
+  {base:.34,mid:.50,radius:4.0,clumps:30,tile:0}
+];
+function build(T,habit,seed){
+  let state=seed>>>0;
+  const random=()=>{state=state+0x6D2B79F5|0;let t=Math.imul(state^state>>>15,1|state);
+    t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const V=(x,y,z)=>new T.Vector3(x,y,z),H=13,base=habit.base*H;
+  const reach=y=>{
+    const u=Math.max(0,Math.min(1,(y-base)/(H-base))),m=habit.mid;
+    const v=u<m?(m-u)/m:(u-m)/(1-m);
+    return habit.radius*Math.sqrt(Math.max(0,1-v*v*(u<m?.78:.97)));
+  };
+  // Leaf clumps keep their distance, so sky shows between them.
+  const clumps=[],wobble=random()*6.28;
+  for(let i=0;i<1500&&clumps.length<habit.clumps;i++){
+    const y=base+.2+Math.pow(random(),.92)*(H-base-.6),angle=random()*6.2832;
+    const lobe=1+.17*Math.sin(angle*3.+wobble+y*.9);
+    const r=reach(y)*lobe*(random()<.80?.70+.30*random():.20+.45*random());
+    const p=V(Math.cos(angle)*r,y,Math.sin(angle)*r);
+    if(clumps.every(c=>c.p.distanceTo(p)>1.30))clumps.push({p,angle,size:.72+.52*random()});
+  }
+  const wood={position:[],normal:[],index:[]};
+  const tube=(points,r0,r1,sides)=>{
+    const first=wood.position.length/3;
+    for(let i=0;i<points.length;i++){
+      const p=points[i],run=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(0,i-1)]).normalize();
+      const side=V(0,0,0).crossVectors(run,Math.abs(run.y)<.9?V(0,1,0):V(1,0,0)).normalize();
+      const up=V(0,0,0).crossVectors(side,run),r=r0+(r1-r0)*i/(points.length-1);
+      for(let k=0;k<=sides;k++){
+        const a=k/sides*6.2832,n=side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up,Math.sin(a));
+        wood.position.push(p.x+n.x*r,p.y+n.y*r,p.z+n.z*r);wood.normal.push(n.x,n.y,n.z);
+      }
+    }
+    for(let i=0;i<points.length-1;i++)for(let k=0;k<sides;k++){
+      const a=first+i*(sides+1)+k,b=a+sides+1;
+      wood.index.push(a,b,a+1,a+1,b,b+1);
+    }
+  };
+  const curve=(a,c,b,n)=>Array.from({length:n+1},(_,i)=>{
+    const t=i/n,s=1-t;return a.clone().multiplyScalar(s*s).addScaledVector(c,2*s*t).addScaledVector(b,t*t);
+  });
+  // A clear bole, a root flare, a leader and six limbs that fork to the clumps.
+  const lean=V((random()-.5)*.5,0,(random()-.5)*.5),fork=base*(.80+.12*random());
+  const crotch=V(lean.x*.6,fork,lean.z*.6);
+  tube([V(0,-.15,0),V(lean.x*.2,fork*.5,lean.z*.2),crotch],.25,.19,9);
+  tube([V(0,-.15,0),V(0,.85,0)],.42,.19,9);
+  const tip=V(lean.x*1.6,base+(H-base)*.80,lean.z*1.6);
+  const leader=curve(crotch,V(lean.x*.4,(fork+tip.y)*.55,lean.z*1.8),tip,6);
+  tube(leader,.17,.035,7);
+  const sectors=Array.from({length:6},()=>[]),crown=[];
+  for(const c of clumps){
+    if(c.p.y>base+(H-base)*.70||Math.hypot(c.p.x,c.p.z)<1.1)crown.push(c);
+    else sectors[Math.floor((c.angle/6.2832)*6)%6].push(c);
+  }
+  const twig=(limb,c,from)=>{
+    let best=limb[from],score=1e9;
+    for(let i=from;i<limb.length;i++){
+      const d=limb[i].distanceTo(c.p)+Math.max(0,limb[i].y-c.p.y+.4)*1.5;
+      if(d<score){score=d;best=limb[i];}
+    }
+    const knee=best.clone().lerp(c.p,.45);knee.y+=.3;
+    tube(curve(best,knee,c.p,3),.055,.014,4);
+  };
+  for(const group of sectors){
+    if(!group.length)continue;
+    const mid=group.reduce((s,c)=>s.add(c.p),V(0,0,0)).divideScalar(group.length);
+    const start=crotch.clone();start.y=fork-.35+random()*1.1;
+    const end=V(mid.x*.90,mid.y+.15,mid.z*.90);
+    const limb=curve(start,V(mid.x*.30,start.y+(end.y-start.y)*.85+.5,mid.z*.30),end,6);
+    tube(limb,.135,.035,6);
+    for(const c of group)twig(limb,c,2);
+  }
+  for(const c of crown)twig(leader,c,2);
+  // Leaf sprays: bent cards with the stalk towards the clump's heart.
+  const leaf={position:[],normal:[],uv:[],color:[],index:[]};
+  const heart=V(0,base+(H-base)*habit.mid,0),u0=(habit.tile%2)*.5,v0=(1-Math.floor(habit.tile/2))*.5;
+  for(const c of clumps){
+    const cards=Math.round(8*c.size),shade=.86+.28*random(),warm=random()-.5;
+    for(let n=0;n<cards;n++){
+      const away=V(random()-.5,(random()-.5)*.75,random()-.5).normalize();
+      const at=c.p.clone().addScaledVector(away,c.size*(.18+.62*random()));
+      const axis=away.clone().add(V(random()-.5,random()-.75,random()-.5).multiplyScalar(.9)).normalize();
+      const side=V(random()-.5,random()-.5,random()-.5).cross(axis).normalize();
+      const face=V(0,0,0).crossVectors(side,axis).normalize();
+      if(face.y<0)face.negate();
+      const size=.82+.42*random();
+      // Lit as a rounded mass: from the crown's middle, then the clump's.
+      const out=at.clone().sub(heart);out.y*=.75;
+      const normal=out.normalize().multiplyScalar(.75).add(at.clone().sub(c.p).multiplyScalar(.65)).add(V(0,.35,0)).normalize();
+      const depth=Math.hypot(at.x/habit.radius,(at.y-heart.y)/((H-base)*.55),at.z/habit.radius);
+      const open=(.58+.46*T.MathUtils.smoothstep(depth,.25,1.))*(.82+.22*T.MathUtils.clamp((at.y-base)/(H-base),0,1))*shade;
+      const first=leaf.position.length/3;
+      for(let j=0;j<3;j++)for(let i=0;i<2;i++){
+        const p=at.clone().addScaledVector(axis,(j/2-.45)*size).addScaledVector(side,(i-.5)*size)
+          .addScaledVector(face,j===1?.11*size:0);
+        leaf.position.push(p.x,p.y,p.z);leaf.normal.push(normal.x,normal.y,normal.z);
+        leaf.uv.push(u0+.005+.49*i,v0+.005+.49*j/2);
+        leaf.color.push(open*(1+.14*warm),open,open*(1-.12*warm));
+      }
+      for(let j=0;j<2;j++){const a=first+j*2;leaf.index.push(a,a+1,a+3,a,a+3,a+2);}
+    }
+  }
+  // Where the crown tops out over each half-metre square, for flying and
+  // perching. Small sky gaps are closed; the outline is not widened.
+  const side=28,raw=new Float32Array(side*side).fill(-1);
+  for(const {position} of [wood,leaf])for(let i=0;i<position.length;i+=3){
+    const u=Math.floor(position[i]*2+side/2),v=Math.floor(position[i+2]*2+side/2);
+    if(u>=0&&v>=0&&u<side&&v<side)raw[v*side+u]=Math.max(raw[v*side+u],position[i+1]);
+  }
+  const spread3=(from,pick,edge)=>Float32Array.from(from,(_,n)=>{
+    const u=n%side,v=(n-u)/side;let out=from[n];
+    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)
+      out=pick(out,u+a>=0&&v+b>=0&&u+a<side&&v+b<side?from[(v+b)*side+u+a]:edge);
+    return out;
+  });
+  const cover=spread3(spread3(raw,Math.max,-1),Math.min,-1).map((y,n)=>Math.max(y,raw[n]));
+  const make=data=>{
+    const g=new T.BufferGeometry();
+    for(const [name,size] of [['position',3],['normal',3],['uv',2],['color',3]])
+      if(data[name])g.setAttribute(name,new T.Float32BufferAttribute(data[name],size));
+    g.setIndex(data.index);g.computeBoundingSphere();return g;
+  };
+  const axis=[V(0,0,0),V(lean.x*.2,fork*.5,lean.z*.2),...leader];
+  return {wood:make(wood),leaf:make(leaf),cover,side,axis};
+}
+// The drawn tree in world terms: its crown top, its width and its leader.
+function crownShape(form,tree,frame){
+  const turn=frame.rotation.y,c=Math.cos(turn),s=Math.sin(turn),at=frame.position.clone(),size=frame.scale.clone();
+  const {cover,side,axis}=form;
+  const top=(x,z)=>{
+    const a=x-at.x,b=z-at.z,u=Math.floor((a*c-b*s)/size.x*2+side/2),v=Math.floor((a*s+b*c)/size.z*2+side/2);
+    if(u<0||v<0||u>=side||v>=side)return -Infinity;
+    const y=cover[v*side+u];return y<0?-Infinity:at.y+y*size.y;
+  };
+  return {top,
+    level:seed=>at.y-tree.y+13*size.y*(.58+.10*seed),
+    // How far the crown still stands above a given height, going one way.
+    reach(x,z,dx,dz,above){
+      let far=0;
+      for(let d=.25;d<10;d+=.25)if(top(x+dx*d,z+dz*d)>above)far=d;
+      return far;
+    },
+    stem(height){
+      const y=(height-at.y)/size.y;let i=1;
+      while(i<axis.length-1&&axis[i].y<y)i++;
+      const a=axis[i-1],b=axis[i],t=Math.max(0,Math.min(1,(y-a.y)/Math.max(.001,b.y-a.y)));
+      const lx=(a.x+(b.x-a.x)*t)*size.x,lz=(a.z+(b.z-a.z)*t)*size.z;
+      return [at.x+lx*c+lz*s,at.z-lx*s+lz*c];
+    }};
+}
+
+window.addKeeneStreetTrees=function addKeeneStreetTrees(T,scene,trees,{sun,clock}){
+  const wind=window.getCanopyWind(T,scene),uniforms={...wind.uniforms,treeClock:clock,treeSun:{value:sun}};
+  // The same pictured sprays as the distant woods; read here as stored bytes.
+  const sprays=scene.userData.hardwoodBoughs?.closeMat.uniforms.leaves.value||new T.TextureLoader().load('hardwood-branches.webp');
+  sprays.anisotropy=8;
+  const sway=(shader,leafy)=>{
+    Object.assign(shader.uniforms,uniforms);
+    shader.vertexShader=wind.glsl+'\nuniform float treeClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      {
+        vec3 treeRoot=instanceMatrix[3].xyz;
+        float treeTip=clamp(position.y/13.,0.,1.);
+        vec2 treeFront=plantFront(treeRoot.xz),treeMotion=plantMotion(treeRoot.xz,treeFront,treeClock,.24);
+        transformed.xz+=treeMotion*treeTip*treeTip*1.1;
+        ${leafy?'transformed+=.03*sin(treeClock*4.6+position.x*7.+position.z*5.+treeRoot.x)*vec3(.5,1.,.5)*treeTip;':''}
+      }`);
+  };
+  const bark=new T.MeshStandardMaterial({color:0x6a5e51,roughness:.96});
+  bark.onBeforeCompile=shader=>{
+    sway(shader,false);
+    shader.vertexShader='varying vec3 barkAt;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nbarkAt=position;');
+    shader.fragmentShader='varying vec3 barkAt;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      {
+        float ridge=sin(atan(barkAt.z,barkAt.x)*23.+2.*sin(barkAt.y*3.1))*sin(barkAt.y*7.+sin(barkAt.x*31.));
+        diffuseColor.rgb*=.86+.24*ridge+.10*sin(barkAt.y*1.7+barkAt.x*9.);
+      }`);
+  };
+  bark.customProgramCacheKey=()=>'keene-street-bark-1';
+  const foliage=new T.MeshLambertMaterial({map:sprays,vertexColors:true,side:T.DoubleSide,alphaTest:.4});
+  foliage.onBeforeCompile=shader=>{
+    sway(shader,true);
+    shader.fragmentShader='uniform vec3 treeSun;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        {
+          vec4 spray=texture2D(map,vMapUv);
+          diffuseColor.rgb*=pow(spray.rgb,vec3(2.2));
+          // Matched to the muted green of the distant woods in the same light.
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.32)*vec3(.72,.85,.88);
+          // Far mips thin a card's cover; give it back so crowns do not fade out.
+          vec2 texel=vMapUv*1024.;
+          float level=.5*log2(max(1.,max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
+          diffuseColor.a=spray.a*(1.+.20*min(level,4.));
+          // A card seen on edge is a hard streak.
+          vec3 sheet=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+          diffuseColor.a*=smoothstep(.06,.46,abs(dot(sheet,normalize(vViewPosition))))*.85+.15;
+        }`)
+      .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+        // Both faces of a leaf belong to the same side of the crown.
+        normal=normalize(vNormal);`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        {
+          float through=pow(max(0.,dot(-normalize(vViewPosition),normalize(mat3(viewMatrix)*treeSun))),3.);
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(.90,1.08,.78)*(.07+.42*through);
+        }`);
+  };
+  foliage.customProgramCacheKey=()=>'keene-street-leaves-2';
+  window.aerieLens?.material(bark);window.aerieLens?.material(foliage);
+  // Dappled shade on the pavement, leaning away from the sun.
+  const shade=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3,
+    vertexShader:`varying vec2 spot,patch_;void main(){spot=position.xz;patch_=position.xz+instanceMatrix[3].xz*.173;
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 spot,patch_;
+      float leafHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float leafNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(leafHash(i),leafHash(i+vec2(1.,0.)),f.x),mix(leafHash(i+vec2(0.,1.)),leafHash(i+1.),f.x),f.y);}
+      void main(){
+        float leaves=.62*leafNoise(patch_*6.)+.38*leafNoise(patch_*15.);
+        float a=.46*(1.-smoothstep(.45,1.,length(spot)+.5*(leaves-.5)))*(.35+.65*smoothstep(.28,.66,leaves));
+        if(a<.01)discard;
+        gl_FragColor=vec4(.005,.007,.011,a);}`});
+  const disc=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
+  const picks=trees.map(t=>{
+    const n=Math.sin(t.x*12.9898+t.z*78.233)*43758.5453,r=n-Math.floor(n);
+    // Short curb plantings are young or upright; grown trees take any habit.
+    return {t,r,habit:t.height<11?(r<.5?4:2):Math.floor(r*4)};
+  });
+  const frame=new T.Object3D(),tint=new T.Color(),flat=new T.Vector3(sun.x,0,sun.z).normalize();
+  const shadows=new T.InstancedMesh(disc,shade,picks.length);shadows.name='Main Street tree shade';
+  picks.forEach(({t,r},i)=>{
+    // Just above the raised walks, which sit 0.6 m over the ground model.
+    frame.position.set(t.x-flat.x*t.width*.30,t.y+.63,t.z-flat.z*t.width*.30);
+    frame.rotation.set(0,Math.atan2(-flat.z,flat.x),0);
+    frame.scale.set(t.width*.86,1,t.width*.55);frame.updateMatrix();shadows.setMatrixAt(i,frame.matrix);
+  });
+  shadows.renderOrder=2;shadows.computeBoundingSphere();scene.add(shadows);
+  HABITS.forEach((habit,k)=>{
+    const mine=picks.filter(p=>p.habit===k);
+    if(!mine.length)return;
+    const form=build(T,habit,1907+k*131);
+    const trunks=new T.InstancedMesh(form.wood,bark,mine.length),crowns=new T.InstancedMesh(form.leaf,foliage,mine.length);
+    mine.forEach(({t,r},i)=>{
+      const spread=t.width/(habit.radius*2)*(.92+.20*((r*7.13)%1));
+      frame.position.set(t.x,t.y+.45,t.z);frame.rotation.set(0,r*37.,0);
+      frame.scale.set(spread,t.height/13*(.93+.13*((r*3.71)%1)),spread*(.9+.2*((r*11.3)%1)));
+      frame.updateMatrix();trunks.setMatrixAt(i,frame.matrix);crowns.setMatrixAt(i,frame.matrix);
+      t.streetCrown=crownShape(form,t,frame);
+      const h=(r*5.77)%1;
+      crowns.setColorAt(i,tint.setRGB(.91+.18*h,.97+.09*((r*9.1)%1),.90+.18*((r*13.7)%1)));
+    });
+    for(const [mesh,label] of [[trunks,'wood'],[crowns,'leaves']]){
+      // Culled as a group when the street is out of view; the margin covers wind.
+      mesh.computeBoundingSphere();mesh.boundingSphere.radius+=2;
+      mesh.name='Main Street trees · '+label;scene.add(mesh);
+    }
+  });
+};
+})();

@@ -1,6 +1,35 @@
 // Local secondary terrain. The survey fixes the macro slope; scanned material
 // profiles supply the smaller shapes between its samples. Use the same mesh for
 // rendering and flight clearance. All coordinates are east/up/south metres.
+// The Yosemite valley meadow, shared by the near ground and the far terrain so
+// that tone patches, clumps and trails carry across the join. rgb is the grass in
+// display colour, a the worn earth of a trail.
+window.aerieSierraMeadow=`
+  float aerieMN(vec2 q){
+    vec2 i=mod(floor(q),289.),f=fract(q);f=f*f*(3.-2.*f);
+    vec4 h=fract(sin(vec4(dot(i,vec2(12.99,78.23)),dot(i+vec2(1.,0.),vec2(12.99,78.23)),
+      dot(i+vec2(0.,1.),vec2(12.99,78.23)),dot(i+1.,vec2(12.99,78.23))))*43758.5453);
+    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+  }
+  vec4 aerieSierraMeadow(vec2 p,vec2 toSun,float px,float wetness){
+    float broad=aerieMN(p/83.+3.),mid=aerieMN(mat2(.8,-.6,.6,.8)*p/26.),fine=aerieMN(p/7.3+11.);
+    float damp=smoothstep(.28,.60,.55*broad+.45*mid+.25*(wetness-.5));
+    vec3 grass=mix(vec3(.455,.470,.310),vec3(.280,.400,.195),damp);
+    // Rush beds, bleached seed heads and patches of bare earth.
+    grass=mix(grass,vec3(.205,.280,.150),smoothstep(.58,.72,fine)*(.45+.55*damp));
+    grass=mix(grass,vec3(.545,.570,.450),.75*smoothstep(.60,.78,aerieMN(p/11.+29.))*(1.-.8*damp));
+    grass=mix(grass,vec3(.310,.290,.235),.70*smoothstep(.72,.84,aerieMN(p/4.7+41.)));
+    // Standing clumps: lit toward the sun, shaded behind, dark at the root.
+    float closeBy=1.-smoothstep(.30,1.30,px),midway=1.-smoothstep(1.0,3.6,px);
+    vec2 at=p/.95+vec2(.8*aerieMN(p/2.3),.8*aerieMN(p/2.3+5.));
+    float a=aerieMN(at),b=aerieMN(at+toSun*.60);
+    float c=aerieMN(p/3.3+17.),d=aerieMN(p/3.3+17.+toSun*.55);
+    float relief=((a-b)*.95+(a-.5)*.45)*closeBy+((c-d)*.75+(c-.5)*.35)*midway+(fine-.5)*.22;
+    grass*=clamp(1.+relief,.52,1.45);
+    float way=aerieMN(p/57.+vec2(7.,13.))+.11*(aerieMN(p/9.)-.5);
+    float trail=(1.-smoothstep(.007,.015+.012*px,abs(way-.5)))*smoothstep(.34,.56,aerieMN(p/150.+2.));
+    return vec4(grass,trail);
+  }`;
 (() => {
   const profiles = {
     // bare rock, meadow, loose deposit, forest floor; followed by local rock
@@ -151,7 +180,7 @@
       uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:`attribute vec2 bedHorizon;varying vec2 bedSky;attribute vec4 landMask;attribute vec3 exposure;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
         void main(){bedSky=bedHorizon;wp=position;smoothN=normal;mask=landMask;lightInfo=exposure;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader:`${region==='swiss'?'uniform vec4 seatStone[4];uniform vec2 seatFace[4];':''}uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
+      fragmentShader:`${region==='yosemite'?window.aerieSierraMeadow:''}${region==='swiss'?'uniform vec4 seatStone[4];uniform vec2 seatFace[4];':''}uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;uniform vec2 fieldCenter;uniform vec3 sun,rockTone,grassTone;uniform vec2 who,angle;uniform float moon,waterline;
       ${nightRock?'uniform sampler2D tideSky;':''}
       ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
@@ -1358,6 +1387,23 @@
           alpha*=mix(.45,1.,level_);
           float straw=smoothstep(.04,.16,.5*(surface.r+surface.g)-surface.b)*(1.-level_);
           surface=mix(surface,vec3(dot(surface,vec3(.30,.59,.11)))*vec3(.95,.99,.97),straw*.85);
+        }`:''}
+        ${region==='yosemite'?`
+        // Early autumn on the valley floor: tawny grass, green where the ground
+        // stays damp, brown needle duff under trees, all with broad soft edges.
+        {
+          float soil=(1.-smoothstep(.20,.75,mask.x))*(1.-smoothstep(.40,.90,mask.y))*smoothstep(.70,.90,smoothN.y)*(1.-moon);
+          vec2 toSun=normalize(sun.xz+vec2(1.e-4,0.));
+          vec4 field=aerieSierraMeadow(wp.xz,toSun,max(length(dFdx(wp.xz)),length(dFdy(wp.xz))),lightInfo.z);
+          vec3 sward=field.rgb;
+          sward=mix(sward,vec3(.340,.300,.220),.60*smoothstep(.20,.90,mask.z));
+          float grain=clamp(dot(texture2D(openMap,wp.xz/3.3).rgb,vec3(.30,.59,.11))/${means[grass]},.55,1.45);
+          float tuft=clamp(lum(closeCover.rgb)/${means[grass]},.60,1.40);
+          vec3 daylit=vec3(.42,.50,.62)*sky+vec3(1.22,1.06,.82)*.63*lightInfo.x*(.55+.45*direct/max(.2,sun.y+.3));
+          sward=mix(sward,vec3(.480,.445,.355)*(.82+.36*grain),field.a*.92);
+          surface=mix(surface,sward*daylit*mix(1.,.55*grain+.45*tuft,.85*(1.-.7*field.a)),.90*soil);
+          float held=.93*min(1.,mask.w*2.5)*(1.-smoothstep(105.,153.,distanceToEagle));
+          alpha=mix(alpha,max(alpha,held),soil);
         }`:''}
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`

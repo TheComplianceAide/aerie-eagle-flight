@@ -518,6 +518,12 @@ class Water extends Mesh {
     return (grid[k+n+1]*(a+b-1)+grid[k+n]*(1-a)+grid[k+1]*(1-b))*.25;
   }
   const [focusX,focusZ]=survey.innerCenter || [0,0];
+  // Lac Berté's mapped outline is refined before anything is built from it.
+  const berteShore=region==='labrador'?window.refineBerteShore(survey,{level:settings.water+.16,indexLake:makeAtlasWorld.indexLakeOutline,
+    dem:(x,z)=>{
+      const y=sample(near,h,x,z),r=Math.max(Math.abs(x-focusX),Math.abs(z-focusZ));
+      return tight&&r<1450?lerp(sample(tight,1450,x-focusX,z-focusZ),y,smoothstep(r,1395,1450)):y;
+    }}):null;
   const inLake=makeAtlasWorld.indexLakeOutline(survey.shore,survey.shoreHoles);
   const notchSurveys=dixville?[
     window.dixvilleTurnoutHeights(),
@@ -671,6 +677,7 @@ class Water extends Mesh {
       const edge=Math.min(x+435,165-x,z-1502,1934-z);
       val=lerp(val,Math.max(val,settings.water+.16),smoothstep(edge,0,20));
     }
+    if(berteShore)val=berteShore.bed(x,z,val);
     if(cabert)val=cabert.pondBed(x,z,val);
     if(marineBed)return marineBed(x,z,val);
     if(region!=='crater')return val;
@@ -1227,7 +1234,8 @@ class Water extends Mesh {
     terrain.uniforms.westFace={value:texture('atlas-yosemite-tunnel-walls.webp')};
     terrain.uniforms.valleyCover={value:texture('yosemite-valley-cover.webp')};
     terrain.uniforms.meadowPlantField={value:texture('yosemite-meadow-sward.webp',true)};
-    terrain.fragmentShader=`uniform sampler2D cathedralGranite,westFace,valleyCover,meadowPlantField;
+    terrain.fragmentShader=`${window.aerieSierraMeadow||''}
+      uniform sampler2D cathedralGranite,westFace,valleyCover,meadowPlantField;
       float elcapHash(vec3 i){vec3 q=fract(i*vec3(.1031,.1130,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float elcapNoise(vec3 p){
         vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
@@ -1439,9 +1447,23 @@ class Water extends Mesh {
         vec3 sidelight=direct*(1.-.61*crownOcclusion)*clamp(1.+.82*nap,.5,1.46);
         c=mix(c,pow(sward,vec3(2.06))*(skylight+sidelight),stand*.97);
       }
+      // The open valley floor: the same tone patches, clumps and trails as the
+      // ground close under the eagle.
+      ${window.aerieSierraMeadow?`{
+        float bare=floodplain*max(smoothstep(.06,.45,grass),.8*smoothstep(.12,.55,unitCover.g));
+        if(bare>.01){
+          vec4 field=aerieSierraMeadow(wp.xz,normalize(sun.xz+vec2(1.e-4,0.)),
+            max(length(dFdx(wp.xz)),length(dFdy(wp.xz))),unitCover.g);
+          vec3 sward=mix(field.rgb,vec3(.480,.445,.355),field.a*.9)*clamp(.80+.55*lum(photo),.82,1.14);
+          c=mix(c,pow(sward,vec3(2.18))*(ambient+direct),bare*.90);
+        }
+      }`:''}
       // Relative to the measured wet line, newly exposed bars are coarser
       // and paler than the organic floor immediately under alder and willow.
       float nearBank=(1.-smoothstep(.71,.98,riparianSurvey.a))*floodplain;
+      // Bars come and go along the Merced: broken patches, grass between them,
+      // never one pale line beside the water.
+      ${window.aerieSierraMeadow?`nearBank*=.12+.88*smoothstep(.50,.70,aerieMN(wp.xz/31.)+.35*(aerieMN(wp.xz/6.)-.5));`:''}
       if(nearBank>.008){
         vec2 p=wp.xz;
         vec4 stones=soilCapture(sod,p*.49+.10*sin(p.yx*.022),3.);
@@ -2397,7 +2419,7 @@ void main(){`);
     map.magFilter=THREE.LinearFilter;map.generateMipmaps=true;map.needsUpdate=true;return map;
   }
   fallsBoundary?.seal();
-  const clock={value:0};let water=null,shoreFloor=null;
+  const clock={value:0};let water=null,shoreFloor=null,berteRocks=null;
   const reinevatnet=reineWall?window.makeReinevatnet(THREE,scene,texture,skyMap,sun,clock):null;
   // A short advancing sheet and a longer damp interval share the same packet
   // phases as the waves just offshore. Keep the wetting below the swash limit.
@@ -2457,6 +2479,7 @@ void main(){`);
       }
       /* canopy transmission */`);
   }
+  berteShore?.shade(terrain);
   if(region==='moosehead'&&shoreDetail){
     // Four ground photographs share the shelf's existing sampler, including
     // on the measured Kineo mesh where texture units are limited.
@@ -2524,7 +2547,7 @@ void main(){`);
     water=new Water(g,{textureWidth:1024,textureHeight:512,waterNormals:texture('waternormals.jpg',true),sunDirection:sun,waterColor:waterColors[region]??settings.sea,fog:true});
     Object.assign(water.material.uniforms,{
       shoreTexel:{value:1/(surry?2048:dixville?768:region==='labrador'?640:1024)},
-      shoreField:{value:texture('atlas-'+region+'-shore.webp')},terrainLight:{value:terrainLight},
+      shoreField:{value:berteShore?berteShore.field(THREE,loader,'atlas-labrador-shore.webp',h*2):texture('atlas-'+region+'-shore.webp')},terrainLight:{value:terrainLight},
       pebbles:{value:texture('shore-pebbles.webp',true)},basinSpan:{value:h*2},
       oceanSurf:{value:acadia?.15:region==='lofoten'?.24:region==='milford'?.09:0},seaState:{value:acadia?1.38:region==='lofoten'?1.28:surry?.14:newEngland?.87:.94},
       rockyBed:{value:newEngland?1:.75},lakeGlancingFilter:{value:region==='winnipesaukee'?1:0}
@@ -2548,7 +2571,13 @@ void main(){`);
     }
     water.rotation.x=-Math.PI/2;water.position.y=settings.water+.16;scene.add(water);
     if(region==='crater')window.applyCleetwoodWater(THREE,water,texture);
-    if(survey.shore?.length)shoreFloor=window.joinAtlasShore?.(THREE,scene,{region,survey,elevation,level:water.position.y,terrain,bankSurveys:craterAreas.length?craterAreas:bankSurveys});
+    if(survey.shore?.length)shoreFloor=window.joinAtlasShore?.(THREE,scene,{region,survey,elevation,level:water.position.y,terrain,bankSurveys:craterAreas.length?craterAreas:bankSurveys,
+      always:berteShore&&((x,z)=>berteShore.free(x,z)>.5)});
+    if(berteShore){
+      const shelf=shoreFloor;
+      berteRocks=berteShore.rocks(THREE,scene,{ground:(x,z)=>Math.max(shelf.ground(x,z),shelf(x,z)),texture});
+      shoreFloor=Object.assign((x,z)=>Math.max(shelf(x,z),berteRocks.top(x,z)),{ground:shelf.ground});
+    }
   }
   const waterfallViews=new Map();
   const waterfalls=(brook||['milford','yosemite','dixville'].includes(region))?window.makeWaterfallSystem(THREE,scene,{clock,ground:elevation,level:dixville||brook?undefined:water?.position.y,sun,texture,sky:skyMap}):null;
@@ -2635,26 +2664,98 @@ void main(){`);
     const x=1079.7,z=7405.1,angle=-.398,c=Math.cos(angle),s=Math.sin(angle);
     const point=(u,v,h)=>[x+c*u-s*v,h,z+s*u+c*v];
     const apron=(u,v)=>{const [px,,pz]=point(u,v,0);return elevation(px,pz);};
-    const base=apron(0,0),positions=[],colors=[],tops=[];
+    const base=apron(0,0),positions=[],colors=[],faces=[],foot=[],tops=[],ground=[];
     let seed=1925;
     const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+    // A second sequence for the broken faces, so the surveyed plan is unmoved.
+    let grit=4242;
+    const chip=()=>((grit=(Math.imul(1664525,grit)+1013904223)>>>0)/4294967296);
+    const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    const rough=p=>{const n=Math.sin(p[0]*91.7+p[1]*47.3+p[2]*71.9)*43758.5453;return n-Math.floor(n);};
+    function tri(p,colour,spot){
+      for(let k=0;k<3;k++){
+        positions.push(...p[k]);colors.push(...colour);faces.push(...spot[k]);
+        foot.push(p[k][1]-elevation(p[k][0],p[k][2]));
+      }
+    }
+    // One block from its bottom, shoulder and top corners. Faces are broken
+    // into facets that only ever fall inward, so clearance still holds.
+    function block(lo,hi,cap,colour){
+      const mid=[0,1,2].map(k=>(lo[0][k]+lo[2][k]+cap[0][k]+cap[2][k])/4);
+      const axisU=[c,0,s],axisV=[-s,0,c],along=(p,a)=>(p[0]-mid[0])*a[0]+(p[2]-mid[2])*a[2];
+      const half=[Math.max(...lo.map(p=>Math.abs(along(p,axisU)))),(cap[0][1]-lo[0][1])/2,
+        Math.max(...lo.map(p=>Math.abs(along(p,axisV))))];
+      function worn(p){
+        const q=[along(p,axisU),p[1]-mid[1],along(p,axisV)];
+        const d=q.map((v,k)=>Math.sign(v)*Math.max(0,Math.abs(v)-Math.max(0,half[k]-.11)));
+        const l=Math.hypot(...d);
+        if(l<1e-4)return p;
+        const sharp=d.filter(v=>Math.abs(v)>.07).length;
+        const push=(.004+.030*rough(p)+(sharp>1?.022:0))/l;
+        // Ends stay close to their neighbours so the walk along the top is whole.
+        const du=-d[0]*push*(half[0]>=half[2]?.35:1),dv=-d[2]*push*(half[0]>=half[2]?1:.35);
+        return [p[0]+c*du-s*dv,p[1]-d[1]*push*.3,p[2]+s*du+c*dv];
+      }
+      function sheet(a,b,d,e,nu,nv,joint){
+        const wide=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),tall=Math.hypot(e[0]-a[0],e[1]-a[1],e[2]-a[2]);
+        const at=(i,j)=>({p:worn(mix(mix(a,b,i/nu),mix(e,d,i/nu),j/nv)),
+          f:joint?[Math.min(i,nu-i)/nu*wide,j/nv*tall]:[9,9]});
+        for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){
+          const q=[at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j)];
+          const turn=(i+j)%2?[[0,1,2],[0,2,3]]:[[0,1,3],[1,2,3]];
+          for(const t of turn)tri(t.map(k=>q[k].p),colour,t.map(k=>q[k].f));
+        }
+      }
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        sheet(lo[i],lo[j],hi[j],hi[i],3,2,true);
+        sheet(hi[i],hi[j],cap[j],cap[i],3,1,false);
+      }
+      sheet(cap[0],cap[1],cap[2],cap[3],3,3,false);
+      // Shaded packing behind the open joints, set deeper than any broken face.
+      const inner=(p,y)=>{
+        const u=along(p,axisU),v=along(p,axisV);
+        const du=Math.sign(u)*Math.max(0,Math.abs(u)-.085),dv=Math.sign(v)*Math.max(0,Math.abs(v)-.085);
+        return [mid[0]+c*du-s*dv,y,mid[2]+s*du+c*dv];
+      };
+      const down=lo.map(p=>inner(p,p[1]-.08)),up=cap.map((p,i)=>inner(lo[i],p[1]-.10));
+      const shade=colour.map(v=>v*.44),none=[[0,0],[0,0],[0,0]];
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        tri([down[i],up[i],up[j]],shade,none);tri([down[i],up[j],down[j]],shade,none);
+      }
+      tri([up[0],up[2],up[1]],shade,none);tri([up[0],up[3],up[2]],shade,none);
+    }
     function stone(u,v,w,d,y,h,tone){
       const top=h+.018+.056*random(),lip=Math.min(.068,.16*w,.14*d);
       const ring=(r,at)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
         point(u+a*(w*.5-r-.035*random()),v+b*(d*.5-r-.035*random()),at-.025*random()));
       const lo=ring(.012,y-.039),hi=ring(0,top-lip),cap=ring(lip,top);
-      function tri(a,b,c,gain){
-        positions.push(...a,...b,...c);
-        const l=tone*gain;
-        for(let j=0;j<3;j++)colors.push(l*1.37,l*1.09,l*.72);
-      }
+      // No two corners of a field stone match. Pull them inward only.
       for(let i=0;i<4;i++){
-        const j=(i+1)%4;
-        tri(lo[i],hi[i],hi[j],.76);tri(lo[i],hi[j],lo[j],.73);
-        tri(hi[i],cap[i],cap[j],1.06);tri(hi[i],cap[j],hi[j],.98);
+        const inU=(i===0||i===3?1:-1)*chip()*(w>=d?.2:1),inV=(i<2?1:-1)*chip()*(w>=d?1:.2);
+        const side=Math.min(.038,.1*d,.1*w),fall=chip()<.3?.04*chip():.01*chip();
+        for(const [r,sink] of [[lo,0],[hi,fall],[cap,fall]]){
+          r[i][0]+=(c*inU-s*inV)*side;r[i][2]+=(s*inU+c*inV)*side;r[i][1]-=sink;
+        }
       }
-      tri(cap[0],cap[2],cap[1],1.17);tri(cap[0],cap[3],cap[2],1.14);
+      // The longest runs are two rough stones.
+      const alongU=w>=d,long=Math.max(w,d),cuts=[0];
+      if(long>.81&&chip()<.5)cuts.push(.40+.20*chip());
+      cuts.push(1);
+      // Corners run (-,-), (+,-), (+,+), (-,+) in the wall's own axes.
+      const slice=(r,a,b)=>alongU?[mix(r[0],r[1],a),mix(r[0],r[1],b),mix(r[3],r[2],b),mix(r[3],r[2],a)]:
+        [mix(r[0],r[3],a),mix(r[1],r[2],a),mix(r[1],r[2],b),mix(r[0],r[3],b)];
+      for(let n=1;n<cuts.length;n++){
+        const gap=-.022/long,a=cuts[n-1]+(n>1?gap:0),b=cuts[n]-(n<cuts.length-1?gap:0);
+        const drop=.018*chip(),deeper=.02+.04*chip(),warm=chip(),light=.50*tone+.47;
+        const k=light*(.62+.78*chip());
+        const colour=warm<.24?[k*1.14,k*1.01,k*.84]:warm<.44?[k*.82,k*.82,k*.80]:[k*1.07,k*1.01,k*.91];
+        const part=(r,dy)=>slice(r,a,b).map(p=>[p[0],p[1]+dy,p[2]]);
+        block(part(lo,-deeper),part(hi,-drop),part(cap,-drop),colour);
+      }
       tops.push([u,v,w/2,d/2,top]);
+      if(lo[0][1]<apron(u,v)+.12)ground.push([u,v,w/2,d/2]);
     }
     function course(alongX,fixed,a,b,row){
       const count=Math.max(1,Math.round((b-a)/(.57+.27*random())));
@@ -2689,12 +2790,85 @@ void main(){`);
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geometry.setAttribute('hutJoint',new THREE.Float32BufferAttribute(faces,2));
+    geometry.setAttribute('hutRise',new THREE.Float32BufferAttribute(foot,1));
     geometry.computeVertexNormals();
-    const hut=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96}));
+    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96});
+    // Bare rock: no sky glaze or wall scan from the building pass.
+    Object.assign(material.userData,{dryStone:true,plainFinish:true});
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute vec2 hutJoint;attribute float hutRise;varying vec3 hutPoint;varying vec3 hutGap;varying float hutUp;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        hutPoint=transformed-vec3(${x.toFixed(2)},${base.toFixed(2)},${z.toFixed(2)});
+        hutGap=vec3(hutJoint,hutRise);hutUp=normal.y;`);
+      shader.fragmentShader=`varying vec3 hutPoint;varying vec3 hutGap;varying float hutUp;
+        float hutCell(vec3 p){p=fract(p*.3183099+vec3(.11,.17,.13));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+        float hutNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+          return mix(mix(mix(hutCell(i),hutCell(i+vec3(1,0,0)),f.x),mix(hutCell(i+vec3(0,1,0)),hutCell(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(hutCell(i+vec3(0,0,1)),hutCell(i+vec3(1,0,1)),f.x),mix(hutCell(i+vec3(0,1,1)),hutCell(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        float hutSpan=max(1e-4,length(fwidth(hutPoint)));
+        float hutNear=1.-smoothstep(.012,.045,hutSpan),hutMid=1.-smoothstep(.05,.16,hutSpan);
+        float hutBroad=hutNoise(hutPoint*3.1),hutMottle=hutNoise(hutPoint*10.7+5.);
+        float hutFine=hutNoise(hutPoint*34.),hutSpeck=hutNoise(hutPoint*61.+7.);
+        {
+          vec3 rock=diffuseColor.rgb;
+          rock*=1.+(hutBroad-.5)*.55+(hutMottle-.5)*.55*hutMid;
+          // Mica and feldspar.
+          rock*=1.-.36*smoothstep(.70,.84,hutFine)*hutNear;
+          rock+=vec3(.20,.18,.15)*smoothstep(.70,.84,hutSpeck)*hutNear;
+          float top=smoothstep(.25,.85,hutUp);
+          // Pale crusts, black rock tripe and a little rusty staining.
+          float crust=smoothstep(.57,.64,.62*hutNoise(hutPoint*4.3+31.)+.38*hutNoise(hutPoint*14.+3.));
+          rock=mix(rock,vec3(.34,.37,.27)*(.75+.5*hutFine),crust*(.55+.40*top));
+          float tripe=smoothstep(.66,.73,.64*hutNoise(hutPoint*2.2+53.)+.36*hutNoise(hutPoint*8.6));
+          rock=mix(rock,vec3(.075,.068,.056),tripe*.66);
+          rock=mix(rock,rock*vec3(1.35,.92,.55),smoothstep(.62,.80,hutNoise(hutPoint*1.7+19.))*.45);
+          rock*=1.-.22*smoothstep(.52,.80,hutNoise(hutPoint*vec3(8.,1.3,8.)+11.))*(1.-top);
+          // Joints and the damp foot of the wall.
+          rock*=mix(.32,1.,smoothstep(0.,.065,min(hutGap.x,hutGap.y)));
+          rock*=mix(.50,1.,smoothstep(-.03,.42,hutGap.z));
+          diffuseColor.rgb=rock;
+        }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        {
+          float lump=(hutMottle-.5)*.030*hutMid+(hutFine-.5)*.008*hutNear;
+          vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),rx=cross(sy,normal),ry=cross(normal,sx);
+          float det=dot(sx,rx);
+          normal=normalize(abs(det)*normal-sign(det)*(dFdx(lump)*rx+dFdy(lump)*ry));
+        }`);
+    };
+    material.customProgramCacheKey=()=>'phippen-dry-stone-1';
+    const hut=new THREE.Mesh(geometry,material);
     hut.name='Mount Major · Phippen’s Hut';
     hut.userData.builtScenery=true;
     hut.userData.terrainCaster=true;
     scene.add(hut);
+    // Contact shade on the ledge round the footing.
+    const spots=[],shade=[],step=.14,reach=.44;
+    const dark=(u,v)=>{
+      let near=9;
+      for(const [a,b,w,d] of ground)near=Math.min(near,Math.hypot(Math.max(0,Math.abs(u-a)-w),Math.max(0,Math.abs(v-b)-d)));
+      const t=Math.min(1,near/reach);return .48*(1-t*t*(3-2*t));
+    };
+    for(let u=-3.5;u<3.5;u+=step)for(let v=-3.5;v<3.8;v+=step){
+      const q=[[u,v],[u,v+step],[u+step,v+step],[u+step,v]].map(([a,b])=>({p:point(a,b,apron(a,b)+.045),a:dark(a,b)}));
+      if(!q.some(n=>n.a>0))continue;
+      for(const k of [0,1,2,0,2,3]){spots.push(...q[k].p);shade.push(q[k].a);}
+    }
+    const veil=new THREE.BufferGeometry();
+    veil.setAttribute('position',new THREE.Float32BufferAttribute(spots,3));
+    veil.setAttribute('hutShade',new THREE.Float32BufferAttribute(shade,1));
+    // The finishing passes keep marks in alpha, so darken colour only.
+    const contact=new THREE.Mesh(veil,new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-4,blending:THREE.CustomBlending,
+      blendSrc:THREE.SrcAlphaFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor,
+      vertexShader:'attribute float hutShade;varying float veil;void main(){veil=hutShade;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'varying float veil;void main(){if(veil<.004)discard;gl_FragColor=vec4(.006,.006,.008,veil);}'}));
+    contact.name='Mount Major · hut footing shade';
+    contact.renderOrder=2;
+    // Shade is not a surface to land on.
+    contact.raycast=()=>{};
+    hut.add(contact);
     return {
       contains:(px,pz)=>Math.abs(px-x)<4.5&&Math.abs(pz-z)<4.5,
       clearance(px,pz){
@@ -2789,7 +2963,8 @@ void main(){`);
     }
   }
   const cityTrees=surry?[...window.KEENE_CITY.trees,...(window.keeneCurbTrees||[])]:null;
-  for(const [x,z,height,width,seed] of cityTrees||[])plant({x,z,y:elevation(x,z),height,width,seed},false);
+  for(const [x,z,height,width,seed] of cityTrees||[])
+    plant({x,z,y:elevation(x,z),height,width,seed,street:!!window.keeneStreetTree?.(x,z)},false);
   waterfront?.createTrees(plant,elevation,settings.water);
   const conifer=settings.conifers??['yosemite','crater'].includes(region);
   const firFraction=newEngland?clamp(settings.mixedFirFraction??(region==='moosehead'?.56:.30),0,1):(conifer?1:0);
@@ -2874,7 +3049,11 @@ void main(){`);
     surry?window.addKeeneWeather(THREE,scene,{sun,clock,sky,terrain}):null;
   window.shadeAtlasForest(THREE,terrain,trees,sun,h);
   if(meadowField)terrain.fragmentShader=terrain.fragmentShader.replace('0. /* meadow tree shade */','texture2D(crownShadowField,xz/11000.+.5).r');
-  const updateHardwoods=broadTrees.length?window.addHardwoods(THREE,scene,broadTrees,{region,sun,sunMask,half:h,fogColor:color,clock}):null;
+  // Main Street's trees stay in the collision grid but are drawn by the town.
+  const pictured=surry?broadTrees.filter(t=>!t.street):broadTrees;
+  const updateHardwoods=pictured.length?window.addHardwoods(THREE,scene,pictured,{region,sun,sunMask,half:h,fogColor:color,clock}):null;
+  const streetTrees=surry?broadTrees.filter(t=>t.street):[];
+  if(streetTrees.length)window.addKeeneStreetTrees(THREE,scene,streetTrees,{sun,clock});
   function inLoop(x,z,pts){
     if(!pts?.length)return true;
     let inside=false;
@@ -2905,7 +3084,11 @@ void main(){`);
     const ix=Math.floor(x/50),iz=Math.floor(z/50);
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
       const id=(ix+dx+500)*cellStride+iz+dz+500,group=cells.get(id);
-      if(group)for(const t of group){const d=Math.hypot(x-t.x,z-t.z)/(t.width*.5);if(d<1)y=Math.max(y,t.y+t.height*(1-d*d*.68));}
+      if(group)for(const t of group){
+        // Main Street's open crowns keep their drawn shape, not a woodland dome.
+        if(t.streetCrown){y=Math.max(y,t.streetCrown.top(x,z));continue;}
+        const d=Math.hypot(x-t.x,z-t.z)/(t.width*.5);if(d<1)y=Math.max(y,t.y+t.height*(1-d*d*.68));
+      }
     }
     return y;
   }
@@ -2991,7 +3174,7 @@ void main(){`);
   const world={region,treeGrid:{cells,size:50,cell},waterfalls,height,elevation,clearance,structureHeightAt,spawn,launches,landmarks,groundCover,blockVegetationAt,coverHalf:h,cityTerrainMaterial:surry?terrain:null,
     bounds:{minX:-(settings.flightHalf||h)+90,maxX:(settings.flightHalf||h)-90+(region==='crater'?520:0),minZ:region==='acadia'?-8550:-(settings.flightHalf||h)+90,maxZ:lightStations?9780:reineWall?5500:(settings.flightHalf||h)-90},waterLevel:settings.water,lakeLevel:settings.water,
     skyTexture:skyMap,cloudDensityMap:!acadia&&twilight&&twilight.sky+'-cloud.webp',sunDirection:sun,sunMask,trees,firTrees,forestLightSpan:2*h,longForest:newEngland||region==='yosemite'||region==='labrador',useFirForest:firTrees.length>0,altitudeOffset:0,
-    update(dt,t,player){clock.value=t;campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
+    update(dt,t,player){clock.value=t;berteRocks?.update(player);campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
   if(worldOtterMetadata)world.otterTerrain=worldOtterMetadata;
   if(lightStations){world.acadiaLights=lightStations;world.islandMeshes=offshore.map(area=>area.add(THREE,scene,terrain,(x,z)=>regionalElevation(x,z,false),texture));}
   if(!survey.shore?.length&&shoreDetail)world.fieldBankAt=shoreDetail.closestBank;

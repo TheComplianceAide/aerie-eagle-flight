@@ -58,8 +58,9 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     vec3 sheenSky=${world.region==='acadia'?'mix(vec3(.022,.028,.038),vec3(.075,.094,.124),skyFace)':'mix(vec3(.13,.13,.13),vec3(.47,.50,.55),skyFace)'};
     reflectedLight.indirectSpecular+=sheenSky*(.008+.085*graze*graze*graze)*celestial*vanePigment;
     #ifdef AERIE_FLIGHT_WEB
-      // Long flat vanes return a little more of the sky than the ruffled coverts.
-      reflectedLight.indirectSpecular+=sheenSky*.014*celestial*vanePigment;
+      // Long flat vanes return a little more of the sky than the ruffled coverts,
+      // each by its own amount: an even sheen turns the row into one board.
+      reflectedLight.indirectSpecular+=sheenSky*.009*(.25+1.5*fract(vaneKin*9.7))*celestial*vanePigment;
     #endif
     ${world.region==='acadia'?`
     // Starlight from above keeps the feather rows readable against a night
@@ -68,7 +69,12 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float mantle=clamp(.4+.6*facing.y,.0,1.)*(1.-.72*cover);
     reflectedLight.indirectDiffuse+=plumage*vec3(.062,.072,.094)*(1.3+1.4*arc)*(.45+.55*mantle)*vanePigment;
     vec3 rimSky=mix(vec3(.040,.050,.066),vec3(.030,.062,.068),graze);
-    reflectedLight.indirectSpecular+=rimSky*(.020+.20*graze*graze*graze)*(.45+.55*mantle)*vanePigment;`:''}
+    reflectedLight.indirectSpecular+=rimSky*(.020+.20*graze*graze*graze)*(.45+.55*mantle)*vanePigment;
+    // Aurora and starlight from overhead on the upper wing: a little green,
+    // mostly silver at a grazing angle. Brown feathers stay brown.
+    float auroraFace=smoothstep(.0,.95,facing.y)*(1.-.72*cover);
+    reflectedLight.indirectDiffuse+=plumage*vec3(.088,.104,.100)*auroraFace*auroraFace*vanePigment;
+    reflectedLight.indirectSpecular+=vec3(.016,.025,.026)*(.05+graze*graze)*auroraFace*vanePigment;`:''}
     // Optical scattering in the unpigmented head and tail tracts.
     vec3 ivorySky=${world.region==='acadia'?'vec3(.100,.114,.146)':'vec3(.040,.047,.055)'};
     reflectedLight.indirectDiffuse+=plumage*ivorySky*(1.-vanePigment)*(.5+.68*celestial);
@@ -95,7 +101,13 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
       thin=smoothstep(.55,.98,vaneCoord.y);
     #endif
     float against=pow(max(0.,dot(-toEye,plumageSun)),3.);
-    reflectedLight.indirectDiffuse+=plumage*solar*${moonlit?'vec3(.35)':'vec3(2.4,1.3,.55)'}*against*thin*sunUp*vanePigment;`:''}`;
+    reflectedLight.indirectDiffuse+=plumage*solar*${moonlit?'vec3(.35)':'vec3(2.4,1.3,.55)'}*against*thin*sunUp*vanePigment;`:''}
+    ${world.region==='canyon'?`
+    // The white head and tail take the low sun and the red rock below: warmer
+    // and a step down, as a camera exposed for the canyon records them.
+    vec3 ivoryTone=mix(vec3(.80,.66,.54),vec3(1.),vanePigment);
+    reflectedLight.directDiffuse*=ivoryTone;reflectedLight.indirectDiffuse*=ivoryTone;
+    reflectedLight.indirectSpecular*=ivoryTone;`:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',

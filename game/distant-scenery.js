@@ -481,7 +481,7 @@
         verts.push(0,1,0);branches.push(limb);
       }
       leader(5,0);
-      if(!touch)leader(4,1);
+      if(!touch&&world.region!=='yosemite')leader(4,1);
       // Broad terrain tiles extend well past the stand visibility
       // range. Batch their tips in smaller cells, preserving every root.
       // Both cameras can now reject whole groups outside their view.
@@ -502,6 +502,13 @@
         // Account for the full inclined leader and the offset side lobe.
         geo.boundingSphere.radius+=64;
         const mesh=new T.Mesh(geo,tips);mesh.name='Surveyed stand crowns';tiles.push(mesh);group.add(mesh);
+        if(world.region==='yosemite'){
+          const eye=new T.Vector3(),all=attr.count,ball=geo.boundingSphere;
+          mesh.onBeforeRender=(renderer,scene,camera)=>{
+            const d=eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(ball.center);
+            geo.instanceCount=d+ball.radius<firstTree||d-ball.radius>far?0:all;
+          };
+        }
       }
     }
     const elev=world.elevation||world.height, habitat=window.aerieCanopyProfile?.(world);

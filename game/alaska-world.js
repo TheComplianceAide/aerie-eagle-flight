@@ -706,6 +706,21 @@ class Water extends Mesh {
       float lit=1.04+.46*side*clamp(nearest*2.5,0.,1.)+.22*clamp(1.-nearest*6.,0.,1.);
       return mix(.56,lit,1.-smoothstep(.02,1.05,nearest))*(.80+.40*mendNoise(at*3.9));
     }
+    // One angular stone to a cell, some cells empty. at and px are in cells.
+    // Gives cover, light on the stone, its shadow on the silt and its tone.
+    vec4 mendStone(vec2 at,vec2 toSun,float share,float px){
+      vec2 cell=floor(at),q=fract(at)-.5;
+      q-=(vec2(mendHash(cell),mendHash(cell+17.3))-.5)*.34;
+      q+=(mendNoise(at*3.7)-.5)*.11;
+      float size=mendHash(cell+5.3),r=.11+.23*size*size,turn=mendHash(cell+2.1)*3.1416;
+      vec2 e=vec2(cos(turn),sin(turn)),o=vec2(dot(q,e),dot(q,vec2(-e.y,e.x))*(1.+.5*mendHash(cell+44.)));
+      float len=mix(length(o),(abs(o.x)+abs(o.y))*.80,.65);
+      float soft=clamp(px*.6,.012,.22),has=step(mendHash(cell+9.7),share);
+      float body=(1.-smoothstep(r-soft,r+soft,len))*has;
+      float cast_=(1.-smoothstep(r*.95-soft,r*.95+soft,length(q+toSun*r*.85)))*has*(1.-body);
+      float light=1.+.50*clamp(dot(q,toSun)/r,-1.,1.)+.14*step(0.,o.y);
+      return vec4(body,light,cast_,mendHash(cell+31.));
+    }
     // Noise laid on a wall in metres, so that joints and gullies do not stretch.
     float mendWall(vec3 q,float side,vec2 size){
       return mix(mendNoise(vec2(q.x+.3*q.z,q.y)/size),mendNoise(vec2(q.z-.3*q.x,q.y)/size+17.),side);
@@ -1202,7 +1217,7 @@ class Water extends Mesh {
       // Rubble inside the mapped glacier outline is drawn as ground, without plants.
       float mendOff=max(1.-smoothstep(0.,.2,sheet),1.-smoothstep(.05,.55,mendIced));
       float mendBarren=1.-smoothstep(0.,.2,sheet);
-      float mendBloom=0.;
+      float mendBloom=0.,mendGrit=0.;
       // Pale gravel low in the valley is not snow, however bright the survey saw it.
       // No summer snow lies on the lower walls; sunlit pale rock only looks like it.
       float mendDry=mendOff*(1.-max(snowfield,smoothstep(.57,.72,surveyLum))*smoothstep(260.,520.,p.y))*smoothstep(.12,.6,p.y)
@@ -1238,24 +1253,26 @@ class Water extends Mesh {
           vec3 fineStone=fieldBlend(groundScan,gravA/2.7,gravB/2.7,gravW,5.).rgb;
           vec3 cobbleStone=fieldBlend(groundScan,gravB/11.+.37,gravA/11.+.71,1.-gravW,5.).rgb;
           float chips=dot(fineStone,vec3(.30,.56,.14))/.49,rocks=dot(cobbleStone,vec3(.30,.56,.14))/.49;
-          float bar=mendNoise(vec2(p.x/11.+2.4*mendNoise(p.xz/63.),p.z/52.));
-          vec3 floorHue=mix(vec3(.305,.300,.288),vec3(.500,.492,.470),smoothstep(.40,.62,bar));
-          floorHue*=clamp(1.+1.15*(chips-1.),.35,1.8)*clamp(1.+1.05*(rocks-1.),.40,1.7);
-          floorHue*=1.+.75*speck*speckSee+.60*pebble*pebbleSee;
-          // Cobbles and boulders dropped by the ice, each lit on top with its own shadow.
-          float stoneSee=1.-smoothstep(.22,.75,px);
-          if(stoneSee>0.){
-            vec2 cell=floor(p.xz/1.45),f=fract(p.xz/1.45);
-            float size=mendHash(cell+5.3),gap=.14+.20*size*size;
-            vec2 at=f-.5-(vec2(mendHash(cell),mendHash(cell+17.3))-.5)*.34;
-            at+=(vec2(mendNoise(p.xz*3.1),mendNoise(p.xz*3.1+9.))-.5)*.30;
-            float has=step(.52,mendHash(cell+2.9))*stoneSee;
-            float body=(1.-smoothstep(gap*.75,gap,length(at)))*has;
-            float cast_=(1.-smoothstep(gap*.7,gap*1.1,length(at+sun.xz*gap*.9)))*has*(1.-body);
-            floorHue*=1.-.50*cast_;
-            vec3 rock=mix(vec3(.230,.222,.208),vec3(.475,.465,.440),mendHash(cell+31.))*(.55+.55*chips)
-                      *(1.+.45*dot(at/gap,sun.xz));
-            floorHue=mix(floorHue,rock,body);
+          vec2 warp=vec2(mendNoise(p.xz/37.),mendNoise(p.xz/37.+7.));
+          float silt=.65*mendNoise(p.xz/21.+2.2*warp)+.35*mendNoise(mat2(.8,.6,-.6,.8)*p.xz/6.3+warp*3.);
+          vec3 floorHue=mix(vec3(.270,.274,.270),vec3(.440,.433,.412),smoothstep(.34,.66,silt));
+          // Damp hollows hold dark silt; a brown stain marks old water lines.
+          floorHue*=mix(vec3(1.),vec3(.72,.73,.72),smoothstep(.62,.72,mendNoise(p.xz/8.7+23.+2.*warp)));
+          floorHue*=mix(vec3(1.),vec3(1.04,.98,.89),smoothstep(.55,.75,mendNoise(p.xz/13.+41.)));
+          floorHue*=clamp(1.+.90*(chips-1.),.45,1.6)*clamp(1.+.80*(rocks-1.),.50,1.5);
+          floorHue*=1.+.45*speck*speckSee+.40*pebble*pebbleSee;
+          // Pebbles, cobbles and boulders dropped by the ice, thick on the bare
+          // crests, each lit on the sun side with its own shadow.
+          vec2 stoneSun=normalize(sun.xz+vec2(.001));
+          float strewn=(1.-.72*fringe)*(1.-alder)*(.55+.9*mendNoise(p.xz/11.+61.));
+          for(int k=0;k<3;k++){
+            float metres=k==0?.47:k==1?1.35:4.1,spx=px/metres;
+            float see=1.-smoothstep(.36,.95,spx);
+            if(see<=0.)continue;
+            vec4 st=mendStone(p.xz/metres+float(k)*19.7,stoneSun,(k==0?.80:k==1?.62:.34)*strewn,spx);
+            vec3 rock=mix(vec3(.140,.147,.154),vec3(.610,.598,.566),st.w*st.w)*st.y*(.62+.40*chips);
+            floorHue*=1.-.66*st.z*see;
+            floorHue=mix(floorHue,rock,st.x*see);
           }
           knob=smoothstep(.57,.67,mendNoise(p.xz/31.+7.)*.8+mendNoise(p.xz/9.)*.2+.16*(chips-1.)+(1.-nn.y)*1.3);
           if(knob>.002){
@@ -1320,15 +1337,18 @@ class Water extends Mesh {
             floorHue=mix(floorHue,vec3(dot(floorHue,vec3(.30,.56,.14)))*vec3(.94,.99,1.04),rubble*.80);
             float coarse_=mix(.5,mendNoise(p.xz/3.1+19.),1.-smoothstep(1.3,3.,midPx));
             float fine_=mix(.5,mendNoise(mat2(.6,-.8,.8,.6)*p.xz/1.15),1.-smoothstep(.5,1.3,midPx));
-            floorHue*=(1.-.20*rubble)*(1.+rubble*(.80*(coarse_-.5)+.85*(fine_-.5)));
-            vec2 cell=floor(p.xz/3.6),at=fract(p.xz/3.6)-.5-(vec2(mendHash(cell+51.),mendHash(cell+63.))-.5)*.5;
-            float big=mendHash(cell+71.),r=.08+.20*big*big,se=clamp(midPx/3.6,.01,.16);
-            float has=step(.50,mendHash(cell+83.))*(1.-smoothstep(1.,2.2,midPx))*rubble;
-            vec2 toSun=normalize(sun.xz+vec2(.001));
-            at+=(vec2(mendNoise(p.xz*1.7),mendNoise(p.xz*1.7+9.))-.5)*.16;
-            floorHue*=1.-.55*(1.-smoothstep(r-se,r+se,length(at+toSun*r*.9)))*has;
-            floorHue=mix(floorHue,vec3(.425,.425,.415)*(.72+.56*mendHash(cell+91.))*(1.+.75*clamp(dot(at/r,toSun),-.9,.9)),
-                         (1.-smoothstep(r-se,r+se,length(at)))*has);
+            floorHue*=(1.-.08*rubble)*(1.+rubble*(.62*(coarse_-.5)+.60*(fine_-.5)));
+            // Mats of moss and mountain avens, and young willow and alder
+            // that have taken the silt between the stones.
+            float mat_=smoothstep(.62,.70,mendNoise(p.xz/5.1+71.)*.7+mendNoise(p.xz/1.4+13.)*.3)*soil*rubble;
+            floorHue=mix(floorHue,mix(vec3(.180,.205,.092),vec3(.300,.285,.130),mendNoise(p.xz/3.+5.))*(.75+.5*chips),mat_*.82);
+            float shrubPx=midPx/2.7;
+            if(shrubPx<.85){
+              vec4 sh=mendScrub(p.xz/2.7+131.,normalize(sun.xz+vec2(.001)),.03+.26*smoothstep(.45,.70,mendNoise(p.xz/29.+83.)),.82,shrubPx);
+              float show=rubble*soil*smoothstep(25.,60.,d)*(1.-smoothstep(.5,.85,shrubPx));
+              floorHue*=1.-.45*sh.z*(1.-sh.x)*show;
+              floorHue=mix(floorHue,mix(vec3(.150,.205,.115),vec3(.335,.385,.215),sh.w)*sh.y,sh.x*show);
+            }
           }
           floorHue*=mix(vec3(1.),vec3(.56,.57,.55),1.-smoothstep(.2,reachWet,p.y));
           ground=floorHue;
@@ -1398,6 +1418,60 @@ class Water extends Mesh {
           ground=mix(ground,leaf,bush.x);
           mendN=normalize(mix(mendN,nn,bush.x));
         }
+        // Far slopes read by their own relief and cover. Gullies run down the
+        // fall line, alder and grass fill the slide tracks, spruce holds the
+        // ribs, cliffs break out where it steepens, and crowns stay single for
+        // as long as they are wider than a pixel.
+        float farSlope=hill*soil*smoothstep(130.,330.,d);
+        if(farSlope>.01){
+          float bend=mendNoise(vec2(p.y/53.,(p.x+p.z)/210.))*34.+mendNoise(vec2(p.y/17.,(p.x-p.z)/90.))*9.;
+          vec3 gx=mendNoiseD(vec2((p.x+bend)/61.,p.y/260.)),gz=mendNoiseD(vec2((p.z+bend)/61.+31.,p.y/260.));
+          vec3 fx=mendNoiseD(vec2((p.x+bend*1.5)/19.,p.y/71.+7.)),fz=mendNoiseD(vec2((p.z+bend*1.5)/19.+11.,p.y/71.+7.));
+          float g1=mix(gx.x,gz.x,side),g2=mix(fx.x,fz.x,side);
+          // Height of rib over gully, sloped across the hill, lights one flank.
+          vec3 across=vec3(gx.y*(1.-side),0.,gz.y*side)*(26./61.)
+                     +vec3(fx.y*(1.-side),0.,fz.y*side)*(5./19.)*(1.-smoothstep(3.,9.,px));
+          vec3 ribbed=normalize(nn-(across-nn*dot(across,nn)));
+          float cone=step(.5,side+(mendNoise(p.xz/31.)-.5)*.6),along=mix(p.x,p.z,cone),steep=1.-nn.y;
+          float rag=mendNoise(vec2(along/8.,p.y/6.))-.5,upper=smoothstep(240.,640.,p.y);
+          float rockAt=steep+rag*.14+(g1-.5)*.16+(mendNoise(vec2(along/63.,p.y/29.)+9.)-.5)*.22;
+          float rockW=smoothstep(.335,.395,rockAt);
+          float chute=smoothstep(.52,.39,g1*.72+g2*.28+rag*.10)
+                      *smoothstep(.34,.56,mendNoise(vec2((p.x+p.z)/170.,p.y/520.)+3.));
+          float stand=smoothstep(.46,.56,mendNoise(vec2(along/74.,p.y/103.)+5.)+(g1-.5)*.55+rag*.22-upper*.30)*(1.-chute);
+          vec3 alderC=mix(vec3(.215,.292,.120),vec3(.350,.402,.150),smoothstep(.32,.68,mendNoise(vec2(along/27.,p.y/19.))));
+          vec3 cover=mix(alderC,vec3(.420,.408,.220),upper*.7*smoothstep(.35,.65,mendNoise(p.xz/44.+9.)));
+          cover=mix(cover,vec3(.070,.116,.092),stand);
+          cover=mix(cover,vec3(.445,.505,.180),chute*.90);
+          cover=mix(cover,vec3(.345,.338,.308),smoothstep(.33,.25,g1*.72+g2*.28+rag*.05)*chute*.85);
+          // Granite and schist: dark water streaks down the face and ledges
+          // across it, the ledges holding brush.
+          if(rockW>.001){
+            float drip=mendNoise(vec2(along/13.,p.y/23.));
+            float streak=smoothstep(.56,.74,mendNoise(vec2((along+bend*.5+7.*drip)/6.3,p.y/41.)))
+                         *smoothstep(.42,.66,mendNoise(vec2(along/37.,p.y/57.)+2.));
+            float shelf=p.y+.42*along+14.*mendNoise(vec2(along/31.,p.y/37.))+4.*mendNoise(vec2(along/8.,p.y/11.));
+            float ledge=smoothstep(.58,.70,mendNoise(vec2(along/43.,shelf/6.3)+4.)*.6+mendNoise(vec2(along/7.5,shelf/3.4))*.4);
+            vec3 rockC=mix(vec3(.300,.308,.310),vec3(.520,.505,.468),smoothstep(.30,.70,mendNoise(vec2(along/23.,p.y/15.))*.7+g2*.3));
+            rockC*=(1.-.40*streak)*(1.+.30*(mendNoise(vec2(along/2.6,p.y/4.1))-.5)*(1.-smoothstep(1.,3.,px)));
+            rockC=mix(rockC,vec3(.175,.238,.118),ledge*.8*(1.-.5*smoothstep(3.,8.,px)));
+            // Brush runs down the face in tongues and splits the outcrop.
+            rockW*=1.-.85*smoothstep(.50,.66,mendNoise(vec2((along+.5*p.y+6.*drip)/14.,p.y/39.)+13.));
+            cover=mix(cover,rockC,rockW);
+          }
+          // Single crowns, lit from above and dark at their feet.
+          float cpx=px/mix(3.6,5.2,stand);
+          if(cpx<1.){
+            vec2 crownAt=vec2(mix(p.x,p.z,cone),p.y)/(mix(3.6,5.2,stand)*vec2(1.,mix(1.05,1.5,stand)));
+            float crown=mendCrowns(crownAt,vec2(.36,.93));
+            cover*=mix(1.,crown,(1.-smoothstep(.45,1.,cpx))*(1.-.85*rockW)*(1.-.55*chute)*mix(.75,1.,stand));
+          }
+          // Brush grows in masses some strides across; ravines are shaded.
+          cover*=1.+(mendNoise(vec2(along/11.,p.y/8.)+17.)-.5)*.52*(1.-rockW)*(1.-smoothstep(4.,10.,px));
+          cover*=mix(.55,1.36,smoothstep(.24,.76,g1*.66+g2*.34))*mix(1.,1.28,chute);
+          ground=mix(ground,cover,farSlope);
+          mendN=normalize(mix(mendN,ribbed,farSlope));
+        }
         // Far off the crowns stand a few pixels apart: what shows between the trunks
         // is their own shaded floor, not pale till.
         float farWood=smoothstep(.01,.20,forest)*smoothstep(1050.,1550.,d)*smoothstep(1.,2.5,p.y)*(1.-smoothstep(220.,430.,p.y));
@@ -1407,6 +1481,9 @@ class Water extends Mesh {
         float roof=.5+.5*dot(mendN,normalize(vec3(sun.x,1.1,sun.z)));
         vec3 lit=vec3(.93,.95,.95)*(.46+.74*roof)*(.82+.18*viewSky)*(1.-.30*beam*toSun)
                  +vec3(.56,.42,.26)*beam*(.20+.80*sqrt(toSun));
+        // Silt and gravel under an open sky are grey; the low sun warms them little.
+        mendGrit=(1.-hill)*(1.-.55*alder);
+        lit*=mix(vec3(1.),vec3(.82,.865,.915),mendGrit);
         base=mix(base,ground*lit,mendDry*.93);
       }
       // The buried east margin of the tongue: grey brown till on ice, which shows
@@ -1435,10 +1512,10 @@ class Water extends Mesh {
       }
       // Shaded wet rock and gravel are grey brown. Nothing dry off the ice is blue.
       float mendBlue=(base.b-max(base.r,base.g*.99))/max(.04,base.b);
-      base=mix(base,vec3(dot(base,vec3(.30,.56,.14)))*vec3(1.05,1.,.92),
+      base=mix(base,vec3(dot(base,vec3(.30,.56,.14)))*mix(vec3(1.05,1.,.92),vec3(.975,1.,.99),mendGrit),
                smoothstep(-.02,.07,mendBlue)*mendOff*(1.-smoothstep(.56,.72,dot(base,vec3(.3,.56,.14)))));
       // Lupine is the one violet thing here, so it goes on after that guard.
-      base=mix(base,vec3(.50,.34,.64)*(.55+dot(base,vec3(.30,.56,.14))),mendBloom*mendDry);
+      base=mix(base,vec3(.64,.24,.50)*(.55+dot(base,vec3(.30,.56,.14))),mendBloom*mendDry);
       float againstSun=pow(max(0.,dot(-V,sun)),3.);
       float haze=1.-exp(-d*(.000025+.000054*nearAir)*(1.+.45*againstSun));
       base=mix(base,mix(vec3(.64,.70,.77),vec3(.88,.79,.71),againstSun),haze);
@@ -1913,8 +1990,43 @@ class Water extends Mesh {
     const hash=k=>{const v=Math.sin(k*127.1+311.7)*43758.5453;return v-Math.floor(v);};
     const wave=s=>{const i=Math.floor(s),f=s-i,u=f*f*(3-2*f);return hash(i)*(1-u)+hash(i+1)*u;};
     const position=[],along=[],top=[],shadowed=[];
-    const tri=(cap,...v)=>{for(const q of v){position.push(q[0],q[1],q[2]);along.push(q[3]);top.push(cap);shadowed.push(q[4]||0);}};
+    const tri=(cap,...v)=>{for(const q of v){position.push(q[0],q[1],q[2]);along.push(q[3]);top.push(q[5]||cap);shadowed.push(q[4]||0);}};
     const ease=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+    // Blocks that have split from the brow and lean, the broken ice standing
+    // behind them, and fallen slabs at the foot.
+    const rubble=[];
+    function leaner(x,z,base,height,wide,deep,yaw,leanX,leanZ,run,seed){
+      const sides=5+Math.floor(hash(seed+.7)*2),co=Math.cos(yaw),si=Math.sin(yaw);
+      const corner=Array.from({length:sides},(_,j)=>{
+        const a=(j+.5*hash(seed+j*3.1))*Math.PI*2/sides,r=.72+.56*hash(seed+j*5.7+1.);
+        return [Math.cos(a)*r*wide,Math.sin(a)*r*deep,hash(seed+j*9.3+2.)];
+      });
+      const ring=(level,scale,ragged)=>corner.map(([u,v,k],j)=>{
+        const px=u*scale*(1+.22*(hash(seed+j*2.3+level*7.)-.5)),pz=v*scale;
+        const y=base+height*level*(1-ragged*k);
+        return [x+co*px-si*pz+leanX*height*level,y,z+si*px+co*pz+leanZ*height*level];
+      });
+      const rings=[ring(0,1.12,0),ring(.46,.90,.10),ring(1,.52+.22*hash(seed+4.4),.34)];
+      for(let j=0;j<sides;j++){
+        const k=(j+1)%sides;
+        // A freshly split face is clear blue; most have weathered white.
+        const fresh=hash(seed+j*13.1+.2)>.80?.45+.45*hash(seed+j*4.9):.12*hash(seed+j*2.2);
+        let u=run;
+        for(let l=0;l<2;l++){
+          const a=rings[l][j],b=rings[l][k],c=rings[l+1][k],d=rings[l+1][j],u1=u+Math.hypot(b[0]-a[0],b[2]-a[2]);
+          // The block shader reads height on the block from .21 to .39.
+          const low=.21+.09*l,up=low+.09;
+          tri(.3,[...a,u,fresh,low],[...b,u1,fresh,low],[...c,u1,fresh*.5,up]);tri(.3,[...a,u,fresh,low],[...c,u1,fresh*.5,up],[...d,u,fresh*.5,up]);
+        }
+      }
+      const tip=rings[2].reduce((m,v)=>[m[0]+v[0]/sides,m[1]+v[1]/sides,m[2]+v[2]/sides],[0,0,0]);
+      tip[1]+=height*.10*hash(seed+8.8);
+      for(let j=0;j<sides;j++)tri(.39,[...rings[2][j],run],[...rings[2][(j+1)%sides],run+3],[...tip,run+1.5]);
+      const id=cell(x,z);if(!pillarCells.has(id))pillarCells.set(id,[]);
+      const reach=Math.max(wide,deep)*1.1+Math.hypot(leanX,leanZ)*height*.6;
+      const solid={x:x+leanX*height*.5,z:z+leanZ*height*.5,rx:reach,rz:reach,co:1,si:0,y:base,h:height+1,extent:reach*1.5};
+      pillarCells.get(id).push(solid);pillars.push(solid);
+    }
     let start=0;
     while(start<posts.length){
       if(!posts[start].iced){start++;continue;}
@@ -1968,6 +2080,47 @@ class Water extends Mesh {
             pillarCells.get(id).push(solid);pillars.push(solid);
           }
         }
+        for(let k=3;k<plan.length-3;k++){
+          const {q,s,h,i,brow}=plan[k];
+          const seed=i*31.7+start*.13,yaw=Math.atan2(q.tz,q.tx);
+          // Leaning slabs on the lip, tipped out over the water or back.
+          if(k%4===0&&hash(seed+1.9)>.34&&h>12){
+            const tall=5+13*Math.pow(hash(seed+2.7),1.5),lean=-.30+.44*hash(seed+3.3),side=(hash(seed+5.1)-.5)*.3;
+            const o=brow-3.5-2*hash(seed+6.6),x=q.x-q.lx*o,z=q.z-q.lz*o;
+            leaner(x,z,h-6-3*hash(seed+7.7),tall+6,2.4+3.2*hash(seed+8.2),1.8+2.4*hash(seed+9.4),
+                   yaw+(hash(seed+10.1)-.5)*.6,-q.lx*lean+q.tx*side,-q.lz*lean+q.tz*side,s,seed);
+          }
+          // Standing ice a few tens of metres back, so the ramp ends broken.
+          for(let row=0;row<5;row++){
+            const rs=seed+row*57.3;
+            if(k%4!==(row%2)*2||hash(rs+.5)<.34+.1*row)continue;
+            const back=10+row*20+17*hash(rs+1.5),along=(hash(rs+2.5)-.5)*9;
+            const x=q.x+q.lx*back+q.tx*along,z=q.z+q.lz*back+q.tz*along;
+            const ground=elevation(x,z);
+            if(!(glacierDistance(x,z)>0)||ground<3||x>165+40*hash(rs+12.5))continue;
+            const lip=Math.max(ground,ground+(h-ground)*(1-back/34));
+            const tall=(3.5+10*Math.pow(hash(rs+3.5),1.6))*(1-.12*row);
+            const side=(hash(rs+4.5)-.5)*.55,fore=(hash(rs+6.5)-.6)*.45;
+            leaner(x,z,lip-3,tall+3,2.2+3.8*hash(rs+7.5),1.6+2.6*hash(rs+8.5),
+                   yaw+(hash(rs+9.5)-.5)*1.1,q.tx*side+q.lx*fore,q.tz*side+q.lz*fore,s+row*40,rs);
+          }
+          // A slab that has fallen and stands tipped in the shallows.
+          if(k%9===4&&hash(seed+11.3)>.40){
+            const out=plan[k].foot+5+14*hash(seed+12.1),x=q.x-q.lx*out,z=q.z-q.lz*out;
+            if(elevation(x,z)<-.6){
+              const tall=3+8*hash(seed+13.7),a=hash(seed+14.9)*6.283;
+              leaner(x,z,-1.6,tall,1.8+3.4*hash(seed+15.3),1.4+2.2*hash(seed+16.1),a,
+                     Math.cos(a)*.55,Math.sin(a)*.55,s+200,seed+500);
+            }
+          }
+          // Brash and small bergs crowd the water under the wall.
+          for(let n=0;n<3;n++){
+            const bs=seed+n*71.9;
+            const far_=Math.pow(hash(bs+.9),2.3),out=plan[k].foot+1+62*far_,along=(hash(bs+1.7)-.5)*11;
+            const x=q.x-q.lx*out+q.tx*along,z=q.z-q.lz*out+q.tz*along;
+            if(elevation(x,z)<-.25&&hash(bs+2.2)>.16+.55*far_)rubble.push([x,z,.8+4.2*Math.pow(hash(bs+3.8),3),hash(bs+4.6),hash(bs+5.4)]);
+          }
+        }
         for(let i=0;i+1<columns.length;i++){
           const a=columns[i],b=columns[i+1];
           for(let k=0;k<9;k++){tri(0,a.skin[k],b.skin[k],b.skin[k+1]);tri(0,a.skin[k],b.skin[k+1],a.skin[k+1]);}
@@ -1991,6 +2144,21 @@ class Water extends Mesh {
         void main(){
           vec3 V=normalize(cameraPosition-wp),flatN=normalize(cross(dFdx(wp),dFdy(wp)));
           float px=length(fwidth(wp))+.001;
+          if(vCap>.2&&vCap<.4){
+            if(dot(flatN,V)<0.)flatN=-flatN;
+            float face_=clamp(.20+.85*flatN.y+.55*dot(flatN,sun),0.,1.);
+            float grain_=mendNoise(vec2(vRun/1.7,wp.y/2.9)),vein=mendNoise(vec2(vRun/2.6+wp.y*.11,wp.y/13.));
+            vec3 ice=mix(vec3(.455,.600,.730),vec3(.800,.835,.870),face_);
+            ice*=.90+.20*grain_;
+            float flute=mendNoise(vec2(vRun/1.3+.9*mendNoise(vec2(vRun/4.,wp.y/5.)),wp.y/12.));
+            ice*=mix(1.,.66+.66*flute,(1.-smoothstep(.45,.85,flatN.y))*(1.-smoothstep(1.2,3.,px)));
+            ice*=mix(vec3(.62,.77,.91),vec3(1.03),smoothstep(0.,.70,(vCap-.21)/.18));
+            ice=mix(ice,vec3(.215,.480,.650),vHollow*smoothstep(.32,.62,vein));
+            ice*=mix(vec3(1.),vec3(.72,.67,.59),smoothstep(150.,300.,wp.x));
+            ice=mix(ice,vec3(.330,.305,.265),smoothstep(.66,.80,mendNoise(wp.xz/11.+vec2(wp.y/9.,3.)))*.55);
+            gl_FragColor=vec4(mendHaze(ice,wp,V,sun),1.);
+            return;
+          }
           vec3 c;
           if(vCap<.5){
             c=mendCliff(face,vec2(vRun,wp.y),wp.y,1.,flatN,V,sun,1.,px);
@@ -2007,6 +2175,20 @@ class Water extends Mesh {
           // Daylight that reaches into a slot or under a roof has crossed ice and
           // comes out deep blue. Laid on after the haze, which holds blue back.
           vec3 shown=mendHaze(pow(max(c,vec3(0.)),vec3(1./2.2)),wp,V,sun);
+          // Fins and recesses several metres wide, and a few deep blue clefts,
+          // so the wall still reads as broken from across the lake.
+          if(vCap<.5){
+            // Standing faces are denser and bluer than the frosted ramp above.
+            shown*=mix(vec3(1.),vec3(.74,.85,.95),smoothstep(.55,.15,abs(flatN.y))*smoothstep(1.5,6.,wp.y));
+            float sway=mendNoise(vec2(vRun/23.,wp.y/17.))*7.+mendNoise(vec2(vRun/5.,wp.y/6.))*1.6;
+            float fin=mendNoise(vec2((vRun+sway)/6.4,wp.y/44.+3.));
+            float recess=smoothstep(.56,.40,fin),proudest=smoothstep(.62,.80,fin);
+            shown*=mix(vec3(1.),vec3(.70,.82,.93),recess*.80);
+            shown+=vec3(.070,.064,.052)*proudest*(1.-shown.b*.55);
+            float seam_=mendNoise(vec2((vRun+sway*1.7+wp.y*.22)/10.5,wp.y/70.+11.));
+            float cleft=(1.-smoothstep(.030,.075+px*.012,abs(seam_-.5)))*smoothstep(.30,.55,mendNoise(vec2(vRun/19.,wp.y/12.)+5.));
+            shown=mix(shown,mix(vec3(.200,.480,.660),vec3(.070,.250,.430),mendNoise(vec2(vRun/3.,wp.y/5.))),cleft*.85);
+          }
           float broken=mendNoise(vec2(vRun/2.3,wp.y/7.))-.5;
           float inHole=smoothstep(.10,.85,vHollow+.45*broken);
           vec3 deep=mix(vec3(.20,.46,.64),vec3(.035,.150,.290),smoothstep(.55,1.,vHollow+.3*broken));
@@ -2014,6 +2196,20 @@ class Water extends Mesh {
           gl_FragColor=vec4(shown,1.);
         }`}));
     wall.userData.terrainCaster=true;wall.name='Calving front';scene.add(wall);
+    if(rubble.length){
+      const chunk=new THREE.IcosahedronGeometry(1,0),at=chunk.attributes.position;
+      for(let i=0;i<at.count;i++){
+        const x=at.getX(i),y=at.getY(i),z=at.getZ(i),k=.62+.76*hash(x*13.1+y*7.7+z*3.3);
+        at.setXYZ(i,x*k,y*k*(y>0?1:.6),z*k);
+      }
+      chunk.computeVertexNormals();
+      const brash=new THREE.InstancedMesh(chunk,driftMaterial,rubble.length),obj=new THREE.Object3D();
+      rubble.forEach(([x,z,r,a,b],i)=>{
+        obj.position.set(x,.18-r*.10,z);obj.rotation.set((a-.5)*.7,b*6.283,(b-.5)*.7);
+        obj.scale.set(r*(.8+.6*a),r*(.42+.42*b),r*(.8+.6*(1-a)));obj.updateMatrix();brash.setMatrixAt(i,obj.matrix);
+      });
+      brash.computeBoundingSphere();brash.name='Calved rubble';scene.add(brash);
+    }
   }
 
   // Use photogrammetric rock scans along positive-relief bedrock features extracted from the stereo survey.

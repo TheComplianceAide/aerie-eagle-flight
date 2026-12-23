@@ -104,6 +104,8 @@ window.makeEagle = function makeEagle(THREE) {
     // The flanks end squarely beside the tail. Thin them so that end is not a wall.
     const vent=smooth(.615,.690,v)*smooth(.045,.080,ax)*(1-smooth(.135,.170,ax));
     bottom+=(top-.006-bottom)*.85*vent;
+    const taper=smooth(.575,.735,v)*(1-smooth(.11,.17,ax));
+    bottom+=Math.max(0,top-.022-bottom)*.82*taper;
     return {x:x*neckPinch(x,v), bindX:x, z:zAt(v), top, bottom};
   }
   function influences(x, v) {
@@ -266,6 +268,14 @@ window.makeEagle = function makeEagle(THREE) {
   // Driven by eagle-motion.js: turbulence, sideslip airflow, plumage fluff, and
   // per-eye nictitating membrane (x,y) and eyelid (z,w) closure.
   const featherTurb={value:0}, featherSlip={value:0}, featherFluff={value:0}, eyeLids={value:new THREE.Vector4()};
+  let featherAtlas;
+  function contourAtlas(){
+    if(!featherAtlas){
+      featherAtlas=new THREE.TextureLoader().load('eagle-contours.webp');
+      featherAtlas.colorSpace=THREE.SRGBColorSpace;featherAtlas.anisotropy=8;
+    }
+    return featherAtlas;
+  }
   function addContourFeathers(skeleton) {
     const positions=[], normals=[], uv=[], indices=[], skinIndices=[], skinWeights=[], aero=[], colors=[];
     let seed=682197;
@@ -289,7 +299,7 @@ window.makeEagle = function makeEagle(THREE) {
     // pale: a white feather rooted on the body; raise: how far a tract rides
     // above the one below; tone: how dark that tract is on a living bird.
     // round: stop sampling the vane before its painted point and end it in an arc.
-    function feather(path, white, wing=false, anchor=null, {pale=false,raise=0,tone=1,round=0}={}){
+    function feather(path, white, wing=false, anchor=null, {pale=false,raise=0,tone=1,round=0,fray=0}={}){
       const atlasCell=(white||pale?4:0)+Math.floor(random()*4);
       // Neighbours share their wear, so a bird is mottled in patches rather
       // than evenly tiled. Each feather also leans a little warm or cool.
@@ -334,7 +344,8 @@ window.makeEagle = function makeEagle(THREE) {
           uv.push((atlasCell+.008+.984*j/cols)/8,.004+.992*(1-t*(round?.70:1)));
           // The exposed tips flex. The covered proximal vane stays against the skin.
           aero.push(t*t,phase,amplitude,white?smooth(.13,.25,v):0);
-          const shade=variation*(white?.94+.08*t:pale?.82+.20*t:.93+.06*t);
+          // A worn feather is bleached and ragged toward its end.
+          const shade=variation*(white?.94+.08*t:pale?.82+.20*t:.93+.06*t)*(1+fray*smooth(.62,1,t)*(.55+.45*a*a));
           colors.push(shade*(1+warmth),shade,shade*(1-1.4*warmth));
           if(i<rows&&j<cols){
             const k=start+i*(cols+1)+j;
@@ -376,10 +387,14 @@ window.makeEagle = function makeEagle(THREE) {
     bodyRow(.274,12,true,.0050,.064,.45,{raise:.0050});
     // Long, sparse lanceolate tips break that edge into separate points.
     bodyRow(.290,23,true,.0034,.054,.20,{raise:.0044},.9);
+    // Wear and age run over the wing in blotches that cross the covert rows, so
+    // no row reads as one band. Hashed apart from the shared random sequence.
+    const grain=n=>{const x=Math.sin(n*91.7+17.3)*43758.5453;return x-Math.floor(x);};
+    const blotch=(x,row,side)=>Math.sin(x*21+row*2.3+side*2.1)*Math.sin(x*8.3-row*1.7+side*.9);
     // Coverts grow from short marginals on the leading edge to long median
     // feathers. Rows: distance aft of the edge, length, half width, count, tone.
-    const coverts=[[.006,.058,.0100,40,.78],[.038,.068,.0122,34,.90],
-      [.084,.084,.0150,28,1.08],[.140,.102,.0182,23,.94]];
+    const coverts=[[.006,.058,.0100,40,.84],[.038,.068,.0122,34,.92],
+      [.084,.084,.0150,28,.96],[.140,.102,.0182,23,.90]];
     for(const side of [-1,1]){
       for(const [aft,reach,half,count,tone] of coverts){
         for(let i=0;i<count;i++){
@@ -389,8 +404,11 @@ window.makeEagle = function makeEagle(THREE) {
           const sweep=.012+root*.073+(random()-.5)*.018;
           // A few older feathers have bleached paler than their neighbours.
           const worn=random()<.07?1.28:1;
+          const key=side*(aft*1000+i),old=grain(key)<.14;
+          const patchy=1+.27*blotch(root,aft*22,side)+.16*(grain(key+7)-.5);
           feather((t,a)=>({x:side*(root+sweep*t)+a*width,
-            v:start+t*extent-a*side*width*.40/length}),false,true,null,{tone:tone*worn});
+            v:start+t*extent*(old?.86:1)-a*side*width*.40/length+(grain(key+3)-.5)*.016*t}),false,true,null,
+            {tone:tone*worn*patchy,fray:old?.55:.10*grain(key+5)});
         }
       }
     }
@@ -427,8 +445,18 @@ window.makeEagle = function makeEagle(THREE) {
         const start=back-.253+.016*random();
         const extent=.117+.015*random();
         const width=.021+.004*random();
+        // Their ends come down unevenly over the secondaries.
+        const key=side*(500+i),ragged=.066*(grain(key)-.45);
         feather((t,a)=>({x:side*(root+t*sweep)+a*width,
-          v:start+t*extent-a*side*width*.47/length}),false,true,null,{tone:.86});
+          v:start+t*(extent+ragged)-a*side*width*.47/length}),false,true,null,
+          {tone:.80*(1+.24*blotch(root,4.2,side)+.22*(grain(key+7)-.5)),fray:grain(key+9)<.3?.36:.10,raise:.0034});
+        // Here and there a longer one lies out across the join.
+        if(i<12&&grain(key+11)<.42){
+          const x0=root+.019,v0=start+.030;
+          feather((t,a)=>({x:side*(x0+t*sweep*1.25)+a*width*.72,
+            v:v0+t*(extent+.012+.040*grain(key+13))-a*side*width*.34/length}),false,true,null,
+            {raise:.0046,tone:.70+.30*grain(key+15),fray:.16*grain(key+17)});
+        }
       }
     }
     // Three overlapping thumb feathers pivot from the leading edge of each hand.
@@ -456,8 +484,7 @@ window.makeEagle = function makeEagle(THREE) {
       geo.setAttribute(name,new THREE.Float32BufferAttribute(values,size));
     }
     geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinIndices,4));geo.setIndex(indices);
-    const atlas=new THREE.TextureLoader().load('eagle-contours.webp');
-    atlas.colorSpace=THREE.SRGBColorSpace;atlas.anisotropy=8;
+    const atlas=contourAtlas();
     const material=new THREE.MeshStandardMaterial({map:atlas,alphaTest:.36,alphaToCoverage:true,
       vertexColors:true,side:THREE.DoubleSide,roughness:.69,bumpMap:atlas,bumpScale:.00021});
     material.userData.flightPlumage=true;
@@ -510,7 +537,7 @@ window.makeEagle = function makeEagle(THREE) {
         `#include <map_fragment>
         {
           float melanin=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-          if(vMapUv.x<.5)diffuseColor.rgb=mix(vec3(melanin),diffuseColor.rgb,.64)*.92/(1.+8.5*max(0.,melanin-.052));
+          if(vMapUv.x<.5)diffuseColor.rgb=mix(vec3(melanin),diffuseColor.rgb,.52)*.90/(1.+8.5*max(0.,melanin-.052));
           else diffuseColor.rgb=mix(vec3(.64,.63,.60),mix(vec3(melanin),diffuseColor.rgb,.55),.94);
         }`);
       // Thin vanes transmit some skylight when viewed along their lower face.
@@ -555,7 +582,8 @@ window.makeEagle = function makeEagle(THREE) {
       // overlap from inside this volume and keep their own trailing edges.
       const afterRump=v>.684+.081*(1-smooth(.037,.084,ax));
       const cuff=.825-.106*smooth(.36,.64,v)+.015*Math.sin(98*v);
-      mask[i] = ax>cuff || afterRump || (v < .252 && ax < sample(radiusProfile,v)+.017) ? 0 : rgba[i * 4 + 3] / 255;
+      const pastRemiges=ax>.16&&ax<.66&&v>.717-.079*smooth(.46,.754,ax)-.052;
+      mask[i] = ax>cuff || afterRump || pastRemiges || (v < .252 && ax < sample(radiusProfile,v)+.017) ? 0 : rgba[i * 4 + 3] / 255;
     }
     const pos = [], uv = [], skinIndex = [], skinWeight = [];
     const upper = [], lower = [], seam = [];
@@ -615,12 +643,16 @@ window.makeEagle = function makeEagle(THREE) {
     const remexStart=pos.length/3,remiges=[],wingWeb=[];
     for(const sign of [-1,1])for(let i=0;i<14;i++){
       const start=pos.length/3,r=i/13,station=.133+.556*r;
-      const tip=.717-.079*smooth(.46,.754,station)+.012*Math.sin(2.12*i+sign);
+      // Moult leaves no two secondaries the same length.
+      const worn=Math.abs(Math.sin((i+2)*78.233+sign*12.9898)*43758.5453)%1;
+      // One feather on each wing is still growing back after the moult.
+      const growing=i===(sign<0?4:9)?.030:i===(sign<0?11:2)?.014:0;
+      const tip=.717-.079*smooth(.46,.754,station)+.013*Math.sin(2.12*i+sign)+.026*(worn-.55)-growing;
       const sweep=.031+.037*r;
       for(let j=0;j<=11;j++)for(let k=0;k<=6;k++){
         const t=j/11,u=k/3-1;
-        const width=.033*(1-.20*smooth(.75,1.,t));
-        const v=.416+(tip-.416)*t-.023*u*u*smooth(.81,1,t);
+        const width=.033*(1-.34*smooth(.72,1.,t));
+        const v=.416+(tip-.416)*t-(.024*u*u+.014*u*u*u*u)*smooth(.78,1,t);
         const x=sign*(station-sweep*(1-t)+u*width+.006*t*(1-t));
         const body=anatomy(.5+x/span,v,1),bind=influences(x,Math.min(v,.615));
         const arch=.0042*(1-u*u)-.002*u;
@@ -696,7 +728,7 @@ window.makeEagle = function makeEagle(THREE) {
     // the spread, the local ray still drives the free end of each vane.
     const tailStart=pos.length/3,tailFaces=[],closedFan=[];
     const sections=18,facets=8;
-    const wear=[.006,.002,.004,.009,.002,.005,.001,.003,.002,.007,.004,.011];
+    const wear=[.009,.002,.007,.014,.002,.008,.001,.004,.003,.011,.005,.017];
     const rectrixData=[],fanHalf=.77;
     for(const [i,{side,ray}] of tailRays.entries()){
       const start=pos.length/3,outer=Math.abs(side),sign=Math.sign(side);
@@ -822,7 +854,7 @@ window.makeEagle = function makeEagle(THREE) {
           diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.63,.69),tip);
           diffuseColor.rgb*=1.-.22*vane*smoothstep(.38,.451,v)*(1.-smoothstep(.451,.53,v));
           float shellLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(shellLuma),.24*(1.-white));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(shellLuma),.34*(1.-white));
           float rump=smoothstep(.650,.688,v+.012*sin(restPlumage.x*190.)+.007*sin(restPlumage.x*431.))
             *(1.-smoothstep(.072,.102,ax));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.53,.48),rump);
@@ -934,7 +966,29 @@ window.makeEagle = function makeEagle(THREE) {
     const ventral = plumage.clone();
     ventral.color.setHex(0xd6c9b4);
     ventral.roughness = .88;
-    ventral.onBeforeCompile = plumePuff;
+    // Under the bird the back's photograph is the wrong coat: an adult is a
+    // deep, cool brown below, greyer on the flight feathers, and white from
+    // the vent to the tail tip.
+    ventral.onBeforeCompile = shader => {
+      plumePuff(shader);
+      shader.vertexShader='varying vec3 aerieUnder;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\naerieUnder=position;');
+      shader.fragmentShader='varying vec3 aerieUnder;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        {
+          float v=aerieUnder.z/${length.toFixed(6)}+.44, ax=abs(aerieUnder.x);
+          float tone=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          vec3 coat=mix(vec3(tone),diffuseColor.rgb,.42)*.64;
+          // Coverts stay darkest; the flight feathers behind them turn grey.
+          float flight=smoothstep(.16,.24,ax)*smoothstep(.45,.56,v+.25*max(0.,ax-.55));
+          coat=mix(coat,vec3(tone*.95),.55*flight);
+          // The print under the mask breaks the edge into feather ends.
+          float ragged=clamp((tone-.045)*.20,-.008,.014)+.0025*sin(aerieUnder.x*263.+1.3);
+          float undertail=smoothstep(.614,.650,v+ragged-.9*ax*ax)*(1.-smoothstep(.088,.118,ax));
+          // The back's print would show as spots on white, so only a trace of it.
+          float barb=.93+.07*smoothstep(.01,.12,tone);
+          diffuseColor.rgb=mix(coat,vec3(.43,.42,.39)*barb,undertail);
+        }`);
+    };
     addFoldShape(geometry,remexStart,tailStart);
     // Fold by rotating the shaft toward the centreline, preserving the
     // length of the feather when it comes to rest above the branch.
@@ -969,27 +1023,42 @@ window.makeEagle = function makeEagle(THREE) {
           float barbs=cos(hatch*6.2831853)*(1.-smoothstep(.21,.53,fwidth(hatch)));
           float tipRim=smoothstep(.955-fwidth(root),1.,root);
           float light=.93*(1.-.40*min(1.,contact)-.17*shaft-.17*margin-.20*tipRim+.045*barbs)*mix(.72,1.,smoothstep(.08,.50,root));
-          light*=1.+.13*(rectrixKind.x-.5);
+          light*=1.+.17*(rectrixKind.x-.5);
+          // Fine streaking and a soiled wash where the vanes leave the coverts.
+          float streak=sin(web*11.+rectrixKind.x*40.+sin(root*13.)*1.3)*sin(web*29.+root*7.+rectrixKind.x*9.);
+          light*=1.+.055*streak*(1.-smoothstep(.3,.8,footprint*5.));
+          light*=1.-.16*(1.-smoothstep(.12,.55,root+.12*streak))*step(.35,fract(rectrixKind.x*7.));
           vec3 lapTint=mix(vec3(1.),vec3(.90,.94,1.),min(1.,contact));
           diffuseColor.rgb*=light*lapTint*mix(vec3(.93,.95,.98),vec3(1.,.995,.975),smoothstep(.2,.7,root));`);
     };
-    const remex=new THREE.MeshStandardMaterial({map:photo,roughness:.68,side:THREE.DoubleSide});
+    const remex=new THREE.MeshStandardMaterial({map:photo,roughness:.76,side:THREE.DoubleSide});
     remex.userData.flightPlumage=true;
     remex.onBeforeCompile=shader=>{
       shader.uniforms.primaryFlex=primaryFlex;
+      shader.uniforms.aerieVaneAtlas={value:contourAtlas()};
       // Each primary bows along its free length, the leading fingers most.
       // Only the primaries (bladeData.w from 2) move; their roots stay put.
-      shader.vertexShader='attribute vec4 bladeData; varying vec4 vaneCoord; uniform vec2 primaryFlex;\n'+shader.vertexShader.replace(
+      shader.vertexShader='attribute vec4 bladeData; varying vec4 vaneCoord; varying float vaneKin; uniform vec2 primaryFlex;\n'+shader.vertexShader.replace(
         '#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         float vaneFree=step(1.5,bladeData.w)*max(0.,bladeData.y-.34)/.66;
         float vaneBow=mix(primaryFlex.x,primaryFlex.y,step(0.,position.x))*(1.18-.62*clamp(bladeData.w-2.,0.,1.));
         objectNormal.x-=sign(position.x)*.58*vaneBow*vaneFree*objectNormal.y;`).replace(
         '#include <begin_vertex>',`#include <begin_vertex>
         vaneCoord=bladeData;
+        // One number for each feather: every vertex of a vane computes the same.
+        vaneKin=fract(sin(floor(bladeData.w*18.+.5)*12.9898+step(0.,position.x)*78.233)*43758.5453);
         float vaneRise=vaneBow*vaneFree*vaneFree;
-        transformed.y+=.076*vaneRise;
-        transformed.x-=sign(position.x)*.012*vaneRise*vaneRise;`);
-      shader.fragmentShader='#define AERIE_FLIGHT_WEB\nvarying vec4 vaneCoord;\n'+shader.fragmentShader.replace(
+        transformed.y+=.088*vaneRise;
+        transformed.x-=sign(position.x)*.016*vaneRise*vaneRise;`);
+      shader.fragmentShader='#define AERIE_FLIGHT_WEB\nvarying vec4 vaneCoord; varying float vaneKin; uniform sampler2D aerieVaneAtlas;\n'+shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+          // Each vane is a shallow trough-and-ridge in section, so neighbours
+          // catch the sky differently and never merge into one flat board.
+          float vaneCamber=.0042*(1.-vaneCoord.x*vaneCoord.x)*smoothstep(.12,.45,vaneCoord.y);
+          vec3 vaneDx=dFdx(-vViewPosition),vaneDy=dFdy(-vViewPosition);
+          vec3 vaneR1=cross(vaneDy,normal),vaneR2=cross(normal,vaneDx);
+          float vaneDet=dot(vaneDx,vaneR1)*faceDirection;
+          normal=normalize(abs(vaneDet)*normal-sign(vaneDet)*(dFdx(vaneCamber)*vaneR1+dFdy(vaneCamber)*vaneR2));`).replace(
         '#include <map_fragment>',`#include <map_fragment>
           vec4 webPhoto=diffuseColor;
           float xWeb=vaneCoord.x,extent=vaneCoord.y;
@@ -1000,17 +1069,46 @@ window.makeEagle = function makeEagle(THREE) {
           vec3 vaneInk;
           if(vaneCoord.w<1.5){
             // Secondaries: the next feather outboard covers the outer web.
-            vaneInk=mix(vec3(.082,.054,.037),vec3(.052,.039,.031),smoothstep(.45,.90,extent));
-            vaneInk*=1.-.32*smoothstep(.22,.66,xWeb)+.22*smoothstep(.55,.95,-xWeb);
-            vaneInk+=vec3(.020,.015,.010)*quill*(1.-.5*extent);
-            vaneInk*=1.+.30*smoothstep(.93,1.,extent);
+            vaneInk=mix(vec3(.056,.039,.029),vec3(.034,.028,.024),smoothstep(.45,.90,extent));
+            // The covering vane ends in a fine pale margin with its shade below.
+            float lapAt=.34+.16*vaneKin;
+            vaneInk*=1.-.50*smoothstep(lapAt-pixelWeb,lapAt+pixelWeb,xWeb)*(1.-.55*smoothstep(lapAt+.1,1.,xWeb));
+            vaneInk*=1.+.15*(1.-smoothstep(.02,.07+pixelWeb,abs(xWeb-lapAt+.09)))*smoothstep(.35,.6,extent);
+            vaneInk+=vec3(.008,.006,.004)*quill*(1.-.5*extent);
+            // Groups of two and three share an age, and the shade of the coverts
+            // falls across them on a slant, never in a straight line.
+            float clump=sin(vaneCoord.w*14.3+vaneCoord.z*1.9)*sin(vaneCoord.w*5.7+vaneCoord.z*3.1+1.);
+            vaneInk*=1.+.34*clump;
+            float slant=.50+.11*sin(vaneCoord.w*31.+vaneCoord.z*2.)+.07*xWeb;
+            vaneInk*=.66+.34*smoothstep(slant-.09,slant+.07,extent);
+            // Sun-bleached old feathers stand among darker new ones.
+            float aged=smoothstep(.72,.86,fract(vaneKin*7.31));
+            vaneInk=mix(vaneInk,vaneInk*vec3(1.40,1.30,1.16),aged*smoothstep(.35,.85,extent));
+            vaneInk*=.84+.34*vaneKin;
+            // Faint growth bars and a thin frayed rim at the free end.
+            float barAt=extent*9.+vaneKin*5.+.35*xWeb*xWeb;
+            vaneInk*=1.+.05*sin(6.2831853*barAt)*(1.-smoothstep(.2,.5,fwidth(barAt)))*smoothstep(.4,.7,extent);
+            vaneInk*=1.+.55*smoothstep(.945,1.,extent+.035*xWeb*xWeb);
           }else{
             // Primaries: near black at the fingers, a darker narrow leading web.
             vaneInk=mix(vec3(.056,.038,.027),vec3(.023,.021,.019),smoothstep(.40,.80,extent));
             vaneInk*=mix(.80,1.16,smoothstep(-.55,.35,xWeb));
             vaneInk+=vec3(.026,.019,.012)*quill*(1.-.65*extent);
           }
-          vaneInk*=(1.+.07*vaneCoord.z)*(1.+.08*barbRib);
+          vaneInk*=(1.+.07*vaneCoord.z)*(1.+.08*barbRib)*(.92+.16*fract(vaneKin*3.17));
+          // Barbs, splits and mottling from a photographed body feather, laid
+          // down each shaft; gradients are given so feather edges stay sharp.
+          float atlasCell=step(.5,fract(vaneKin*5.7)),atlasFlip=step(.5,fract(vaneKin*11.3))*2.-1.;
+          vec2 atlasAt=vec2((atlasCell+.5+.30*xWeb*atlasFlip)/8.,.90-.70*extent);
+          vec3 barbPhoto=textureGrad(aerieVaneAtlas,atlasAt,
+            vec2(dFdx(xWeb)*.0375*atlasFlip,-.70*dFdx(extent)),vec2(dFdy(xWeb)*.0375*atlasFlip,-.70*dFdy(extent))).rgb;
+          float barbTone=clamp(dot(barbPhoto,vec3(.2126,.7152,.0722))/.052,.35,2.4);
+          vaneInk*=mix(1.,barbTone,.40);
+          // Seen from below the flight feathers are a greyer, satin brown.
+          if(!gl_FrontFacing){
+            float belowTone=dot(vaneInk,vec3(.2126,.7152,.0722));
+            vaneInk=mix(vaneInk,vec3(belowTone*1.45),.6);
+          }
           // The photograph carries the roots into the coverts above them.
           float webRoot=(1.-smoothstep(.30,.62,extent))*.55*webPhoto.a;
           diffuseColor=vec4(mix(vaneInk,min(webPhoto.rgb,vec3(.10,.065,.045)),webRoot),1.);
@@ -1090,8 +1188,10 @@ window.makeEagle = function makeEagle(THREE) {
         diffuseColor.rgb=mix(vec3(pigment*.99,pigment*.92,pigment*.65),diffuseColor.rgb,.88);
         diffuseColor.rgb*=vec3(1.0,.93,.70);
         diffuseColor.rgb=max(diffuseColor.rgb,vec3(.125,.053,.008));
+        ${upper?'':'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))*vec3(1.46,1.04,.30),.82);'}
       `);
     };
+    m.material.customProgramCacheKey=()=>upper?'bill-upper':'bill-lower';
     m.name=upper?'Hooked upper bill':'Lower mandible';neck.add(m);
   }
   bill(true);bill(false);
@@ -1108,11 +1208,11 @@ window.makeEagle = function makeEagle(THREE) {
   const tuckedFeet=[];
   for (const side of [-1, 1]) {
     // Held close under the tail coverts, out of sight from above.
-    const foot = oval(chest, 'Tucked tarsus', gold, side * .036, -.052, zAt(.672), .015, .015, .050);
+    const foot = oval(chest, 'Tucked tarsus', gold, side * .026, -.042, zAt(.668), .0095, .0090, .028);
     foot.rotation.y = side * .11;
     tuckedFeet.push(foot);
     for (let n = -1; n <= 1; n++) {
-      const toe = oval(chest, 'Curled toe', claw, side * .036 + n * .008, -.052, zAt(.712), .0035, .0055, .011);
+      const toe = oval(chest, 'Curled toe', claw, side * .027 + n * .0052, -.043, zAt(.700), .0029, .0036, .011);
       toe.rotation.x = -.54;
       tuckedFeet.push(toe);
     }
@@ -1262,7 +1362,7 @@ window.makeEagle = function makeEagle(THREE) {
   const stepRotation=new THREE.Quaternion(),standingAxis=new THREE.Vector3(0,1,0),weightShift=new THREE.Vector3();
   const blend=(flight,landing,amount)=>flight+(landing-flight)*amount;
   let phase = 0, effort = 0, tuck = 0, lastBank = 0, turnDemand = 0;
-  let armSweep=0,handSweep=0,tailBrake=0,wingBrake=0,handBrake=0,glideFlex=0;
+  let armSweep=0,handSweep=0,tailBrake=0,wingBrake=0,handBrake=0,glideFlex=0,legHang=0;
   let previousHeading,previousFlight,perchPivot=0;
   const wrap = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
   const lastPosition=new THREE.Vector3(),gazeOrigin=new THREE.Vector3();
@@ -1329,20 +1429,23 @@ window.makeEagle = function makeEagle(THREE) {
     if(wasWatchingSubject&&!watchingSubject){shiftStart=-1;allowedShift=time;}
     wasWatchingSubject=watchingSubject;
     if(!tracking){
-      const turnAngle=clamp(.63*bank-.30*turn,-.89,.89);
+      // The eyes go into a turn ahead of the body, as soon as it is asked for.
+      const turnAngle=clamp(.63*bank-.46*turn,-.89,.89);
       lastAim=null;
       // A gliding or circling eagle keeps searching: short, uneven looks to
       // the side, some of them down at the ground.
       const commuting=Math.abs(turnAngle)<.34&&focus<.25&&fold<.2&&Math.abs(path)<.25&&!looking;
       if(commuting&&time>=scanAt){
-        ++scanNumber;scanEnds=time+.55+.32*Math.abs(Math.sin(scanNumber*3.1));
-        scanAt=time+3.3+1.7*Math.sin(scanNumber*2.4);
+        ++scanNumber;scanEnds=time+.95+.6*Math.abs(Math.sin(scanNumber*3.1));
+        scanAt=time+3.2+1.4*Math.sin(scanNumber*2.4);
       }
       if(!commuting){scanEnds=0;scanAt=time+2.3;}
       const inspecting=time<scanEnds;
-      const scan=inspecting?(scanNumber%2?1:-1)*(.39+.16*Math.sin(scanNumber*1.73)):0;
+      // Sides come in no fixed order; far enough round to show the bill.
+      const scan=inspecting?(Math.sin(scanNumber*2.9+.4)>-.1?1:-1)*(.80+.20*Math.sin(scanNumber*1.73)):0;
       desiredYaw=trackYaw+turnAngle+scan+looking*.98;
-      desiredPitch=clamp(.74*path-.022-(inspecting?.12+.34*Math.max(0,Math.sin(scanNumber*2.9)):0),-.88,.52);
+      // Mostly a level look; every third one goes down to the ground.
+      desiredPitch=clamp(.74*path-.022+(inspecting?(scanNumber%3===0?-.30:.06):0),-.88,.52);
     }
     const yawError=wrap(desiredYaw-lockedYaw),pitchError=desiredPitch-lockedPitch;
     if(shiftStart<0){
@@ -1387,6 +1490,7 @@ window.makeEagle = function makeEagle(THREE) {
   }
   // Slow, irregular trim of a gliding wing. Two incommensurate waves and a
   // quicker one never line up, so no pose returns on a visible cycle.
+  const neckHome=neckBase.position.clone();
   const trimWave=(t,a,b,c)=>.56*Math.sin(t*a+c)+.31*Math.sin(t*b+c*2.3)+.13*Math.sin(t*(a+b)*1.7+c*4.1);
   // Every few seconds one hand, or both, flexes and reopens to spill lift.
   function handFlex(t,sign){
@@ -1450,6 +1554,40 @@ window.makeEagle = function makeEagle(THREE) {
     }
     return clamp(sum,-1.3,1.3);
   }
+  // A gliding bird is never quite level: every second or two rising air takes
+  // one wing, or drops out from under it, and the bird catches it. Smooth
+  // pulses placed by a hash, so nothing repeats and nothing shakes.
+  const AIR_SLOT=1.6;
+  function airLift(t,sign){
+    let sum=0;
+    const slot=Math.floor(t/AIR_SLOT);
+    for(let k=slot-2;k<=slot;k++){
+      const h=hashed(k+17.3);
+      if(h<.10)continue;
+      const u=(t-(k+.7*hashed(k*3+5.1))*AIR_SLOT)/(1.5+1.3*hashed(k*5+2.7));
+      if(u<=0||u>=1)continue;
+      const side=(k&1?1:-1)*(hashed(k*7+1.9)<.24?-1:1);
+      const strength=(.66+.34*hashed(k*11+.7))*(h<.34?-.75:1);
+      const share=side===sign?1:hashed(k*13+4.2)<.2?.7:-.24;
+      sum+=strength*share*smooth(0,.30,u)*(1-smooth(.30,1,u));
+    }
+    return clamp(sum,-1.15,1.15);
+  }
+  // Now and then a glide is broken by half a stroke, a shrug that settles the
+  // wings: the arms lift a little, push down and come back.
+  const hump=(u,a,m,b)=>smooth(a,m,u)*(1-smooth(m,b,u));
+  const shrugPose={arm:0,hand:0,fold:0};
+  function shrug(t){
+    const slot=Math.floor(t/8.6),u=(t-(slot*8.6+1.2+5.6*hashed(slot+.5)))/(.85+.2*hashed(slot*3+1.5));
+    const size=.7+.3*hashed(slot*5+2.5);
+    shrugPose.arm=size*(.75*hump(u,0,.22,.46)-hump(u,.26,.52,.92));
+    shrugPose.hand=size*(.75*hump(u,.08,.30,.54)-hump(u,.34,.60,1));
+    shrugPose.fold=size*hump(u,0,.24,.55);
+    return shrugPose;
+  }
+  // Balance state: how quiet the real air is, the speed the wrists have settled
+  // to, the look being held, and the count of strokes.
+  let calm=1,swift=.3,surge=0,lastSpeed=NaN,neckRaise=0,strokes=0,lastStroke=0,eased=0,bodyRoll=0,bodyHeave=0;
   const motion=window.makeEagleMotion?.(THREE,{object,chest,neckBase,neck,rudder,tailRays,wings,feet:tuckedFeet,
     uniforms:{eyeLids,featherTurb,featherSlip,featherFluff}});
   function update(dt, time, flapping, pitch = 0, bank = 0, air = {}) {
@@ -1463,6 +1601,7 @@ window.makeEagle = function makeEagle(THREE) {
     if(reset){
       lastBank=bank;previousHeading=air.yaw??0;turnDemand=perchPivot=0;napeTwist.value.set(0,0);
       for(const wing of wings)wing.wristLoad=wing.tipLoad=0;
+      lastSpeed=NaN;neckRaise=0;bodyRoll=bodyHeave=0;calm=1;
     }
     phase = Number.isFinite(air.phase) ? air.phase : (phase + step * 11.4) % (2 * Math.PI);
     const requestedEffort = Number.isFinite(air.effort) ? air.effort : (flapping ? 1 : 0);
@@ -1484,7 +1623,7 @@ window.makeEagle = function makeEagle(THREE) {
     const brake=Math.max(clamp(air.brakeSpread||0,0,1),flare);
     if(reset){
       // A restart or landmark arrival starts a new flight in this same rig.
-      armSweep=handSweep=desiredSweep;tailBrake=wingBrake=handBrake=brake;glideFlex=NaN;
+      armSweep=handSweep=desiredSweep;tailBrake=wingBrake=handBrake=brake;glideFlex=NaN;legHang=0;
     }else{
       armSweep+=(desiredSweep-armSweep)*approach(12);
       handSweep+=(armSweep-handSweep)*approach(9);
@@ -1508,7 +1647,17 @@ window.makeEagle = function makeEagle(THREE) {
     const flexWanted=smooth(19,32,speed)*(1-brake)*(1-.85*effort)*(1-tuck)*(1-folded);
     glideFlex=Number.isFinite(glideFlex)?glideFlex+(flexWanted-glideFlex)*approach(2.6):flexWanted;
     const fixation=Math.max(tuck,arrest*.86,smooth(21,36,speed)*.75,stall*.5);
-    const liftStroke=Math.cos(phase),beat=poseBeat(phase);
+    // Strokes ease in and die away, and no two have the same depth or rhythm.
+    const strokeU=(((phase+.22)/(2*Math.PI))%1+1)%1;
+    if(reset){strokes=0;eased=effort;}
+    else if(strokeU<lastStroke-.5)strokes++;
+    lastStroke=strokeU;
+    eased+=(effort-eased)*approach(effort>eased?7:4.2);
+    if(reset)eased=effort;
+    const depthOf=k=>.68+.44*hashed(k*9+3.3);
+    const depth=blend(depthOf(strokes),depthOf(strokes+1),smooth(.55,1,strokeU));
+    const rhythm=(hashed(strokes*5+1.7)-.5)*.10;
+    const liftStroke=Math.cos(phase),beat=poseBeat(phase+2*Math.PI*rhythm*Math.sin(2*Math.PI*strokeU));
     // The air is never quite still under a gliding eagle; rough air says so more.
     const unrest=(.75+.55*clamp(Math.abs(air.gust??0),0,1)+.9*clamp(Math.abs((air.wingLoadLeft??0)-(air.wingLoadRight??0)),0,1));
     const separation=Math.max(stall,arrest);
@@ -1547,7 +1696,26 @@ window.makeEagle = function makeEagle(THREE) {
     const compression=clamp(air.perchCompression??0,0,1)*footPlant;
     const stance=air.perchStep;
     const swing=stance?.moving ? Math.sin(Math.PI*clamp(stance.progress,0,1))**2 : 0;
+    // Where the glide is left to itself the bird balances. Real gusts, strokes,
+    // braking and perching all take over from it.
+    const rawCalm=1-smooth(.08,.40,Math.max(Math.abs(air.wingLoadLeft??0),Math.abs(air.wingLoadRight??0)));
+    calm=reset?rawCalm:calm+(rawCalm-calm)*approach(rawCalm<calm?5:1.2);
+    const glide=(1-folded)*(1-smooth(.04,.45,effort))*(1-.85*tuck)*(1-wingBrake)*(1-flare)*(1-smooth(0,.3,grip));
+    const balance=glide*(1-.45*smooth(.35,.9,Math.abs(bank)))*(.30+.70*calm);
+    // The hands come back as the speed builds and spread again as it bleeds off.
+    const swiftWanted=smooth(14.5,21,speed);
+    swift=Number.isFinite(lastSpeed)?swift+(swiftWanted-swift)*approach(1.6):swiftWanted;
+    const surgeNow=Number.isFinite(lastSpeed)&&step>.0001?clamp((speed-lastSpeed)/step,-4,4):0;
+    surge+=(surgeNow-surge)*approach(2.5);lastSpeed=speed;
+    const quick=glide*(swift-.3+.06*surge);
+    const shrugging=shrug(time),shrugged=balance*(1-smooth(.3,.8,Math.abs(bank)));
+    // The body rocks toward the lifted wing, then is brought back a moment later.
+    const tipping=(airLift(time-.14,1)-airLift(time-.14,-1))-.55*(airLift(time-.70,1)-airLift(time-.70,-1));
+    const rising=airLift(time-.14,1)+airLift(time-.14,-1);
+    bodyRoll=.046*balance*tipping;
+    bodyHeave=.015*balance*rising-.018*shrugged*shrugging.arm;
     chest.position.x=0;
+    chest.position.y+=bodyHeave;
     chest.position.addScaledVector(bodyUp.set(0,1,0).applyQuaternion(levelFeet),-.038*compression);
     chest.rotation.x-=.15*compression;
     if(swing>0){
@@ -1581,13 +1749,28 @@ window.makeEagle = function makeEagle(THREE) {
         toe.rotation.y=headings[j]+(j<3?(j-1)*.34*reach:0);
       });
     }
+    // The landing sequence places the feet itself; this is for a slow check
+    // in open air.
+    const hanging=smooth(.45,.9,wingBrake)*(1-smooth(12,16,speed))*(1-folded)*(flare>0||grip>.012?0:1);
+    legHang+=(hanging-legHang)*approach(4);
+    if(legHang>.04&&grip<=.012){
+      for (const part of tuckedFeet)part.visible=false;
+      for(const {leg,ankle,toes,headings,sign,hip,attachThigh} of perchFeet){
+        leg.visible=true;
+        leg.position.set(hip.x,hip.y-.022*legHang,hip.z+.03*(1-legHang));
+        leg.rotation.set(blend(-1.62,-.62,legHang)+.03*Math.sin(time*5.3+sign),0,sign*.07*legHang);
+        ankle.rotation.x=0;
+        attachThigh(chest,leg);
+        toes.forEach((toe,j)=>{toe.rotation.x=-.25;toe.rotation.y=headings[j];});
+      }
+    }
     for(const wing of wings){
       const {sign,shoulder,elbow,wrist,fan,alula}=wing;
       // Pressure raises the arm first. The outer hand and primary shafts
       // follow it with successively longer time constants and twist to unload.
       const sideLoad=clamp((sign<0?air.wingLoadLeft:air.wingLoadRight)??0,-1,1)*(1-folded);
-      wing.wristLoad+=(sideLoad-wing.wristLoad)*approach(19);
-      wing.tipLoad+=(wing.wristLoad-wing.tipLoad)*approach(12);
+      wing.wristLoad+=(sideLoad-wing.wristLoad)*approach(11);
+      wing.tipLoad+=(wing.wristLoad-wing.tipLoad)*approach(8);
       const wristLoad=wing.wristLoad,tipLoad=wing.tipLoad;
       featherLoads.value.setComponent(sign<0?0:1,tipLoad);
       const gustTuck=clamp(air.wingGustTuck??0,0,1)*(1-folded);
@@ -1606,16 +1789,31 @@ window.makeEagle = function makeEagle(THREE) {
       // the wing held flatter, its hands swept and the fingers bowing.
       const fast=smooth(19,30,speed),hardPull=fast*smooth(1.25,2.1,air.loadFactor??1)*(1-tuck)*(1-folded);
       const cup=1-.75*fast,heft=load*(1-.55*fast);
-      const armLift=.047+.10*ride+.062*correct+.048*bump-.075*flex+trim+.053*heft-.13*roll+.28*wingBrake*cup+.245*sideLoad-.30*gustTuck;
+      const pull=smooth(1.12,1.85,air.loadFactor??1)*(1-effort)*(1-tuck)*(1-folded)*(1-.7*fast)*(1-wingBrake);
+      // The two wings do different work in a turn. The outer one is held out
+      // and slightly high; the inner one is drawn in, its hand rolled nose
+      // down, and both keep making small corrections of their own.
+      const turning=smooth(.16,.75,Math.abs(bank))*(1-effort)*(1-tuck)*(1-folded)*(1-wingBrake);
+      const inside=turning*(sign*bank<0?1:0),outside=turning*(sign*bank>0?1:0);
+      const busy=turning*trimWave(time,2.3,3.7,sign*2.9+1.2),feel=turning*trimWave(time,3.1,4.9,sign*1.3);
+      // The arm feels the air first, the hand a moment later, and the bird's own
+      // answer follows: the lifted wrist gives way, the sinking one reaches out.
+      const lift=balance*airLift(time,sign),handLift=balance*airLift(time-.10,sign),caught=balance*airLift(time-.46,sign);
+      const spill=Math.max(0,caught),reaching=Math.max(0,-caught);
+      const half=shrugged*(sign>0?.86:1);
+      const armLift=.047+.10*ride+.062*correct+.048*bump-.075*flex+trim+.053*heft-.13*roll+.28*wingBrake*cup+.245*sideLoad-.30*gustTuck+
+        .102*lift-.036*caught+.13*half*shrugging.arm;
       // Each arm beats a touch differently; no two strokes are twins.
-      const drive=effort*(1+.035*Math.sin(time*1.9+sign*1.3)+.025*Math.sin(time*3.1+sign*.4));
+      const drive=eased*depth*(1+.035*Math.sin(time*1.9+sign*1.3)+.025*Math.sin(time*3.1+sign*.4));
       // Under load the whole wing bows upward from the arm outward.
       const bow=clamp(load,0,1.2)*(1-.5*fast)*(1-folded)*(1-tuck)*(1-effort);
       // The fingers bow under whatever they carry and spring back past level
       // when it comes off: the stroke, the pull of a turn, a bump of air.
       const carried=(air.loadFactor??1)*(1-effort)+effort;
       const bendWanted=(1-folded)*(1-.92*tuck)*(.34*clamp(carried,-.6,2.6)+effort*(.82*beat.pressing-.55*beat.unloaded)
-        +.45*tipLoad+.25*stall)+.16*tremble*smooth(.3,1.6,Math.abs(carried))+.18*bump;
+        +.45*tipLoad+.25*stall+.55*pull+.14*outside-.10*inside)+.16*tremble*smooth(.3,1.6,Math.abs(carried))+.18*bump
+        +.55*handLift-.60*half*shrugging.hand
+        +(1-folded)*(1-tuck)*.10*feel;
       if(reset){wing.bend=bendWanted;wing.bendRate=0;}
       else for(let left=step;left>1e-6;left-=1/240){
         const h=Math.min(left,1/240);
@@ -1626,20 +1824,25 @@ window.makeEagle = function makeEagle(THREE) {
       shoulder.rotation.order=elbow.rotation.order=wrist.rotation.order='YZX';
       // The hands describe a loop: forward and down under load, then back and
       // up with the elbow drawn in.
-      shoulder.rotation.z=sign*(armLift+drive*beat.lift+.035*bow);
+      shoulder.rotation.z=sign*(armLift+drive*beat.lift+.035*bow+.020*pull+.045*outside-.030*inside+.030*busy);
       shoulder.rotation.y=-sign*(humerusSweep+.10*glideFlex+.055*correct+.11*flex+drive*beat.sweep);
-      shoulder.rotation.x=.23*wingBrake-.071*roll+drive*beat.twist-.19*gustTuck+.030*correct+.030*lagged;
-      elbow.rotation.z=sign*(-.055+.14*tuck+.12*heft+.17*wingBrake*cup+.105*wristLoad-.10*gustTuck+.065*bow+
-        .070*soar*trimWave(time,.61,1.33,2.2+sign)+.045*bump+.075*flex+drive*beat.elbowUp);
+      shoulder.rotation.x=.23*wingBrake-.071*roll+drive*beat.twist-.19*gustTuck+.030*correct+.030*lagged-.035*inside+.022*feel
+        -.048*lift+.064*caught;
+      elbow.rotation.z=sign*(-.055+.14*tuck+.12*heft+.17*wingBrake*cup+.105*wristLoad-.10*gustTuck+.065*bow+.045*pull+.035*outside+
+        .070*soar*trimWave(time,.61,1.33,2.2+sign)+.045*bump+.075*flex+drive*beat.elbowUp+.040*lift+.05*half*shrugging.arm);
       elbow.rotation.y=sign*((.22+.20*tuck)*armSweep+.40*glideFlex-.16*innerBank-.20*unloaded+.26*hardPull+
-        .095*correct+.20*flex+drive*beat.elbowFold);
+        .095*correct+.20*flex+.06*inside+drive*beat.elbowFold+.10*spill+.085*quick+.11*half*shrugging.fold);
       // The outer hand feathers twist and lag. On recovery the wrist turns
       // back toward the tail, reducing area exposed during the upstroke.
       wrist.rotation.z=sign*(.025-.26*tuck+.105*heft-.22*wingBrake+.155*tipLoad+.06*bow+.016*tremble+
-        .125*soar*trimWave(time,.77,1.71,4.4+sign*.7)+.070*lagged-.09*flex+drive*beat.wristUp);
+        .075*pull+.055*outside-.090*inside+.060*feel+
+        .125*soar*trimWave(time,.77,1.71,4.4+sign*.7)+.070*lagged-.09*flex+drive*beat.wristUp
+        +.205*handLift-.060*caught+.19*half*shrugging.hand);
       wrist.rotation.y=-sign*((1.02+.15*tuck)*handSweep+.78*glideFlex+.30*unloaded+.14*innerBank+.52*flareFlex+.42*hardPull+
-        .15*ride+.16*correct+.06*bump+.42*flex+drive*beat.wristBack);
-      wrist.rotation.x=.10*wingBrake-.05*load-.064*roll-.145*tipLoad-.08*gustTuck+.045*lagged+drive*beat.wristTwist;
+        .15*ride+.16*correct+.06*bump+.42*flex+.20*inside-.04*outside+.07*busy+drive*beat.wristBack
+        +.23*spill-.08*reaching+.22*quick+.27*half*shrugging.fold);
+      wrist.rotation.x=.10*wingBrake-.05*load-.064*roll-.145*tipLoad-.08*gustTuck+.045*lagged+drive*beat.wristTwist
+        -.085*inside+.030*outside+.045*feel-.070*handLift+.060*spill;
       // The tuck keeps a little roll trim and the quiver of fast air.
       if(stoop>0){
         const quiver=.014*tremble,arm=stoopRotation.get(shoulder),forearm=stoopRotation.get(elbow),hand=stoopRotation.get(wrist);
@@ -1671,11 +1874,15 @@ window.makeEagle = function makeEagle(THREE) {
         const sweptLoad=Math.max(0.,tipLoad);
         // The slots open under the load of the downstroke and again as the
         // hand lets air through on the way up.
-        const spread=.53*wingBrake+.16*stall+drive*beat.open-.29*tuck-.12*glideFlex+.14*sweptLoad+.07*Math.max(0,lagged);
-        const fingerTwist=(.16+.09*(1-s))*wingBrake+drive*beat.vane-.10*tipLoad;
+        const spread=.53*wingBrake+.16*stall+drive*beat.open-.29*tuck-.12*glideFlex+.14*sweptLoad+.07*Math.max(0,lagged)
+          +.14*pull+.07*outside-.10*inside+.24*handLift-.12*spill-.17*quick-.10*half*shrugging.fold;
+        // Each primary answers on its own, the leading ones first and furthest.
+        const own=hashed(i*11+sign*3+29),finger=balance*airLift(time-.12-.035*i-.10*hashed(i*7+sign+13),sign)*(.55+.9*own);
+        const fingerTwist=(.16+.09*(1-s))*wingBrake+drive*beat.vane-.10*tipLoad-.07*finger;
         fan[i].rotation.z=blend(sign*((.039-.077*s)*(1+.72*heft)*(1-tuck)+
-          (.5-s)*(.24*wingBrake*cup+.14*effort*beat.pressing)+(.05+.06*s)*tipLoad+.081*effort*Math.cos(phase-fingerDelay)),fanPose.z,f);
-        fan[i].rotation.y=blend(sign*(.5-s)*spread,fanPose.y,f);
+          (.5-s)*(.24*wingBrake*cup+.14*effort*beat.pressing)+(.05+.06*s)*tipLoad+.081*effort*Math.cos(phase-fingerDelay)
+          +(.135-.045*s)*finger+.06*half*shrugging.hand*(1-.5*s)),fanPose.z,f);
+        fan[i].rotation.y=blend(sign*((.5-s)*spread+.035*finger*(own-.5)),fanPose.y,f);
         fan[i].rotation.x=blend(fingerTwist*(1-.58*s),fanPose.x,f);
         if(stoop>0){
           const shutHand=stoopRotation.get(fan[i]);
@@ -1719,7 +1926,9 @@ window.makeEagle = function makeEagle(THREE) {
       .095*effort+slowStroke*(.18+.23*wake)-.24*tuck+
       // A soaring eagle holds its tail broadly fanned, wider still in a thermal.
       soaring*(1-smooth(17,27,speed))*(.27+.24*smooth(.5,2.4,air.thermal??0));
-    const tailFan=blend(clamp(spread+1.01*tailBrake+.085*soaring*trimWave(time,.49,1.21,5.1),-.68,.65),-.04,folded)+(air.perchBalance||0)*.34;
+    const answerL=balance*airLift(time-.30,-1),answerR=balance*airLift(time-.30,1);
+    const tailFan=blend(clamp(spread+1.01*tailBrake+.085*soaring*trimWave(time,.49,1.21,5.1)
+      +.11*(Math.abs(answerL)+Math.abs(answerR))-.05*quick,-.68,.65),-.04,folded)+(air.perchBalance||0)*.34;
     const cup=(.072*tailBrake+slowStroke*(.055+.072*wake))*(1-folded);
     for(const {side,ray} of tailRays){
       const outer=Math.abs(side);
@@ -1728,9 +1937,10 @@ window.makeEagle = function makeEagle(THREE) {
       ray.rotation.x=outer*slowStroke*.065*Math.sin(wakePhase-outer*.36)*(1-folded);
     }
     // The tail is the fine control: it swings and tilts all through a glide.
-    rudder.rotation.y=blend(-.085*bank+.088*rollTrim+.055*soaring*trimWave(time,.69,1.49,.2),0,folded);
+    rudder.rotation.y=blend(-.105*bank+.11*rollTrim+.075*soaring*trimWave(time,.69,1.49,.2)-.040*(answerR-answerL),0,folded);
     rudder.rotation.x=.085*pitch+.045*(air.climb||0)+.08*stall+.08*Math.abs(rollTrim)-.18*slowStroke*wake-.055*effort*wake+
-      .034*soaring*trimWave(time,.55,1.43,3.9);
+      .055*soaring*trimWave(time,.55,1.43,3.9)+.030*soaring*smooth(.2,.8,Math.abs(bank))*trimWave(time,2.1,3.3,1.1)+
+      .07*clamp(load,0,1)*(1-effort)*(1-tuck)+.055*(answerL+answerR);
     rudder.rotation.x=blend(rudder.rotation.x-.30*tailBrake,-.19,folded)-(air.perchBalance||0)*.12;
     // Long rectrices clear a ledge as the eagle loads its legs. From a tree
     // limb they can hang further below its feet as the breast rises.
@@ -1757,8 +1967,12 @@ window.makeEagle = function makeEagle(THREE) {
     const tailDown=pitch+chest.rotation.x+rudder.rotation.x;
     rudder.rotation.x-=footPlant*Math.max(0,tailDown-(tailClear.stance?Math.min(tailDownLimit,tailClear.limit):tailDownLimit));
     const rocked=soaring*unrest*(airBump(time-.05,1)-airBump(time-.05,-1));
-    rudder.rotation.z=blend(.22*bank+(air.tailTwist??-.12*rollTrim)-.17*rollTrim+.14*soaring*trimWave(time,.63,1.57,2.9)-.09*rocked,0,folded);
+    const corner=smooth(.2,.8,Math.abs(bank));
+    const twist=.34*bank+1.35*(air.tailTwist??-.12*rollTrim)-.27*rollTrim+soaring*(.20*trimWave(time,.63,1.57,2.9)
+      +.09*corner*trimWave(time,1.9,3.1,4.2))-.11*rocked-.16*(answerR-answerL);
+    rudder.rotation.z=blend(clamp(twist,-.55,.55),0,folded);
     const priorYaw=neckPose.y;
+    chest.rotation.z=bodyRoll;
     updateGaze(time,step,pitch,bank,fixation,folded,air,reset);
     featherTime.value=time;
     const airflow=clamp((air.airspeed || 17.5)/17.5,.4,2.3);
@@ -1770,6 +1984,12 @@ window.makeEagle = function makeEagle(THREE) {
     // camera, for the neck to take up so that the eyes stay level.
     const headDrop=(breastHeave+(air.beatHeave||0)+.26*(breastNod+(air.beatPitch||0)))*(1-folded);
     motion?.update(step,time,air,{folded,effort,tuck,stall,separation,reset,headDrop,headNod:(air.beatPitch||0)*(1-folded)});
+    // The motion layer returns these to rest before adding its own, so the roll
+    // and the lifted head of a look are laid over it here.
+    if(motion)chest.rotation.z+=bodyRoll;
+    neckRaise+=((time<scanEnds?1:0)*(1-folded)-neckRaise)*approach(6);
+    if(!motion)neckBase.position.copy(neckHome);
+    neckBase.position.y+=.014*neckRaise;
   }
   return {object, update, motion};
 };

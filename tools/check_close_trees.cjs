@@ -55,10 +55,10 @@ async function checkRegion(region) {
       }
       const label = source.sheet + '/' + source.cell;
       assert.ok(pending.delete(label), 'Unexpected or duplicate near mesh ' + label);
-      // Crater's conifers are built whole from photographed boughs. They carry
-      // their needles themselves, so they must be dense without added shoots.
+      // Crater's and Yosemite's conifers are built whole from photographed boughs.
+      // They carry their needles themselves, so they must be dense without added shoots.
       if (geometry.userData.madeConifer) {
-        assert.equal(region, 'crater', 'Built conifer outside Crater Lake: ' + label);
+        assert.ok(region === 'crater' || region === 'yosemite', 'Built conifer outside Crater Lake and Yosemite: ' + label);
         assert.equal(detail, undefined, 'Built conifer also took scanned shoots: ' + label);
         assert.ok(geometry.index.count / 3 > 1500, 'Thin foliage on ' + label);
       } else assert.ok(detail?.addedTriangles > 0, 'Missing close foliage on ' + label);

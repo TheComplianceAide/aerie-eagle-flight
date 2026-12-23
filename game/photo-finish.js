@@ -98,7 +98,13 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       return mix(mix(texelFetch(townStreet,i,0).r,texelFetch(townStreet,i+ivec2(1,0),0).r,f.x),
         mix(texelFetch(townStreet,i+ivec2(0,1),0).r,texelFetch(townStreet,i+ivec2(1,1),0).r,f.x),f.y);
     }`:''}
-    float key(vec3 p){
+    ${night?`// 1 where the surface a few pixels away lies well behind this one. Sky is left
+    // out, so trees against the aurora stay clean silhouettes.
+    float behind(ivec2 at,vec2 offset,float eye){
+      float z=texelFetch(depth,clamp(at+ivec2(floor(offset+.5)),ivec2(0),textureSize(depth,0)-1),0).r;
+      return z<.9999995?smoothstep(.012,.09,lens.x/(1.-z*(1.-lens.y))/eye-1.):0.;
+    }
+    `:''}float key(vec3 p){
       p=fract(p*vec3(.1031,.11369,.13787));
       p+=dot(p,p.yzx+19.19);
       return fract((p.x+p.y)*p.z);
@@ -140,7 +146,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         ${night?'':`// Shaded country is raised by its neighbourhood, so it keeps its own contrast.
         if(land)broad*=1.+.18*(1.-smoothstep(.10,.38,mean));`}
         leafy=land?smoothstep(.0,.05,light.g-light.r)*smoothstep(-.06,.03,light.g-light.b):0.;
-        float fine=pow(value/max(.02,mean),land?mix(.72-.16*leafy,.96,own):.74);
+        float fine=pow(value/max(.02,mean),land?${night?'mix(mix(.72-.16*leafy,.96,own),.94,step(.99,texelFetch(graded,pixel,0).a))':'mix(.72-.16*leafy,.96,own)'}:.74);
         light*=pow(clamp(broad*fine/value,.45,1.9),2.2);
         ${night?'':`// A wide face in full sun is exposed for its own surface. Half of
         // the reading is broad, which keeps its texture without a rim at its edge.
@@ -192,7 +198,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
           body*=smoothstep(0.,40.,max(abs(point.x-1916.)-347.,abs(point.z-4550.)-360.));`:''}
           // Level ground this close carries photographed grain and stones of its own.
           body*=1.-.75*smoothstep(.72,.93,abs(face.y))*(1.-smoothstep(120.,260.,path));
-          light*=exp2(clamp(body*${grit.toFixed(2)}*(tone-.31*rake)*(1.-.45*leafy),-1.1,.75));
+          light*=exp2(clamp(body*${grit.toFixed(2)}*(tone-.31*rake)*(1.-.45*leafy)${night?'*(1.+1.1*(1.-smoothstep(0.,.35,leafy)))':''},-1.1,.75));
           // Dry and damp patches differ in hue as well as in brightness.
           light*=1.+body*tone*${(.7*grit).toFixed(2)}*vec3(.075,0.,-.10);
         }
@@ -349,7 +355,30 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         // Alpha below one is the water's own mark: crests are sea too.
         float sea=max(1.-smoothstep(.25,1.1,abs(point.y-(${surface}))-quant),1.-step(.99,texelFetch(graded,pixel,0).a));
         float moonlit=dot(light,vec3(.2126,.7152,.0722));
-        light=mix(light,moonlit*vec3(.91,1.,1.13),mix(.70,.55,sea))*mix(.30,.38,sea);`:''}
+        vec3 water=mix(light,moonlit*vec3(.91,1.,1.13),.55)*.38;
+        // Land keeps its own range: a toe closes the gaps between the trees,
+        // crowns and lichen stand apart, and pale granite rolls off.
+        // Lamps and lit windows keep the weight they had.
+        float gain=mix(.72*moonlit/(moonlit+.006)/(1.+4.5*moonlit),.30,smoothstep(.18,.45,moonlit));
+        vec3 moonCast=mix(vec3(.74,.98,1.30),vec3(.99,1.,1.04),smoothstep(.003,.06,moonlit));
+        // Pale rock keeps less hue than leaves, or the survey photograph's
+        // blotches show as paint.
+        vec3 shore=mix(light,moonlit*moonCast,mix(.72,.45,smoothstep(0.,.35,leafy)))*gain;
+        // The aurora spills green onto what faces the sky.
+        vec3 lay=cross(px,py);
+        float skyward=smoothstep(.45,.95,abs(lay.y)*inversesqrt(max(1.e-24,dot(lay,lay))));
+        shore*=mix(vec3(1.),vec3(.94,1.05,1.08),skyward*(1.-leafy));
+        // Farther ground just above a point, or just toward the moon, marks the
+        // outer edge of a crown or ledge. That edge catches the sky.
+        vec3 moonward=transpose(viewToWorld)*sun;
+        vec2 flank=moonward.xy/max(.25,length(moonward.xy));
+        float unit=float(textureSize(depth,0).y)/900.;
+        float crest=min(behind(pixel,vec2(0.,3.)*unit,eye),behind(pixel,vec2(0.,8.)*unit,eye));
+        float side=min(behind(pixel,flank*3.*unit,eye),behind(pixel,flank*7.*unit,eye));
+        // Only foliage takes it: on rock the same test draws a line round each ledge.
+        float outline=max(crest,.7*side)*(1.-smoothstep(500.,1600.,path))*smoothstep(.08,.5,leafy);
+        shore=shore*(1.+1.1*outline)+outline*vec3(.0009,.0028,.0025);
+        light=mix(shore,water,sea);`:''}
         // Rayleigh and aerosol extinction between the lens and the surface,
         // integrated through an exponential atmosphere.
         float rise=ray.y*eye/${scale.toFixed(1)};
@@ -368,7 +397,18 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         airlight=mix(airlight*vec3(.84,.88,.95),vec3(.066,.094,.150),smoothstep(-.30,.70,dot(look.xz,vec2(.948683,.316228))));`:''}
         light=light*through+airlight*(1.-through);
       }
-      // Highlights spread through the glass before they reach the film.
+      ${night?`// The bird's upper and moonward margins catch the aurora and the low moon,
+      // which parts its dark wings from the forest below.
+      if(land&&!scenery){
+        vec3 moonward=transpose(viewToWorld)*sun;
+        vec2 flank=moonward.xy/max(.25,length(moonward.xy));
+        float unit=float(textureSize(depth,0).y)/900.;
+        float crest=min(behind(pixel,vec2(0.,4.5)*unit,eye),behind(pixel,vec2(0.,10.)*unit,eye));
+        float side=min(behind(pixel,flank*4.5*unit,eye),behind(pixel,flank*9.*unit,eye));
+        float outline=max(crest,.7*side);
+        light=light*(1.+.9*outline)+outline*vec3(.0024,.0035,.0037);
+      }
+      `:''}// Highlights spread through the glass before they reach the film.
       light+=texture2D(bloom,at).rgb*${night?'.18':'.20'};
       vec2 off=(at-.5)*vec2(1.06,1.);
       float iris=1.-texelFetch(adapted,ivec2(0),0).r;

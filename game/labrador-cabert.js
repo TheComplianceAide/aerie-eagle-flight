@@ -164,8 +164,12 @@
       }
       void main(){
         vec2 xz=place.xz;float px=max(length(dFdx(xz)),length(dFdy(xz)));
-        float pond=1.-step(-.5,reach.z),sill=max(0.,reach.z);
-        float path=reach.y-t;float shore=abs(reach.x);
+        // A sliver of this ribbon can be rasterised far outside its own
+        // triangle. An unbounded bank coordinate then overflows the water
+        // clarity below to a NaN, which the lake mirror's mip chain spreads
+        // into a dark block on the open water.
+        float pond=1.-step(-.5,reach.z),sill=clamp(reach.z,0.,1.);
+        float path=reach.y-t;float shore=min(1.,abs(reach.x));
         float squall=.70+.21*sin(dot(xz,vec2(.021,.034))-.13*t)+.09*cos(xz.y*.061);
         vec2 wind=xz+vec2(.94*cos(xz.y*.13+t*.14),.78*sin(xz.x*.091-.13*t));
         float ripple=sin(.78*wind.x+.31*wind.y-1.21*t)*(1.-smoothstep(.43,2.2,px));

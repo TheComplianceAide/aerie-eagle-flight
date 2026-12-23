@@ -21,7 +21,7 @@ const STYLES={
     cowl:.20,front:.08,rear:-.09,deck:-.108,glass:[-.085,.18],pillars:[-.04],seams:[.165,-.075]}
 };
 const PAINT=0,GLASS=1,TRIM=2,METAL=3,LAMP=4;
-const HEX={tyre:0x0d0e10,trim:0x1b1d21,chrome:0xaeb4b9,rim:0x7d8389,lamp:0x93a0a8,tail:0x6e0d0c,amber:0xb8661a,plate:0xb4b7ae,glass:0x0b1015};
+const HEX={tyre:0x0d0e10,trim:0x1b1d21,chrome:0xaeb4b9,rim:0x7d8389,lamp:0x93a0a8,tail:0x6e0d0c,amber:0xb8661a,plate:0xb4b7ae,glass:0x0b1015,gap:0x55575c};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 
@@ -29,14 +29,27 @@ const mix=(a,b,t)=>a+(b-a)*t;
 function shell(name,detail,size,crisp){
   const s=STYLES[name],L=size.len,w=size.w,H=size.roofH,k=H/(s.height+.024),R=s.wheel;
   const belt=s.belt*k,out=[];
-  const tri=(part,colour,a,b,c)=>{
+  // Keene's shells take a curve through the section points and share normals
+  // across the loft, so roof, bonnet and shoulders read as rolled panels.
+  const fine_=crisp?2:1;
+  const tri=(part,colour,a,b,c,normals)=>{
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
-    if(x*x+y*y+z*z>3e-11)out.push({part,colour,points:[a,b,c]});
+    if(x*x+y*y+z*z>3e-11)out.push({part,colour,points:[a,b,c],normals});
   };
-  const quad=(part,colour,a,b,c,d)=>{tri(part,colour,a,b,c);tri(part,colour,a,c,d);};
+  const quad=(part,colour,a,b,c,d,n)=>{tri(part,colour,a,b,c,n&&[n[0],n[1],n[2]]);tri(part,colour,a,c,d,n&&[n[0],n[2],n[3]]);};
   const lin=(u,i)=>{
     const t=s.top;
+    if(crisp&&u>t[0][0]&&u<t[t.length-1][0]){
+      let j=1;while(t[j][0]<u)j++;
+      const slope=k=>(t[k][i]-t[k-1][i])/(t[k][0]-t[k-1][0]);
+      const lean=k=>{
+        if(k<=0||k>=t.length-1)return slope(k<=0?1:t.length-1);
+        const a=slope(k),b=slope(k+1);return a*b<=0?0:2*a*b/(a+b);
+      };
+      const h=t[j][0]-t[j-1][0],q=(u-t[j-1][0])/h,q2=q*q,q3=q2*q;
+      return (2*q3-3*q2+1)*t[j-1][i]+(q3-2*q2+q)*h*lean(j-1)+(-2*q3+3*q2)*t[j][i]+(q3-q2)*h*lean(j);
+    }
     if(u<=t[0][0])return t[0][i];
     for(let j=1;j<t.length;j++)if(u<=t[j][0])return mix(t[j-1][i],t[j][i],(u-t[j-1][0])/(t[j][0]-t[j-1][0]));
     return t[t.length-1][i];
@@ -56,15 +69,32 @@ function shell(name,detail,size,crisp){
     const x=u*L,T=topAt(u),W=w*lin(u,2),B=Math.min(belt,T-.008);
     const S=s.sill+.09*clamp((Math.abs(x)-(L*.5-.32))/.32);
     const c=clamp((T-belt-.02)/.27),Wr=W*(.90-.16*clamp((T-.085-belt)/Math.max(.2,H-.085-belt)));
-    const lower=[[0,S],[W*.80,S],[W*.955,S+.07],[W,S+.27],[W*.99,Math.max(S+.30,B-.17)],[W*.952,B-.04]];
-    const hood=[[W*.86,B],[W*.74,mix(B,T,.55)],[W*.62,T-.006],[W*.30,T-.001],[0,T]];
-    const cabin=[[W*.895,B+.012],[Wr,T-.085],[Wr*.87,T-.022],[Wr*.46,T-.003],[0,T]];
+    const waist=Math.max(S+.30,B-.17),y4=crisp?Math.min(waist,B-.03):waist,y5=crisp?Math.max(y4+.012,B-.04):B-.04;
+    const lower=[[0,S],[W*.80,S],[W*.955,S+.07],[W,S+.27],[W*.99,y4],[W*.952,y5]];
+    const hood=crisp?[[W*.87,B],[W*.77,mix(B,T,.52)],[W*.62,Math.max(mix(B,T,.62),T-.036)],[W*.31,Math.max(mix(B,T,.82),T-.009)],[0,T]]:
+      [[W*.86,B],[W*.74,mix(B,T,.55)],[W*.62,T-.006],[W*.30,T-.001],[0,T]];
+    const cabin=crisp?[[W*.895,B+.012],[Wr,T-.10],[Wr*.86,T-.040],[Wr*.46,T-.010],[0,T]]:
+      [[W*.895,B+.012],[Wr,T-.085],[Wr*.87,T-.022],[Wr*.46,T-.003],[0,T]];
     let upper=hood.map((h,i)=>[mix(h[0],cabin[i][0],c),mix(h[1],cabin[i][1],c)]);
     // The load box is open; its ends close into the tailgate and cab.
     if(s.bed&&u<s.bed&&!closed)upper=[[W*.93,B],[W*.84,B],[W*.81,B-.36],[W*.4,B-.36],[0,B-.36]];
     const wells=arch(x);
-    return lower.concat(upper).map(([z,y],i)=>{
-      if(i>0&&i<6&&wells)y=Math.min(Math.max(y,wells),B-.035);
+    let points=lower.concat(upper);
+    if(crisp){
+      const boxy=s.bed&&u<s.bed&&!closed,fine=[];
+      for(let i=0;i<points.length;i++){
+        fine.push(points[i]);
+        if(i===points.length-1)break;
+        const b=points[i],c=points[i+1];
+        const a=i?points[i-1]:[-points[1][0],points[1][1]];
+        const d=i+2<points.length?points[i+2]:[-points[i][0],points[i][1]];
+        fine.push(boxy?[(b[0]+c[0])/2,(b[1]+c[1])/2]:
+          [(9*(b[0]+c[0])-a[0]-d[0])/16,(9*(b[1]+c[1])-a[1]-d[1])/16]);
+      }
+      points=fine;
+    }
+    return points.map(([z,y],i)=>{
+      if(i>0&&i<6*fine_&&wells)y=Math.min(Math.max(y,wells),B-.035);
       return [x,clamp(y,0,H),z];
     });
   }
@@ -73,7 +103,7 @@ function shell(name,detail,size,crisp){
   if(s.bed)marks.push(s.bed-.002,s.bed+.002,-.485);
   const extra=[];
   if(detail){
-    const n=detail>1?40:16;
+    const n=detail>1?(crisp?30:40):16;
     for(let i=1;i<n;i++)extra.push(i/n-.5);
     for(const [u,h] of s.top)extra.push(u);
   }else for(let i=1;i<s.top.length;i+=2)extra.push(s.top[i][0]);
@@ -84,7 +114,20 @@ function shell(name,detail,size,crisp){
   stations.sort((a,b)=>a-b);
   const rings=stations.map((u,i)=>section(u,i===0||i===stations.length-1));
   const mirror=p=>[p[0],p[1],-p[2]];
-  const steps=detail?[0,1,2,3,4,5,6,7,8,9,10]:[0,1,3,6,7,8,10];
+  // Only the near car takes every point of the curve.
+  const coarse=detail?[0,1,2,3,4,5,6,7,8,9,10]:[0,1,3,6,7,8,10];
+  const steps=crisp&&detail>1?Array.from({length:21},(_,i)=>i):coarse.map(i=>i*fine_);
+  const unit=v=>{const l=Math.hypot(...v)||1;return [v[0]/l,v[1]/l,v[2]/l];};
+  // Normals from the neighbouring stations and section points.
+  const shade=crisp&&rings.map((ring,i)=>ring.map((p,j)=>{
+    const a=rings[Math.max(0,i-1)][j],b=rings[Math.min(rings.length-1,i+1)][j];
+    const step=detail>1?1:fine_,last=ring.length-1;
+    const c=j>=step?ring[j-step]:mirror(ring[step-j]),d=j+step<=last?ring[j+step]:mirror(ring[2*last-j-step]);
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-c[0],vy=d[1]-c[1],vz=d[2]-c[2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.hypot(x,y,z);
+    const n=l>1e-6?[x/l,y/l,z/l]:[0,0,1];
+    return i===0?unit([n[0]-1,n[1],n[2]]):i===rings.length-1?unit([n[0]+1,n[1],n[2]]):n;
+  }));
   for(let i=1;i<rings.length;i++){
     const u=(stations[i-1]+stations[i])*.5,a=rings[i-1],b=rings[i];
     const side=u>s.glass[0]&&u<s.glass[1],pillar=s.pillars.some(p=>Math.abs(u-p)<.013);
@@ -93,27 +136,47 @@ function shell(name,detail,size,crisp){
     for(let n=1;n<steps.length;n++){
       const lo=steps[n-1],hi=steps[n];
       let part=PAINT,colour=null;
-      if(lo===0||rugged&&hi<=2){part=TRIM;colour=HEX.trim;}
-      else if(lo===6&&side&&topAt(u)>belt+.09){
-        if(pillar){part=TRIM;colour=HEX.tyre;}else{part=GLASS;colour=HEX.glass;}
-      }else if(lo===5&&side&&detail&&topAt(u)>belt+.12){part=TRIM;colour=HEX.tyre;}
-      else if(lo>=8&&screen&&topAt(u)>belt+.03){part=GLASS;colour=HEX.glass;}
-      else if(s.bed&&u<s.bed&&lo>=7){part=TRIM;colour=HEX.trim;}
-      quad(part,colour,a[lo],b[lo],b[hi],a[hi]);
-      quad(part,colour,mirror(a[lo]),mirror(a[hi]),mirror(b[hi]),mirror(b[lo]));
+      const from=Math.floor(lo/fine_);
+      if(from===0||rugged&&hi<=2*fine_){part=TRIM;colour=HEX.trim;}
+      else if(from===6&&side&&topAt(u)>belt+.09){
+        if(pillar){part=TRIM;colour=crisp?HEX.trim:HEX.tyre;}else{part=GLASS;colour=HEX.glass;}
+      }else if(from===5&&side&&detail&&!crisp&&topAt(u)>belt+.12){part=TRIM;colour=HEX.tyre;}
+      else if(from>=8&&screen&&topAt(u)>belt+.03){part=GLASS;colour=HEX.glass;}
+      else if(s.bed&&u<s.bed&&from>=7){part=TRIM;colour=HEX.trim;}
+      const rolled=shade&&part===PAINT&&!(s.bed&&u<s.bed);
+      const na=rolled&&shade[i-1],nb=rolled&&shade[i];
+      quad(part,colour,a[lo],b[lo],b[hi],a[hi],rolled?[na[lo],nb[lo],nb[hi],na[hi]]:null);
+      quad(part,colour,mirror(a[lo]),mirror(a[hi]),mirror(b[hi]),mirror(b[lo]),
+        rolled?[mirror(na[lo]),mirror(na[hi]),mirror(nb[hi]),mirror(nb[lo])]:null);
     }
   }
   // Nose and tail.
   for(const [ring,end] of [[rings[0],-1],[rings[rings.length-1],1]]){
-    const top=ring[10][1],mid=[ring[0][0],(ring[0][1]+top)*.5,0];
+    const top=ring[10*fine_][1],mid=[ring[0][0],(ring[0][1]+top)*.5,0];
+    const shells=crisp&&detail?[.45,.74,.9,1]:[1];
+    const toward=(p,r)=>r===1?p:[p[0],mid[1]+(p[1]-mid[1])*r,p[2]*r];
+    const rim=shade&&shade[end<0?0:shade.length-1],ahead=[end,0,0];
+    const lean=(j,r)=>{const t=r===1?1:r===.9?.35:0;return unit(rim[j].map((v,k)=>ahead[k]+(v-ahead[k])*t));};
     for(let n=1;n<steps.length;n++){
-      const a=ring[steps[n-1]],b=ring[steps[n]];
-      tri(PAINT,null,mid,a,b);tri(PAINT,null,mid,mirror(b),mirror(a));
+      const i=steps[n-1],j=steps[n],a=ring[i],b=ring[j];
+      let pa=mid,pb=mid,ma=ahead,mb=ahead;
+      for(const r of shells){
+        const qa=toward(a,r),qb=toward(b,r),na=rim&&lean(i,r),nb=rim&&lean(j,r);
+        const of=(...v)=>rim?v:undefined,flip=(...v)=>rim?v.map(mirror):undefined;
+        tri(PAINT,null,pa,qa,qb,of(ma,na,nb));
+        tri(PAINT,null,mid===pa?pa:mirror(pa),mirror(qb),mirror(qa),flip(ma,nb,na));
+        if(pa!==mid){tri(PAINT,null,pa,qb,pb,of(ma,nb,mb));tri(PAINT,null,mirror(pa),mirror(pb),mirror(qb),flip(ma,mb,nb));}
+        pa=qa;pb=qb;ma=na||ahead;mb=nb||ahead;
+      }
     }
-    const W=ring[3][2],S=ring[0][1];
+    const W=ring[3*fine_][2],S=ring[0][1];
     const panel=(part,colour,z0,z1,y0,y1,lift)=>{
-      const x=end*(L*.5-.002)+end*lift;
-      quad(part,colour,[x,y0,z0],[x,y0,z1],[x,y1,z1],[x,y1,z0]);
+      // Short pieces, so trim and lamps follow the rounded corner.
+      const x=end*(L*.5-.002)+end*(crisp?lift+.006:lift),parts=crisp&&detail?Math.max(1,Math.ceil(Math.abs(z1-z0)/.085)):1;
+      for(let k=0;k<parts;k++){
+        const a=mix(z0,z1,k/parts),b=mix(z0,z1,(k+1)/parts);
+        quad(part,colour,[x,y0,a],[x,y0,b],[x,y1,b],[x,y1,a]);
+      }
     };
     // Lenses and plate sit just proud of the closing panel.
     if(!detail){
@@ -146,7 +209,7 @@ function shell(name,detail,size,crisp){
   if(detail)for(const side of [-1,1]){
     for(const u of s.seams){
       const d=crisp?.0055/L:.0065/L*1.4;
-      for(let i=2;i<5;i++)quad(TRIM,HEX.tyre,flank(u-d,i,side,.006),flank(u+d,i,side,.006),flank(u+d,i+1,side,.006),flank(u-d,i+1,side,.006));
+      for(let i=2*fine_;i<5*fine_;i++)quad(crisp?PAINT:TRIM,crisp?HEX.gap:HEX.tyre,flank(u-d,i,side,.006),flank(u+d,i,side,.006),flank(u+d,i+1,side,.006),flank(u-d,i+1,side,.006));
     }
     for(const u of s.seams.slice(1)){
       const x=u*L+.09,y=belt-.14,z=side*(w*lin(u,2)+.006);
@@ -156,12 +219,27 @@ function shell(name,detail,size,crisp){
     const u=s.glass[1]-.012,x=u*L,y=belt+.03,z0=side*w*.92,z1=side*(w-.01),z2=side*(w+.165);
     const box=[[x-.02,y,z1],[x+.10,y+.01,z1],[x+.08,y+.135,z1],[x-.02,y+.14,z1]],far=box.map(([a,b])=>[a+(a>x?-.025:0),b,z2]);
     quad(TRIM,HEX.trim,[x,y-.01,z0],[x+.09,y-.01,z0],[x+.08,y+.07,z1],[x,y+.07,z1]);
-    quad(METAL,HEX.rim,box[0],far[0],far[3],box[3]);
-    quad(PAINT,null,box[1],far[1],far[2],box[2]);
-    quad(PAINT,null,box[3],box[2],far[2],far[3]);
-    quad(PAINT,null,box[0],box[1],far[1],far[0]);
-    quad(PAINT,null,far[0],far[1],far[2],far[3]);
-    if(detail>1)for(const a of s.axles){
+    if(crisp){
+      // A rounded housing, cut flat behind for the glass.
+      const c=[x+.035,y+.072,side*(w+.085)],r=[.066,.072,.11],ring=detail>1?12:8,stacks=detail>1?6:4;
+      const at=(i,j)=>{
+        const a=i/ring*2*Math.PI,b=(j/stacks-.5)*Math.PI;
+        const d=[Math.cos(b)*Math.cos(a),Math.sin(b),Math.cos(b)*Math.sin(a)],flat=r[0]*d[0]<-.022;
+        const n=flat?[-1,0,0]:d.map((v,k)=>v/r[k]),l=Math.hypot(...n)||1;
+        return {p:[c[0]+Math.max(-.022,r[0]*d[0]),c[1]+r[1]*d[1],c[2]+r[2]*d[2]],n:n.map(v=>v/l),flat};
+      };
+      for(let i=0;i<ring;i++)for(let j=0;j<stacks;j++){
+        const q=[at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j)],glass=q.every(v=>v.flat);
+        quad(glass?METAL:PAINT,glass?HEX.rim:null,...q.map(v=>v.p),q.map(v=>v.n));
+      }
+    }else{
+      quad(METAL,HEX.rim,box[0],far[0],far[3],box[3]);
+      quad(PAINT,null,box[1],far[1],far[2],box[2]);
+      quad(PAINT,null,box[3],box[2],far[2],far[3]);
+      quad(PAINT,null,box[0],box[1],far[1],far[0]);
+      quad(PAINT,null,far[0],far[1],far[2],far[3]);
+    }
+    if(detail>1&&!crisp)for(const a of s.axles){
       // Arch lip.
       for(let i=0;i<14;i++){
         const at=(t,r)=>{
@@ -173,46 +251,66 @@ function shell(name,detail,size,crisp){
       }
     }
   }
+  if(crisp&&detail)for(const side of [-1,1])for(const a of s.axles){
+    const fender=name==='suv'||name==='pickup',part=fender?TRIM:PAINT,colour=fender?HEX.trim:null;
+    const turns=detail>1?18:8,ribs=[[.058,-.012],[.064,.022],[.092,.024],[.128,.001]];
+    const at=(t,k)=>{
+      const r=R+ribs[k][0],x=a*L+Math.cos(t)*r;
+      return [x,Math.min(R+Math.sin(t)*r,belt-.015),side*(w*lin(clamp(x/L,-.5,.5),2)+ribs[k][1])];
+    };
+    const wide=w*lin(a,2),well=(t,z)=>[a*L+Math.cos(t)*(R+.062),R+Math.sin(t)*(R+.062),side*z];
+    for(let i=0;i<turns;i++){
+      const t0=-.22+(Math.PI+.44)*i/turns,t1=-.22+(Math.PI+.44)*(i+1)/turns;
+      for(let k=1;k<ribs.length;k++){
+        if(side>0)quad(part,colour,at(t0,k-1),at(t0,k),at(t1,k),at(t1,k-1));
+        else quad(part,colour,at(t0,k-1),at(t1,k-1),at(t1,k),at(t0,k));
+      }
+      quad(TRIM,HEX.tyre,well(t0,wide-.40),well(t1,wide-.40),well(t1,wide-.012),well(t0,wide-.012));
+      tri(TRIM,HEX.tyre,[a*L,R,side*(wide-.40)],well(t0,wide-.40),well(t1,wide-.40));
+    }
+  }
   if(crisp&&detail>1){
     const lift=(p,dy,dz,side)=>[p[0],p[1]+dy,side*(p[2]+dz)];
     const run=(a,b,n,each)=>{for(let i=0;i<n;i++)each(mix(a,b,i/n),mix(a,b,(i+1)/n));};
     for(const side of [-1,1]){
-      // A black seal round every side window keeps glass apart from paint.
+      // A narrow rubber seal keeps glass apart from paint.
       run(s.glass[0],s.glass[1],18,(u,v)=>{
         if(Math.min(topAt(u),topAt(v))<=belt+.09)return;
         const a=section(u),b=section(v);
-        quad(TRIM,HEX.tyre,lift(a[6],-.012,.009,side),lift(b[6],-.012,.009,side),lift(b[6],.024,.009,side),lift(a[6],.024,.009,side));
-        quad(TRIM,HEX.tyre,lift(a[7],-.022,.008,side),lift(b[7],-.022,.008,side),lift(b[7],.012,.008,side),lift(a[7],.012,.008,side));
-        // The bright lip along the waist and the crease along the flank.
-        quad(METAL,HEX.rim,lift(a[6],-.030,.010,side),lift(b[6],-.030,.010,side),lift(b[6],-.014,.010,side),lift(a[6],-.014,.010,side));
+        quad(TRIM,HEX.trim,lift(a[12],-.007,.012,side),lift(b[12],-.007,.012,side),lift(b[12],.017,.012,side),lift(a[12],.017,.012,side));
+        quad(TRIM,HEX.trim,lift(a[14],-.018,.010,side),lift(b[14],-.018,.010,side),lift(b[14],.006,.010,side),lift(a[14],.006,.010,side));
       });
       run(-.455,.455,30,(u,v)=>{
         if(s.axles.some(a=>Math.abs((u+v)*.5-a)*L<R+.1))return;
-        const a=section(u)[4],b=section(v)[4];
+        const a=section(u)[8],b=section(v)[8];
         quad(METAL,HEX.trim,lift(a,-.036,.008,side),lift(b,-.036,.008,side),lift(b,-.022,.008,side),lift(a,-.022,.008,side));
       });
       // Lamps turn the corner, so they read from beside the car too.
       for(const [u0,u1,colour] of [[.438,.492,HEX.lamp],[-.492,-.448,HEX.tail]])run(u0,u1,3,(u,v)=>{
         const a=section(u),b=section(v);
-        for(const [p,q,m,n] of [[a[4],b[4],b[5],a[5]]])
+        for(const [p,q,m,n] of [[a[8],b[8],b[10],a[10]]])
           quad(LAMP,colour,lift(p,.03,.012,side),lift(q,.03,.012,side),lift(m,-.005,.014,side),lift(n,-.005,.014,side));
       });
     }
     // Shut lines of bonnet and boot lid, and the seals of both screens.
     const across=(u,half,part,colour,y,from,to)=>{
       const a=section(u-half),b=section(u+half);
-      for(const side of [-1,1])for(let i=from;i<to;i++)
+      for(const side of [-1,1])for(let i=from*2;i<to*2;i++)
         quad(part,colour,lift(a[i],y,0,side),lift(b[i],y,0,side),lift(b[i+1],y,0,side),lift(a[i+1],y,0,side));
     };
     const fine=(crisp?.008:.014)/L;
-    for(const u of [s.front,s.cowl,...(s.bed?[]:[s.deck,s.rear])])across(u,fine,TRIM,HEX.tyre,.009,7,10);
-    across(.462,fine*.5,TRIM,HEX.tyre,.008,7,10);
-    if(!s.bed&&s.deck>-.47)across(-.462,fine*.5,TRIM,HEX.tyre,.008,7,10);
+    for(const u of [s.front,s.cowl,...(s.bed?[]:[s.deck,s.rear])])across(u,fine,TRIM,HEX.trim,.009,7,10);
+    across(.462,fine*.4,PAINT,HEX.gap,.008,7,10);
+    if(!s.bed&&s.deck>-.47)across(-.462,fine*.4,PAINT,HEX.gap,.008,7,10);
     for(const side of [-1,1])for(const [u0,u1] of [[s.front,s.cowl],...(s.bed?[]:[[s.deck,s.rear]]),[s.cowl+.012,.462]]){
       const screen=u0!==s.cowl+.012;
       run(u0,u1,10,(u,v)=>{
-        const a=section(u)[8],b=section(v)[8],wide=screen?(crisp?.022:.026):(crisp?.004:.007);
-        quad(TRIM,HEX.tyre,lift(a,.009,-wide,side),lift(b,.009,-wide,side),lift(b,.009,wide*.4,side),lift(a,.009,wide*.4,side));
+        const a=section(u)[16],b=section(v)[16],wide=screen?(crisp?.022:.026):(crisp?.004:.007);
+        if(screen&&crisp){
+          // The pillar is painted; only the glass edge is dark.
+          quad(PAINT,null,lift(a,.009,-.004,side),lift(b,.009,-.004,side),lift(b,.009,wide*.5,side),lift(a,.009,wide*.5,side));
+          quad(TRIM,HEX.trim,lift(a,.009,-.023,side),lift(b,.009,-.023,side),lift(b,.009,-.004,side),lift(a,.009,-.004,side));
+        }else quad(TRIM,HEX.tyre,lift(a,.009,-wide,side),lift(b,.009,-wide,side),lift(b,.009,wide*.4,side),lift(a,.009,wide*.4,side));
       });
     }
   }
@@ -236,6 +334,24 @@ function shell(name,detail,size,crisp){
         const gap=spoke&&(detail>1?i%4>1:i%2===1);
         quad(gap?TRIM:part,gap?HEX.tyre:colour,lo[i],lo[j],hi[j],hi[i]);
       }
+    }
+  }
+  if(crisp){
+    const bend=p=>{
+      const ax=Math.abs(p[0]),q=clamp((ax-(L*.5-.56))/.56),near=q*q*(3-2*q);
+      if(!near)return p;
+      const side=Math.min(1,Math.abs(p[2])/w),high=clamp((p[1]-.56)/.44);
+      return [p[0]-Math.sign(p[0])*near*(.24*side**4+.08*high*high),p[1],p[2]];
+    };
+    // The shared normals follow the same bend.
+    const turn=(p,n)=>{
+      const at=bend(p)[0],d=k=>(bend(p.map((v,i)=>i===k?v+.002:v))[0]-at)/.002;
+      const nx=n[0]/d(0),v=[nx,n[1]-d(1)*nx,n[2]-d(2)*nx],l=Math.hypot(...v)||1;
+      return [v[0]/l,v[1]/l,v[2]/l];
+    };
+    for(const f of out){
+      if(f.normals)f.normals=f.normals.map((n,k)=>turn(f.points[k],n));
+      f.points=f.points.map(bend);
     }
   }
   return out;
@@ -292,11 +408,15 @@ const cabin=`{
       vec3 carView=normalize(cameraPosition-carWorld);
       vec3 carNormal=inverseTransformDirection(normal,viewMatrix);
       if(dot(carNormal,carView)<0.)carNormal=-carNormal;
+      // Door glass bows: it mirrors the road low down and the sky at the head.
+      float carBow=step(.5,carKind)*step(carKind,1.5)*step(.6,abs(carNormalL.z));
+      carNormal=normalize(carNormal+carBow*vec3(0.,(carLocal.y-carCabin.z-.18)*1.35,0.));
       vec3 carRay=reflect(-carView,carNormal);
       float carFresnel=.04+.96*pow(1.-clamp(dot(carNormal,carView),0.,1.),5.);
       float carTurn=atan(carRay.z,carRay.x+.00001);
       float carRoof=.24+.07*sin(carTurn*5.+1.)+.04*step(.3,sin(carTurn*11.));
-      float carCloud=smoothstep(.35,.85,.5+.34*sin(carTurn*3.+carRay.y*9.)+.22*sin(carTurn*7.-carRay.y*17.+2.)+.10*sin(carTurn*19.+carRay.y*31.));
+      // By ray components: an angle round the zenith drew a pinwheel.
+      float carCloud=smoothstep(.46,.96,.5+.34*sin(carRay.x*4.+carRay.z*3.+carRay.y*9.)+.22*sin(carRay.z*9.-carRay.x*6.-carRay.y*17.+2.)+.10*sin(carRay.x*17.+carRay.z*21.+carRay.y*31.));
       vec3 carAir=mix(vec3(.24,.36,.56),vec3(.74,.76,.79),carCloud);
       carAir=mix(vec3(.60,.65,.71),carAir,smoothstep(carRoof,.55,carRay.y));
       vec3 carLow=mix(vec3(.052,.046,.040),vec3(.19,.17,.15),step(.35,sin(carTurn*13.+2.)));
@@ -337,7 +457,7 @@ const cabin=`{
           float wheel_=abs(length(vec2(q.z+half_*.41,(q.y-belt+.02)*1.15))-.17);
           if(t>0.&&t<nearest&&wheel_<.026)inside=vec3(.006);
         }
-        float mirror=clamp(.19+.9*carFresnel,0.,1.);
+        float mirror=clamp(.19+.11*carBow+.9*carFresnel,0.,1.);
         vec3 glass=inside*(1.-mirror)+carSeen*mirror;
         // The tinted band across the head of the screens.
         glass*=1.-.45*smoothstep(belt+.40,belt+.52,p.y)*step(.6,abs(carNormal.y));
@@ -345,6 +465,15 @@ const cabin=`{
       }else if(carKind<.5){
         outgoingLight+=carSeen*(.035+.30*carFresnel)*smoothstep(-.02,.20,carRay.y);
         float flank=smoothstep(.55,.80,abs(carNormalL.z));
+        outgoingLight*=1.-.46*flank*(1.-smoothstep(.34,carCabin.z-.06,p.y));
+        #if NUM_DIR_LIGHTS>0
+        {
+          vec3 carHalf=normalize(directionalLights[0].direction+normalize(vViewPosition));
+          // Where the panel turns within a pixel, spread the glint or it dashes.
+          float carSpread=min(1.,length(fwidth(normal))*6.);
+          outgoingLight+=directionalLights[0].color*(.75*(1.-.85*carSpread)*pow(max(0.,dot(normal,carHalf)),mix(240.,24.,carSpread))+.06*pow(max(0.,dot(normal,carHalf)),18.));
+        }
+        #endif
         // The pressed shoulder line catches the sky and shades the door below.
         float crease=p.y-(carCabin.z-.11+.018*p.x);
         outgoingLight+=vec3(.20,.22,.25)*flank*clamp((.011-abs(crease))/px+.5,0.,1.)*min(1.,.03/px);
@@ -371,12 +500,13 @@ function worldVertex(shader){
     carWorld=(modelMatrix*carAt).xyz;`);
 }
 // Creases sharper than about forty degrees stay; the rest of the shell is round.
-function smooth(geometry,crease=.74){
+function smooth(geometry,crease=.74,groups){
   geometry.computeVertexNormals();
   const p=geometry.attributes.position.array,n=geometry.attributes.normal.array;
   const at=new Map(),keys=[],soft=new Float32Array(n.length);
   for(let i=0;i<p.length;i+=3){
-    const key=Math.round(p[i]*400)+','+Math.round(p[i+1]*400)+','+Math.round(p[i+2]*400);
+    // Glass averaged with the panels round it bends its own reflection.
+    const key=Math.round(p[i]*400)+','+Math.round(p[i+1]*400)+','+Math.round(p[i+2]*400)+(groups?','+groups[i/3]:'');
     if(!at.has(key))at.set(key,[]);
     at.get(key).push(i);keys.push(key);
   }
@@ -411,7 +541,19 @@ function carGeometry(T,size,detail,crisp){
     g.setAttribute('carCab',new T.Float32BufferAttribute(height.flatMap(()=>cab),4));
     g.setAttribute('carWheel',new T.Float32BufferAttribute(height.flatMap(()=>wheel),3));
   }
-  return smooth(g,crisp&&detail>1?.9:.74);
+  smooth(g,crisp&&detail>1?.82:.74,crisp&&part);
+  if(crisp){
+    const n=g.attributes.normal.array;
+    // Kept on the winding's side, since back faces turn their normals over.
+    // Slivers that disagree keep their own normal.
+    faces.forEach((f,i)=>f.normals?.forEach((v,k)=>{
+      const at=i*9+k*3,d=v[0]*n[at]+v[1]*n[at+1]+v[2]*n[at+2];
+      if(d<.4&&d>-.75)return;
+      const turn=d<0?-1:1;
+      n[at]=turn*v[0];n[at+1]=turn*v[1];n[at+2]=turn*v[2];
+    }));
+  }
+  return g;
 }
 function bodyMaterial(T,crisp){
   const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.4});
@@ -439,7 +581,7 @@ function bodyMaterial(T,crisp){
     }
     shader.fragmentShader=(crisp?'varying vec4 carCabin;varying vec3 carWheels,carLocal,carSight,carNormalL;\n':'')+'varying vec3 carWorld;varying float carSurface;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=carSurface<.5?.34:carSurface<1.5?.12:carSurface<2.5?.8:.3;`)
+        roughnessFactor=carSurface<.5?${crisp?'.27':'.34'}:carSurface<1.5?.12:carSurface<2.5?.8:.3;`)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=carSurface<.5?.12:carSurface>2.5&&carSurface<3.5?.65:0.;`)
       .replace('#include <opaque_fragment>',sheen('floor(carSurface+.5)',crisp));

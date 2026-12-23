@@ -321,7 +321,9 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       float major=cwBed(x1,w1,1.),mid=cwBed(x2,w2,2.),thin=cwBed(x3,w3,4.);
       float hue=cwNoise(vec3(p.x/75.,h/31.,p.z/75.)+9.);
       vec3 stone=mix(vec3(.285,.106,.072),vec3(.420,.200,.132),smoothstep(.05,.95,.55*major+.45*hue+.30*(upper-.35)));
-      stone=mix(stone,vec3(.520,.330,.240),smoothstep(.66,.92,cwBed(x1,w1,5.)+.24*upper-.08));
+      // The pale beds pinch and swell and stain away along the wall.
+      stone=mix(stone,vec3(.520,.330,.240),smoothstep(.66,.92,cwBed(x1,w1,5.)+.24*upper-.08
+        +.95*(cwNoise(vec3(p.x/41.,h/8.,p.z/41.)+41.)-.5))*(.55+.45*cwNoise(vec3(p.x/23.,h/5.,p.z/23.)+43.)));
       vec3 ledgy=mix(vec3(.130,.064,.054),vec3(.300,.140,.098),cwBed(h/3.1,hw/3.1,6.));
       stone=mix(stone,ledgy,.85*low);
       float hair=hw<.69?cwBed(h/.62+.6*(cwNoise(vec3(p.x/19.,h/1.3,p.z/19.))-.5),hw/.62,14.):.5;
@@ -345,7 +347,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       float under2=cwLine(g2+.42/6.1,.42/6.1,w2)*kept2;
       float lip2=cwLine(g2-.28/6.1,.28/6.1,w2)*kept2;
       float seam=max(under1,.75*under2);
-      stone*=(1.+.34*lip1+.26*lip2)*(1.-.52*seam)*(1.-.26*drip);
+      stone*=(1.+.34*lip1+.26*lip2)*(1.-.42*seam)*(1.-.26*drip);
       // Near the eye a photographed jointed face supplies the fine breaks.
       float across=abs(n.x)/(abs(n.x)+abs(n.z)+.001);
       vec2 slide=vec2(9.*cwNoise(p/61.),0.);
@@ -364,6 +366,65 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       stone=mix(stone,vec3(.058,.034,.033),.82*varnish);
       float salt=px<4.2?smoothstep(.70,.86,cwNoise(vec3(p.x/5.6,p.y/60.,p.z/5.6)+31.))*cwSeen(5.6,px)*smoothstep(.45,.70,cwNoise(p/27.+2.)):0.;
       stone=mix(stone,vec3(.56,.40,.31),.24*salt*(1.-varnish));
+      // Each bed is broken along the face into blocks of its own tone, and every
+      // joint casts a narrow shade to the side away from the low sun. Master
+      // joints run down through many beds. A front lit wall reads by these.
+      float fractured=0.,roofed=0.;
+      vec3 sunT=vec3(sun.x,0.,sun.z)-n*dot(vec3(sun.x,0.,sun.z),n);
+      sunT/=max(.20,length(sunT));
+      if(px<3.2){
+        float row=floor(x2);
+        vec3 bent=vec3(p.x/7.5+row*13.7,row*3.1+p.y/90.,p.z/7.5+row*7.9);
+        float jb=cwNoise(bent),jbs=cwNoise(bent+sunT*.16);
+        float seen=cwSeen(3.2,px);
+        float held=smoothstep(.30,.55,cwNoise(vec3(p.x/21.,row*5.3,p.z/21.)+27.));
+        float line=cwLine(jb-.5,.026,px*.2)*seen*held;
+        float behind=(jb-.5)*(jbs-.5)<0.?seen*held:0.;
+        stone*=1.+.30*(cwHash(vec3(floor(jb*4.),row,17.))-.5)*seen;
+        fractured=max(.80*line,.55*behind);
+        // Scars where slabs have dropped are paler, with a dark roof.
+        vec3 sq=vec3(p.x/13.,row*1.7+p.y/11.,p.z/13.)+83.;
+        float scar=smoothstep(.73,.76,cwNoise(sq)+.07*(cwNoise(p/3.1+5.)-.5));
+        stone=mix(stone,vec3(.56,.29,.16),.55*scar*seen);
+        roofed=.7*scar*(1.-smoothstep(.71,.77,cwNoise(sq+vec3(0.,.24,0.))+.09*(cwNoise(p/1.9)-.5)))*seen;
+      }
+      if(px<7.){
+        vec3 tall=vec3(p.x/27.,p.y/340.,p.z/27.)+91.;
+        float jj=cwNoise(tall),jjs=cwNoise(tall+sunT*.11);
+        float opened1=smoothstep(.40,.58,cwNoise(p/95.+7.))*cwSeen(7.,px);
+        float line=cwLine(jj-.5,.022,px*.055)*opened1;
+        float behind=(jj-.5)*(jjs-.5)<0.?opened1:0.;
+        fractured=max(fractured,max(.85*line,.66*behind));
+        // Arched alcoves where the foot of a massive bed has spalled away.
+        vec3 aq=vec3(p.x/31.,p.y/23.,p.z/31.)+131.;
+        float alcove=smoothstep(.745,.775,cwNoise(aq)+.09*(cwNoise(p/6.)-.5));
+        float roof=alcove*(1.-smoothstep(.730,.790,cwNoise(aq+vec3(0.,.22,0.))+.12*(cwNoise(p/3.6)-.5)));
+        float breadth=(1.-low)*cwSeen(12.,px);
+        stone=mix(stone,vec3(.55,.285,.150),.40*alcove*breadth);
+        roofed=max(roofed,roof*breadth);
+      }
+      stone*=(1.-.56*fractured)*(1.-.56*roofed);
+      // Desert tapestry: broad dark runs from the rim, plain at any distance.
+      float runs=cwNoise(vec3(p.x/6.5,p.y/150.,p.z/6.5)+113.)+.30*(cwNoise(vec3(p.x/2.1,p.y/37.,p.z/2.1)+7.)-.5)*cwSeen(2.1,px);
+      float tapestry=smoothstep(.56,.70,runs)*smoothstep(.40,.62,cwNoise(vec3(p.x/67.,p.y/95.,p.z/67.)+119.))*(1.-.7*low)*cwSeen(8.,px);
+      stone=mix(stone,vec3(.085,.040,.036),.62*tapestry);
+      // The long sweeping partings of the dune sets cross the flat beds.
+      float sweepW=(hw+.55*px)/4.2;
+      if(sweepW<.7){
+        float sweep=(h+.55*dot(p.xz,vec2(-.55,.835))+17.*cwNoise(vec3(p.x/47.,h/29.,p.z/47.)+101.))/4.2;
+        float kept3=smoothstep(.42,.66,cwNoise(vec3(p.x/29.,h/12.,p.z/29.)+107.));
+        float below=cwLine(fract(sweep)-.5,.055,sweepW)*kept3;
+        float above_=cwLine(fract(sweep)-.66,.050,sweepW)*kept3;
+        stone*=(1.-.27*below)*(1.+.20*above_);
+      }
+      // Mottled faces between the joints, stretched along the beds.
+      stone*=1.+.30*(cwNoise(vec3(p.x/11.,p.y/3.6,p.z/11.)+51.)-.5)*cwSeen(3.6,px)
+                +.22*(cwNoise(vec3(p.x/3.9,p.y/1.35,p.z/3.9)+57.)-.5)*cwSeen(1.35,px);
+      // Narrow varnish curtains hang from the ledges.
+      float curtain=smoothstep(.585,.665,cwNoise(vec3(p.x/3.6,p.y/80.,p.z/3.6)+71.))*
+                    smoothstep(.40,.62,cwNoise(vec3(p.x/41.,p.y/23.,p.z/41.)+3.))*
+                    mix(.30,1.,smoothstep(.0,.9,f1))*cwSeen(3.6,px);
+      stone=mix(stone,vec3(.064,.037,.034),.70*curtain*(1.-.7*low));
       // Near vertical joints open here and there.
       float crack=0.;
       if(px<2.25){
@@ -372,8 +433,10 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         crack=(1.-smoothstep(.003,.015+px/17.,abs(joint-.5)))*opened*cwSeen(3.,px);
       }
       stone*=1.-.30*crack;
-      open=(1.-.40*crack)*(1.-.45*seam)*(1.-.22*drip);
-      return stone;
+      open=(1.-.40*crack)*(1.-.45*seam)*(1.-.22*drip)*(1.-.35*fractured)*(1.-.45*roofed);
+      // The flight light flattens bright rock, so the tones are set further apart.
+      vec3 middle=vec3(.340,.160,.095);
+      return middle*pow(max(stone,vec3(0.))/middle,vec3(1.20));
     }
     // Sparse blackbrush, sage and Mormon tea, with the long shadow of a low sun.
     // x: crown cover of this pixel, y: shadowed ground.
@@ -405,8 +468,195 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       }
       return vec4(next-best,own.z,fract(own.xy*7.31)-.5);
     }
+    // Weathered Navajo slickrock on the rim and benches, in metres. p is the
+    // world point, dx and dy its change across one pixel. Returns linear
+    // reflectance; slope is the added height gradient for the light, cast the
+    // share of the low sun taken by stones and plants, sand the drifted share.
+    float cwStep(float x,float w,float seed){
+      // Signed rise at the nearest lamina contact, by its coverage of the pixel.
+      float i=floor(x+.5);
+      float rise=cwHash(vec3(i,seed,3.))-cwHash(vec3(i-1.,seed,3.));
+      return rise*cwLine(x-i,.045+.085*abs(rise),w);
+    }
+    // Rounded knobs and low ledges of the bench, in metres.
+    float cwHill(vec2 q){
+      return 2.1*channelNoise(q/23.+3.)+.62*channelNoise(q/7.4+9.)+1.25*smoothstep(.565,.600,channelNoise(q/31.+23.));
+    }
+    vec3 cwBench(vec3 p,vec3 dx,vec3 dy,out vec2 slope,out float cast_,out float open,out float sand){
+      float px=min(length(dx),length(dy)),py=max(length(dx),length(dy));
+      // Round features keep their edges better at a grazing view with the mean.
+      float pm=sqrt(px*py);
+      vec2 q=p.xz+3.4*vec2(channelNoise(p.xz/11.)-.5,channelNoise(p.xz/11.+37.)-.5);
+      vec2 toSun=normalize(sun.xz),away=-toSun;
+      slope=vec2(0.);cast_=0.;open=1.;
+      // Salmon sandstone with bleached caps and iron stained patches.
+      float hueA=channelNoise(q/29.),hueB=channelNoise(q/7.3+11.);
+      vec3 rock=mix(vec3(.335,.135,.062),vec3(.485,.255,.130),smoothstep(.28,.72,hueA));
+      vec2 strike=vec2(dot(q,vec2(.83,.557)),dot(q,vec2(-.557,.83)));
+      rock=mix(rock,vec3(.545,.365,.225),.75*smoothstep(.60,.82,channelNoise(strike/vec2(58.,17.)+5.)+.18*(channelNoise(q/5.1)-.5)));
+      rock=mix(rock,vec3(.230,.088,.048),.65*smoothstep(.60,.80,hueB));
+      // Cut off sets of old dune foresets: each set has its own dip and spacing.
+      float setC=(p.y+.12*dot(q,vec2(.8,.6))+3.1*channelNoise(q/19.+3.))/1.9;
+      float id=floor(setC),way=.45+1.5*cwHash(vec3(id,3.,7.));
+      vec2 d=vec2(cos(way),sin(way));
+      float gap=.30+.34*cwHash(vec3(id,9.,2.));
+      float s=(dot(q,d)+1.45*p.y+2.3*channelNoise(q/8.+id*7.3)+.5*channelNoise(q/2.1+id*3.1)
+        +.22*channelNoise(q/.47+id*5.7)+.09*channelNoise(q/.16))/gap;
+      vec3 g=vec3(d.x,1.45,d.y)/gap;
+      float w=abs(dot(g,dx))+abs(dot(g,dy));
+      float lam=cwBed(s,w,31.),fine=cwBed(s*3.3,w*3.3,37.);
+      // Laminae fade in and out along their length.
+      float worn=.12+.88*smoothstep(.38,.66,channelNoise(q/4.7+id*11.))*(.45+.55*smoothstep(.30,.60,channelNoise(q/1.3+29.)));
+      rock*=1.+worn*(.82*(lam-.5)+.36*(fine-.5));
+      float course=cwBed(s*.29,w*.29,53.);
+      float broken=worn*smoothstep(.38,.66,channelNoise(q/2.2+61.));
+      rock=mix(rock,vec3(.590,.395,.250),.16*broken*smoothstep(.62,.84,course));
+      rock=mix(rock,vec3(.200,.074,.042),.18*broken*smoothstep(.40,.18,course));
+      float riser=cwStep(s,w,31.)*worn;
+      float facing=-dot(d,toSun);
+      float lit=riser*facing;
+      rock*=1.+max(lit,0.)*.60+min(lit,0.)*1.05;
+      rock*=1.-.16*abs(riser);
+      slope+=d*riser*.35;
+      // The dark parting where one set cuts off the next.
+      float gs=max(.02,abs(dot(vec3(.096,1.,.072),dx))+abs(dot(vec3(.096,1.,.072),dy)))/1.9;
+      float parting=cwLine(setC-floor(setC+.5),.016,gs)*(1.-smoothstep(.06,.2,gs));
+      rock*=1.-.30*parting;
+      // Lumps of the weathered surface.
+      float hs=channelNoise(q/2.3+19.);
+      vec2 bump=vec2(channelNoise((q+vec2(.35,0.))/2.3+19.),channelNoise((q+vec2(0.,.35))/2.3+19.))-hs;
+      slope+=bump*(.42/.35)*cwSeen(2.3,pm);
+      rock*=.90+.20*hs;
+      // Grain and pitting of the surface.
+      float grit=channelNoise(q/.23+7.);
+      rock*=1.+.34*(grit-.5)*cwSeen(.23,pm)+.22*(channelNoise(q/.71)-.5)*cwSeen(.71,pm);
+      float pit=smoothstep(.70,.82,channelNoise(q/.45+53.))*smoothstep(.55,.70,channelNoise(q/6.+2.))*cwSeen(.45,pm);
+      rock*=1.-.35*pit;
+      // Polygonal weathering cracks, and straight joints that run on for tens of metres.
+      vec4 cell=cwRubble(q/1.55);
+      float gate=smoothstep(.42,.60,channelNoise(q/13.+9.));
+      float crack=cwLine(cell.x*.78,.016,pm)*gate*(1.-smoothstep(.10,.30,pm));
+      float j1=dot(q,vec2(.94,.34))/8.7+.30*channelNoise(q/5.3)+.050*channelNoise(q/.8);
+      float j2=dot(q,vec2(-.50,.866))/14.5+.24*channelNoise(q/7.1+21.)+.030*channelNoise(q/.9+4.);
+      vec3 g1=vec3(.94,0.,.34)/8.7,g2=vec3(-.50,0.,.866)/14.5;
+      float w1=abs(dot(g1,dx))+abs(dot(g1,dy)),w2=abs(dot(g2,dx))+abs(dot(g2,dy));
+      float joint=max(cwLine((fract(j1)-.5),.006+.004*hueB,w1)*smoothstep(.40,.60,channelNoise(q/23.+1.)),
+                      cwLine((fract(j2)-.5),.004,w2)*smoothstep(.48,.66,channelNoise(q/19.+31.)));
+      float lips=max(cwLine(fract(j1)-.5-.016,.009,w1)*smoothstep(.40,.60,channelNoise(q/23.+1.)),
+                     cwLine(fract(j2)-.5-.010,.006,w2)*smoothstep(.48,.66,channelNoise(q/19.+31.)));
+      rock*=1.+.16*gate*(cell.y-.5)*cwSeen(1.55,pm);
+      slope+=cell.zw*.20*gate*cwSeen(1.55,pm);
+      joint*=smoothstep(.30,.58,channelNoise(q/2.6+77.));
+      rock*=(1.-.34*crack)*(1.-.46*joint)*(1.+.28*lips*(1.-joint));
+      open=(1.-.20*crack)*(1.-.30*joint);
+      // The low sun picks out every knob and ledge and throws its shadow long.
+      float h0=cwHill(q),rise=0.;
+      vec2 tilt=vec2(cwHill(q+vec2(.9,0.))-h0,cwHill(q+vec2(0.,.9))-h0)/.9;
+      rise=max(rise,cwHill(q+toSun*2.6)-h0-.60);
+      rise=max(rise,cwHill(q+toSun*6.5)-h0-1.50);
+      rise=max(rise,cwHill(q+toSun*13.)-h0-3.00);
+      float hidden=smoothstep(.0,.16+.10*min(pm,4.),rise)*(1.-smoothstep(4.,11.,pm));
+      float reach=1.-smoothstep(1.5,6.,pm);
+      slope+=tilt*reach;
+      // Ledge lips are bright, their faces rusty.
+      float ledge=channelNoise(q/31.+23.)+.020*(channelNoise(q/1.9)-.5);
+      float face_=(1.-smoothstep(.0,.014+.002*pm,abs(ledge-.583)));
+      rock*=1.-.24*face_*reach*smoothstep(.04,.25,pm);
+      // Master joints run far across the bench, with sand and brush in them.
+      float j3=dot(q,vec2(.72,-.69))/43.+.22*channelNoise(q/19.+7.);
+      float w3=(abs(dot(vec2(.72,-.69),dx.xz))+abs(dot(vec2(.72,-.69),dy.xz)))/43.;
+      float long_=cwLine(fract(j3)-.5,.008+.006*hueA,w3)*smoothstep(.34,.56,channelNoise(q/61.+13.));
+      rock*=1.-.55*long_;
+      // Ragged crusts of dark desert pavement, and low scarps where a harder
+      // bed ends. Their faces catch the sun or fall in shade by the way they look.
+      float crust=smoothstep(.56,.70,channelNoise(strike/vec2(130.,71.)+43.)+.34*(channelNoise(q/17.+1.)-.5)+.16*(channelNoise(q/4.3)-.5));
+      rock=mix(rock,vec3(.180,.088,.060)*(.80+.40*channelNoise(q/1.9)),.80*crust);
+      vec2 sq=q/57.+61.;
+      float sn=channelNoise(sq)+.16*channelNoise(q/13.+8.)+.030*(channelNoise(q/2.3)-.5)+.010*(channelNoise(q/.7)-.5);
+      vec2 down=-normalize(vec2(channelNoise(sq+vec2(.02,0.)),channelNoise(sq+vec2(0.,.02)))
+                           +.16*vec2(channelNoise(q/13.+8.+vec2(.09,0.)),channelNoise(q/13.+8.+vec2(0.,.09)))
+                           -vec2(channelNoise(sq),channelNoise(sq))-.16*vec2(channelNoise(q/13.+8.))+1.e-5);
+      float rung=fract(sn*6.)-.5;
+      float wide=.012+.16*min(pm,7.)*.9;
+      float sunny=dot(down,toSun);
+      // A feature of the middle and far ground; near by, the laminae carry it.
+      float shown=(1.-smoothstep(5.,13.,pm))*smoothstep(.06,.34,pm)*smoothstep(.30,.55,channelNoise(q/37.+17.));
+      float scarp=cwLine(rung,.075,wide)*shown;
+      float crest_=cwLine(rung+.13,.045,wide)*shown;
+      rock*=1.+scarp*(sunny>0.?.30*sunny:.62*sunny);
+      rock*=1.+.24*crest_;
+      // Wind drifted sand fills the hollows, rippled, with a ragged crisp edge.
+      float pocket=channelNoise(strike/vec2(29.,9.5)+71.)+.42*channelNoise(q/3.7+5.)+.10*(channelNoise(q/.9)-.5)+.22*joint
+        +.55*(channelNoise(q/57.+91.)-.5)+.30*long_;
+      float edge=.025+.25*min(pm,.4);
+      sand=smoothstep(.92-edge,.92+edge,pocket);
+      vec3 drift=mix(vec3(.385,.150,.060),vec3(.475,.225,.098),channelNoise(q/5.1+13.));
+      drift*=1.+.30*(channelNoise(q/.12)-.5)*cwSeen(.12,pm)+.14*(channelNoise(q/1.3)-.5);
+      vec2 wind=vec2(.83,.557);
+      float wr=(abs(dot(wind,dx.xz))+abs(dot(wind,dy.xz)))/.19;
+      float ripple=6.2832*(dot(q,wind)/.19+1.5*channelNoise(q/1.1));
+      float keep=(1.-smoothstep(.22,.55,wr))*smoothstep(.35,.65,channelNoise(q/4.+41.));
+      // Sand lies smooth over the broken surface, and the rock shades its lee rim.
+      vec2 sunward_=q+toSun*.35,strikeSun=vec2(dot(sunward_,vec2(.83,.557)),dot(sunward_,vec2(-.557,.83)));
+      float lee=sand*(1.-smoothstep(.92,.92+.09,channelNoise(strikeSun/vec2(29.,9.5)+71.)+.42*channelNoise(sunward_/3.7+5.)
+        +.55*(channelNoise(q/57.+91.)-.5)));
+      rock=mix(rock,drift,sand);
+      slope=mix(slope,wind*cos(ripple)*.30*keep+tilt*reach*.45,sand);
+      open=mix(open,1.,sand);
+      cast_=max(.55*lee,hidden);
+      // Fallen slabs and chips, thick in some places and absent over much of the bare rock.
+      float strew=smoothstep(.45,.78,channelNoise(q/9.+43.));
+      vec2 base=floor(q/1.15-.5);
+      float body=0.,shade=0.;vec3 face=vec3(0.);vec2 tip=vec2(0.);
+      for(int k=0;k<4;k++){
+        vec2 at=base+vec2(mod(float(k),2.),floor(float(k)*.5));
+        float h0=cwHash(vec3(at,21.));
+        if(h0>.07+.30*strew)continue;
+        float h1=cwHash(vec3(at,22.)),h2=cwHash(vec3(at,23.)),h3=cwHash(vec3(at,24.));
+        vec2 from=q-(at+.5+(vec2(h1,h2)-.5)*.7)*1.15;
+        float a=.055+.34*h3*h3*h3+.05*strew,b=a*(.52+.40*fract(h1*9.7));
+        vec2 ax=vec2(cos(h2*6.283),sin(h2*6.283));
+        vec2 l=vec2(dot(from,ax),dot(from,vec2(-ax.y,ax.x)));
+        // A five or six sided outline, broken by the fracture that made it.
+        float sd=max(max(abs(l.x)/a,abs(l.y)/b),(abs(l.x+.3*l.y)/a+abs(l.y)/b)*(.66+.10*h1));
+        sd+=.22*(channelNoise(from/(.6*a)+at)-.5);
+        float aa=clamp(pm/b,.04,1.);
+        float seen=cwSeen(2.2*b,pm);
+        float inside=(1.-smoothstep(1.-aa,1.+aa,sd))*seen;
+        float along=dot(from,away),side=dot(from,vec2(-away.y,away.x)),len=b*3.4;
+        float shadow=(1.-smoothstep(b*.75-pm,b*.95+pm,abs(side)))*smoothstep(-b*.2,b*.6,along)*
+                     (1.-smoothstep(len,len+b+pm,along));
+        shade=max(shade,shadow*seen);
+        if(inside>body){
+          body=inside;
+          face=mix(vec3(.190,.078,.045),vec3(.520,.300,.170),fract(h0*37.1))*(.86+.28*grit);
+          // The rim of each stone falls away, so one side catches the sun.
+          tip=-(vec2(h1,h3)-.5)*.55+normalize(from+1.e-4)*smoothstep(.45,1.,sd)*1.25;
+        }
+      }
+      rock=mix(rock,face,body);
+      slope=mix(slope,tip,body);
+      cast_=max(cast_,shade*(1.-body));
+      open*=1.-.30*shade*(1.-body);
+      sand*=1.-body;
+      return rock;
+    }
+    // Blackbrush and Mormon tea rooted in the sand and the joints.
+    // Returns cover and shadow in x and y, z the share of bright green stems.
+    vec3 cwPlants(vec2 p,float sand,float px){
+      vec2 dark=cwScrub(p+3.7,2.9,.10+.30*sand,px);
+      vec2 tea=cwScrub(mat2(.8,.6,-.6,.8)*p+19.3,5.6,.14+.16*sand,px);
+      // Old crowns, large enough to be counted from high over the bench.
+      vec2 old_=cwScrub(mat2(.6,-.8,.8,.6)*p+41.7,9.3,.20+.20*sand,px*.8)*1.;
+      // Thickets of several crowns follow the joints and washes.
+      float gather=smoothstep(.45,.68,cwNoise(vec3(p/61.,7.5)));
+      vec2 clump=cwScrub(mat2(.28,.96,-.96,.28)*p+77.,19.,.14+.52*gather,px*.45);
+      float share=tea.x/max(.001,dark.x+tea.x+old_.x+clump.x);
+      return vec3(max(max(dark.x,old_.x),max(clump.x,tea.x*.9)),max(max(dark.y,old_.y),max(clump.y,tea.y*.8)),share);
+    }
     void main(){
       vec3 normal=normalize(n),eye=normalize(cameraPosition-wp);
+      vec3 cwDx=dFdx(wp),cwDy=dFdy(wp);
       ${scannedRock?'vec3 rockDx=dFdx(wp),rockDy=dFdy(wp);':''}
       vec3 aerial=texture2D(photo,tc).rgb;
       // Recover mineral albedo inside shadows in the midday source photograph.
@@ -540,6 +790,24 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         ground=mix(ground,rubble,talus*.88);
       }
 
+      // Bare rock of the rim and benches, drawn stone by stone within sight of
+      // its grain. The survey photograph keeps the broad light and dark.
+      float bench=smoothstep(.64,.86,normal.y)*(1.-wet)*smoothstep(9.,22.,signedBank)*
+                  smoothstep(9.,24.,height)*(1.-smoothstep(1500.,2900.,dist))*(1.-.75*talus);
+      vec2 benchSlope=vec2(0.);vec3 plants=vec3(0.);
+      float benchCast=0.,benchOpen=1.,benchSand=0.;
+      if(bench>.004){
+        vec3 bare=cwBench(wp,cwDx,cwDy,benchSlope,benchCast,benchOpen,benchSand);
+        // The survey keeps its washes, outcrops and dark pavements.
+        bare*=clamp(pow(max(lum(aerial),.02)/.40,.9),.82,1.28);
+        vec3 middle=vec3(.400,.190,.100);
+        bare=middle*pow(max(bare,vec3(0.))/middle,vec3(1.18))*mix(1.14,1.,sunVisibility);
+        ground=mix(ground,bare,bench*(1.-.8*leafy));
+        plants=cwPlants(wp.xz,benchSand,min(8.,sqrt(length(cwDx)*length(cwDy))));
+        plants.xy*=bench*(1.-smoothstep(900.,1800.,dist));
+        scrub*=1.-bench;
+      }
+
       // Cliff faces.
       vec3 rockNormal=normalize(normal+vec3(talusTilt.x,0.,talusTilt.y)*talus);
       float open=1.;vec3 albedo=ground;
@@ -559,11 +827,15 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         rockNormal=normalize(mix(normal,rockNormal,wall));
         open=mix(1.,open,wall);
       }
-      float domed=level*(1.-wet)*(1.-smoothstep(700.,1700.,dist));
+      float domed=level*(1.-wet)*(1.-smoothstep(700.,1700.,dist))*(1.-bench);
       if(domed>.004){
         float east=cwDome(wp.xz+vec2(1.3,0.),px)-cwDome(wp.xz-vec2(1.3,0.),px);
         float south=cwDome(wp.xz+vec2(0.,1.3),px)-cwDome(wp.xz-vec2(0.,1.3),px);
         rockNormal=normalize(rockNormal-vec3(east,0.,south)/2.6*domed);
+      }
+      if(bench>.004){
+        rockNormal=normalize(rockNormal-vec3(benchSlope.x,0.,benchSlope.y)*bench);
+        open*=mix(1.,benchOpen*(1.-.25*plants.y),bench);
       }
       // The registered overlook photograph adds its real streaks and ledges to
       // the faces it saw. Only the pattern is used, the light is computed here.
@@ -588,6 +860,12 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       }
       vec3 scrubColor=mix(vec3(.052,.050,.030),vec3(.125,.120,.072),cwNoise(wp/5.2+8.));
       albedo=mix(albedo,scrubColor,scrub.x);
+      if(plants.x>.001){
+        // Dense dark blackbrush, and the paler upright stems of Mormon tea.
+        vec3 leaf=mix(vec3(.046,.043,.030),vec3(.135,.150,.058),smoothstep(.35,.65,plants.z));
+        leaf*=.55+.90*mix(.5,channelNoise(wp.xz/.09+3.),cwSeen(.09,px));
+        albedo=mix(albedo,leaf,plants.x);
+      }
 
       // Display-referred reflectance, as the shelf survey and the close
       // materials expect.
@@ -603,13 +881,13 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       }
       float terrace=level*(1.-wet)*smoothstep(2.,25.,signedBank);
       float bankMoisture=1.-smoothstep(4.,36.,signedBank);
-      dry=regionalSoil(scrubFloor,wp,normal,dry,sun,dist,leafy*.30,bankMoisture,terrace*.7);
+      dry=regionalSoil(scrubFloor,wp,normal,dry,sun,dist,leafy*.30,bankMoisture,terrace*.7*(1.-bench));
 
       // A low western sun, the blue of the sky, and the red light thrown back
       // by whichever walls still stand in the sun. All in linear radiance.
       float incidence=max(0.,dot(rockNormal,sun));
       // Faces square to a low sun are held below the film's shoulder.
-      vec3 beam=vec3(1.,.62,.41)*.56*incidence/(1.+.20*incidence)*sunVisibility*mix(.45,1.,open)*(1.-.82*scrub.y);
+      vec3 beam=vec3(1.,.62,.41)*.56*incidence/(1.+.20*incidence)*sunVisibility*mix(.45,1.,open)*(1.-.82*max(scrub.y,max(plants.y,benchCast*bench)));
       vec2 toSun=sun.xz/max(.05,length(sun.xz));
       float facingBack=.5-.5*dot(rockNormal.xz,toSun);
       vec3 vault=vec3(.43,.43,.57)*(.40+.60*openSky)*(.60+.40*rockNormal.y);
@@ -634,6 +912,9 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
       }
       `:''}
       dry*=indirect+sunward;
+      // The flight light lifts sunlit rock a second time. Leave it room below
+      // the shoulder, or the face turns into flat bands of orange.
+      dry*=1.-.13*max(wall,bench)*sunVisibility*smoothstep(.04,.42,incidence)*(1.-wet);
       float groundPass=closeGround*level*(1.-wet)*smoothstep(3.,26.,signedBank);
       // Grit and fallen fragments collect where the survey rises sharply
       // within a few metres. Leave the smooth river bars free of scree.
@@ -644,7 +925,7 @@ window.makeCanyon = function makeCanyon(THREE, scene) {
         vec3 chips=gravel(wp.xz*.42);
         float sunFacing=texture2D(pebbleNormal,wp.xz*.42).g;
         vec3 chipsColor=lum(chips)*vec3(1.30,.92,.66);
-        dry=mix(dry,chipsColor*(.80+.23*sunFacing)*(indirect+sunward),fan*groundPass*.70);
+        dry=mix(dry,chipsColor*(.80+.23*sunFacing)*(indirect+sunward),fan*groundPass*.70*(1.-.75*bench));
       }
       float damp=closeGround*(1.-smoothstep(.25,1.95,signedBank))*(1.-wet);
       dry*=mix(vec3(1.),vec3(.61,.65,.67),damp);

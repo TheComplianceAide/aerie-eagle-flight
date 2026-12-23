@@ -20,9 +20,34 @@
 //     wholly under it (the lake bed) is left out of that mirror pass, and so is
 //     the eagle when its reflection falls outside the mirror.
 //   - The mirror itself is not redrawn while no part of its lake is in view.
+// Three.js keeps one prepared state for each material. A lake mirror draws into
+// a linear target and the view into the canvas, so every material the two share
+// was set up afresh twice a frame: parameters, cache key and uniform list, about
+// a megabyte of garbage and a tenth of the frame's script time. The programs
+// themselves are kept either way. A material already prepared for the canvas now
+// has a second state for targets, told apart by the same test Three uses.
+window.keepTargetPrograms=function keepTargetPrograms(renderer){
+  const properties=renderer.properties;
+  if(!properties?.get||typeof renderer.getRenderTarget!=='function')return;
+  const get=properties.get,targeted=new WeakMap();
+  // Kept apart: a closure inside the lookup itself would cost an object on every call.
+  const state=material=>{
+    const own={},drop=()=>{material.removeEventListener('dispose',drop);targeted.delete(material);};
+    targeted.set(material,own);material.addEventListener('dispose',drop);
+    return own;
+  };
+  properties.get=function(object){
+    const main=get.call(this,object);
+    // Bake materials, never drawn to the canvas, keep their single state.
+    if(!object?.isMaterial||renderer.getRenderTarget()===null||main.outputColorSpace!==renderer.outputColorSpace||window.aerieTargetPrograms===false)return main;
+    return targeted.get(object)||state(object);
+  };
+};
+
 window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
   if(window.aerieUnseenDraws===false)return null;
-  const counts={stands:0,standsHidden:0,loose:0,looseHidden:0,looseHiddenInMirror:0,ground:0,groundHidden:0,groundHiddenInMirror:0,bed:0,bedHidden:0,mirrorsSkipped:0};
+  window.keepTargetPrograms(renderer);
+  const counts={stands:0,standsHidden:0,loose:0,looseHidden:0,looseHiddenInMirror:0,rocksLeftOut:0,rocksLeftOutInMirror:0,ground:0,groundHidden:0,groundHiddenInMirror:0,bed:0,bedHidden:0,mirrorsSkipped:0};
   // Everything this module is hiding at the moment, for checks and tools.
   const hidden=new Map();
   const identity=new T.Matrix4(),projection=new T.Matrix4(),frustum=new T.Frustum(),sphere=new T.Sphere();
@@ -114,6 +139,78 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
     return false;
   }
 
+  // The scanned rocks and tufts (terrain-forms.js) are one draw each for a whole ring around the
+  // eagle, much of it behind or beside the camera. Each camera draws those whose bounds it can see,
+  // in their own order, from buffers of its own.
+  const scans=[];
+  function findScans(){
+    const group=scene.getObjectByName('Scanned rock and grass');
+    for(const mesh of group?.children||[])if(mesh.isInstancedMesh&&!scans.some(scan=>scan.mesh===mesh))
+      scans.push({mesh,version:-1,count:-1,bounds:null,views:[],full:null});
+  }
+  findScans();
+  // World box of every instance. The vertex shader sinks a distant one to y=-.55 and sways a tuft
+  // by under three hundredths of a model width; the model's box is widened for both.
+  function bound(scan){
+    const mesh=scan.mesh,matrix=mesh.instanceMatrix,e=matrix.array,g=mesh.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const {min,max}=g.boundingBox,low=Math.min(min.y,-.55),high=Math.max(max.y,-.55);
+    const c=[(min.x+max.x)/2,(low+high)/2,(min.z+max.z)/2],h=[(max.x-min.x)/2+.03,(high-low)/2,(max.z-min.z)/2+.03];
+    const b=scan.bounds?.length===matrix.count*6?scan.bounds:scan.bounds=new Float32Array(matrix.count*6);
+    for(let i=0;i<mesh.count;i++){
+      const k=i*16;
+      for(let a=0;a<3;a++){
+        b[i*6+a]=e[k+12+a]+e[k+a]*c[0]+e[k+4+a]*c[1]+e[k+8+a]*c[2];
+        b[i*6+3+a]=Math.abs(e[k+a])*h[0]+Math.abs(e[k+4+a])*h[1]+Math.abs(e[k+8+a])*h[2]+.05;
+      }
+    }
+    scan.version=matrix.version;scan.count=mesh.count;
+  }
+  // Returns the buffers this camera should draw, or null to draw the whole ring as it stands.
+  function select(scan,depth){
+    const mesh=scan.mesh,full=mesh.instanceMatrix,paint=mesh.instanceColor,count=mesh.count;
+    if(!count)return null;
+    if(scan.version!==full.version||scan.count!==count)bound(scan);
+    let view=scan.views[depth];
+    if(!view||view.matrix.array.length!==full.array.length||!view.colour!==!paint){
+      view=scan.views[depth]={matrix:new T.InstancedBufferAttribute(new Float32Array(full.array.length),16),
+        colour:paint?new T.InstancedBufferAttribute(new Float32Array(paint.array.length),3):null,keep:new Int32Array(full.count),n:-1,version:-1,paintVersion:-1};
+    }
+    const b=scan.bounds,keep=view.keep,planes=frustum.planes;
+    let n=0,same=view.version===scan.version&&view.paintVersion===(paint?paint.version:-1);
+    each: for(let i=0;i<count;i++){
+      const k=i*6;
+      for(let p=0;p<6;p++){
+        const plane=planes[p],d=plane.normal;
+        if(d.x*b[k]+d.y*b[k+1]+d.z*b[k+2]+plane.constant<-(Math.abs(d.x)*b[k+3]+Math.abs(d.y)*b[k+4]+Math.abs(d.z)*b[k+5]))continue each;
+      }
+      if(keep[n]!==i){keep[n]=i;same=false;}
+      n++;
+    }
+    // The list now says nothing about what the buffers hold.
+    if(n===count){view.n=-1;return null;}
+    if(!same||n!==view.n){
+      const from=full.array,to=view.matrix.array;
+      for(let j=0;j<n;j++){const a=keep[j]*16,z=j*16;for(let q=0;q<16;q++)to[z+q]=from[a+q];}
+      view.matrix.needsUpdate=true;
+      if(paint){
+        const tint=paint.array,out=view.colour.array;
+        for(let j=0;j<n;j++){const a=keep[j]*3,z=j*3;out[z]=tint[a];out[z+1]=tint[a+1];out[z+2]=tint[a+2];}
+        view.colour.needsUpdate=true;
+      }
+      view.n=n;view.version=scan.version;view.paintVersion=paint?paint.version:-1;
+    }
+    return view;
+  }
+  const thin=([scan,view])=>{
+    const mesh=scan.mesh;scan.full={matrix:mesh.instanceMatrix,colour:mesh.instanceColor,count:mesh.count};
+    mesh.instanceMatrix=view.matrix;mesh.instanceColor=view.colour;mesh.count=view.n;
+  };
+  const whole=([scan])=>{
+    const mesh=scan.mesh,full=scan.full;if(!full)return;
+    mesh.instanceMatrix=full.matrix;mesh.instanceColor=full.colour;mesh.count=full.count;scan.full=null;
+  };
+
   // Lakes with a planar mirror.
   const lakes=[];
   scene.traverse(o=>{
@@ -200,19 +297,22 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
   // which puts every vertex exactly where the geometry stores it. Three culls each by a sphere,
   // and a kilometre-wide tile a few metres thick fills almost none of its sphere, so each piece
   // is also tested by its box.
-  const ground=[];
+  // A straight-down bake (the meadow's ground photograph, a window some 144 m wide) takes the same
+  // box test, with or without a shore.
+  const ground=[],plain=[];
   {
     const box=new T.Box3();
     scene.traverse(o=>{
       const g=o.geometry,m=o.material;
-      if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.frustumCulled||o.castShadow||!g||g.isInstancedBufferGeometry||Array.isArray(m)||!m?.uniforms?.shoreLevel)return;
+      if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.frustumCulled||o.castShadow||!g||g.isInstancedBufferGeometry||Array.isArray(m)||!m?.vertexShader)return;
       if(g.morphAttributes&&Object.keys(g.morphAttributes).length)return;
       const position=g.attributes.position;
       if(!position||position.usage!==T.StaticDrawUsage||!flat(m.vertexShader).includes('gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);'))return;
       o.updateWorldMatrix(true,false);
       box.setFromBufferAttribute(position).applyMatrix4(o.matrixWorld);
       // A centimetre of slack for the single-precision arithmetic of the GPU.
-      ground.push({mesh:o,box:box.clone().expandByScalar(.01),top:box.max.y,position,version:position.version,world:o.matrixWorld.clone()});
+      const piece={mesh:o,box:box.clone().expandByScalar(.01),top:box.max.y,position,version:position.version,world:o.matrixWorld.clone()};
+      plain.push(piece);if(m.uniforms?.shoreLevel)ground.push(piece);
     });
     counts.ground=ground.length;
     // Five centimetres under: well clear of the mirror's clip plane on the surface.
@@ -220,23 +320,39 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
     counts.bed=lakes.reduce((sum,lake)=>sum+lake.bed.size,0);
   }
 
+  // A piece that has been rebuilt or moved since it was measured is drawn as before.
+  const asMeasured=piece=>piece.position===piece.mesh.geometry.attributes.position&&piece.position.version===piece.version&&piece.mesh.matrixWorld.equals(piece.world);
+
   // Each render of the scene: what this camera cannot see is hidden for that render alone.
-  const passes=[];let renders=0;
+  const passes=[],thinned=[];let renders=0,held=null;
+  const release=()=>{if(held!==null){scene.matrixWorldAutoUpdate=held;held=null;}};
   const before=scene.onBeforeRender,after=scene.onAfterRender;
   scene.onBeforeRender=function(r,s,camera,target){
     before.apply(this,arguments);
     // A render started inside another (the mirror, from within the direct view) judges for itself:
     // what the outer camera could not see comes back for the duration.
     for(const outer of passes)for(const [mesh] of outer)show(mesh);
-    const pass=[];passes.push(pass);
-    if(!camera.isPerspectiveCamera)return;
+    for(const outer of thinned)outer.forEach(whole);
+    const pass=[],cut=[];passes.push(pass);thinned.push(cut);
+    // Three has just placed every object for this frame, and nothing moves one
+    // while it is drawn. A render nested in this one, the mirror, need not place
+    // them all again.
+    if(passes.length===1&&held===null&&window.aerieNestedMatrices!==false){held=scene.matrixWorldAutoUpdate;scene.matrixWorldAutoUpdate=false;}
+    if(!camera.isPerspectiveCamera&&(!camera.isOrthographicCamera||window.aerieBakeGround===false))return;
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if(camera.isOrthographicCamera){
+      for(const piece of plain){
+        const mesh=piece.mesh;
+        if(mesh.visible&&mesh.frustumCulled&&asMeasured(piece)&&!frustum.intersectsBox(piece.box)){hide(mesh,'ground box outside the bake');pass.push([mesh,'ground box outside the bake']);}
+      }
+      return;
+    }
     world.approachCanopy?.selectView?.(camera,frustum,passes.length-1);
     const mirrored=!!camera.userData.lakeReflection;
     if(!mirrored){
       for(const lake of lakes)if(lake.cover)lake.seen=inView(lake);
       // Animals and other models arrive after the flight has begun.
-      if(++renders%240===0)findLoose();
+      if(++renders%240===0){findLoose();findScans();}
     }
     let n=0;
     for(const item of loose){
@@ -247,13 +363,20 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
       if(!reaches(item)){hide(mesh,'instances outside the view');pass.push([mesh,'instances outside the view']);n++;}
     }
     if(mirrored)counts.looseHiddenInMirror=n;else counts.looseHidden=n;
+    let left=0;
+    if(window.aerieRockCull!==false)for(const scan of scans){
+      const mesh=scan.mesh;
+      if(!mesh.visible||mesh.frustumCulled||mesh.castShadow)continue;
+      const view=select(scan,passes.length-1);
+      if(view){left+=mesh.count-view.n;const swap=[scan,view];thin(swap);cut.push(swap);}
+    }
+    if(mirrored)counts.rocksLeftOutInMirror=left;else counts.rocksLeftOut=left;
     // The lake whose mirror this is, if any: its camera looks up from under the surface.
     const lake=mirrored&&target?lakes.find(candidate=>candidate.mirror===target.texture&&camera.position.y<candidate.level):null;
     n=0;let bed=0;
     for(const piece of ground){
       const mesh=piece.mesh;
-      // A piece that has been rebuilt or moved since it was measured is drawn as before.
-      if(!mesh.visible||!mesh.frustumCulled||piece.position!==mesh.geometry.attributes.position||piece.position.version!==piece.version||!mesh.matrixWorld.equals(piece.world))continue;
+      if(!mesh.visible||!mesh.frustumCulled||!asMeasured(piece))continue;
       if(lake?.bed.has(piece)){hide(mesh,'lake bed under the mirror plane');pass.push([mesh,'lake bed under the mirror plane']);bed++;}
       else if(!frustum.intersectsBox(piece.box)){hide(mesh,'ground box outside the view');pass.push([mesh,'ground box outside the view']);n++;}
     }
@@ -264,6 +387,9 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
   };
   scene.onAfterRender=function(){
     const pass=passes.pop();
+    thinned.pop()?.forEach(whole);
+    for(const outer of thinned)outer.forEach(thin);
+    if(!passes.length)release();
     world.approachCanopy?.restoreView?.(passes.length);
     if(pass)for(const [mesh] of pass)show(mesh);
     for(const outer of passes)for(const [mesh,rule] of outer)hide(mesh,rule);
@@ -276,6 +402,8 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
     // No render is in progress between frames. If one was cut short by an error, give back
     // whatever it had hidden for itself.
     while(passes.length)for(const [mesh] of passes.pop())show(mesh);
+    while(thinned.length)thinned.pop().forEach(whole);
+    release();
     updateStands();
   };
   return world.unseenDraws={counts,hidden,lakesOutOfView:()=>lakes.filter(lake=>lake.cover&&!lake.seen).map(lake=>lake.mesh)};

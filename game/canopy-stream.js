@@ -203,6 +203,9 @@
     uniform sampler2D envelope;
     uniform float envRows, clock, nativeRadius[9], lightSpan, useSurveyLight, approachStrength;uniform vec4 approachRoot;
     uniform sampler2D terrainIllumination;
+    #ifdef SIERRA_CONIFER
+    uniform vec3 sunVector;
+    #endif
     attribute float surface;
     ${window.aerieCloseTreeDetail.shootAttributes||''}
     varying float fadeLow;
@@ -282,8 +285,18 @@
       foliage=vec4(tone.rgb,traits.w);fadeLow=coverageLow;
       float illumination=1.;
       vec2 sunUV=vec2(.5+anchor.x/lightSpan,.5-anchor.z/lightSpan);
+      #ifdef SIERRA_CONIFER
+      // The baked sun is for the ground. A crown leaves a wall's shadow before
+      // the ground does: read the ground that shares this height's sun ray.
+      vec2 rayGround=anchor.xz-sunVector.xz*(h*traits.x/max(.08,sunVector.y));
+      sunUV=vec2(.5+rayGround.x/lightSpan,.5-rayGround.y/lightSpan);
+      #endif
       if(useSurveyLight>.5&&all(greaterThanEqual(sunUV,vec2(0.)))&&all(lessThanEqual(sunUV,vec2(1.))))
         illumination=texture2D(terrainIllumination,sunUV).r;
+      #ifdef SIERRA_CONIFER
+      // A grazing beam and the light off the sunlit granite still reach the tops.
+      illumination=mix(illumination,1.,.22+.50*smoothstep(.15,.80,h));
+      #endif
       #ifdef CANOPY_CALDERA
       illumination*=1.-.82*craterShade(anchor);
       #endif
@@ -366,6 +379,9 @@
     ${window.aerieCloseBark?.pars||''}
     uniform sampler2D relief;
     uniform vec3 sunlight, sunVector, aerialTint;
+    #ifdef SIERRA_CONIFER
+    uniform vec3 sierraLeaf, sierraBark;
+    #endif
     uniform float fogStrength,leafSeason;
     varying vec3 wp,wn;
     varying vec4 lighting;
@@ -487,6 +503,11 @@
       }
       #endif
       float aerieCut=canopyAlphaCut;
+      #ifdef SIERRA_BROAD
+      // A leaf card seen edge-on is a smear, so it thins away.
+      vec3 sheetFace=cross(dFdx(wp),dFdy(wp));
+      if(barkUV.w>.5)aerieCut+=.55*(1.-smoothstep(.08,.42,abs(dot(normalize(sheetFace),normalize(cameraPosition-wp)))));
+      #endif
       #ifdef AERIE_PHOTO_LEAF
       // A spray seen edge-on is a hard streak, so it thins away.
       // Derivatives are taken outside the branch so every pixel of a quad has them.
@@ -611,7 +632,7 @@
       float branchShade=mix(.47,.97,openSky);
       c*=mix(vec3(.83+.15*lit),vec3(.93,1.,.94)*branchShade,barkUV.w);
       #endif
-      #ifdef REGIONAL_NEEDLES
+      #if defined(REGIONAL_NEEDLES) && !defined(SIERRA_CONIFER)
       // Conifer bark is dark grey-brown and takes the crown's own shade.
       c*=mix(vec3(.60,.55,.50),vec3(1.),barkUV.w);
       #endif
@@ -700,7 +721,9 @@
       // Approximate the distance sunlight travels inside the crown. Work
       // in the still specimen frame so banking and wind cannot move the
       // shadow across a bough. Use the measured radius at this elevation.
-      #ifdef REGIONAL_NEEDLES
+      #ifdef SIERRA_CONIFER
+      float aerieNeedleNear=1.-smoothstep(300.,460.,dist);
+      #elif defined(REGIONAL_NEEDLES)
       float aerieNeedleNear=1.-smoothstep(90.,170.,dist);
       #else
       const float aerieNeedleNear=0.;
@@ -753,6 +776,9 @@
         // Needles reflect little, mostly green. Summed as linear light, so sunlit
         // shoots and the shade within a bough keep their true ratio.
         vec3 tissue=pow(max(c,vec3(0.)),vec3(2.2))*vec3(.57,.78,.43);
+        #ifdef SIERRA_CONIFER
+        tissue*=sierraLeaf;
+        #endif
         vec3 outward=normalize(vec3(canopyLocal.x,0.,canopyLocal.z)+vec3(.0001));
         vec3 bough=normalize(mix(normalize(outward+vec3(0.,.6,0.)),n,.40));
         float edge=lighting.y,height=lighting.x;
@@ -765,6 +791,10 @@
         vec3 beam=sunlight*vec3(4.0,3.6,3.0);
         float open=(.15+.85*shell*shell)*(.34+.66*aerieTwigDepth);
         vec3 skylight=mix(vec3(.24,.23,.16),vec3(.42,.53,.68),.5+.5*bough.y)*1.15*open;
+        #ifdef SIERRA_CONIFER
+        // Open shade under a clear sky is blue, and far from black.
+        skylight=mix(vec3(.30,.32,.24),vec3(.46,.70,1.02),.5+.5*bough.y)*2.0*(.34+.66*open);
+        #endif
         // Seen from the side away from the sun a card shows only what it passes.
         float facing=clamp((dot(bough,sunVector)+.30)/1.30,0.,1.)
                      *mix(.40,1.,smoothstep(-.3,.2,dot(normalize(wn)*(gl_FrontFacing?1.:-1.),sunVector)));
@@ -778,7 +808,11 @@
         // Waxed needles catch a cool glance from the sky.
         lin+=vec3(.008,.012,.017)*open*pow(1.-abs(dot(bough,toEye)),3.);
         // Mipmaps average away the shade between shoots; give it back afar.
+        #ifdef SIERRA_CONIFER
+        lin*=mix(1.,.86,smoothstep(9.,45.,dist));
+        #else
         lin*=mix(1.,.55,smoothstep(9.,45.,dist));
+        #endif
         lin/=1.+1.3*max(0.,dot(lin,vec3(.21,.72,.07))-.13);
         crown=mix(crown,pow(lin,vec3(1./2.2)),aerieNeedleNear);
       }
@@ -786,9 +820,35 @@
       if(barkUV.w<.5){
         vec3 wood=pow(max(c,vec3(0.)),vec3(2.2));
         float buried=smoothstep(.16,.42,lighting.x)*(1.-.5*smoothstep(.3,.9,lighting.y));
+        #ifdef SIERRA_CONIFER
+        // Ponderosa and cedar show their orange and red boles in the open.
+        wood*=sierraBark;buried=smoothstep(.34,.66,lighting.x)*(1.-.5*smoothstep(.3,.9,lighting.y));
+        #endif
         vec3 lit3=mix(vec3(.26,.26,.22),vec3(.50,.62,.84),.5+.5*n.y)*mix(1.,.30,buried)
                  +sunlight*3.2*max(0.,cosine)*directSun*mix(1.,.35,buried);
         crown=pow(wood*lit3,vec3(1./2.2));
+      }
+      #endif
+      #ifdef SIERRA_BROAD
+      // Broad crowns are lit as rounded masses: warm sun on one side, sky in the
+      // shade, and thin leaves glowing when the sun is behind them.
+      if(barkUV.w>.5){
+        vec3 mass=normalize(wn);
+        float grain=clamp(dot(albedo.rgb,vec3(.24,.61,.15))/.30,.55,1.45);
+        float own=fract(sin(dot(floor(canopyLocal*23.),vec3(12.99,78.23,37.72)))*437.585);
+        vec3 blade=pow(sierraLeaf*grain*mix(vec3(.82,.88,.95),vec3(1.20,1.12,.80),own),vec3(2.2));
+        float facing=clamp(dot(mass,sunVector)*.88+.18,0.,1.);
+        float open=.25+.75*smoothstep(.10,.90,lighting.y+.55*(lighting.x-.55));
+        vec3 fill=mix(vec3(.34,.40,.22),vec3(.50,.70,1.00),.5+.5*mass.y)*1.30*open;
+        float back=pow(max(0.,-dot(toEye,sunVector)),3.);
+        vec3 lin=blade*(sunlight*vec3(4.0,3.6,3.0)*facing*mix(.14,1.,directSun)*(.35+.65*open)+fill)
+                +blade*vec3(1.6,1.5,.5)*back*directSun;
+        lin/=1.+1.1*max(0.,dot(lin,vec3(.21,.72,.07))-.16);
+        crown=pow(lin,vec3(1./2.2));
+      }else{
+        vec3 wood=pow(max(c,vec3(0.)),vec3(2.2))*sierraBark;
+        crown=pow(wood*(mix(vec3(.26,.26,.22),vec3(.50,.62,.84),.5+.5*n.y)
+                        +sunlight*3.2*max(0.,cosine)*directSun),vec3(1./2.2));
       }
       #endif
       #ifdef AERIE_PHOTO_LEAF
@@ -904,10 +964,32 @@
   }
   // UVs, normal, vertex positions and material selector are packed together on disk.
   // Decode once per flight. Each level shares one indexed draw call per specimen.
+  // Yosemite's conifers are built the same way, each to its own habit. A tile is
+  // column plus eight times row, picked for clean foliage on that sheet.
+  const sierraForms={
+    // Ponderosa: a long clear orange bole, separate upswept boughs ending in tufts.
+    'yosemite-tree':{foot:[.26,.16],whorls:36,arms:[5,5],girth:.20,taper:.80,droop:[.20,-.55],lift:.26,
+      bare:.30,wide:.34,deep:[.17,.22],stem:.023,leaf:[1.22,1.22,.86],bole:[2.3,1.20,.62],tiles:[2,3,36,37,2,3,36,37,4,7,17,33]},
+    // Incense cedar: full almost to the ground, a dense flame on a wide red base.
+    'yosemite-incense':{foot:[.05,.08],whorls:38,arms:[6,5],girth:.21,taper:.92,droop:[.14,-.70],lift:.20,
+      bare:0,wide:.36,deep:[.10,.36],stem:.027,leaf:[1.30,1.38,.80],bole:[1.9,.86,.62],tiles:[0,1,3,7,16,17,19,21,23,32,34,38,39,49,50,52]},
+    // White fir: level whorls with shadow between them and a sharp spire.
+    'yosemite-white-fir':{foot:[.09,.09],whorls:31,arms:[6,5],girth:.18,taper:.86,droop:[.26,-.28],lift:.08,
+      bare:.08,wide:.46,deep:[.07,.19],stem:.020,leaf:[.92,1.22,1.55],bole:[1.05,1.15,1.40],tiles:[0,1,2,3,5,6,7,16,17,19,32,33,35,48,49,54]},
+    // Broad crowns are built as a few leafy masses on forking limbs, from the
+    // same sheet's sprays. Here the leaf colour is that of a sunlit leaf.
+    // Black oak: a short bole and a wide, deeply lobed round head.
+    'yosemite-oak':{broad:true,fork:[.19,.09],lobes:9,wide:[.35,.09],tall:[.28,.07],stem:.032,leaf:[.34,.49,.135],bole:[.92,.80,.64],
+      tiles:[0,1,2,3,5,6,7,16,17,19,22,32,33,34,35,36,37,48,49,50,52,54,55]},
+    // Black cottonwood: taller and narrower, yellowing green, pale bark.
+    'yosemite-cottonwood':{broad:true,fork:[.26,.10],lobes:11,wide:[.21,.08],tall:[.35,.06],stem:.024,leaf:[.49,.57,.19],bole:[1.65,1.45,1.15],
+      tiles:[0,1,2,3,4,5,6,7,32,33,34,37,38,39,48,49,50,52,53,54,55]},
+  };
   // Crater's mountain hemlock, red fir and whitebark are built here from whole
   // photographed boughs. Near trees and their distant pictures are then one
   // shape, with needle detail instead of torn pieces of the scanned cards.
   function madeConifer(T,record,cell,sheet){
+    const sierra=sierraForms[sheet];
     const pine=/whitebark/.test(sheet),fir=/fir/.test(sheet),far=record.l===2;
     // The same seed for every level, so a level change keeps every bough.
     let seed=(cell*7919+(pine?131:fir?53:17))*48271%2147483647;
@@ -934,6 +1016,9 @@
     };
     const girth=(pine?.19:fir?.165:.185)*(.84+.32*rand()),taper=pine?.55:.82;
     const foot=pine?.17+.08*rand():.06+.09*rand(),phase=rand()*6.28,whorls=40;
+    // A bare run of limb or the stem itself, in the sheet's bark tile.
+    const bark=(u,v)=>[(.05+.9*u)/8,(1.05+.9*v)/8];
+    if(sierra?.broad)broadCrown();else if(sierra)sierraCrown();else
     for(let level=0;level<whorls;level++){
       const f=level/(whorls-1),arms=f<.82?6:4;
       const y=foot+(.945-foot)*f+(rand()-.5)*.012;
@@ -956,18 +1041,100 @@
           (column+3)%8,row,[c*.80-n*.25,.36,n*.80+c*.25],2);
       }
     }
-    for(let k=0;k<3;k++){
+    function broadCrown(){
+      const {fork:[low,lift],lobes,wide,tall,tiles,stem}=sierra;
+      const base=low+lift*rand(),across=wide[0]+wide[1]*(rand()-.5)*2,deep=tall[0]+tall[1]*(rand()-.5)*2;
+      const mid=Math.min(.96-deep,base+deep*.86),leanX=(rand()-.5)*.13,leanZ=(rand()-.5)*.13;
+      const clumps=[[leanX,mid+deep*.62,leanZ,.135+.025*rand()]];
+      for(let i=0;i<lobes;i++){
+        const up=1-2*(i+.5)/lobes,round=Math.sqrt(1-up*up),angle=i*2.39996+phase,out=.58+.34*rand();
+        clumps.push([leanX+Math.cos(angle)*round*across*out,mid+up*deep*.82*out,leanZ+Math.sin(angle)*round*across*out,
+          .115+.055*rand()]);
+      }
+      // Fewer and broader cards further away keep the same outline.
+      const cards=[92,30,9][record.l],size=[.036,.062,.106][record.l];
+      for(const [index,[cx,cy,cz,radius]] of clumps.entries()){
+        for(let k=0;k<cards;k++){
+          const up=rand()*1.75-.75,round=Math.sqrt(Math.max(0,1-up*up)),angle=rand()*6.2832;
+          const dx=Math.cos(angle)*round,dz=Math.sin(angle)*round,out=radius*(.50+.55*rand());
+          const x=cx+dx*out,y=cy+up*out*.82,z=cz+dz*out;
+          // Two axes across the card, turned at random about its outward face.
+          const spin=rand()*6.2832,ax=-Math.sin(angle),az=Math.cos(angle),bx=-up*Math.cos(angle),by=round,bz=-up*Math.sin(angle);
+          const c=Math.cos(spin),n=Math.sin(spin),half=size*(.75+.55*rand());
+          const e=[(ax*c+bx*n)*half,by*n*half,(az*c+bz*n)*half],f=[(bx*c-ax*n)*half*.86,by*c*half*.86,(bz*c-az*n)*half*.86];
+          // Lit as part of its clump and of the whole head, not as a flat card.
+          const nx=dx*.8+(x-leanX)*1.6,ny=up*.8+(y-mid)*1.6+.15,nz=dz*.8+(z-leanZ)*1.6;
+          const tile=tiles[Math.floor(rand()*tiles.length)];
+          strip([0,1].map(t=>{const m=2*t-1,q=[x+e[0]*m,y+e[1]*m,z+e[2]*m];
+            return [t,[q[0]-f[0],q[1]-f[1],q[2]-f[2]],[q[0]+f[0],q[1]+f[1],q[2]+f[2]]];}),tile%8,Math.floor(tile/8),[nx,ny,nz],2);
+        }
+        // A limb reaches from the fork into each clump.
+        if(record.l<2&&index){
+          const start=[0,base+(.47-base)*((index*.37)%1),0],thick=[stem*.46,stem*.16],sides=record.l?3:4;
+          const rings=[[start,thick[0]],[[cx*.55,start[1]+(cy-start[1])*.66,cz*.55],thick[0]*.62],[[cx,cy,cz],thick[1]]]
+            .map(([q,r],step)=>Array.from({length:sides+1},(_,side)=>{
+              const a=side/sides*6.2832;
+              return vert(q[0]+Math.cos(a)*r,q[1],q[2]+Math.sin(a)*r,Math.cos(a),.2,Math.sin(a),...bark(side/sides,step*.5),3);
+            }));
+          for(let step=0;step<2;step++)for(let side=0;side<sides;side++){
+            const a=rings[step],b=rings[step+1];I.push(a[side],a[side+1],b[side+1],a[side],b[side+1],b[side]);
+          }
+        }
+      }
+    }
+    function sierraCrown(){
+      const {foot:[low,spread],whorls,arms,droop,lift,bare,wide,deep,tiles}=sierra;
+      const girth=sierra.girth*(.86+.28*rand()),taper=sierra.taper,bottom=low+spread*rand();
+      const pine=sheet==='yosemite-tree';
+      for(let level=0;level<whorls;level++){
+        const f=level/(whorls-1),y=bottom+(.955-bottom)*f+(rand()-.5)*(pine?.026:.012);
+        // A pine carries its greatest width a quarter of the way up its crown;
+        // cedar and fir narrow steadily from the lowest boughs.
+        const profile=pine&&f<.24?.70+1.25*f:Math.pow(1-f,taper)*(pine?1.246:1);
+        const tier=1+(pine?.16:.22)*Math.sin(level*(pine?2.1:1.38)+phase);
+        const fall=droop[0]+(droop[1]-droop[0])*Math.max(0,Math.min(1,(f-.30)/.60));
+        const count=f<.82?arms[0]:arms[1];
+        for(let arm=0;arm<count;arm++){
+          const angle=level*2.39996+arm*6.2832/count+(rand()-.5)*.75;
+          const length=(girth*profile+.018)*tier*(.66+.56*rand());
+          const pick=Math.floor(rand()*tiles.length),roll=(rand()-.5)*.8;
+          // A few missing boughs let the sky into a pine's side.
+          const missing=rand()<(pine?.10:.03);
+          if(missing||far&&level%2)continue;
+          const c=Math.cos(angle),n=Math.sin(angle),half=length*wide*(far?1.28:1);
+          const at=t=>[c*length*t,y-fall*length*(t*(1.15-.5*t))+length*lift*t*t,n*length*t];
+          const from=pine?bare:0,steps=far?[0,1]:[0,.55,1];
+          const spray=(tile,left,right,normal)=>strip(steps.map(t=>{const q=at(from+(1-from)*t);
+            return [t,left(q),right(q)];}),tile%8,Math.floor(tile/8),normal,2);
+          spray(tiles[pick],q=>[q[0]-n*half,q[1]+roll*half*.5,q[2]+c*half],q=>[q[0]+n*half,q[1]-roll*half*.5,q[2]-c*half],
+            [c*.50,.86,n*.50]);
+          // The hanging half of the bough, so that it has depth seen level.
+          spray(tiles[(pick+5)%tiles.length],q=>[q[0],q[1]+length*deep[0],q[2]],
+            q=>[q[0],q[1]-length*deep[1]*(far?1.3:1),q[2]],[c*.80-n*.25,.36,n*.80+c*.25]);
+          if(bare&&!record.l){
+            const limb=[0,from+.12].map(t=>{const q=at(t),r=length*.022*(1-t);
+              return [q[0]+n*r,q[1],q[2]-c*r,q[0]-n*r,q[1]+r,q[2]+c*r];});
+            const ids=limb.flatMap((q,i)=>[
+              vert(q[0],q[1],q[2],c,.4,n,...bark(.1,i),3),vert(q[3],q[4],q[5],c,.4,n,...bark(.9,i),3)]);
+            I.push(ids[0],ids[2],ids[3],ids[0],ids[3],ids[1]);
+          }
+        }
+      }
+    }
+    // Only a spire has a leading shoot.
+    for(let k=0;k<(sierra?.broad?0:3);k++){
       const c=Math.cos(k*1.047+phase)*.018,n=Math.sin(k*1.047+phase)*.018,y0=.9;
-      strip([0,1].map(t=>[t,[-c,y0+.1*t,-n],[c,y0+.1*t,n]]),(cell+k)%8,2*(k%4),[-n,.012,c],2);
+      const tile=sierra?sierra.tiles[(cell+k)%sierra.tiles.length]:(cell+k)%8+16*(k%4);
+      strip([0,1].map(t=>[t,[-c,y0+.1*t,-n],[c,y0+.1*t,n]]),tile%8,Math.floor(tile/8),[-n,.012,c],2);
     }
     // The stem, in one of the bark tiles.
     const sides=far?3:6,rings=far?3:8;
     let below=null;
     for(let step=0;step<=rings;step++){
-      const t=step/rings,y=-.004+.97*t,r=.017*Math.pow(1-t,.8)+.0022;
+      const t=step/rings,y=-.004+(sierra?.broad?.52:.97)*t,r=(sierra?sierra.stem:.017)*Math.pow(1-t,.8)+.0022;
       const ring=Array.from({length:sides+1},(_,side)=>{
         const a=side/sides*6.2832;
-        return vert(Math.cos(a)*r,y,Math.sin(a)*r,Math.cos(a),0,Math.sin(a),(.05+.9*side/sides)/8,(1.05+.9*t)/8,3);
+        return vert(Math.cos(a)*r,y,Math.sin(a)*r,Math.cos(a),0,Math.sin(a),...bark(side/sides,t),3);
       });
       if(below)for(let side=0;side<sides;side++)
         I.push(below[side],below[side+1],ring[side+1],below[side],ring[side+1],ring[side]);
@@ -1456,7 +1623,7 @@
           regionalSpecies.set(meta.species,entry);
           for(const rec of models){
             const cell=rec.m,kindOf=meta.families?.[cell]||meta.family;
-            if(meta.id.startsWith('crater-'))madeConifer(T,rec,cell,meta.id);
+            if(meta.id.startsWith('crater-')||sierraForms[meta.id])madeConifer(T,rec,cell,meta.id);
             // Broadleaves too: some forms stand on two leaning stubs below the bole.
             else if(kindOf!=='brush'){
               window.aerieCloseTreeDetail.straighten(rec.geometry,meta.species==='Black cottonwood'?2.2:1);
@@ -1466,7 +1633,7 @@
               window.aerieCloseTreeDetail.shedLimbs(rec.geometry,kindOf==='broad');
             }
             if(meta.species==='Sitka alder')window.aerieCloseTreeDetail.ragged(rec.geometry);
-            if(scene.userData.hardwoodBoughs&&meta.id!=='moosehead-mature'&&kindOf==='broad')shapeBroadleaf(rec);
+            if(scene.userData.hardwoodBoughs&&!rec.made&&meta.id!=='moosehead-mature'&&kindOf==='broad')shapeBroadleaf(rec);
             if(rec.l===0&&!rec.made){
               // Close shoots are optional. Their builder validates its private
               // arrays before attaching them; retain the source form on error.
@@ -1535,13 +1702,20 @@
             if(!needles){needles=window.aerieCloseTreeDetail.needleMap(T,Math.min(mobile?2:4,renderer.capabilities.getMaxAnisotropy?.()||1));owned.push(needles);}
             uniforms.aerieNeedleMap={value:needles};
           }
-          if(scene.userData.hardwoodBoughs&&(regional?.family==='broad'||!regional&&record.m===0)){
+          const habit=regional&&sierraForms[regional.sheet];
+          if(scene.userData.hardwoodBoughs&&!habit&&(regional?.family==='broad'||!regional&&record.m===0)){
             defines.LOCAL_LEAF_SPRAY=1;
             uniforms.leafSpray=scene.userData.hardwoodBoughs.closeMat.uniforms.leaves;
           }
           if(maine&&['fir','spruce','cedar','pine','hemlock'].includes(regional?.family))defines.MAINE_NEEDLES=1;
+          if(habit){
+            // Colours go in as uniforms so that the species share programs.
+            defines.SIERRA_CONIFER=1;
+            if(habit.broad)defines.SIERRA_BROAD=1;
+            uniforms.sierraLeaf={value:new T.Vector3(...habit.leaf)};uniforms.sierraBark={value:new T.Vector3(...habit.bole)};
+          }
           let shade=fragment;
-          if(window.aerieLeafLook&&scene.userData.hardwoodBoughs&&regional?.family==='broad'&&regional.sheet!=='moosehead-mature'){
+          if(window.aerieLeafLook&&!habit&&scene.userData.hardwoodBoughs&&regional?.family==='broad'&&regional.sheet!=='moosehead-mature'){
             defines.AERIE_PHOTO_LEAF=1;shade=fragment.replace('/* aerie leaf look */',window.aerieLeafLook);
             const name=regional.species||'';
             // Which photographed branch the boughs wear, and how the genus turns.
@@ -1822,6 +1996,10 @@
       function add(t,kind){
         const id=key(t.x,t.z);
         if(seen.has(id))return;
+        // Town trees with their own model keep their root but take no second crown.
+        if(t.street){seen.add(id);return;}
+        // Nor does generated infill grow on Main Street, which the town plants.
+        if((kind==='fill'||kind==='stand')&&world.region==='surry'&&window.keeneStreetTree?.(t.x,t.z))return;
         const tree=style(t,kind,kind!=='fill'&&kind!=='stand'&&alone(t));
         if(tree){seen.add(id);rows.push(tree);}
       }

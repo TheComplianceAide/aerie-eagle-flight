@@ -70,7 +70,15 @@ window.addHabitat = function addHabitat(THREE,scene,world,region) {
       float influence=1.-smoothstep(75.,135.,length(p-vec2(${shoreX},${shoreZ})));
       ${world.strandSurvey?'float surveyedEdge=min(min(p.x+820.,-348.-p.x),min(p.y-304.,648.-p.y));influence*=1.-smoothstep(0.,20.,surveyedEdge);':''}
       float bar=2.7+.65*sin(p.x*.13+p.y*.062)+.36*sin(p.x*.29-p.y*.117);
-      return vec3(56.*r*abs(r)-influence*bar,16.*m.g*m.g,m.b);
+      vec3 margin=vec3(56.*r*abs(r)-influence*bar,16.*m.g*m.g,m.b);
+      ${region==='swiss'?`
+      // The charted margin predates the joined delta shore; follow the ground there.
+      float join=smoothstep(425.,450.,p.x)*(1.-smoothstep(615.,650.,p.x))*smoothstep(540.,570.,p.y)*(1.-smoothstep(760.,790.,p.y));
+      if(join>0.){
+        float out_=720.-68.*smoothstep(430.,620.,p.x)+5.*sin(p.x*.055)+2.5*sin(p.x*.17)-p.y;
+        margin=mix(margin,vec3(.88*out_,clamp(.06*out_,0.,4.),.12),join);
+      }`:''}
+      return margin;
     }
     float shoreBeat(vec2 p,float shore,float t){
       // Refracted crests run parallel to the beach. Separate wave groups
