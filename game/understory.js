@@ -260,7 +260,9 @@
         ${region==='alaska'?'varying vec2 bloomAt;':''}
         varying vec2 coord;varying float illum,variation,edge,viewIndex,kind;
         void main(){
-          vec4 tex=texture2D(${far?'stands':'leaves'},coord);
+          // Far Alaskan stands cut their averaged leaves low, on a finer level,
+          // so the edges stay ragged instead of breaking into blocks.
+          vec4 tex=texture2D(${far?'stands':'leaves'},coord${region==='alaska'&&far?',-1.':''});
           float noise=fract(dot(gl_FragCoord.xy,vec2(.754877666,.569840296)));
           ${region==='alaska'?`
           // Cotton grass heads and fireweed spikes, marked in the whole part.
@@ -275,7 +277,7 @@
             float spike=1.-step(1.,length((bloomAt-vec2(.5,.66))*vec2(8.5,4.6)));
             bloom=spike*step(.38,fract(sin(dot(floor(bloomAt*vec2(17.,21.)+pick),vec2(12.9,78.2)))*43758.5));`:'bloom=step(.66,bloomAt.y);'}
           }`:''}
-          if(${region==='alaska'?'(tex.a<.32&&bloom<.5)':'tex.a<.32'}||${far?'noise':'1.-noise'}>edge)discard;
+          if(${region==='alaska'?(far?'(tex.a<.22&&bloom<.5)':'(tex.a<.32&&bloom<.5)'):'tex.a<.32'}||${far?'noise':'1.-noise'}>edge)discard;
           vec3 c=tex.rgb*(.87+.24*${region==='alaska'?'fract(variation)':'variation'});${region==='lofoten'?`
           float brown=smoothstep(1.02,1.35,c.r/max(c.g,.001));
           c=mix(c,dot(c,vec3(.27,.62,.11))*mix(vec3(.92,1.10,.62),vec3(1.20,.96,.76),smoothstep(.45,.85,variation)),.85*brown);`:''}

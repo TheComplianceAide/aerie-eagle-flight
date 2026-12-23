@@ -1367,7 +1367,9 @@ class Water extends Mesh {
           float strewn=(1.-.72*fringe)*(1.-alder)*(.55+.9*mendNoise(p.xz/11.+61.));
           for(int k=0;k<3;k++){
             float metres=k==0?.47:k==1?1.35:4.1,spx=px/metres;
-            float see=1.-smoothstep(.36,.95,spx);
+            // Flat painted stones and their shadows read as dashes at a
+            // shallow look, so they stop where relief can no longer be faked.
+            float see=(1.-smoothstep(.36,.95,spx))*(1.-smoothstep(12.,18.,d));
             if(see<=0.)continue;
             vec4 st=mendStone(p.xz/metres+float(k)*19.7,stoneSun,(k==0?.80:k==1?.62:.34)*strewn,spx);
             vec3 rock=mix(vec3(.140,.147,.154),vec3(.610,.598,.566),st.w*st.w)*st.y*(.62+.40*chips);
@@ -1419,14 +1421,7 @@ class Water extends Mesh {
             float tus=mendNoise(sk/2.3)*.60+mendNoise(sk/.95+7.)*.40;
             float tuft=smoothstep(.59-e,.59+e,tus)*fineHold*(1.-.8*wash);
             floorHue=mix(floorHue,mix(vec3(.125,.170,.078),vec3(.235,.265,.110),mendNoise(sk/11.)),tuft*midSee*.82*(.10+.90*fringe));
-            // Erratics, each with a lit side and a shadow.
-            vec2 cell=floor(sk/6.),at=fract(sk/6.)-.5-(vec2(mendHash(cell+3.),mendHash(cell+9.))-.5)*.55;
-            float big=mendHash(cell+19.),r=.05+.14*big*big,se=clamp(midPx/6.,.004,.08);
-            float has=step(.42,mendHash(cell+27.))*(1.-smoothstep(1.2,2.8,midPx))*midSee*(1.-alder);
-            vec2 toSun=normalize(sun.xz+vec2(.001)),toSk=mat2(.83,.56,-.56,.83)*toSun;
-            floorHue*=1.-.48*(1.-smoothstep(r-se,r+se,length(at+toSk*r*.95)))*has;
-            float body=(1.-smoothstep(r-se,r+se,length(at)))*has;
-            floorHue=mix(floorHue,vec3(.470,.458,.430)*(1.+.55*clamp(dot(at/r,toSk),-.9,.9)),body);
+            vec2 toSun=normalize(sun.xz+vec2(.001));
             float willowPx=midPx/4.2;
             if(willowPx<.85){
               vec4 low=mendScrub(p.xz/4.2+57.,toSun,.02+.40*fringe,.85,willowPx);
@@ -1609,12 +1604,6 @@ class Water extends Mesh {
         // is their own shaded floor, not pale till.
         float farWood=smoothstep(.01,.20,forest)*smoothstep(1050.,1550.,d)*smoothstep(1.,2.5,p.y)*(1.-smoothstep(220.,430.,p.y));
         ground=mix(ground,vec3(.085,.122,.072)*(.72+.56*mendNoise(p.xz/13.+2.)),farWood*.92);
-        #ifdef AERIE_MID
-        // The mosaic above sets the colour; photographed ground gives it grain,
-        // stones and low plants. Brush crowns keep their own shape.
-        ground=pow(max(aerieCoveredGround(pow(max(ground,vec3(0.)),vec3(2.2)),p,nn,sun,
-            smoothstep(.2,1.4,p.y)*(1.-.75*mendBrush),.6*mendBrush,1.-smoothstep(.5,2.2,p.y),beam),vec3(0.)),vec3(1./2.2));
-        #endif
         // Neutral fill from the sky, the low sun, and the slope's own facing.
         float toSun=max(0.,dot(mendN,sun));
         float roof=.5+.5*dot(mendN,normalize(vec3(sun.x,1.1,sun.z)));
@@ -1623,7 +1612,21 @@ class Water extends Mesh {
         // Silt and gravel under an open sky are grey; the low sun warms them little.
         mendGrit=(1.-hill)*(1.-.55*alder);
         lit*=mix(vec3(1.),vec3(.82,.865,.915),mendGrit);
-        base=mix(base,ground*lit,mendDry*.93);
+        // The painting keeps its greens. Its greys and browns give way to the
+        // survey and the photographed ground beneath, by two fifths near the
+        // eye and by half farther out.
+        float leafy=max(smoothstep(.10,.26,(ground.g-ground.b)/max(ground.g,.001))
+                        *(1.-smoothstep(.05,.15,(ground.r-ground.g)/max(ground.r,.001))),
+                        smoothstep(.04,.16,(ground.g-ground.r)/max(ground.g,.001)));
+        base=mix(base,ground*lit,mendDry*.93*mix(mix(.6,.5,smoothstep(12.,25.,d)),1.,leafy));
+        #ifdef AERIE_MID
+        // Grain, stones and low plants go on the mixture, once. The call above
+        // the painting held them back for these pixels.
+        base=pow(max(aerieCoveredGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,
+            smoothstep(.2,1.4,p.y)*(1.-.75*mendBrush)*smoothstep(.25,.85,1.-.87*sheet)
+              *smoothstep(.4,.8,p.y)*(1.-smoothstep(540.,580.,p.y))*(1.-smoothstep(4000.,4400.,d)),
+            .6*mendBrush,1.-smoothstep(.5,2.2,p.y),beam),vec3(0.)),vec3(1./2.2));
+        #endif
       }
       // The buried east margin of the tongue: grey brown till on ice, which shows
       // faintly through. Without it the satellite's shade reads as a black sheet.

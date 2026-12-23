@@ -1528,9 +1528,9 @@
 #endif
       );`,
     uplands: 'earth=aerieCrag(landscapeGround(earth,wp,n,sun,smoothstep(.014,.09,ortho.g-.93*ortho.r),1.),wp,n,sun,0.,1.);',
-    alaska: '\n#ifndef MENDENHALL_BANK\n'+
-      // The dry ground is painted over this call, and takes the cover after it.
-      'aerieCoverShare=1.-step(sheet,.02)*step(.6,p.y)*step(p.y,560.)*step(distance(cameraPosition,p),4200.);\n#endif\n'+
+    // The dry ground is painted over this call and takes the cover after it,
+    // once. Both places use the same height and distance, so no edge shows.
+    alaska: '\naerieCoverShare=1.-smoothstep(.4,.8,p.y)*(1.-smoothstep(540.,580.,p.y))*(1.-smoothstep(4000.,4400.,distance(cameraPosition,p)));\n'+
       'base=pow(max(aerieCrag(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));aerieCoverShare=1.;',
     swiss: 'aerieSunLit=smoothstep(.03,.22,irradiance);rgb=pow(max(aerieCrag(landscapeGround(pow(max(rgb,vec3(0.)),vec3(2.2)),wp,n,sun,vegetation,(1.-.76*snow)*(1.-.78*wallCoverage)),wp,n,sun,vegetation,1.-.76*snow),vec3(0.)),vec3(1./2.2));',
     // The sandstone shader draws its own beds and light. Steep faces add joints and ledge shadow.
