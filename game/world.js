@@ -527,6 +527,29 @@ class Water extends Mesh {
       return vec4(1.-clamp(under+side*2.4,0.,1.),under,ledge,joint);
     }
 
+    vec3 oeqHash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+    // Irregular broken blocks. xyz are the block's own random numbers, w grows
+    // from zero on the face it shares with its neighbour.
+    vec4 oeqBreak(vec3 p){
+      vec3 i=floor(p-.5),id=vec3(.5);float a=9.,b=9.;
+      for(int k=0;k<8;k++){
+        vec3 c=i+vec3(float(k-(k/2)*2),float(k/2-(k/4)*2),float(k/4));
+        vec3 h=oeqHash3(c),r=c+.5+(h-.5)*.8-p;
+        float d=dot(r,r);
+        if(d<a){b=a;a=d;id=h;}else if(d<b)b=d;
+      }
+      return vec4(id,sqrt(b)-sqrt(a));
+    }
+    // x: which bed, y: metres above its floor, z: metres below its top. Beds are
+    // from under three to nineteen metres thick.
+    vec3 oeqBedAt(float v){
+      float i=floor(v/11.);
+      float lo=11.*(i+.75*(oeqHash(vec3(i,5.,1.))-.5)),hi=11.*(i+1.+.75*(oeqHash(vec3(i+1.,5.,1.))-.5));
+      if(v<lo){hi=lo;i-=1.;lo=11.*(i+.75*(oeqHash(vec3(i,5.,1.))-.5));}
+      else if(v>hi){lo=hi;i+=1.;hi=11.*(i+1.+.75*(oeqHash(vec3(i+1.,5.,1.))-.5));}
+      return vec3(i,v-lo,hi-v);
+    }
+
     // Sample a ninety-metre photographed turf and scree outcrop. The measured
     // displacement shifts protruding stones across the line of sight during a
     // low pass. Offset orientations suppress a visible square repeat.
@@ -722,35 +745,58 @@ class Water extends Mesh {
         vec3 oeqScan=mix(texture2D(strata,uvZ*vec2(.041,.047)).rgb,texture2D(strata,uvX*vec2(.041,.047)).rgb,axis);
         float oeqCrack=clamp(1.+1.3*(dot(oeqScan,vec3(.3,.59,.11))/.66-1.),.42,1.3);
         if(oeqWall>.002){
-          vec3 q=vec3(wp.x,bedding,wp.z)+(vec3(oeqNoise(wp.yz*.07),oeqNoise(wp.xz*.045),oeqNoise(wp.xy*.07))-.5)*vec3(8.,3.6,8.);
-          vec3 qs=q+(vec3(oeqNoise(wp.zy*.31),oeqNoise(wp.zx*.27),oeqNoise(wp.xy*.31))-.5)*vec3(1.9,1.,1.9);
-          float seen=1.-smoothstep(1.,2.2,oeqPx);
-          vec4 big=oeqSteps(q,vec3(14.,8.5,14.),oeqSun,max(.4,oeqPx*.6));
-          vec4 small=mix(vec4(1.,0.,0.,0.),oeqSteps(qs,vec3(4.2,2.4,4.2),oeqSun,max(.24,oeqPx*.6)),seen);
-          vec3 cb=oeqCell(q,vec3(14.,8.5,14.)),cs=oeqCell(qs,vec3(4.2,2.4,4.2));
-          vec3 tilt=(vec3(oeqHash(cb+11.),oeqHash(cb+23.),oeqHash(cb+37.))-.5)*.8
-                   +(vec3(oeqHash(cs+13.),oeqHash(cs+29.),oeqHash(cs+41.))-.5)*.62*seen;
-          vec3 nF=normalize(n+tilt+(tangent*mineralNormal.x+cross(n,tangent)*mineralNormal.y)*.20);
-          // Broken overhanging lips every thirty metres or so of bedding.
-          float lipAt=(bedding+oeqNoise(wp.xz*.013)*26.)/34.,lipF=fract(lipAt);
-          float lipHas=smoothstep(.40,.56,oeqNoise(wp.xz*.024+floor(lipAt)*17.3));
-          float hang=lipHas*smoothstep(.68,.93,lipF)*(1.-smoothstep(.935,.945,lipF));
-          float brow=lipHas*smoothstep(.945,.955,lipF)*(1.-smoothstep(.985,.998,lipF));
-          float och=smoothstep(.62,.76,oeqNoise(vec2(oeqS*.030,wp.y*.048))*.68+oeqNoise(vec2(oeqS*.13,wp.y*.17))*.32);
-          vec3 alb=mix(vec3(.44,.45,.462),vec3(.59,.585,.555),smoothstep(.40,.72,oeqNoise(vec2(oeqS*.06+5.,bedding*.11))));
-          alb=mix(alb,vec3(.53,.43,.29),och*(.55+.35*max(hang,big.y)));
-          alb*=(.87+.26*oeqHash(vec3(floor(bedding/2.3+oeqA),3.,1.)))*(.87+.26*oeqHash(cs+5.))*oeqCrack*oeqGrit;
-          float run=oeqNoise(vec2(oeqS*.46,wp.y*.011))*.6+oeqNoise(vec2(oeqS*.16+31.,wp.y*.007))*.4;
-          float seep=smoothstep(.55,.70,run+(oeqB-.5)*.09)*smoothstep(.28,.55,oeqNoise(vec2(oeqS*.045,wp.y*.028+9.)));
-          float wash=smoothstep(.48,.72,oeqNoise(vec2(oeqS*.085,wp.y*.004)));
-          alb*=mix(vec3(1.),vec3(.74,.75,.78),wash*.65)*mix(vec3(1.),vec3(.29,.31,.34),seep*.80);
-          float hollow=clamp(big.y*.42+small.y*.34+hang*.66+max(big.w*.34,small.w*.26),0.,.80);
-          vec3 rock=alb*(oeqSky*(.72+.40*max(nF.y,0.))*(1.-hollow)
-                        +oeqBeam*max(dot(nF,sun),0.)*1.18*mix(.14,1.,big.x*small.x*(1.-hang)));
-          rock+=alb*oeqSky*(big.z*.14+small.z*.11+brow*.20);
-          float tuft=max(max(big.z,small.z*.8)*smoothstep(.56,.70,oeqNoise(vec2(oeqS,wp.y)*.42)),
-                         max(brow,max(big.w,small.w)*.85)*smoothstep(.58,.72,oeqNoise(vec2(oeqS,wp.y*1.4)*.55+3.)));
-          vec3 leaf=mix(vec3(.11,.17,.06),vec3(.34,.34,.14),oeqNoise(vec2(oeqS,wp.y)*1.7))*(oeqSky+oeqBeam*.7);
+          // Grey limestone with no world grid to line up into hatching: beds of
+          // uneven thickness that fold, ledges that start and stop, and broken
+          // blocks of irregular shape. Each scale leaves before it can alias.
+          float along=dot(wp.xz,vec2(.45,.89));
+          float fold=(oeqNoise(wp.xz*.011+4.)-.5)*15.+(oeqNoise(wp.xz*.043+9.)-.5)*5.;
+          vec3 q=wp+(vec3(oeqNoise(wp.yz*.13),oeqNoise(wp.xz*.11),oeqNoise(wp.xy*.13))-.5)*vec3(4.,2.4,4.);
+          float level=q.y+.07*q.x+.035*q.z+fold;
+          vec3 bed=oeqBedAt(level),thin=oeqBedAt(level*3.3+(oeqNoise(wp.xz*.071)-.5)*11.+40.);
+          float id=bed.x,g=oeqHash(vec3(id,2.,9.)),gUp=oeqHash(vec3(id+1.,2.,9.));
+          float ledgeRun=smoothstep(.38,.62,oeqNoise(wp.xz*.052+id*13.7));
+          float reach=.6+3.2*abs(gUp-g)*(.45+1.1*oeqNoise(wp.xz*.17+id*5.1));
+          float edge=max(oeqPx*.7,.2);
+          float nearTop=ledgeRun*(1.-smoothstep(2.5,5.,oeqPx));
+          float under=(1.-smoothstep(reach*.25-edge,reach*1.2+edge,bed.z))*nearTop*smoothstep(.02,.45,gUp-g);
+          float tread=(1.-smoothstep(reach*.55-edge,reach*.55+edge,bed.z))*nearTop*smoothstep(.02,.45,g-gUp);
+          float seenBig=1.-smoothstep(1.6,3.6,oeqPx),seenSmall=1.-smoothstep(.55,1.3,oeqPx);
+          vec4 big=oeqBreak(vec3(q.x/8.5,level/5.2+id*1.37,q.z/8.5));
+          vec4 small=oeqBreak(q/vec3(2.9,2.1,2.9)+17.);
+          vec3 tilt=(big.xyz-.5)*vec3(1.05,.8,1.05)*seenBig*smoothstep(0.,.22,big.w)
+                    +(small.xyz-.5)*.60*seenSmall*smoothstep(0.,.3,small.w);
+          vec3 nF=normalize(n+tilt+(tangent*mineralNormal.x+cross(n,tangent)*mineralNormal.y)*.16
+                            +vec3(0.,1.4*tread,0.));
+          // Upright joints, each leaning its own way and ending with its bed.
+          float js=(along+(oeqNoise(wp.xz*.09+wp.y*.13)-.5)*3.4+(g-.5)*.7*bed.y)/6.7+id*.373;
+          float jn=floor(js),jd=abs(fract(js)-.5-(oeqHash(vec3(jn,id,4.))-.5)*.6)*6.7;
+          float crack=clamp((.09+.30*oeqHash(vec3(jn,id,8.))-jd)/max(oeqPx,.12)+.5,0.,1.)
+                      *step(.62,oeqHash(vec3(jn,id,6.)))*(1.-smoothstep(1.,2.4,oeqPx));
+          float tone=oeqNoise(vec2(along*.021+id*3.1,level*.085))*.55+oeqHash(vec3(id,7.,3.))*.45;
+          vec3 alb=mix(vec3(.395,.413,.432),vec3(.575,.580,.576),smoothstep(.28,.74,tone));
+          // Weathered ochre in places, strongest where a block has fallen away.
+          float och=smoothstep(.60,.79,oeqNoise(wp.xz*.021+wp.y*.014+31.)*.64+oeqNoise(vec2(along*.10,wp.y*.085))*.36);
+          alb=mix(alb,vec3(.505,.455,.375),och*(.42+.34*max(under,smoothstep(.55,.85,big.x))));
+          float grain=oeqNoise(vec2(along*1.1+wp.y*.3,wp.y*.8))-.5;
+          alb*=(.94+.12*mix(.5,big.y,seenBig))*(.95+.10*mix(.5,small.y,seenSmall))
+               *(.93+.14*oeqHash(vec3(thin.x,3.,1.))*(1.-smoothstep(.8,1.8,oeqPx))+.07*smoothstep(.8,1.8,oeqPx))
+               *(1.+.20*grain*(1.-smoothstep(.5,1.2,oeqPx)))*oeqGrit;
+          // Fine partings between the thin beds, broken along the face.
+          float parting=(1.-smoothstep(.0,.55+oeqPx*2.6,thin.z))*smoothstep(.46,.68,oeqNoise(wp.xz*.14+thin.x*7.7))
+                        *(1.-smoothstep(.7,1.7,oeqPx));
+          // Water comes down the face: dark seeps and pale washed stripes.
+          float drip=along+(oeqNoise(wp.xz*.05+wp.y*.021)-.5)*11.;
+          float run=oeqNoise(vec2(drip*.33,wp.y*.009))*.6+oeqNoise(vec2(drip*.11+31.,wp.y*.006))*.4;
+          float seep=smoothstep(.55,.73,run+(oeqB-.5)*.09)*smoothstep(.28,.58,oeqNoise(vec2(drip*.04,wp.y*.022+9.)));
+          float wash=smoothstep(.48,.74,oeqNoise(vec2(drip*.075+3.,wp.y*.004)));
+          alb*=mix(vec3(1.),vec3(.76,.775,.80),wash*.62)*mix(vec3(1.),vec3(.36,.385,.41),seep*.78);
+          float hollow=clamp(under*.56+crack*.34+parting*.22,0.,.80);
+          vec3 beam=vec3(.865,.805,.725)*exposure;
+          vec3 rock=alb*(oeqSky*(.70+.42*max(nF.y,0.))*(1.-hollow)
+                        +beam*max(dot(nF,sun),0.)*1.18*(1.-.72*under)*(1.-.45*crack)*(1.-.30*parting));
+          rock+=alb*oeqSky*tread*.20;
+          float tuft=tread*smoothstep(.45,.62,oeqNoise(wp.xz*.33+wp.y*.19));
+          vec3 leaf=mix(vec3(.11,.16,.065),vec3(.29,.30,.14),oeqNoise(vec2(along,wp.y)*1.7))*(oeqSky+oeqBeam*.7);
           // Round the north end the survey's green ledges stay green.
           float ledgeTurf=smoothstep(.012,.045,oeqPhoto.g-oeqPhoto.r*.99+(oeqB-.5)*.04)
                          *smoothstep(.34,.56,n.y)*(1.-smoothstep(230.,430.,wp.z));

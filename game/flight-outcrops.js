@@ -156,6 +156,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           ${world.region==='lofoten'?`stone=aerieGneissSkin(stone,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
           ${world.region==='alaska'?'stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.97,1.,1.05),.85);':''}
           ${world.region==='yosemite'?'// The scans are orange desert stone; Sierra talus is pale grey granite.\n          stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.98,1.,1.03),.93)*.92;':''}
+          ${world.region==='swiss'&&k?'// The boulder scan is orange-brown; Oeschinen rockfall is pale grey limestone.\n          stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14))*1.3)*vec3(.98,1.,1.025),.92);':''}
           float occ=.58+.36*max(0.,n.y),sun=max(0.,dot(n,landscapeSun));
           vec3 c=stone*(landscapeSky*(.56+.37*occ)+landscapeBeam*(.09+.85*sun));
           ${world.region==='lofoten'?'c=aerieGneissLit(c,dot(n,landscapeSun));':''}
@@ -181,6 +182,8 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
     let n=Math.imul(a,0x1f123bb5)^Math.imul(b,0x6c8e9cf5)^Math.imul(salt,0x165667b1);
     n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;
   }
+  // A loose block cannot rest on a wall: draped down one it became a straight orange stripe.
+  const perched=(patch,w)=>world.region==='swiss'&&Math.max(...patch)-Math.min(...patch)>1.2*w;
   function managed(x,z,y,width){
     const c=profile.landAt(x,z);
     return [4,5,7,8,9,10].includes(c)||world.openRoadAt?.(x,z,width*.5)||
@@ -231,7 +234,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
       if(gap>width*(cliff?.070:.10))continue;
       const base=y-vertical*(cliff?.112:.093);
       const matrix=new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(width,vertical,depth)).setPosition(x,base,z);
-      rocks.push({x,y:base,z,width,vertical,depth,c,s,kind,matrix,support,lod:-1});
+      if(!(kind&&perched(support,width)))rocks.push({x,y:base,z,width,vertical,depth,c,s,kind,matrix,support,lod:-1});
       // Rockfall accumulates below the mapped break in slope. A group shares a
       // source face and fall line; each boulder has independent fit and collision.
       if(cliff||land===6&&slope>.13&&r(47)>.36){
@@ -247,7 +250,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
             const u=ix*halfSpans[1].x*w,v=iz*halfSpans[1].y*d;
             patch.push(height(tx+cs*u+sn*v,tz-sn*u+cs*v));
           }
-          if(Math.abs((patch[0]+patch[2]+patch[6]+patch[8])*.25-ty)>.22*w)continue;
+          if(Math.abs((patch[0]+patch[2]+patch[6]+patch[8])*.25-ty)>.22*w||perched(patch,w))continue;
           const bed=ty-h*.093,transform=new T.Matrix4().makeRotationY(a).scale(new T.Vector3(w,h,d)).setPosition(tx,bed,tz);
           rocks.push({x:tx,y:bed,z:tz,width:w,vertical:h,depth:d,c:cs,s:sn,kind:1,matrix:transform,support:patch,lod:-1});
         }
