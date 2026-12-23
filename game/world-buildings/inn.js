@@ -47,8 +47,11 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;return tex;
   }
   const shakes=shakeMap(),roof=material(0xd9d6cc);roof.map=shakes;roof.bumpMap=shakes;roof.bumpScale=.13;
-  const siding=material(0x9a7960);siding.map=shakes;siding.bumpMap=shakes;siding.bumpScale=.045;
-  const photographedRoof=material(0xb9a48d),sash=material(0xf1e8d7,.55);
+  // The low sun and the building finish push red browns to orange, so the
+  // paints stay close to neutral: dark weathered brown, dull ochre wings.
+  const siding=material(0x574c42);siding.map=shakes;siding.bumpMap=shakes;siding.bumpScale=.045;
+  const wingSiding=material(0x716250);wingSiding.map=shakes;wingSiding.bumpMap=shakes;wingSiding.bumpScale=.02;
+  const photographedRoof=material(0x877a6c),sash=material(0xf1e8d7,.55);
   const [roofImage,windowImage]=photographs||[shakes,null];
   roofImage.colorSpace=T.SRGBColorSpace;roofImage.wrapS=roofImage.wrapT=T.RepeatWrapping;roofImage.anisotropy=8;
   if(windowImage){windowImage.colorSpace=T.SRGBColorSpace;windowImage.anisotropy=8;}
@@ -62,8 +65,8 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const a=p(x-w/2,y-h/2,z),b=p(x+w/2,y-h/2,z),c=p(x+w/2,y+h/2,z),d=p(x-w/2,y+h/2,z);
     tri(a,b,c,sash,[0,0,1,0,1,1]);tri(a,c,d,sash,[0,0,1,1,0,1]);
   }
-  const log=material(0x775137),logLight=material(0x967650),logDark=material(0x463b30),stone=material(0x7e7669);
-  const trim=material(0x4e3e30),glass=material(0x465c5c,.38),deep=material(0x2c2924),planks=material(0x897760),metal=material(0x514b43);
+  const log=material(0x605348),logLight=material(0x786a59),logDark=material(0x3f3832),stone=material(0x7e7669);
+  const trim=material(0x473f38),glass=material(0x465c5c,.38),deep=material(0x2c2924),planks=material(0x897760),metal=material(0x514b43);
   // Each guest room has one lamp state across both faces of its glazing.
   glass.userData.innPane=true;
   sash.userData.aerieOpening='mapped';
@@ -123,7 +126,7 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     if(Math.abs((u+s)/2)<16.8&&(v+t)/2<18.2)continue;
     const e=feet.getY(i+2)-formerBase;
     const wy=(x,z)=>world.elevation(x,z)-base-.45;
-    sheet(p(u,wy(feet.getX(i),feet.getZ(i)),v),p(s,wy(feet.getX(i+1),feet.getZ(i+1)),t),p(s,e,t),p(u,e,v),siding,.13);
+    sheet(p(u,wy(feet.getX(i),feet.getZ(i)),v),p(s,wy(feet.getX(i+1),feet.getZ(i+1)),t),p(s,e,t),p(u,e,v),wingSiding,.13);
     const len=Math.hypot(s-u,t-v);
     if(len<.1)continue;
     const ux=(s-u)/len,uz=(t-v)/len,nx=uz*outward,nz=-ux*outward;
@@ -379,7 +382,7 @@ window.installOldFaithfulInn = function installOldFaithfulInn(T,scene,world,phot
     const z=-43.5+i*1.94;
     sheet(pointOnGrade(-1.2,z,.42),pointOnGrade(1.2,z,.42),pointOnGrade(1.2,z+1.93,.42),pointOnGrade(-1.2,z+1.93,.42),curb);
   }
-  for(const mat of [photographedRoof,siding,planks,logLight,logDark,log,stone,trim,metal,covered,pavement,lantern]){
+  for(const mat of [photographedRoof,siding,wingSiding,planks,logLight,logDark,log,stone,trim,metal,covered,pavement,lantern]){
     mat.customProgramCacheKey=()=>mat===lantern?'faithful-lantern':'faithful-covered-drive';
     mat.onBeforeCompile=shader=>{
       const bridge='varying highp vec3 porchPoint;\n';

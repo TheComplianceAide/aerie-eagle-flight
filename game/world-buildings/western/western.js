@@ -138,9 +138,11 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         float roughBand=clamp(dot(materialSample,vec3(.26,.57,.17))-.30,-.24,.44);
         float chartLuma=dot(diffuseColor.rgb,vec3(.24,.60,.16)); diffuseColor.rgb=mix(vec3(chartLuma),diffuseColor.rgb,.40)*(.86+roughBand*.60);
       `);};
-    const cabinRoof=new T.MeshStandardMaterial({map:roofImage,side:T.DoubleSide,roughness:.94});
-    materials.add(cabinRoof);
-    cabinRoof.onBeforeCompile=s=>{
+    // Weathered shingle, darker new shingle, and dark green or brown metal.
+    const cabinRoofs=[[1,1,1],[.68,.62,.60],[1.08,1.10,1.12],[.50,.64,.56],[.78,.66,.56]].map(tone=>{
+      const m=new T.MeshStandardMaterial({map:roofImage,color:new T.Color().setRGB(...tone),side:T.DoubleSide,roughness:.94});
+      materials.add(m);return m;});
+    const shadeCabin=s=>{
       s.uniforms.shakeTiles={value:roofMap};
       s.vertexShader='varying vec3 cabinLocal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncabinLocal=position;');
       s.fragmentShader='varying vec3 cabinLocal;uniform sampler2D shakeTiles;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -150,8 +152,9 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         vec3 sampleWood=texture2D(shakeTiles,grain).rgb;
         float aerial=dot(diffuseColor.rgb,vec3(.23,.62,.15));
         float board=dot(sampleWood,vec3(.23,.62,.15));
-        diffuseColor.rgb=mix(vec3(.13,.085,.056),vec3(.40,.33,.25),clamp(.22+1.5*board+.32*aerial,0.,1.));`);
+        diffuseColor.rgb=diffuse*mix(vec3(.022,.025,.028),vec3(.100,.113,.122),clamp(.22+1.5*board+.32*aerial,0.,1.));`);
     };
+    for(const m of cabinRoofs)m.onBeforeCompile=shadeCabin;
     const timberMats=new Map(),clerestories=[];
     for(let id=1;id<yellow.length;id++){
       const [name,ring,rec]=yellow[id],wall=wallByFirst.get(hash(...ring[0]));
@@ -162,11 +165,14 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
       const dist=ring.map(p=>Math.hypot(p[0]-cx,p[1]-cz)),rs=dist.reduce((s,x)=>s+x,0)/dist.length;
       const tank=ring.length>=13&&Math.max(...dist)-Math.min(...dist)<rs*.17;
       let kind=tank?'round utility tank':/Station/.test(name)?(/Service/.test(name)?'service station':/Fire/.test(name)?'fire station':'ranger station'):/Visitor/.test(name)?'visitor center':/Store|Lodge|Dorm|Center|Office/.test(name)?'public building':span<7.7?'outbuilding':span<19?'cabin':'timber building';
-      const seed=(id*114007)%31, palette=kind==='cabin'?[0xa88a71,0xb19a7b,0xb3a088,0x9c836a]:kind==='outbuilding'?[0x978c76,0xaa9880,0xaa947b]:[0xb2a593,0xb6a187,0xc2af96];
+      const seed=(id*114007)%31, palette=kind==='cabin'?[0x39424a,0x333c43,0x40474b,0x30383f]:kind==='outbuilding'?[0x3e464b,0x434a4f,0x394044]:[0x434c52,0x475056,0x4d555a];
       // Compact, mapped lodging rows in the northern of the two lodge loops.
       const guestCabin=!name&&cx>-134&&cx< -18&&cz>-106&&cz<31&&span>6.4&&span<18&&ring.length<=6;
-      const cabinTints=[0x884e3a,0x8d503c,0x814a38,0x8b533e];
-      const tint=guestCabin?cabinTints[id%4]:palette[seed%palette.length],matKey=tank?'tank':String(tint);
+      // The low sun and the building finish add much red, so the paint is a
+      // cool charcoal that comes out as dull weathered brown on the screen.
+      const cabinTints=[0x30393f,0x293138,0x394044,0x252c33,0x343a3c];
+      const cabinRoof=cabinRoofs[((id*7+Math.floor(cx/9))%5+5)%5];
+      const tint=guestCabin?cabinTints[(id*3)%cabinTints.length]:palette[seed%palette.length],matKey=tank?'tank':String(tint);
       if(!timberMats.has(matKey)){const m=cloneMat(wall.material,tank?{map:null,color:new T.Color(0xa4ac9a),roughness:.68,metalness:.15}:{map:woodMap,color:new T.Color(tint),roughness:.89});timberMats.set(matKey,m);}
       const measured=lidar[id],groundOffset=y+.25;let hDisplay=h,edgeLists=null;
       const wallSwitch={mesh:wall,old:wall.material,on:timberMats.get(matKey)};
@@ -207,7 +213,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         continue;
       }
       const civic=['visitor center','public building','ranger station','fire station'].includes(kind),bay=kind==='service station'||kind==='fire station';
-      const B={name:name||'Mapped Yellowstone structure '+id,kind,ring,base:y,h:hDisplay,roofY,noEaves:!!measured,trim:civic?0x9a8266:0x806951,beam:0x705742,slate:0x7b7870,portico:civic,freight:bay,utility:kind==='outbuilding',porch:!bay,spacing:civic?3.8:3.15,winW:civic?1.44:1.01,winH:civic?1.43:1.08,glass:civic?0x495e66:0x3d5255,roofOver:civic?.51:.31};
+      const B={name:name||'Mapped Yellowstone structure '+id,kind,ring,base:y,h:hDisplay,roofY,noEaves:!!measured,trim:civic?0x596064:0x384047,beam:0x323a40,slate:0x7b7870,portico:civic,freight:bay,utility:kind==='outbuilding',porch:!bay,spacing:civic?3.8:3.15,winW:civic?1.44:1.01,winH:civic?1.43:1.08,glass:civic?0x495e66:0x3d5255,roofOver:civic?.51:.31};
       if(guestCabin){B.skipWalls=true;B.porch=false;}
       const {fs,main}=support(B),F=fs[main],u=F.L*.5;
       if(guestCabin){
@@ -216,7 +222,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
         // The OSM wall loops and lidar roof silhouettes are retained.
         const shortFaces=fs.filter(f=>f.L>2.8).sort((a,b)=>a.L-b.L);
         const entryFaces=new Set(shortFaces.filter(f=>f.L<=shortFaces[0].L*1.22).slice(0,span>10.8?2:1));
-        const siding=[0x8d4f3b,0x955640,0x804938,0x88513d][id%4],trim=0x5e3e30;
+        const siding=cabinTints[(id*3)%cabinTints.length],trim=0x262d33;
         for(let e=0;e<fs.length;e++){
           const f=fs[e],len=f.L;if(len<.8)continue;
           const wallTop=s=>{const p=f.pt(s,0);return roofY(p[0],p[2])-.15;},ht=Math.min(wallTop(.10),wallTop(len-.10))-y;
@@ -233,23 +239,23 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           }
           for(const u of windows){
             const top=Math.min(y+1.83,y+ht-.18),bottom=y+.79;if(top-bottom<.45)continue;
-            fitting(f,u,bottom,.59,top-bottom,0xbbab91,{offset:.092,glass:0x394540});
-            panel(paint,f,u,bottom+(top-bottom)*.50,.57,.035,.196,0xd4c7ac);
+            fitting(f,u,bottom,.59,top-bottom,0x8c8172,{offset:.092,glass:0x2f3a37});
+            panel(paint,f,u,bottom+(top-bottom)*.50,.57,.035,.196,0x9c9282);
           }
           if(entrance){const h=Math.min(2.08,ht-.13);
-            bar(paint,f,doorU,y+.115,.87,h,.10,.061,0xc6bba4);
-            for(let j=1;j<5;j++)panel(wood,f,doorU,y+.12+h*j/5,.73,.025,.17,0x9f917a);
+            bar(paint,f,doorU,y+.115,.87,h,.10,.061,0x70757a);
+            for(let j=1;j<5;j++)panel(wood,f,doorU,y+.12+h*j/5,.73,.025,.17,0x4a5054);
             for(const sign of [-1,1])bar(wood,f,doorU+sign*.48,y+.09,.10,h+.13,.086,.12,trim);
             bar(wood,f,doorU,y+h+.12,1.06,.10,.10,.12,trim);
             bar(stone,f,doorU,y-.09,1.34,.19,.035,.67,0xc1b5a2);stats.doors++;
           }
           for(const [s,t] of [[.13,.92],[len-.13,len-.92]]){
             if(len<4.3||blocked(t)||blocked(s))continue;
-            plank(wood,f.pt(s,y+.19,.125),f.pt(t,y+ht-.15,.125),.09,.071,0x654332);
+            plank(wood,f.pt(s,y+.19,.125),f.pt(t,y+ht-.15,.125),.09,.071,0x262c31);
           }
           if(len>3)for(let s=.25;s<len-.14;s+=.74){
             const h=wallTop(s)-.05;
-            plank(wood,f.pt(s,h-.11,.035),f.pt(s,h-.014,.26),.08,.09,0x70523d);
+            plank(wood,f.pt(s,h-.11,.035),f.pt(s,h-.014,.26),.08,.09,0x2c3338);
           }
         }
         stats.lodgeCabins=(stats.lodgeCabins||0)+1;
@@ -260,7 +266,7 @@ window.installWesternBuildings = async function installWesternBuildings(T,scene,
           const row=edgeLists[e],f=fs[e];if(f.L<.6)continue;
           for(let j=0;j<row.length-1;j++){
             const a=groundOffset+row[j],b=groundOffset+row[j+1],s0=f.L*j/(row.length-1),s1=f.L*(j+1)/(row.length-1);
-            face(paint,[f.pt(s0,a-.14,.19),f.pt(s1,b-.14,.19),f.pt(s1,b,.19),f.pt(s0,a,.19)],0x796f5d);
+            face(paint,[f.pt(s0,a-.14,.19),f.pt(s1,b-.14,.19),f.pt(s1,b,.19),f.pt(s0,a,.19)],0x495055);
             face(slate,[f.pt(s0,a+.01,0),f.pt(s1,b+.01,0),f.pt(s1,b,.19),f.pt(s0,a,.19)],0x827c6e);stats.roofEdges++;}
         }
       }
