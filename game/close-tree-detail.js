@@ -1063,8 +1063,58 @@
       }
       return vec4(colour,alpha);
     }
+    #ifdef PINE_TUFTS
+    // One round tuft of long needles standing out from a twig end: most point
+    // up and outward, few droop. Far off it closes into a small ragged head.
+    varying float tuftSeed;
+    vec4 aeriePineTuft(){
+      vec2 card=barkUV.xy*8.,tile=floor(card);
+      vec2 p=(fract(card)-.0664)/.8672*2.-1.;
+      vec2 px=dFdx(card),py=dFdy(card);
+      float span=max(length(px),length(py))*2.3;
+      // The bud sits below the middle, so the brush fans upward.
+      vec2 d=p+vec2(0.,.22);
+      float r=length(d),turn=atan(d.y,d.x+1.e-5)*.15915494+.5;
+      // Each twig end leans its own way.
+      float lean=(tuftSeed-.5)*1.1;
+      float up=(d.y*cos(lean)+d.x*sin(lean))/max(r,.001);
+      float seed=tile.x+tile.y*8.+floor(barkUV.z)+floor(tuftSeed*61.);
+      float lift=mix(.40,1.,smoothstep(-.80,.20,up));
+      float cover=0.,tone=.45,depth=0.,id=0.;
+      for(int k=0;k<2;k++){
+        float many=k==0?23.:31.;
+        float s=turn*many+float(k)*.43+.45*r*(k==0?1.:-1.);
+        float h=aerieGrainHash(vec2(mod(floor(s),many)+float(k)*37.,seed));
+        float off=fract(s)-.5-(h-.5)*.6;
+        float reach=(.66+.46*fract(h*7.31))*lift;
+        float away=abs(off)*6.2832*r/many;
+        float thick=max(.022*(1.-.6*r/reach),span*.40);
+        float needle=(1.-smoothstep(thick-span*.4,thick+span*.4,away))*(1.-smoothstep(reach-.05,reach+.02,r));
+        if(needle>cover){cover=needle;tone=.25+.75*fract(h*3.77);depth=float(k);id=h;}
+      }
+      // The shaded heart, where the needles crowd and point along the view.
+      float heart=1.-smoothstep(.14,.30,r);
+      if(heart>cover){cover=heart;tone=.2;id=.5;}
+      float distant=smoothstep(.13,.30,span);
+      float ragged=aerieGrainHash(vec2(floor(turn*11.),seed));
+      cover=mix(cover,1.-smoothstep(.46,.72,length(p)+(ragged-.5)*.45),distant);
+      // Yellow green at the tips, dark at the bud and under the brush.
+      float out2=smoothstep(.06,.80,r);
+      // From blue green to yellow green, tuft by tuft; tile 1 is a dead one.
+      vec3 needles=mix(vec3(.32,.43,.17),vec3(.45,.47,.13),fract(tuftSeed*7.13))*(.86+.28*fract(tuftSeed*3.71));
+      if(abs(tile.x-1.)<.5&&tile.y<.5)needles=vec3(.50,.34,.17);
+      vec3 colour=needles*(.52+.70*mix(out2,.55,distant))
+                  *(.72+.50*mix(tone,.55,distant))*(.84+.30*smoothstep(-.45,.65,d.y));
+      aerieTwigTone=.55;aerieTwigId=id;
+      aerieTwigDepth=clamp(.34+.72*smoothstep(.08,.85,r)+.12*depth,0.,1.);
+      return vec4(colour,cover);
+    }
+    #endif
     #endif
     vec4 sampleCanopyColor(){
+      #ifdef PINE_TUFTS
+      if(barkUV.z>59.5)return aeriePineTuft();
+      #endif
       #ifdef CLOSE_NEEDLE_SHOOT
       // Opaque tissue: the needle silhouette is defined entirely by its mesh.
       if(barkUV.z>47.5){

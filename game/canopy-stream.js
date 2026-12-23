@@ -207,6 +207,9 @@
     uniform vec3 sunVector;
     #endif
     attribute float surface;
+    #ifdef PINE_TUFTS
+    varying float tuftSeed;
+    #endif
     ${window.aerieCloseTreeDetail.shootAttributes||''}
     varying float fadeLow;
     #ifdef REGIONAL_BATCH
@@ -280,6 +283,23 @@
       #else
       float flutter=sin(clock*2.9+traits.y+dot(offset,vec2(1.6,1.05)));
       wp.y+=length(offset)*leaf*(.004+.023*front.x)*flutter;
+      #endif
+      #ifdef PINE_TUFTS
+      tuftSeed=0.;
+      // A needle tuft is round from every side. Open each card from its bud to
+      // face the camera, keeping the tree's upright as its own.
+      if(surface>59.5){
+        vec3 own=fract(position*.1031);
+        own+=dot(own,own.yzx+33.33);
+        tuftSeed=fract((own.x+own.y)*own.z);
+        vec2 corner=(fract(materialUV*8.)-.06640625)/.8671875*2.-1.;
+        vec3 back=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+        vec3 across=normalize(cross(vec3(0.,1.,0.),back)+vec3(1.e-4,0.,0.));
+        vec3 upright=cross(back,across);
+        wp+=(across*corner.x+upright*corner.y)*((surface-60.)*.00025*traits.x);
+        wn=normalize(across*corner.x*.8+upright*(corner.y*.8+.35)+back*.6);
+        canopyLocal=(wp-anchor)/max(.001,traits.x);
+      }
       #endif
       barkUV=vec4(materialUV,surface,leaf);
       foliage=vec4(tone.rgb,traits.w);fadeLow=coverageLow;
@@ -525,7 +545,11 @@
         if(COVERAGE_VALUE>=blend)discard;
       }
       #endif
-      vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
+      vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.),leafFront=n;
+      #ifdef PINE_TUFTS
+      // A tuft's normals fan out from its bud and read the same from either side.
+      if(barkUV.z>59.5)n=leafFront=normalize(wn);
+      #endif
       #ifndef CLOSE_SCANNED_BARK
       ${window.aerieCloseTreeDetail.normalShader}
       #endif
@@ -781,6 +805,10 @@
         #endif
         vec3 outward=normalize(vec3(canopyLocal.x,0.,canopyLocal.z)+vec3(.0001));
         vec3 bough=normalize(mix(normalize(outward+vec3(0.,.6,0.)),n,.40));
+        #ifdef PINE_TUFTS
+        // Each tuft takes the light as a ball of its own.
+        if(barkUV.z>59.5)bough=normalize(mix(bough,n,.65));
+        #endif
         float edge=lighting.y,height=lighting.x;
         float shell=smoothstep(.10,.95,.72*edge+.36*height);
         // How much of this crown stands between the shoot and the sun.
@@ -797,7 +825,7 @@
         #endif
         // Seen from the side away from the sun a card shows only what it passes.
         float facing=clamp((dot(bough,sunVector)+.30)/1.30,0.,1.)
-                     *mix(.40,1.,smoothstep(-.3,.2,dot(normalize(wn)*(gl_FrontFacing?1.:-1.),sunVector)));
+                     *mix(.40,1.,smoothstep(-.3,.2,dot(leafFront,sunVector)));
         float back=max(0.,-dot(toEye,sunVector));
         vec3 lin=tissue*(beam*facing*sunSee+skylight);
         // Sun behind the tree: the thin shoots at the crown's outline pass it on.
@@ -822,7 +850,13 @@
         float buried=smoothstep(.16,.42,lighting.x)*(1.-.5*smoothstep(.3,.9,lighting.y));
         #ifdef SIERRA_CONIFER
         // Ponderosa and cedar show their orange and red boles in the open.
-        wood*=sierraBark;buried=smoothstep(.34,.66,lighting.x)*(1.-.5*smoothstep(.3,.9,lighting.y));
+        #ifdef PINE_TUFTS
+        // Young limb bark is grey brown; only the old bole weathers to orange.
+        wood*=mix(sierraBark,vec3(.74,.66,.55),smoothstep(.10,.22,lighting.y));
+        #else
+        wood*=sierraBark;
+        #endif
+        buried=smoothstep(.34,.66,lighting.x)*(1.-.5*smoothstep(.3,.9,lighting.y));
         #endif
         vec3 lit3=mix(vec3(.26,.26,.22),vec3(.50,.62,.84),.5+.5*n.y)*mix(1.,.30,buried)
                  +sunlight*3.2*max(0.,cosine)*directSun*mix(1.,.35,buried);
@@ -988,7 +1022,7 @@
   // Crater's mountain hemlock, red fir and whitebark are built here from whole
   // photographed boughs. Near trees and their distant pictures are then one
   // shape, with needle detail instead of torn pieces of the scanned cards.
-  function madeConifer(T,record,cell,sheet){
+  function madeConifer(T,record,cell,sheet,tufted){
     const sierra=sierraForms[sheet];
     const pine=/whitebark/.test(sheet),fir=/fir/.test(sheet),far=record.l===2;
     // The same seed for every level, so a level change keeps every bough.
@@ -1018,7 +1052,7 @@
     const foot=pine?.17+.08*rand():.06+.09*rand(),phase=rand()*6.28,whorls=40;
     // A bare run of limb or the stem itself, in the sheet's bark tile.
     const bark=(u,v)=>[(.05+.9*u)/8,(1.05+.9*v)/8];
-    if(sierra?.broad)broadCrown();else if(sierra)sierraCrown();else
+    if(sierra?.broad)broadCrown();else if(tufted)pineCrown();else if(sierra)sierraCrown();else
     for(let level=0;level<whorls;level++){
       const f=level/(whorls-1),arms=f<.82?6:4;
       const y=foot+(.945-foot)*f+(rand()-.5)*.012;
@@ -1126,8 +1160,80 @@
         }
       }
     }
+    // A ponderosa near the eye: open irregular tiers of limbs that sag and then
+    // lift their ends, bare behind, each ending in a clump of small round needle
+    // tufts with sky between. A tuft is one card the shader turns to the eye.
+    function pineCrown(){
+      const {foot:[low,spread],tiers,gappy,tiles}=sierra,mid=record.l===1;
+      const young=cell===1||cell===6||cell===12;
+      const girth=sierra.girth*(.86+.28*rand()),bottom=young?.07+.08*rand():low+spread*rand();
+      const reaches=Array.from({length:tiers},()=>.70+.62*rand());
+      // All four corners sit at the bud. The surface code carries the size.
+      const tuft=(x,y,z,size,dead)=>{
+        // Atlas tile 1 marks a dead brown tuft; the live ones never use it.
+        const tile=dead?1:tiles[Math.floor(rand()*tiles.length)],code=60+2*Math.max(1,Math.min(97,Math.round(size/.0005)));
+        const ids=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>vert(x,y,z,0,1,0,
+          (tile%8+(a?956:68)/1024)/8,(Math.floor(tile/8)+(b?956:68)/1024)/8,code));
+        I.push(ids[0],ids[1],ids[2],ids[0],ids[2],ids[3]);
+      };
+      // Tapering three sided wood through the given points.
+      const limb=(points,radii)=>{
+        const rings=points.map((q,i)=>[0,1,2,3].map(side=>{
+          const a=side/3*6.2832,nx=Math.cos(a),nz=Math.sin(a);
+          return vert(q[0]+nx*radii[i],q[1]+(side%3===0?radii[i]:-radii[i]*.6),q[2]+nz*radii[i],nx,.25,nz,...bark(side/3,i*.45),3);
+        }));
+        for(let i=1;i<rings.length;i++)for(let side=0;side<3;side++){
+          const a=rings[i-1],b=rings[i];I.push(a[side],a[side+1],b[side+1],a[side],b[side+1],b[side]);
+        }
+      };
+      // One sliver of bare twig from the limb out to a tuft.
+      const twig=(from,to)=>{
+        const ids=[[from[0],from[1]+.0009,from[2]],[from[0],from[1]-.0009,from[2]],to].map((q,i)=>
+          vert(q[0],q[1],q[2],0,1,0,...bark(.2+.3*i,.5),3));
+        I.push(ids[0],ids[1],ids[2]);
+      };
+      // The middle model keeps fewer, larger tufts.
+      const levels=mid?19:25,big=mid?1.65:1;
+      for(let level=0;level<levels;level++){
+        const f=level/(levels-1),step=Math.min(tiers-1,Math.floor(f*tiers));
+        const y=bottom+(.935-bottom)*(step+.12+.56*(f*tiers-step))/tiers+(rand()-.5)*.018;
+        const profile=f<.24?.72+1.17*f:Math.pow(1-f,sierra.taper)*1.246;
+        const count=f<.82?3+(level%3===0?1:0):3;
+        for(let arm=0;arm<count;arm++){
+          const angle=level*2.39996+arm*6.2832/count+(rand()-.5)*1.1;
+          const length=(girth*profile+.022)*reaches[step]*(.62+.62*rand());
+          if(rand()<gappy*.8&&f<.86)continue;
+          const c=Math.cos(angle),n=Math.sin(angle);
+          // Low limbs sag and turn up at the end; high ones climb.
+          const rise=-.20+.72*f+(rand()-.5)*.18,sag=.20*(1-f);
+          const at=t=>[c*length*t,y+length*(rise*t-sag*Math.sin(3.1416*t*.9)+.24*t*t*t),n*length*t];
+          const knee=at(.55);knee[1]+=(rand()-.5)*.014;
+          if(mid)limb([at(0),at(.96)],[.0010+length*.0045,.0004]);
+          else limb([at(0),knee,at(.97)],[.0010+length*.0045,.0006+length*.0022,.00025]);
+          const size=(.019+.0048*rand())*big*(1-.22*f);
+          // The clump at the end of the limb: buds above and beside its tip.
+          const tip=at(1),buds=mid?2:5;
+          for(let k=0;k<buds;k++){
+            const turn=angle+(k*1.9+rand())*1.2,out=k?size*(.9+.7*rand()):0;
+            const q=[tip[0]+Math.cos(turn)*out,tip[1]+size*(.15+1.1*rand()),tip[2]+Math.sin(turn)*out];
+            if(!mid&&k)twig(at(.88),q);
+            tuft(q[0],q[1],q[2],size*(.70+.60*rand()));
+          }
+          // Short side shoots back along the outer half.
+          const sides=length<.07?0:mid?1:length<.14?2:4;
+          for(let k=0;k<sides;k++){
+            const t=.90-.44*(k+.5*rand())/sides,q=at(t);
+            const aside=(k%2?1:-1)*size*(1.1+1.0*rand()),p=[q[0]-n*aside,q[1]+size*(.4+.9*rand()),q[2]+c*aside];
+            if(!mid)twig(q,p);
+            tuft(p[0],p[1],p[2],size*(.62+.56*rand()),f<.26&&rand()<.24);
+          }
+        }
+      }
+      // The leader carries a small spire of tufts.
+      for(let k=0;k<7;k++)tuft((rand()-.5)*.02,.912+.012*k,(rand()-.5)*.02,.015*big*(1-.07*k));
+    }
     // Only a spire has a leading shoot.
-    for(let k=0;k<(sierra?.broad?0:3);k++){
+    for(let k=0;k<(sierra?.broad||tufted?0:3);k++){
       const c=Math.cos(k*1.047+phase)*.018,n=Math.sin(k*1.047+phase)*.018,y0=.9;
       const tile=sierra?sierra.tiles[(cell+k)%sierra.tiles.length]:(cell+k)%8+16*(k%4);
       strip([0,1].map(t=>[t,[-c,y0+.1*t,-n],[c,y0+.1*t,n]]),tile%8,Math.floor(tile/8),[-n,.012,c],2);
@@ -1674,6 +1780,15 @@
           try{world.forestViews=window.aerieForestViews.bake(T,renderer,park||[...families.values()],mobile);}
           catch(error){console.warn('Distant forest keeps its scanned sections:',error);}
         }
+        // After the distant pictures, which read the scanned sprays as they are.
+        const tufted=new Set();
+        for(const record of specimens){
+          const kind=modelSources.get(record.m);
+          // Yosemite's near and middle ponderosas trade flat boughs for limbs and needle tufts.
+          if(kind?.sheet==='yosemite-tree'&&record.l<2){
+            madeConifer(T,record,kind.cell,kind.sheet,true);tufted.add(record.m*3+record.l);
+          }
+        }
         const batchInputs=new Map(),lakeBatches=new Map();
         const lakeCrowns=surveyRegion==='moosehead'?window.mooseheadCrowns(T,scene,common.clock):null;
         for(const record of specimens){
@@ -1716,6 +1831,7 @@
             uniforms.leafSpray=scene.userData.hardwoodBoughs.closeMat.uniforms.leaves;
           }
           if(maine&&['fir','spruce','cedar','pine','hemlock'].includes(regional?.family))defines.MAINE_NEEDLES=1;
+          if(tufted.has(record.m*3+record.l))defines.PINE_TUFTS=1;
           if(habit){
             // Colours go in as uniforms so that the species share programs.
             defines.SIERRA_CONIFER=1;
