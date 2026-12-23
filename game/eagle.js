@@ -62,13 +62,13 @@ window.makeEagle = function makeEagle(THREE) {
   const rearProfile = [[0,.67],[.16,.693],[.33,.696],[.52,.674],[.74,.609],[.89,.563],[1.1,.405]];
   const skullProfile=[
     [.049,.014,.029,.014,.014],[.073,.025,.028,.024,.023],[.097,.039,.028,.044,.037],
-    [.130,.056,.028,.057,.050],[.174,.066,.028,.060,.055],[.209,.069,.023,.060,.057],
-    [.244,.073,.017,.058,.056],[.273,.084,.012,.059,.055],[.304,.089,.008,.055,.051]
+    [.130,.056,.028,.057,.050],[.174,.067,.028,.060,.055],[.209,.063,.023,.060,.057],
+    [.244,.055,.017,.058,.056],[.273,.058,.012,.059,.055],[.304,.076,.008,.055,.051]
   ];
   const skullProfiles=[1,2,3,4].map(k=>skullProfile.map(p=>[p[0],p[k]]));
   // A flying eagle carries its head about level with its back. Lift the skull,
   // its feathers and the bill together, fading out along the neck.
-  const headLift=v=>.026*(1-smooth(.20,.36,v));
+  const headLift=v=>.037*(1-smooth(.20,.36,v));
   // The photographed skin is cut under the skull. Draw that cut in under the
   // cheeks and chin so no flat face or loose flap shows around the throat.
   const neckPinch=(x,v)=>1-.32*(1-smooth(.255,.355,v))*(1-smooth(.108,.150,Math.abs(x)));
@@ -299,7 +299,7 @@ window.makeEagle = function makeEagle(THREE) {
     // pale: a white feather rooted on the body; raise: how far a tract rides
     // above the one below; tone: how dark that tract is on a living bird.
     // round: stop sampling the vane before its painted point and end it in an arc.
-    function feather(path, white, wing=false, anchor=null, {pale=false,raise=0,tone=1,round=0,fray=0}={}){
+    function feather(path, white, wing=false, anchor=null, {pale=false,raise=0,tone=1,round=0,fray=0,margin=0,smoothSides=false}={}){
       const atlasCell=(white||pale?4:0)+Math.floor(random()*4);
       // Neighbours share their wear, so a bird is mottled in patches rather
       // than evenly tiled. Each feather also leans a little warm or cool.
@@ -341,11 +341,15 @@ window.makeEagle = function makeEagle(THREE) {
           positions.push(...point.toArray());normals.push(...normal.toArray());
           const weights=anchor?{index:[anchor.userData.index,0,0,0],weight:[1,0,0,0]}:influences(x,v);
           skinIndices.push(...weights.index);skinWeights.push(...weights.weight);
-          uv.push((atlasCell+.008+.984*j/cols)/8,.004+.992*(1-t*(round?.70:1)));
+          // smoothSides samples inside the painted vane: the outline is then the
+          // geometry's own, without the ragged print at its sides.
+          uv.push((atlasCell+.5+.492*a*(smoothSides?.70:1))/8,.004+.992*(1-t*(round?.70:1)));
           // The exposed tips flex. The covered proximal vane stays against the skin.
-          aero.push(t*t,phase,amplitude,white?smooth(.13,.25,v):0);
+          // A negative fourth value is the strength of a brown feather's pale margin.
+          aero.push(t*t,phase,amplitude,white?smooth(.13,.25,v):pale?-2:-margin);
           // A worn feather is bleached and ragged toward its end.
-          const shade=variation*(white?.94+.08*t:pale?.82+.20*t:.93+.06*t)*(1+fray*smooth(.62,1,t)*(.55+.45*a*a));
+          // The row ahead shades the root of every brown vane.
+          const shade=variation*(white?.94+.08*t:pale?.86+.14*t:.72+.30*smooth(.10,.62,t))*(1+fray*smooth(.62,1,t)*(.55+.45*a*a));
           colors.push(shade*(1+warmth),shade,shade*(1-1.4*warmth));
           if(i<rows&&j<cols){
             const k=start+i*(cols+1)+j;
@@ -359,14 +363,16 @@ window.makeEagle = function makeEagle(THREE) {
     function bodyRow(v0, count, white, halfWidth, featherLength, offset, look, scatter=0){
       for(let i=0;i<count;i++){
         const a0=-1.28+(i+.5+offset+(random()-.5)*(white?.76:.26))/count*2.56;
-        const vRoot=v0+(random()-.5)*(white?.025:.024);
-        const size=featherLength*(white?.72+.52*random():.62+.76*random())*(1+scatter*(random()-.55)), w=halfWidth*(.80+.36*random());
-        const splay=white? .24*Math.sin(a0*1.8)+.075*Math.sin(vRoot*42)+(random()-.5)*.10 :
+        const vRoot=v0+(random()-.5)*(white?.025:.008);
+        const size=featherLength*(white?.72+.52*random():.90+.22*random())*(1+scatter*(random()-.55)), w=halfWidth*(white?.80+.36*random():.98+.12*random());
+        const splay=white? .12*Math.sin(a0*1.8)+.04*Math.sin(vRoot*42)+(random()-.5)*.06 :
           .04*Math.sin(a0*2)+(random()-.5)*.13;
+        // vee: feathers beside the spine stop short of the middle ones.
+        const reach=size*(1-(look?.vee||0)*Math.pow(Math.min(1,Math.abs(a0)/1.1),1.3));
         feather((t,side)=>{
-          const v=vRoot+t*size;
+          const v=vRoot+t*reach;
           const radius=sample(white?skullProfiles[0]:radiusProfile,v);
-          const angle=a0+t*splay+side*w/Math.max(.04,radius);
+          const angle=a0*(look?.spread||1)+t*splay+side*w/Math.max(.04,radius);
           return {x:radius*Math.sin(clamp(angle,-1.52,1.52)),v};
         },white,false,null,look);
       }
@@ -375,40 +381,40 @@ window.makeEagle = function makeEagle(THREE) {
     // whose long tips part over the scapulars when the head swivels.
     for(let r=0;r<6;r++){
       const f=r/5;
-      bodyRow(.146+r*.0167,Math.round(10+f*8),true,.0028+f*.0026,.039+.038*f,(random()-.5)*.95);
+      bodyRow(.146+r*.0167,Math.round(10+f*8),true,.0030+f*.0026,.039+.038*f,(random()-.5)*.95,{smoothSides:true});
     }
     for(let r=0;r<9;r++){
       const f=r/8;
-      bodyRow(.31+r*.036,Math.round(13+Math.sin(f*Math.PI)*6),false,.0085+.003*Math.sin(f*Math.PI),.050+.032*f,(random()-.5)*.65);
+      bodyRow(.31+r*.036,Math.round(13+Math.sin(f*Math.PI)*6),false,.0085+.003*Math.sin(f*Math.PI),.054+.032*f,(r%2?.25:-.25)+(random()-.5)*.1,
+        {round:.020+.012*f,margin:.45,tone:.96+.08*f});
     }
     // White hackles run back over the brown mantle in a ragged bib, so the
     // head joins the body without a ruled edge.
-    bodyRow(.250,15,true,.0046,.062,0,{raise:.0042});
-    bodyRow(.274,12,true,.0050,.064,.45,{raise:.0050});
-    // Long, sparse lanceolate tips break that edge into separate points.
-    bodyRow(.290,23,true,.0034,.054,.20,{raise:.0044},.9);
+    bodyRow(.250,15,true,.0046,.062,0,{raise:.0022,vee:.30,spread:.62,smoothSides:true,round:.022});
+    bodyRow(.274,12,true,.0050,.064,.45,{raise:.0028,vee:.55,spread:.55,smoothSides:true,round:.018});
+    // A few long, lanceolate tips break the point of the V into separate ends.
+    bodyRow(.290,13,true,.0034,.056,.20,{raise:.0030,vee:.75,spread:.45},.9);
     // Wear and age run over the wing in blotches that cross the covert rows, so
     // no row reads as one band. Hashed apart from the shared random sequence.
     const grain=n=>{const x=Math.sin(n*91.7+17.3)*43758.5453;return x-Math.floor(x);};
     const blotch=(x,row,side)=>Math.sin(x*21+row*2.3+side*2.1)*Math.sin(x*8.3-row*1.7+side*.9);
     // Coverts grow from short marginals on the leading edge to long median
     // feathers. Rows: distance aft of the edge, length, half width, count, tone.
-    const coverts=[[.006,.058,.0100,40,.84],[.038,.068,.0122,34,.92],
-      [.084,.084,.0150,28,.96],[.140,.102,.0182,23,.90]];
+    const coverts=[[.006,.056,.0112,40,.78],[.038,.066,.0130,34,.88],
+      [.082,.080,.0154,28,.98],[.136,.098,.0182,23,1.06]];
     for(const side of [-1,1]){
-      for(const [aft,reach,half,count,tone] of coverts){
+      for(const [k,[aft,reach,half,count,tone]] of coverts.entries()){
         for(let i=0;i<count;i++){
-          const root=.105+(i+.5+(random()-.5)*.55)*.655/count;
-          const start=sample(frontProfile,root)+aft+(random()-.5)*.012;
-          const width=half*(.80+.44*random()), extent=reach*(.74+.52*random());
-          const sweep=.012+root*.073+(random()-.5)*.018;
-          // A few older feathers have bleached paler than their neighbours.
-          const worn=random()<.07?1.28:1;
-          const key=side*(aft*1000+i),old=grain(key)<.14;
-          const patchy=1+.27*blotch(root,aft*22,side)+.16*(grain(key+7)-.5);
+          // Alternate rows are offset by half a feather, as shingles are laid.
+          const root=.105+(i+.25+.5*(k%2)+(random()-.5)*.16)*.655/count;
+          const start=sample(frontProfile,root)+aft+(random()-.5)*.004;
+          const width=half*(.95+.12*random()), extent=reach*(.93+.14*random());
+          const sweep=.012+root*.073+(random()-.5)*.004;
+          const key=side*(aft*1000+i);
+          const patchy=1+.09*blotch(root,aft*22,side)+.08*(grain(key+7)-.5);
           feather((t,a)=>({x:side*(root+sweep*t)+a*width,
-            v:start+t*extent*(old?.86:1)-a*side*width*.40/length+(grain(key+3)-.5)*.016*t}),false,true,null,
-            {tone:tone*worn*patchy,fray:old?.55:.10*grain(key+5)});
+            v:start+t*extent-a*side*width*.40/length}),false,true,null,
+            {tone:tone*patchy,round:reach*.30,margin:[.30,.48,.82,.92][k]*(.40+1.1*grain(key+9)),fray:.05});
         }
       }
     }
@@ -418,56 +424,43 @@ window.makeEagle = function makeEagle(THREE) {
       for(let row=0;row<3;row++){
         for(let i=0;i<6;i++){
           const root=.030+(i+.5+(row%2)*.5+(random()-.5)*.4)*.024;
-          const start=.312+row*.052+root*.22+(random()-.5)*.018;
-          const extent=.118+.030*random(), width=.0185+.005*random();
+          const start=.312+row*.052+root*.22+(random()-.5)*.006;
+          const extent=.130+.010*random(), width=.0200+.002*random();
           feather((t,a)=>({x:side*(root+t*(.014+.20*root)+.016*t*t)+a*width,
             v:start+t*extent-a*side*width*.30/length}),false,true,null,
-            {raise:.0048-.0010*row,tone:.90+.07*row});
+            {raise:.0048-.0010*row,tone:.90+.07*row,round:.036,margin:.75});
         }
       }
     }
     // White upper tail coverts begin under the last brown rump feathers and
-    // lie over the roots of the rectrices.
-    for(const [v0,count,across,reach] of [[.652,8,.162,.082],[.690,7,.128,.077],[.724,4,.074,.070]]){
+    // lie flat over the roots of the rectrices in three even, rounded tiers.
+    for(const [v0,count,across,reach] of [[.648,7,.128,.090],[.684,6,.112,.094],[.718,5,.084,.096]]){
       for(let i=0;i<count;i++){
-        const x0=((i+.5+(random()-.5)*.5)/count-.5)*across;
-        const start=v0+(random()-.5)*.016+1.1*x0*x0, extent=reach*(.86+.28*random());
-        feather((t,a)=>({x:x0*(1+.22*t)+a*.0185,v:start+t*extent}),false,false,null,
-          {pale:true,raise:.0006,round:.024});
+        const x0=((i+.5+(random()-.5)*.10)/count-.5)*across;
+        const start=v0+(random()-.5)*.003+1.9*x0*x0, extent=reach*(.95+.10*random());
+        feather((t,a)=>({x:x0*(1+.24*t)+a*.0146,v:start+t*extent}),false,false,null,
+          {pale:true,raise:-.0004,round:.044,smoothSides:true});
       }
     }
-    // The greater coverts bridge the mantle and the long flight
-    // feathers. Their staggered ends overlap the secondary shafts.
+    // The greater coverts bridge the mantle and the long flight feathers: two
+    // even rows, their ends following the line of the trailing edge behind.
     for(const side of [-1,1]){
       for(let i=0;i<15;i++){
         const root=.141+i*.038, sweep=.016+.068*root;
-        const back=sample(rearProfile,root+sweep);
-        const start=back-.253+.016*random();
-        const extent=.117+.015*random();
-        const width=.021+.004*random();
-        // Their ends come down unevenly over the secondaries.
-        const key=side*(500+i),ragged=.066*(grain(key)-.45);
+        const start=sample(rearProfile,root+sweep)-.262+.004*random();
+        const extent=.112+.006*random(), width=.0222+.0015*random();
+        const key=side*(500+i);
         feather((t,a)=>({x:side*(root+t*sweep)+a*width,
-          v:start+t*(extent+ragged)-a*side*width*.47/length}),false,true,null,
-          {tone:.80*(1+.24*blotch(root,4.2,side)+.22*(grain(key+7)-.5)),fray:grain(key+9)<.3?.36:.10,raise:.0034});
-        // Here and there a longer one lies out across the join.
-        if(i<12&&grain(key+11)<.42){
-          const x0=root+.019,v0=start+.030;
-          feather((t,a)=>({x:side*(x0+t*sweep*1.25)+a*width*.72,
-            v:v0+t*(extent+.012+.040*grain(key+13))-a*side*width*.34/length}),false,true,null,
-            {raise:.0046,tone:.70+.30*grain(key+15),fray:.16*grain(key+17)});
-        }
+          v:start+t*extent-a*side*width*.47/length}),false,true,null,
+          {tone:.94*(1+.07*blotch(root,4.2,side)+.08*(grain(key+7)-.5)),round:.038,margin:.8,fray:.05,raise:.0034});
       }
-    }
-    for(const side of [-1,1]){
-      for(let i=0;i<19;i++){
-        const key=side*(900+i),root=.135+i*.0295+(grain(key)-.5)*.022,sweep=.020+.052*root;
-        const start=sample(rearProfile,root+sweep)-.215+.030*grain(key+2);
-        const extent=.082+.082*grain(key+4)+.018*blotch(root,6.1,side),width=.0145+.0085*grain(key+6);
-        const bend=.012*(grain(key+8)-.5);
-        feather((t,a)=>({x:side*(root+t*sweep+bend*t*t)+a*width,
+      for(let i=0;i<20;i++){
+        const key=side*(900+i),root=.135+i*.0280,sweep=.020+.052*root;
+        const start=sample(rearProfile,root+sweep)-.200+.005*(grain(key+2)-.5);
+        const extent=.112+.008*grain(key+4),width=.0172+.0012*grain(key+6);
+        feather((t,a)=>({x:side*(root+t*sweep)+a*width,
           v:start+t*extent-a*side*width*.45/length}),false,true,null,
-          {raise:.0056+.0016*grain(key+10),tone:.60+.34*grain(key+12),fray:grain(key+14)<.2?.30:.04});
+          {raise:.0056+.0006*grain(key+10),tone:1.04*(1+.08*(grain(key+12)-.5)),round:.036,margin:1,fray:.05});
       }
     }
     // Three overlapping thumb feathers pivot from the leading edge of each hand.
@@ -483,11 +476,11 @@ window.makeEagle = function makeEagle(THREE) {
     for(const side of [-1,1])for(let i=0;i<10;i++){
       const r=i/9,start=.230+.247*r;
       const root=.681-.091*r*r,reach=.162-.05*r+.014*random();
-      const width=.019+.005*random();
+      const width=.020+.002*random();
       feather((t,a)=>({
         x:side*(root+reach*t-.013*t*t*a*a),
         v:start+.074*r*t+a*width/length
-      }),false,true,null,{tone:.72});
+      }),false,true,null,{tone:.72,margin:.45});
     }
     const geo=new THREE.BufferGeometry();
     for(const [name,values,size] of [['position',positions,3],['normal',normals,3],['uv',uv,2],
@@ -503,7 +496,7 @@ window.makeEagle = function makeEagle(THREE) {
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{featherTime,featherWind,separatedFlow,featherLoads,napeTwist,featherTurb,featherSlip,featherFluff});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',
-        '#include <common>\nattribute vec4 aero; uniform float featherTime,featherWind,separatedFlow,featherTurb,featherSlip,featherFluff; uniform vec2 featherLoads,napeTwist;')
+        '#include <common>\nvarying vec3 aerieVane; attribute vec4 aero; uniform float featherTime,featherWind,separatedFlow,featherTurb,featherSlip,featherFluff; uniform vec2 featherLoads,napeTwist;')
         .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         // Bend the normal as well as the vane: its reflection changes as the tip peels.
         float sideLoad=mix(featherLoads.x,featherLoads.y,step(0.,position.x));
@@ -526,7 +519,8 @@ window.makeEagle = function makeEagle(THREE) {
           +caught*(.004+.005*aero.z/.003));
         float neckSide=clamp(position.x/.045,-1.,1.);
         float outside=max(0.,neckSide*napeTwist.x);
-        float hackle=aero.x*aero.w;
+        aerieVane=vec3(aero.x,max(0.,-aero.w),normal.y-.40*normal.x*normal.x);
+        float hackle=aero.x*max(0.,aero.w);
         // Crossflow lifts the windward feather edges; turbulence adds a fast,
         // uncorrelated ruffle; negative G and rousing float the whole plumage.
         float windward=max(0.,featherSlip*sign(position.x));
@@ -544,12 +538,27 @@ window.makeEagle = function makeEagle(THREE) {
         float aerieTrunk=(1.-smoothstep(.15,.25,abs(position.x)))*smoothstep(-.145,-.085,position.z)*(1.-smoothstep(.10,.19,position.z));
         transformed.xy+=aerieOut*featherFluff*(.012*aerieTrunk+aero.x*(.006+.018*fract(aero.y*2.7)));
 `);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+      shader.fragmentShader='varying vec3 aerieVane;\n'+shader.fragmentShader.replace('#include <map_fragment>',
         `#include <map_fragment>
         {
           float melanin=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-          if(vMapUv.x<.5)diffuseColor.rgb=mix(vec3(melanin),diffuseColor.rgb,.52)*.90/(1.+8.5*max(0.,melanin-.052));
-          else diffuseColor.rgb=mix(vec3(.64,.63,.60),mix(vec3(melanin),diffuseColor.rgb,.55),.94);
+          if(vMapUv.x<.5){
+            diffuseColor.rgb=mix(vec3(melanin),diffuseColor.rgb,.52)*.90/(1.+8.5*max(0.,melanin-.052));
+            // Each brown contour feather is bleached at its margin, so the
+            // overlapping rows read as rows. across runs -1 to 1 over the vane.
+            float across=(fract(vMapUv.x*8.)-.5)*2.03, along=sqrt(max(0.,aerieVane.x));
+            float margin=smoothstep(.74,.97,along+.10*across*across)
+              +.45*smoothstep(.62,.96,abs(across))*smoothstep(.45,.75,along);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.132,.098,.070),min(1.,margin)*.68*aerieVane.y);
+          }else{
+            diffuseColor.rgb=mix(vec3(.62,.615,.59),mix(vec3(melanin),diffuseColor.rgb,.55),.80);
+            // A fourth value of -2 marks the upper tail coverts: the same cool
+            // white as the fan, each vane told apart by its shaded edges.
+            float coverWhite=step(1.5,aerieVane.y);
+            float coverAcross=abs(fract(vMapUv.x*8.)-.5)*2.9;
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.87,.89,.91)*(1.-.14*smoothstep(.45,1.,coverAcross)),coverWhite);
+            diffuseColor.rgb*=mix(.64,1.,smoothstep(-.10,.95,aerieVane.z));
+          }
         }`);
       // Thin vanes transmit some skylight when viewed along their lower face.
       // This keeps the ivory fringe legible in grazing-angle shoulder views.
@@ -652,26 +661,26 @@ window.makeEagle = function makeEagle(THREE) {
     // the same cambered surface and bone weights as the photographic
     // wing so their roots disappear under the greater coverts in a fold.
     const remexStart=pos.length/3,remiges=[],wingWeb=[];
+    // Their ends lie on one smooth curve. The innermost are short tertials that
+    // lie along the flank, so the white tail comes out from under them cleanly.
+    const trailing=[[.10,.668],[.17,.690],[.25,.707],[.38,.716],[.50,.711],[.60,.690],[.70,.655]];
     for(const sign of [-1,1])for(let i=0;i<14;i++){
       const start=pos.length/3,r=i/13,station=.133+.556*r;
-      // Moult leaves no two secondaries the same length.
-      const worn=Math.abs(Math.sin((i+2)*78.233+sign*12.9898)*43758.5453)%1;
-      // One feather on each wing is still growing back after the moult.
-      const growing=i===(sign<0?4:9)?.030:i===(sign<0?11:2)?.014:0;
-      const tip=.717-.079*smooth(.46,.754,station)+.013*Math.sin(2.12*i+sign)+.026*(worn-.55)-growing;
       const kin=n=>{const x=Math.sin((i+1)*n*12.9898+sign*n*4.1414)*43758.5453;return x-Math.floor(x);};
-      const sweep=.031+.037*r+.014*(kin(3)-.5);
-      // Width, the bend of the shaft, the point of the tip and the tilt of the vane.
-      const half=.0285+.0125*kin(5),curl=.034*(kin(7)-.5)+.006*Math.sin(i*1.3),point=.016+.026*kin(11),
-        lean=.0085*(kin(13)-.5),skew=kin(17)<.5?1:-1;
+      // Wear shortens a vane by a few millimetres, never enough to break the row.
+      const tip=sample(trailing,station)+.009*(kin(3)-.5)-(i===(sign<0?5:8)?.009:0);
+      const sweep=.036+.036*r+.003*(kin(5)-.5);
+      // Width, the bend of the shaft, the round of the tip and the tilt of the vane.
+      const half=.0332+.0026*kin(7),curl=.010*(kin(11)-.5),point=.0205+.006*kin(13),lean=.0016*(kin(17)-.5);
       for(let j=0;j<=11;j++)for(let k=0;k<=6;k++){
         const t=j/11,u=k/3-1;
-        const width=half*(1-.38*smooth(.70,1.,t));
-        const v=.416+(tip-.416)*t-(point*u*u+.012*u*u*u*u+.012*Math.max(0,u*skew))*smooth(.74,1,t);
+        const width=half*(1-.13*smooth(.76,1.,t));
+        const v=.416+(tip-.416)*t-(point*u*u+.010*u*u*u*u)*smooth(.74,1,t);
         const x=sign*(station-sweep*(1-t)+u*width+.006*t*(1-t)+curl*t*t);
         const body=anatomy(.5+x/span,v,1),bind=influences(x,Math.min(v,.615));
-        const arch=.0042*(1-u*u)-.002*u;
-        const lift=smooth(.21,.52,t)*(.004+arch+.0016*Math.sin(i*2.1)+.0022*(kin(19)-.5)+lean*u)-.006*(1-smooth(.19,.44,t));
+        // The inner web of each vane lies over its neighbour toward the body.
+        const arch=.0040*(1-u*u)-.0022*u;
+        const lift=smooth(.21,.52,t)*(.004+arch+.0004*Math.sin(i*2.1)+lean*u)-.006*(1-smooth(.19,.44,t));
         pos.push(x,body.top+lift,body.z);
         uv.push(clamp(.5+x/span,.01,.99),1.-Math.min(tip-.047,v));
         wingWeb.push(u,t,Math.sin(2.73*i+sign),r);
@@ -836,15 +845,15 @@ window.makeEagle = function makeEagle(THREE) {
           float ax=abs(restPlumage.x);
           float circumference=restPlumage.x*(1.+.85*(1.-max(restNormal.y,0.)));
           float ratio=max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),.0001);
-          float white=smoothstep(.23,.45,ratio)*(1.-smoothstep(.31,.375,v));
+          float white=smoothstep(.23,.45,ratio)*(1.-smoothstep(.31,.375,v))*(1.-smoothstep(.055,.100,ax));
           // Stagger the tips over the curved boundary where the mantle lifts
           // in front of the nape in the close shoulder projection.
           // Pointed locks of unequal width and length, never a ruled sawtooth.
           float aerieLock=restPlumage.x*70.+.85*sin(restPlumage.x*131.)+.3*sin(restPlumage.x*347.);
           float aerieReach=fract(sin(floor(aerieLock)*91.7+4.1)*437.5);
           float aeriePoint=pow(1.-abs(fract(aerieLock)-.5)*2.,1.5)*(.004+.027*aerieReach);
-          float edge=.320-.052*smoothstep(.014,.135,ax)+aeriePoint+.004*sin(restPlumage.x*155.);
-          float neckTract=(1.-smoothstep(edge-.005,edge+.003,v))*(1.-smoothstep(.07,.14,ax));
+          float edge=.318-.070*smoothstep(.008,.085,ax)+aeriePoint+.004*sin(restPlumage.x*155.);
+          float neckTract=(1.-smoothstep(edge-.005,edge+.003,v))*(1.-smoothstep(.048,.088,ax));
           white=max(white,neckTract);
           vec2 mantleUv=vec2(circumference*10.2+.45,1.-v*8.8+ax*2.1);
           vec3 mantleBase=texture2D(mantleMap,mantleUv).rgb;
@@ -871,8 +880,10 @@ window.makeEagle = function makeEagle(THREE) {
           float shellLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(shellLuma),.34*(1.-white));
           float rump=smoothstep(.650,.688,v+.012*sin(restPlumage.x*190.)+.007*sin(restPlumage.x*431.))
-            *(1.-smoothstep(.072,.102,ax));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.53,.48),rump);
+            *(1.-smoothstep(.056,.086,ax));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.49,.455),rump);
+          float flank=smoothstep(.074,.092,ax)*(1.-smoothstep(.20,.26,ax))*smoothstep(.600,.640,v);
+          diffuseColor.rgb=mix(diffuseColor.rgb,min(diffuseColor.rgb*.5,vec3(.050,.036,.026)),flank);
         `);
     }
     // An elliptical throat and a vaulted cranium provide a continuous profile as
@@ -913,9 +924,9 @@ window.makeEagle = function makeEagle(THREE) {
       mat.userData.flightPlumage=true;
       mat.onBeforeCompile=shader=>{
         shader.uniforms.sidePortrait={value:sidePortrait};shader.uniforms.eyeLids=eyeLids;
-        shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 skull;')
-          .replace('#include <begin_vertex>','#include <begin_vertex>\nskull=position;');
-        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 skull; uniform sampler2D sidePortrait; uniform vec4 eyeLids;')
+        shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 skull; varying float skullUp;')
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nskull=position;skullUp=normal.y-.40*normal.x*normal.x;');
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 skull; varying float skullUp; uniform sampler2D sidePortrait; uniform vec4 eyeLids;')
           .replace('#include <map_fragment>',`#include <map_fragment>
             vec2 px=vec2(499.+(skull.z-(${zAt(.136).toFixed(6)}))*3980.,257.-(skull.y-${(.040+headLift(.136)).toFixed(6)})*3550.);
             float aerieRidge=216.+max(0.,320.-px.x)*.45;
@@ -933,7 +944,11 @@ window.makeEagle = function makeEagle(THREE) {
             float sideWeight=mix(smoothstep(.012,.033,abs(skull.x)),1.,billBase);
             float mask=max(orbit,cheek*tissue*mix(.94,1.,billBase))*sideWeight;
             float aerieSkull=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-            diffuseColor.rgb=mix(vec3(.66,.65,.625),mix(vec3(aerieSkull),diffuseColor.rgb,.55),.96);
+            diffuseColor.rgb=mix(vec3(.64,.635,.61),mix(vec3(aerieSkull),diffuseColor.rgb,.55),.76);
+            // The flanks of head and neck turn from the sky, and the neck sinks
+            // into the shoulders: this is what draws its contour from behind.
+            diffuseColor.rgb*=mix(.64,1.,smoothstep(-.10,.95,skullUp))
+              *(1.-.12*smoothstep(.235,.300,skull.z/${length.toFixed(6)}+.44));
             float lum=dot(eye,vec3(.2126,.7152,.0722));
             eye=mix(vec3(lum),eye,.78);
             eye=mix(eye,mix(vec3(lum*.99,lum*.92,lum*.65),eye,.64),billBase);
@@ -998,9 +1013,10 @@ window.makeEagle = function makeEagle(THREE) {
           coat=mix(coat,vec3(tone*.95),.55*flight);
           // The print under the mask breaks the edge into feather ends.
           float ragged=clamp((tone-.045)*.20,-.008,.014)+.0025*sin(aerieUnder.x*263.+1.3);
-          float undertail=smoothstep(.614,.650,v+ragged-.9*ax*ax)*(1.-smoothstep(.088,.118,ax));
+          float undertail=smoothstep(.614,.650,v+ragged-.9*ax*ax)*(1.-smoothstep(.070,.096,ax));
           // The back's print would show as spots on white, so only a trace of it.
           float barb=.93+.07*smoothstep(.01,.12,tone);
+          coat=mix(coat,min(coat,vec3(.045,.036,.030)),smoothstep(.074,.092,ax)*smoothstep(.600,.640,v));
           diffuseColor.rgb=mix(coat,vec3(.43,.42,.39)*barb,undertail);
         }`);
     };
@@ -1037,11 +1053,11 @@ window.makeEagle = function makeEagle(THREE) {
           float hatch=root*45.-abs(web)*3.;
           float barbs=cos(hatch*6.2831853)*(1.-smoothstep(.21,.53,fwidth(hatch)));
           float tipRim=smoothstep(.955-fwidth(root),1.,root);
-          float light=.93*(1.-.40*min(1.,contact)-.17*shaft-.17*margin-.20*tipRim+.045*barbs)*mix(.72,1.,smoothstep(.08,.50,root));
+          float light=.93*(1.-.30*min(1.,contact)-.14*shaft-.12*margin-.14*tipRim+.012*barbs)*mix(.76,1.,smoothstep(.08,.50,root));
           light*=1.+.17*(rectrixKind.x-.5);
           // Fine streaking and a soiled wash where the vanes leave the coverts.
           float streak=sin(web*11.+rectrixKind.x*40.+sin(root*13.)*1.3)*sin(web*29.+root*7.+rectrixKind.x*9.);
-          light*=1.+.055*streak*(1.-smoothstep(.3,.8,footprint*5.));
+          light*=1.+.030*streak*(1.-smoothstep(.3,.8,footprint*5.));
           light*=1.-.16*(1.-smoothstep(.12,.55,root+.12*streak))*step(.35,fract(rectrixKind.x*7.));
           vec3 lapTint=mix(vec3(1.),vec3(.90,.94,1.),min(1.,contact));
           diffuseColor.rgb*=light*lapTint*mix(vec3(.93,.95,.98),vec3(1.,.995,.975),smoothstep(.2,.7,root));`);
@@ -1086,27 +1102,22 @@ window.makeEagle = function makeEagle(THREE) {
           float barbRib=cos(6.2831853*barbPhase)*(1.-smoothstep(.20,.47,fwidth(barbPhase)));
           vec3 vaneInk;
           if(vaneCoord.w<1.5){
-            // Secondaries: the next feather outboard covers the outer web.
-            vaneInk=mix(vec3(.056,.039,.029),vec3(.034,.028,.024),smoothstep(.45,.90,extent));
-            // The covering vane ends in a fine pale margin with its shade below.
-            float lapAt=.34+.16*vaneKin;
-            vaneInk*=1.-.50*smoothstep(lapAt-pixelWeb,lapAt+pixelWeb,xWeb)*(1.-.55*smoothstep(lapAt+.1,1.,xWeb));
-            vaneInk*=1.+.15*(1.-smoothstep(.02,.07+pixelWeb,abs(xWeb-lapAt+.09)))*smoothstep(.35,.6,extent);
-            vaneInk+=vec3(.008,.006,.004)*quill*(1.-.5*extent);
-            // Groups of two and three share an age, and the shade of the coverts
-            // falls across them on a slant, never in a straight line.
-            float clump=sin(vaneCoord.w*14.3+vaneCoord.z*1.9)*sin(vaneCoord.w*5.7+vaneCoord.z*3.1+1.);
-            vaneInk*=1.+.34*clump;
-            float slant=.50+.11*sin(vaneCoord.w*31.+vaneCoord.z*2.)+.07*xWeb;
-            vaneInk*=.66+.34*smoothstep(slant-.09,slant+.07,extent);
-            // Sun-bleached old feathers stand among darker new ones.
-            float aged=smoothstep(.72,.86,fract(vaneKin*7.31));
-            vaneInk=mix(vaneInk,vaneInk*vec3(1.40,1.30,1.16),aged*smoothstep(.35,.85,extent));
-            vaneInk*=.84+.34*vaneKin;
-            // Faint growth bars and a thin frayed rim at the free end.
-            float barAt=extent*9.+vaneKin*5.+.35*xWeb*xWeb;
-            vaneInk*=1.+.05*sin(6.2831853*barAt)*(1.-smoothstep(.2,.5,fwidth(barAt)))*smoothstep(.4,.7,extent);
-            vaneInk*=1.+.55*smoothstep(.945,1.,extent+.035*xWeb*xWeb);
+            // Secondaries: an even dark row, a little browner toward the root.
+            vaneInk=mix(vec3(.050,.036,.027),vec3(.033,.027,.023),smoothstep(.45,.90,extent));
+            // Contact shade under the neighbour that lies over the outer web.
+            vaneInk*=1.-.26*smoothstep(.02,.30,xWeb)*(1.-.6*smoothstep(.34,.9,xWeb));
+            vaneInk+=vec3(.007,.005,.0035)*quill*(1.-.5*extent);
+            // The coverts shade their roots.
+            vaneInk*=.78+.22*smoothstep(.44,.66,extent);
+            // Each vane has its own age, within a narrow range.
+            float aged=smoothstep(.80,.92,fract(vaneKin*7.31));
+            vaneInk=mix(vaneInk,vaneInk*vec3(1.16,1.12,1.07),aged*smoothstep(.35,.85,extent));
+            vaneInk*=(.93+.14*vaneKin)*(1.+.05*sin(vaneCoord.w*14.3+vaneCoord.z*1.9));
+            // A narrow paler margin round the free end and down the inner web
+            // tells one vane from the next and draws the trailing edge.
+            float rim=smoothstep(.935,.990,extent+.012*xWeb*xWeb);
+            float side=(1.-smoothstep(-.97+pixelWeb,-.70+pixelWeb,xWeb))*smoothstep(.55,.80,extent);
+            vaneInk=mix(vaneInk,vec3(.118,.089,.064),max(.80*rim,.22*side)*(.35+.90*fract(vaneKin*5.3)));
           }else{
             // Primaries: near black at the fingers, a darker narrow leading web.
             vaneInk=mix(vec3(.056,.038,.027),vec3(.023,.021,.019),smoothstep(.40,.80,extent));
@@ -1121,7 +1132,7 @@ window.makeEagle = function makeEagle(THREE) {
           vec3 barbPhoto=textureGrad(aerieVaneAtlas,atlasAt,
             vec2(dFdx(xWeb)*.0375*atlasFlip,-.70*dFdx(extent)),vec2(dFdy(xWeb)*.0375*atlasFlip,-.70*dFdy(extent))).rgb;
           float barbTone=clamp(dot(barbPhoto,vec3(.2126,.7152,.0722))/.052,.35,2.4);
-          vaneInk*=mix(1.,barbTone,.40);
+          vaneInk*=mix(1.,barbTone,mix(.20,.40,step(1.5,vaneCoord.w)));
           // Seen from below the flight feathers are a greyer, satin brown.
           if(!gl_FrontFacing){
             float belowTone=dot(vaneInk,vec3(.2126,.7152,.0722));
@@ -1138,15 +1149,15 @@ window.makeEagle = function makeEagle(THREE) {
           float vaneRagged=mix(fract(sin(floor(vaneAt)*91.7)*4375.85),fract(sin((floor(vaneAt)+1.)*91.7)*4375.85),
             smoothstep(0.,1.,fract(vaneAt)));
           vaneRagged*=vaneRagged;
-          float vaneReach=1.-abs(xWeb)-(.02+.22*vaneInner)*vaneRagged*smoothstep(.30,.75,extent);
+          float vaneReach=1.-abs(xWeb)-(.02+.035*vaneInner)*vaneRagged*smoothstep(.30,.75,extent);
           float vaneCover=clamp(vaneReach/max(.02,1.6*fwidth(xWeb))+.5,0.,1.);
           float vaneSlitAt=.56+.34*vaneKinA+.11*(abs(xWeb)-.5),vaneSlitSide=vaneKinB<.5?-1.:1.;
-          float vaneSlit=vaneInner*step(.34,xWeb*vaneSlitSide)*step(.25,fract(vaneKin*7.9))*
+          float vaneSlit=vaneInner*step(.34,xWeb*vaneSlitSide)*step(.90,fract(vaneKin*7.9))*
             (1.-smoothstep(.004,.004+fwidth(extent)*1.5+.012*(abs(xWeb)-.34),abs(extent-vaneSlitAt)));
           vaneCover*=1.-vaneSlit;
           if(vaneCover<.5)discard;
           // The thin edge of a vane is paler where light comes through the barbs.
-          vaneInk*=1.+.30*vaneInner*smoothstep(.62,.98,abs(xWeb))*smoothstep(.45,.8,extent);
+          vaneInk*=1.+.12*vaneInner*smoothstep(.62,.98,abs(xWeb))*smoothstep(.45,.8,extent);
           diffuseColor=vec4(mix(vaneInk,min(webPhoto.rgb,vec3(.10,.065,.045)),webRoot),1.);
         `);
     };
