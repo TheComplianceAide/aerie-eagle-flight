@@ -554,7 +554,12 @@ window.aerieGroundCover=`
       mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
       vec4 s=aerieMidTile(k==0?tileA:tileB,turn*at/metres,turn*fx/metres,turn*fy/metres,k==0?13.:71.,turn*sunward*.022);
       float l=clamp(aerieSoilLum(s.rgb),.25,2.4);
-      vec3 one=mix(vec3(1.),clamp(s.rgb/l,.6,1.5),.45)*pow(l,k==0?.85:1.)*clamp(1.+1.7*s.a*lit,.62,1.4);
+      // Smooth bare rock has little grain of its own and takes it harder.
+      #ifdef AERIE_MID_BOLD
+        vec3 one=mix(vec3(1.),clamp(s.rgb/l,.6,1.5),.45)*pow(l,1.3)*clamp(1.+2.3*s.a*lit,.55,1.5);
+      #else
+        vec3 one=mix(vec3(1.),clamp(s.rgb/l,.6,1.5),.45)*pow(l,k==0?.85:1.)*clamp(1.+1.7*s.a*lit,.62,1.4);
+      #endif
       gain*=mix(vec3(1.),one,w);
     }
     return albedo*clamp(gain,.32,1.9);
