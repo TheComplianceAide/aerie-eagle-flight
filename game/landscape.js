@@ -1515,6 +1515,9 @@
       Object.entries(skyStone[region]||{}).map(([k,v])=>'#define AERIE_'+k+' '+v+'\n').join('');
   }
 
+  // Places whose ground went soft between the near scans and the survey pixels
+  // take the mid-sized photographed ground. The others keep their picture.
+  const midGround=['alaska'];
   const calls = {
     atlas: `c=landscapeGround(c,wp,normal,sun,max(veg,dense),(1.-.73*snow)
 #ifdef BALSAMS_PARK
@@ -1525,7 +1528,10 @@
 #endif
       );`,
     uplands: 'earth=aerieCrag(landscapeGround(earth,wp,n,sun,smoothstep(.014,.09,ortho.g-.93*ortho.r),1.),wp,n,sun,0.,1.);',
-    alaska: 'base=pow(max(aerieCrag(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));',
+    alaska: '\n#ifndef MENDENHALL_BANK\n'+
+      // The dry ground is painted over this call, and takes the cover after it.
+      'aerieCoverShare=1.-step(sheet,.02)*step(.6,p.y)*step(p.y,560.)*step(distance(cameraPosition,p),4200.);\n#endif\n'+
+      'base=pow(max(aerieCrag(landscapeGround(pow(max(base,vec3(0.)),vec3(2.2)),p,nn,sun,forest,1.-.87*sheet),p,nn,sun,forest,1.-.87*sheet),vec3(0.)),vec3(1./2.2));aerieCoverShare=1.;',
     swiss: 'aerieSunLit=smoothstep(.03,.22,irradiance);rgb=pow(max(aerieCrag(landscapeGround(pow(max(rgb,vec3(0.)),vec3(2.2)),wp,n,sun,vegetation,(1.-.76*snow)*(1.-.78*wallCoverage)),wp,n,sun,vegetation,1.-.76*snow),vec3(0.)),vec3(1./2.2));',
     // The sandstone shader draws its own beds and light. Steep faces add joints and ledge shadow.
     canyon: 'color=pow(max(aerieCrag(pow(max(color,vec3(0.)),vec3(2.2)),wp,normal,sun,0.,1.-wet),vec3(0.)),vec3(1./2.2));',
@@ -1720,7 +1726,7 @@
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
       const floorLight=region==='labrador'?'#define BERTE_HEATH\n#define AERIE_COVER_HEATH\n'+(window.berteMatSource??''):region==='surry'?'#define AERIE_COVER_BUILT\n':region==='lofoten'?'#define AERIE_COVER_COAST\n':'';
-      const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'')+cragSource(region);
+      const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(midGround.includes(region)?'#define AERIE_MID\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'')+cragSource(region);
       // A wall the region has already built from its own rock keeps it.
       const held=fragment.includes('float ottRock=')?'*(1.-.96*ottRock)':'';
       if(marker[1]==='atlas'){

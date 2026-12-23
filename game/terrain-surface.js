@@ -188,6 +188,7 @@ window.aerieSierraMeadow=`
       ${localStone?'uniform sampler2D localStone;':''}
       varying vec2 bedSky;varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
       ${region==='labrador'?'#define AERIE_COVER_HEATH':region==='surry'?'#define AERIE_COVER_BUILT':region==='lofoten'?'#define AERIE_COVER_COAST':''}
+      ${region==='alaska'?'#define AERIE_MID':''}
       ${window.aerieGroundCover??''}
       ${region==='labrador'?window.berteMatSource??'':''}
       ${window.aerieGroundCover?soilTap:''}

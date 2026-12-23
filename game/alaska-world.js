@@ -1396,9 +1396,12 @@ class Water extends Mesh {
           turf*=clamp(1.+.95*(sprig-1.),.45,1.7)*(1.+.80*speck*speckSee+.55*pebble*pebbleSee);
           floorHue=mix(floorHue,turf,moss*.93);
           float drift=smoothstep(.62,.74,mendNoise(p.xz/7.3+41.)+.10*(mendNoise(p.xz/1.7)-.5))*soil*(1.-knob);
-          vec2 spike=p.xz*vec2(3.3,3.3);
-          float head=step(.80,mendHash(floor(spike)))*smoothstep(.55,.20,length(fract(spike)-.5));
-          mendBloom=drift*mix(head,.075,smoothstep(.07,.24,px))*(1.-smoothstep(.5,.9,px))*(1.-hill);
+          // Ragged spikes set off the grid, not round spots.
+          vec2 spike=p.xz*vec2(3.3,3.3),cellAt=floor(spike);
+          vec2 off=vec2(mendHash(cellAt+5.),mendHash(cellAt+11.))-.5;
+          float head=step(.76,mendHash(cellAt))*smoothstep(.40,.08,length((fract(spike)-.5-off*.5)*vec2(1.,1.35)))
+                     *smoothstep(.36,.68,mendNoise(p.xz/.065))*1.3;
+          mendBloom=drift*mix(min(head,1.),.035,smoothstep(.07,.24,px))*(1.-smoothstep(.5,.9,px))*(1.-hill);
           floorHue=mix(floorHue,floorHue*vec3(.78,1.02,.66),drift*.6);
           float reachWet=.55+1.1*mendNoise(p.xz/5.7)+.45*mendNoise(p.xz/1.3);
           // Past the reach of single stones: tussocks, straw, gravel washes, willow
@@ -1499,6 +1502,7 @@ class Water extends Mesh {
         float flatSoil=(1.-hill)*soil;
         ground*=1.-.30*flatSoil*(1.-alder)*smoothstep(.492,.528,zoneAt);
         ground=mix(ground,vec3(.092,.128,.062)*(.70+.60*mendNoise(p.xz/3.7+1.)),alder*flatSoil*.88);
+        float mendBrush=alder*flatSoil;
         if(fill>.01){
           vec2 crownAt=(p.xz+p.y*vec2(.20,-.17))/3.4;
           float crownPx=length(fwidth(crownAt));
@@ -1514,9 +1518,18 @@ class Water extends Mesh {
           leaf*=mix(1.,(.50+mendNoise(p.xz/8.5+6.))*(.66+.68*mendNoise(p.xz/3.1+2.)),alder*(1.-hill));
           leaf*=1.+.95*(mix(.5,mendNoise(vec2(p.x+.7*p.y,p.z-.6*p.y)/.55),1.-smoothstep(.12,.45,px))-.5)
                   +.60*(mix(.5,mendNoise(vec2(p.x-.4*p.y,p.z+.8*p.y)/1.3+9.),1.-smoothstep(.35,1.2,px))-.5);
+          #ifdef AERIE_MID
+          // Photographed leaves break each painted crown into sprays.
+          {
+            vec2 at=(p.xz+p.y*vec2(.37,-.29))/1.9;
+            vec4 sprays=aerieSoilAt(7.,at,dFdx(at),dFdy(at));
+            if(sprays.r>=0.)leaf*=clamp(pow(aerieSoilLum(sprays.rgb)/.224,.55),.45,1.7);
+          }
+          #endif
           ground*=1.-mix(.34,.56,hill)*bush.z*(1.-bush.x);
           ground=mix(ground,vec3(.075,.105,.058),smoothstep(.50,.80,fill)*.80*hill);
           ground=mix(ground,leaf,bush.x);
+          mendBrush=max(mendBrush,bush.x);
           mendN=normalize(mix(mendN,nn,bush.x));
         }
         // Far slopes read by their own relief and cover. Gullies run down the
@@ -1596,6 +1609,12 @@ class Water extends Mesh {
         // is their own shaded floor, not pale till.
         float farWood=smoothstep(.01,.20,forest)*smoothstep(1050.,1550.,d)*smoothstep(1.,2.5,p.y)*(1.-smoothstep(220.,430.,p.y));
         ground=mix(ground,vec3(.085,.122,.072)*(.72+.56*mendNoise(p.xz/13.+2.)),farWood*.92);
+        #ifdef AERIE_MID
+        // The mosaic above sets the colour; photographed ground gives it grain,
+        // stones and low plants. Brush crowns keep their own shape.
+        ground=pow(max(aerieCoveredGround(pow(max(ground,vec3(0.)),vec3(2.2)),p,nn,sun,
+            smoothstep(.2,1.4,p.y)*(1.-.75*mendBrush),.6*mendBrush,1.-smoothstep(.5,2.2,p.y),beam),vec3(0.)),vec3(1./2.2));
+        #endif
         // Neutral fill from the sky, the low sun, and the slope's own facing.
         float toSun=max(0.,dot(mendN,sun));
         float roof=.5+.5*dot(mendN,normalize(vec3(sun.x,1.1,sun.z)));
@@ -1635,7 +1654,7 @@ class Water extends Mesh {
       base=mix(base,vec3(dot(base,vec3(.30,.56,.14)))*mix(vec3(1.05,1.,.92),vec3(.975,1.,.99),mendGrit),
                smoothstep(-.02,.07,mendBlue)*mendOff*(1.-smoothstep(.56,.72,dot(base,vec3(.3,.56,.14)))));
       // Lupine is the one violet thing here, so it goes on after that guard.
-      base=mix(base,vec3(.64,.24,.50)*(.55+dot(base,vec3(.30,.56,.14))),mendBloom*mendDry);
+      base=mix(base,vec3(.50,.28,.56)*(.55+dot(base,vec3(.30,.56,.14))),mendBloom*mendDry);
       float againstSun=pow(max(0.,dot(-V,sun)),3.);
       float haze=1.-exp(-d*(.000025+.000054*nearAir)*(1.+.45*againstSun));
       base=mix(base,mix(vec3(.64,.70,.77),vec3(.88,.79,.71),againstSun),haze);

@@ -486,9 +486,87 @@ window.aerieGroundCover=`
     colour*=1.+near_*(.11+.07*steppe);
     return mix(albedo,clamp(colour,albedo*.12,max(albedo,vec3(value))*3.2),strength);
   }
+  #ifdef AERIE_MID
+  // A layer that repaints its pixels afterwards holds the cover back until then.
+  float aerieCoverShare=1.;
+  // Between the small scans near the eye and the metre pixels of the survey
+  // lies most of what a low eagle sees: clumps, stones and bare patches from a
+  // hand to some metres across. Photographed ground laid at those sizes carries
+  // it, and the mip levels settle it to its mean with distance.
+  // rgb: colour over the tile's mean. a: height above the ground toward the sun.
+  // Linear means measured from the atlas as these tile numbers read it.
+  vec3 aerieMidMean(float tile){
+    if(tile<4.)return vec3(.091,.069,.042);   // dark stony soil
+    if(tile<6.)return vec3(.248,.224,.185);   // grey pebbles
+    if(tile<9.)return vec3(.139,.099,.018);   // mossy blotches
+    if(tile<10.)return vec3(.176,.117,.083);  // brown rubble
+    if(tile<11.)return vec3(.249,.145,.064);  // earth with pebbles
+    if(tile<13.)return vec3(.157,.102,.021);  // moss and soil
+    return vec3(.055,.108,.006);              // tufted grass
+  }
+  vec4 aerieMidTile(float tile,vec2 uv,vec2 dx,vec2 dy,float salt,vec2 toSun){
+    float k=aerieCoverNoise(uv*1.15+salt)*6.,i=floor(k),f=smoothstep(.34,.66,k-i);
+    vec2 shift=aerieCoverCell(vec2(i,salt+3.)).xy*2.;
+    vec4 s=aerieSoilAt(tile,uv+shift,dx,dy);
+    if(s.r<0.)return vec4(1.,1.,1.,0.);
+    if(f>.001){
+      vec2 other=aerieCoverCell(vec2(i+1.,salt+3.)).xy*2.;
+      vec4 t=aerieSoilAt(tile,uv+other,dx,dy);
+      float w=clamp((f-.5)*2.+.5+(t.a-s.a)*2.*f*(1.-f),0.,1.);
+      s=mix(s,t,w);
+      if(w>.5)shift=other;
+    }
+    float toward=aerieSoilAt(tile,uv+shift+toSun,dx,dy).a;
+    return vec4(s.rgb/aerieMidMean(tile),s.a-toward);
+  }
+  // albedo: linear colour. eligibility: dry open ground. canopy: share under
+  // trees. beam: share of the direct sun arriving.
+  vec3 aerieMidGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility,float canopy,float beam){
+    vec3 dpx=dFdx(p),dpy=dFdy(p);
+    float high=max(albedo.r,max(albedo.g,albedo.b)),low=min(albedo.r,min(albedo.g,albedo.b));
+    float strength=eligibility*smoothstep(.45,.64,n.y)*
+      (1.-smoothstep(.45,.68,low)*(1.-smoothstep(.10,.28,(high-low)/max(high,.001))));
+    if(strength<.01)return albedo;
+    // A steep bank takes the picture from its side, so nothing drags downhill.
+    vec2 at=p.xz,fx=dpx.xz,fy=dpy.xz;
+    if(n.y<.68+.16*(aerieCoverNoise(p.xz*.31)-.5)){
+      if(abs(n.x)>abs(n.z)){at=p.zy;fx=dpx.zy;fy=dpy.zy;}else{at=p.xy;fx=dpx.xy;fy=dpy.xy;}
+    }
+    float span=max(sqrt(abs(fx.x*fy.y-fx.y*fy.x)),.25*max(length(fx),length(fy)));
+    float nearW=1.-smoothstep(.2,.65,span),farW=1.-smoothstep(.8,2.6,span);
+    if(farW<.002)return albedo;
+    vec3 seen=pow(max(albedo,vec3(0.)),vec3(1./2.2));
+    float top=max(seen.r,max(seen.g,seen.b)),chroma=(top-min(seen.r,min(seen.g,seen.b)))/max(top,.001);
+    float m=aerieCoverNoise(at*.13+4.),m2=aerieCoverNoise(at*.31+9.);
+    float green=smoothstep(-.16,.03,(seen.g-seen.r)/max(seen.g,.001))*smoothstep(.10,.24,chroma)+(m-.5)*.6;
+    float grey=1.-smoothstep(.12,.27,chroma)+(m2-.5)*.6;
+    float tileA=10.,tileB=9.;
+    if(canopy+(m2-.5)*.4>.55){tileA=3.;tileB=14.;}
+    else if(green>.5){tileA=12.;tileB=8.;}
+    else if(grey>.5){tileA=5.;tileB=9.;}
+    vec2 sunward=sun.xz/max(.001,length(sun.xz));
+    float lit=.25+.75*clamp(beam,0.,1.)*smoothstep(.0,.14,sun.y);
+    vec3 gain=vec3(1.);
+    for(int k=0;k<2;k++){
+      float w=(k==0?nearW:farW*.85)*strength;
+      if(w<.002)continue;
+      float metres=k==0?7.3:31.,angle=k==0?.7:2.3;
+      mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+      vec4 s=aerieMidTile(k==0?tileA:tileB,turn*at/metres,turn*fx/metres,turn*fy/metres,k==0?13.:71.,turn*sunward*.022);
+      float l=clamp(aerieSoilLum(s.rgb),.25,2.4);
+      vec3 one=mix(vec3(1.),clamp(s.rgb/l,.6,1.5),.45)*pow(l,k==0?.85:1.)*clamp(1.+1.7*s.a*lit,.62,1.4);
+      gain*=mix(vec3(1.),one,w);
+    }
+    return albedo*clamp(gain,.32,1.9);
+  }
+  #endif
   // Plants and pebbles sit on dry, gently sloped ground near the eye. Every
   // ground layer calls this with world metres, so their details coincide.
   vec3 aerieCoveredGround(vec3 albedo,vec3 p,vec3 n,vec3 sun,float eligibility,float canopy,float shore,float beam){
+    #ifdef AERIE_MID
+      eligibility*=aerieCoverShare;
+      albedo=aerieMidGround(albedo,p,n,sun,eligibility,canopy,beam);
+    #endif
     vec2 fx=dFdx(p.xz),fy=dFdy(p.xz);
     // Grazing views stretch a pixel along one axis. Keep some of the detail.
     float span=max(sqrt(abs(fx.x*fy.y-fx.y*fy.x)),.3*max(length(fx),length(fy)));
