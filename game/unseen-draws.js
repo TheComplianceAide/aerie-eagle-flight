@@ -20,6 +20,8 @@
 //     wholly under it (the lake bed) is left out of that mirror pass, and so is
 //     the eagle when its reflection falls outside the mirror.
 //   - The mirror itself is not redrawn while no part of its lake is in view.
+//   - A river reflection is read from only part of its frame: the part under the water near the
+//     eye. What lies wholly outside that part is left out of it.
 // Three.js keeps one prepared state for each material. A lake mirror draws into
 // a linear target and the view into the canvas, so every material the two share
 // was set up afresh twice a frame: parameters, cache key and uniform list, about
@@ -47,7 +49,7 @@ window.keepTargetPrograms=function keepTargetPrograms(renderer){
 window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
   if(window.aerieUnseenDraws===false)return null;
   window.keepTargetPrograms(renderer);
-  const counts={stands:0,standsHidden:0,loose:0,looseHidden:0,looseHiddenInMirror:0,rocksLeftOut:0,rocksLeftOutInMirror:0,ground:0,groundHidden:0,groundHiddenInMirror:0,bed:0,bedHidden:0,mirrorsSkipped:0};
+  const counts={stands:0,standsHidden:0,loose:0,looseHidden:0,looseHiddenInMirror:0,rocksLeftOut:0,rocksLeftOutInMirror:0,ground:0,groundHidden:0,groundHiddenInMirror:0,bed:0,bedHidden:0,mirrorsSkipped:0,mirrorShare:1,unreadHidden:0};
   // Everything this module is hiding at the moment, for checks and tools.
   const hidden=new Map();
   const identity=new T.Matrix4(),projection=new T.Matrix4(),frustum=new T.Frustum(),sphere=new T.Sphere();
@@ -293,6 +295,92 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
     };
   }
 
+  // The part of a reflection that its water can read. Box faces are clipped, in the reflection
+  // camera's clip space, to what lies in front of it and near its frame, and the rectangle
+  // that holds them grows to take them in. mx and my are how far a lookup can stray.
+  const corners=new Float64Array(24),faces=[0,1,3,2,4,6,7,5,0,4,5,1,2,3,7,6,0,2,6,4,1,5,7,3];
+  let ring=new Float64Array(36),next=new Float64Array(36);
+  const reading={x0:0,y0:0,x1:0,y1:0},viewProjection=new T.Matrix4(),crop=new T.Matrix4();
+  const begin=camera=>{reading.x0=reading.y0=Infinity;reading.x1=reading.y1=-Infinity;return viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;};
+  function include(box,e,mx,my){
+    for(let k=0;k<8;k++){
+      const x=k&1?box.max.x:box.min.x,y=k&2?box.max.y:box.min.y,z=k&4?box.max.z:box.min.z;
+      corners[k*3]=e[0]*x+e[4]*y+e[8]*z+e[12];corners[k*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];corners[k*3+2]=e[3]*x+e[7]*y+e[11]*z+e[15];
+    }
+    for(let f=0;f<24;f+=4){
+      let n=4;
+      for(let i=0;i<4;i++){const k=faces[f+i]*3;ring[i*3]=corners[k];ring[i*3+1]=corners[k+1];ring[i*3+2]=corners[k+2];}
+      // In front of the camera, then within the left, right, bottom and top of the widened frame.
+      for(let side=0;side<5&&n;side++){
+        const sx=side===1?1:side===2?-1:0,sy=side===3?1:side===4?-1:0,sw=side===0?1:side<3?1+mx:1+my,d=side===0?-.01:0;
+        let m=0;
+        for(let i=0;i<n;i++){
+          const a=i*3,b=(i+1)%n*3;
+          const da=sx*ring[a]+sy*ring[a+1]+sw*ring[a+2]+d,db=sx*ring[b]+sy*ring[b+1]+sw*ring[b+2]+d;
+          if(da>=0){next[m++]=ring[a];next[m++]=ring[a+1];next[m++]=ring[a+2];}
+          if(da>=0!==db>=0){const t=da/(da-db);for(let q=0;q<3;q++)next[m++]=ring[a+q]+(ring[b+q]-ring[a+q])*t;}
+        }
+        n=m/3;const swap=ring;ring=next;next=swap;
+      }
+      for(let i=0;i<n;i++){
+        const u=ring[i*3]/ring[i*3+2],v=ring[i*3+1]/ring[i*3+2];
+        if(u<reading.x0)reading.x0=u;if(u>reading.x1)reading.x1=u;if(v<reading.y0)reading.y0=v;if(v>reading.y1)reading.y1=v;
+      }
+    }
+  }
+  // Widen by the stray of a lookup and keep to the frame. Null: draw the whole view.
+  function finish(mx,my){
+    const x0=Math.max(-1,reading.x0-mx),x1=Math.min(1,reading.x1+mx),y0=Math.max(-1,reading.y0-my),y1=Math.min(1,reading.y1+my);
+    return x1>x0&&y1>y0?{x0,y0,x1,y1}:null;
+  }
+  // The river shader reads its reflection only on water within `reach` of the centre, and bends
+  // the lookup by less than `across` and `up` of the frame (water-surface.js sets all three).
+  const channels=new WeakMap();
+  function channelBoxes(surface){
+    let boxes=channels.get(surface.geometry);
+    if(boxes)return boxes;
+    const g=surface.geometry,position=g.attributes.position,index=g.index,count=index?index.count:position.count;
+    const cells=new Map(),p=new T.Vector3();
+    surface.updateWorldMatrix(true,false);
+    for(let t=0;t<count;t+=3){
+      const a=index?index.getX(t):t,b=index?index.getX(t+1):t+1,c=index?index.getX(t+2):t+2;
+      const key=Math.floor((position.getX(a)+position.getX(b)+position.getX(c))/48)+','+Math.floor((position.getZ(a)+position.getZ(b)+position.getZ(c))/48);
+      let box=cells.get(key);if(!box)cells.set(key,box=new T.Box3());
+      for(const i of [a,b,c])box.expandByPoint(p.fromBufferAttribute(position,i).applyMatrix4(surface.matrixWorld));
+    }
+    channels.set(surface.geometry,boxes=[...cells.values()]);
+    return boxes;
+  }
+  window.aerieReflectionWindow=(surface,centre,camera)=>{
+    const bounds=surface.userData.reflectionReach;
+    if(!bounds||window.aerieMirrorWindow===false)return null;
+    const e=begin(camera),reach=bounds.reach,mx=2*bounds.across,my=2*bounds.up;
+    for(const box of channelBoxes(surface)){
+      const x=Math.max(box.min.x-centre.x,0,centre.x-box.max.x),z=Math.max(box.min.z-centre.z,0,centre.z-box.max.z);
+      if(x*x+z*z<reach*reach)include(box,e,mx,my);
+    }
+    // Two texels for the filter.
+    return finish(mx+.008,my+.016);
+  };
+  // Narrow the culling frustum to that rectangle of the camera's view.
+  function narrow(camera,part){
+    crop.set(2/(part.x1-part.x0),0,0,-(part.x1+part.x0)/(part.x1-part.x0),0,2/(part.y1-part.y0),0,-(part.y1+part.y0)/(part.y1-part.y0),0,0,1,0,0,0,0,1);
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).premultiply(crop));
+    counts.mirrorShare=(part.x1-part.x0)*(part.y1-part.y0)/4;counts.mirrorWindow=part;
+  }
+  // Three still draws whatever lies anywhere in the camera's whole view. It culls by these spheres.
+  const around=new T.Sphere();
+  function leaveOutUnread(pass){
+    let n=0;
+    scene.traverseVisible(o=>{
+      if(!(o.isMesh||o.isLine||o.isPoints)||!o.frustumCulled||o.children.length)return;
+      const own=o.isInstancedMesh||o.isBatchedMesh?o.boundingSphere:o.geometry?.boundingSphere;
+      if(!own||!(own.radius>=0)||frustum.intersectsSphere(around.copy(own).applyMatrix4(o.matrixWorld)))return;
+      hide(o,'outside what the water can show');pass.push([o,'outside what the water can show']);n++;
+    });
+    counts.unreadHidden=n;
+  }
+
   // Ground: terrain tiles, shore shelves and surveyed sections drawn by the plain ground shader,
   // which puts every vertex exactly where the geometry stores it. Three culls each by a sphere,
   // and a kilometre-wide tile a few metres thick fills almost none of its sphere, so each piece
@@ -347,8 +435,11 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
       }
       return;
     }
-    world.approachCanopy?.selectView?.(camera,frustum,passes.length-1);
     const mirrored=!!camera.userData.lakeReflection;
+    // Only a river reflection carries a window (water-surface.js). Lake mirrors draw whole.
+    const part=mirrored?camera.userData.window:null;
+    if(part)narrow(camera,part);
+    world.approachCanopy?.selectView?.(camera,frustum,passes.length-1);
     if(!mirrored){
       for(const lake of lakes)if(lake.cover)lake.seen=inView(lake);
       // Animals and other models arrive after the flight has begun.
@@ -381,6 +472,7 @@ window.skipUnseenDraws=function skipUnseenDraws(T,renderer,scene,world,eagle){
       else if(!frustum.intersectsBox(piece.box)){hide(mesh,'ground box outside the view');pass.push([mesh,'ground box outside the view']);n++;}
     }
     if(mirrored){counts.groundHiddenInMirror=n;if(lake)counts.bedHidden=bed;}else counts.groundHidden=n;
+    if(part)leaveOutUnread(pass);
     if(!lake)return;
     // Wings, tail and talons reach under three metres from the body. Shadows are not redrawn in a mirror.
     if(eagle?.visible&&!frustum.intersectsSphere(sphere.set(eagle.position,6))){hide(eagle,'eagle outside the mirror');pass.push([eagle,'eagle outside the mirror']);}

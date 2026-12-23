@@ -141,9 +141,11 @@
       return wet&&s<.23?eCedar:s<.50?whitePine:s<.91?eHemlock:redSpruce;
     }
     if(region==='labrador')return paperBirch;
-    // The Moosehead yellow birch form stands as bare pale wood close up, so
-    // spruce and fir take its roots.
-    if(region==='moosehead'&&(wet?s>=.61:s<.35))return (s*997)%1<.6?redSpruce:balsam;
+    // Yellow birch keeps some of its Moosehead roots; spruce and fir take the rest.
+    // It is drawn with the mature broadleaf and paper birch forms only.
+    if(region==='moosehead'&&(wet?s>=.61:s<.35)){
+      const share=(s*997)%1;return share<.45?yellowBirch:share<.72?redSpruce:balsam;
+    }
     if(wet)return s<.61?redMaple:yellowBirch;
     if(region==='winnipesaukee'||region==='surry')return s<.30?redOak:s<.62?maple:s<.81?beech:yellowBirch;
     return s<.35?yellowBirch:s<.63?maple:s<.83?beech:paperBirch;
@@ -222,6 +224,7 @@
     }
     function species(tree,seed,isFir){
       if(tree.aerieSpecies)return tree.aerieSpecies;
+      if(tree.young&&region==='moosehead')return tree.conifer?balsam:paperBirch;
       const x=tree.x,z=tree.z,y=tree.y+offset,land=classify(x,z);
       if(land===LAND.ice)return null;
       // An actual recorded shoreline tree or street crown may project into a
@@ -233,7 +236,9 @@
       const wet=land===LAND.marsh||bank(x,z)>.23||Number.isFinite(level)&&tree.y>level&&tree.y<level+7;
       const needle=region==='alaska'&&land===LAND.shrub?false:
         typeof isFir==='boolean'?isFir:s<needleFraction(region,y,.54);
-      const selected=localPlant(region,y,wet,needle,s,land);
+      let selected=localPlant(region,y,wet,needle,s,land);
+      // Paper birch comes up in groves after fire and cutting.
+      if(region==='moosehead'&&!needle&&patchField(x,z,64,911)>.63)selected=paperBirch;
       // Measured tall crowns in a shoreline map pixel can overhang the adjacent
       // low scrub. Keep the taller riparian / forest species on those roots.
       if(region==='alaska'&&selected===alder&&tree.height>9)return cottonwood;

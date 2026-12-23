@@ -16,6 +16,375 @@
     return base;
   }
   window.kineoSurvey={areas,elevation};
+  // Talus under the rhyolite wall: separate broken blocks with flat fracture
+  // faces, sorted as rock fall sorts them (small near the wall, large run far).
+  // Positions are estimates on the surveyed apron; the survey is not moved.
+  window.addKineoTalus=function(T,scene,{elevation,water,sun,haze,grain}){
+    const hash=(i,j,k)=>{let v=Math.imul(i^k,0x45d9f3b)^Math.imul(j+k,0x27d4eb2d);
+      v=Math.imul(v^(v>>>16),0x21f0aaad);v=Math.imul(v^(v>>>15),0x735a2d97);return ((v^(v>>>15))>>>0)/4294967296;};
+    function noise(x,z,span,k){
+      const sx=x/span,sz=z/span,i=Math.floor(sx),j=Math.floor(sz),a=sx-i,b=sz-j,u=a*a*(3-2*a),v=b*b*(3-2*b);
+      return (1-u)*((1-v)*hash(i,j,k)+v*hash(i,j+1,k))+u*((1-v)*hash(i+1,j,k)+v*hash(i+1,j+1,k));
+    }
+    // A broken block is a box trimmed by a few random fracture planes.
+    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    const unit=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+    function corners(planes){
+      const out=[];
+      for(let a=0;a<planes.length;a++)for(let b=a+1;b<planes.length;b++){
+        const p=planes[a],q=planes[b];
+        const pq=[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+        if(Math.abs(pq[0])+Math.abs(pq[1])+Math.abs(pq[2])<1e-5)continue;
+        for(let c=b+1;c<planes.length;c++){
+          const r=planes[c],det=dot(pq,r);
+          if(Math.abs(det)<1e-4)continue;
+          const qr=[q[1]*r[2]-q[2]*r[1],q[2]*r[0]-q[0]*r[2],q[0]*r[1]-q[1]*r[0]];
+          const rp=[r[1]*p[2]-r[2]*p[1],r[2]*p[0]-r[0]*p[2],r[0]*p[1]-r[1]*p[0]];
+          const v=[(p[3]*qr[0]+q[3]*rp[0]+r[3]*pq[0])/det,(p[3]*qr[1]+q[3]*rp[1]+r[3]*pq[1])/det,(p[3]*qr[2]+q[3]*rp[2]+r[3]*pq[2])/det];
+          let inside=true;
+          for(const n of planes)if(n[0]*v[0]+n[1]*v[1]+n[2]*v[2]>n[3]+1e-6){inside=false;break;}
+          if(inside&&!out.some(w=>Math.abs(w[0]-v[0])+Math.abs(w[1]-v[1])+Math.abs(w[2]-v[2])<2e-4))out.push(v);
+        }
+      }
+      return out;
+    }
+    const on=(n,v)=>Math.abs(dot(n,v)-n[3])<3e-5;
+    function block(form,cuts){
+      let seed=4111+form*263;
+      const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+      const half=[.5,.27+.20*random(),.34+.18*random()],faces=[];
+      const plane=(n,d)=>{const u=unit(n);faces.push([u[0],u[1],u[2],d]);};
+      for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
+        const n=[(random()-.5)*.36,(random()-.5)*.36,(random()-.5)*.36];n[axis]=side;plane(n,half[axis]*(.86+.22*random()));
+      }
+      for(let k=0;k<cuts;k++){
+        const n=[random()<.5?-1:1,random()<.5?-1:1,random()<.5?-1:1].map(v=>v*(.35+random()));
+        const u=unit(n);
+        plane(n,(Math.abs(u[0])*half[0]+Math.abs(u[1])*half[1]+Math.abs(u[2])*half[2])*(.62+.24*random()));
+      }
+      const points=corners(faces),tri=[];
+      for(const n of faces){
+        const ids=points.filter(v=>on(n,v));
+        if(ids.length<3)continue;
+        const c=[0,1,2].map(i=>ids.reduce((s,v)=>s+v[i],0)/ids.length);
+        const u=unit([ids[0][0]-c[0],ids[0][1]-c[1],ids[0][2]-c[2]]);
+        const w=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+        const angle=v=>{const d=[v[0]-c[0],v[1]-c[1],v[2]-c[2]];return Math.atan2(dot(d,w),dot(d,u));};
+        ids.sort((a,b)=>angle(a)-angle(b));
+        const normal=unit(n);
+        for(let i=1;i+1<ids.length;i++)for(const v of [ids[0],ids[i],ids[i+1]])tri.push([...v,...normal]);
+      }
+      return tri;
+    }
+    // Ten block shapes; rubble gets fewer breaks and so fewer triangles.
+    const forms=Array.from({length:16},(_,i)=>i<10?block(i,6):block(i+10,2));
+    const grade=(x,z,r)=>{const gx=(elevation(x+r,z)-elevation(x-r,z))/(2*r),gz=(elevation(x,z+r)-elevation(x,z-r))/(2*r);return [gx,gz,Math.hypot(gx,gz)];};
+    // Where the wall stands, on an 8 m grid.
+    const x0=-1090,z0=-2300,x1=750,z1=-40,cell=8,nx=Math.ceil((x1-x0)/cell),nz=Math.ceil((z1-z0)/cell);
+    const wall=new Uint8Array(nx*nz);
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      const x=x0+(i+.5)*cell,z=z0+(j+.5)*cell;
+      if(elevation(x,z)>water+7&&grade(x,z,4)[2]>1.2)wall[j*nx+i]=1;
+    }
+    const near=(x,z)=>{const i=Math.floor((x-x0)/cell),j=Math.floor((z-z0)/cell);
+      for(let b=Math.max(0,j-7);b<=Math.min(nz-1,j+7);b++)for(let a=Math.max(0,i-7);a<=Math.min(nx-1,i+7);a++)if(wall[b*nx+a])return true;
+      return false;};
+    const span=128,tiles=new Map(),run=Math.hypot(sun.x,sun.z)||1;
+    const tileAt=(x,z)=>{const k=Math.floor(x/span)+':'+Math.floor(z/span);let t=tiles.get(k);
+      if(!t)tiles.set(k,t={blocks:[],rubble:[],floor:new Set(),mesh:null,fine:null,ground:null,x:(Math.floor(x/span)+.5)*span,z:(Math.floor(z/span)+.5)*span});return t;};
+    let count=0;const open=new Set();
+    const floored=new Set(),ground=scene.userData.flightGround;
+    // Phones carry fewer blocks and no small rubble.
+    const coarse=matchMedia('(pointer: coarse)').matches,step=coarse?4.2:3.1;
+    for(let j=Math.floor(z0/step);j*step<z1;j++)for(let i=Math.floor(x0/step);i*step<x1;i++){
+      const x=(i+.05+.9*hash(i,j,301))*step,z=(j+.05+.9*hash(i,j,303))*step;
+      const ci=Math.floor((x-x0)/cell),cj=Math.floor((z-z0)/cell);
+      if(ci<0||cj<0||ci>=nx||cj>=nz||wall[cj*nx+ci]||!near(x,z))continue;
+      const y=elevation(x,z);
+      if(!(y>water-.4)||y>water+120)continue;
+      const [gx,gz,slope]=grade(x,z,2);
+      if(slope>1.2||slope<.07)continue;
+      // Distance up the fall line to the face that shed it.
+      let reach=0;
+      for(const d of [6,12,19,28,39,52]){
+        const k=d/(slope||1),px=x+gx*k,pz=z+gz*k;
+        if(grade(px,pz,4)[2]>1.2&&elevation(px,pz)>y+4){reach=d;break;}
+      }
+      if(!reach)continue;
+      // Tongues of fresh fall run further than the old soil-covered fans.
+      const tongue=noise(x,z,31,311),p=Math.min(1,1.18-reach/55+(tongue-.55)*1.7);
+      if(hash(i,j,313)>p)continue;
+      const r=hash(i,j,317),far=Math.min(1,reach/40);
+      // Rock fall: mostly small pieces, now and then one the size of a shed.
+      const big=hash(i,j,319)<.065;
+      const size=(big?3.6+3.4*r:.65+2.0*r*r)*(.72+.55*far)*(.85+.35*tongue);
+      // Sunlight reaches it unless the ground to the north stands higher.
+      let seen=1;
+      for(const d of [9,18,34,62,110,190])if(elevation(x+sun.x/run*d,z+sun.z/run*d)>y+1+d*sun.y/run){seen=.18;break;}
+      const tone=Math.min(1,Math.max(0,.30+.55*tongue+(hash(i,j,331)-.5)*.6));
+      // Fresh tongues stay bare of young growth.
+      if(tongue>.46)for(const [a,b] of [[0,0],[4,0],[-4,0],[0,4],[0,-4]])open.add(Math.floor((x+a)/5)+':'+Math.floor((z+b)/5));
+      // The floor of soil and moss runs a little past each block.
+      const past=size*.6+1.8;
+      for(let a=Math.floor((x-past)/2);a<=Math.floor((x+past)/2);a++)for(let b=Math.floor((z-past)/2);b<=Math.floor((z+past)/2);b++){
+        if(Math.hypot(a*2+1-x,b*2+1-z)<past+1){tileAt(a*2+1,b*2+1).floor.add(a+':'+b);floored.add(a+':'+b);}
+      }
+      tileAt(x,z).blocks.push({x,y:elevation(x,z)+size*(-.02+.14*hash(i,j,337)),z,size,form:Math.floor(hash(i,j,341)*10),
+        yaw:hash(i,j,343)*Math.PI*2,tip:(hash(i,j,347)-.5)*1.1-slope*.35,roll:(hash(i,j,349)-.5)*.9,gx,gz,tone,seen});
+      count++;
+      for(let k=0;k<(coarse?0:3);k++){
+        const xx=x+(hash(i,j,351+k*31)-.5)*step*1.6,zz=z+(hash(i,j,353+k*31)-.5)*step*1.6,q=hash(i,j,357+k*31),s=.18+1.05*q*q;
+        tileAt(xx,zz).rubble.push({x:xx,y:elevation(xx,zz)+s*.10,z:zz,size:s,form:10+Math.floor(hash(i,j,359+k*31)*6),
+          yaw:hash(i,j,361+k*31)*6.283,tip:(hash(i,j,363+k*31)-.5)*1.3,roll:(hash(i,j,365+k*31)-.5)*1.3,gx,gz,tone:tone*.8+.2*hash(i,j,367+k*31),seen});
+      }
+    }
+    // Photographed soil and moss from the ground atlas the flight already loads.
+    let soil=null;
+    if(ground?.materials){soil=new T.Texture(ground.materials);soil.anisotropy=8;soil.needsUpdate=true;}
+    const common=`
+      uniform vec3 sun,haze;
+      float h(vec3 i){vec3 q=fract(i*vec3(.1031,.1030,.0973));q+=dot(q,q.yxz+33.33);return fract((q.x+q.y)*q.z);}
+      float n3(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);
+        return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+          mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+      vec3 veil(vec3 c,vec3 at){
+        float d=distance(at,cameraPosition),dep=1.-exp(-d*.000025);
+        float viewSun=dot(normalize(at-cameraPosition),sun);
+        return mix(c,haze*mix(vec3(.79,.86,1.0),vec3(1.12,1.01,.88),.5+.5*viewSun),dep);
+      }`;
+    const material=new T.ShaderMaterial({uniforms:{sun:{value:sun},haze:{value:haze},stoneScan:{value:grain}},vertexShader:`
+      attribute vec4 look;attribute float arris;varying vec3 wp,wn;varying vec4 rock;varying float edge;
+      void main(){wp=position;wn=normal;rock=look;edge=arris;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+      fragmentShader:common+`
+      uniform sampler2D stoneScan;varying vec3 wp,wn;varying vec4 rock;varying float edge;
+      // The rhyolite scan at its own size, 34 by 6.8 metres, laid on three
+      // planes so no face is stretched. Red is tone, green and blue are slope.
+      vec3 scan(vec3 p,vec3 w,float size,out vec3 slope){
+        vec2 s=vec2(34.,6.8)*size;
+        vec3 x=texture2D(stoneScan,p.zy/s).rgb,y=texture2D(stoneScan,p.xz/s+.37).rgb,z=texture2D(stoneScan,p.xy/s+.71).rgb;
+        slope=vec3(0.,x.b-.5,x.g-.5)*w.x+vec3(y.g-.5,0.,y.b-.5)*w.y+vec3(z.g-.5,z.b-.5,0.)*w.z;
+        return x*w.x+y*w.y+z*w.z;
+      }
+      // Rosettes: round crusts with ragged rims, one to a cell.
+      float crust(vec3 p,float chance,float ragged){
+        vec3 base=floor(p-.5);float best=0.;
+        for(int k=0;k<8;k++){
+          vec3 c=base+vec3(float(k&1),float((k>>1)&1),float(k>>2));
+          if(h(c+17.)>chance)continue;
+          vec3 at=c+.5+(vec3(h(c),h(c+5.),h(c+11.))-.5)*.8;
+          float r=.22+.36*h(c+23.);
+          float d=length(p-at)+(ragged-.5)*.34;
+          best=max(best,(1.-smoothstep(r-.05,r+.02,d))*(.72+.28*smoothstep(0.,r,d)));
+        }
+        return best;
+      }
+      void main(){
+        float px=length(fwidth(wp));
+        float tone=rock.x,seed=rock.y,lift=rock.z,sunSeen=rock.w;
+        vec3 flat_=normalize(wn),w=pow(abs(flat_),vec3(4.));w/=w.x+w.y+w.z;
+        vec3 q=wp+vec3(seed*91.,seed*57.,seed*23.);
+        vec3 slopeA,slopeB,a=scan(q,w,.42,slopeA),b=scan(q+vec3(13.1,7.7,5.3),w,.095,slopeB);
+        float fine=1.-smoothstep(.03,.16,px),mid=1.-smoothstep(.14,.8,px);
+        vec3 N=normalize(flat_+(slopeA*1.9*(1.-smoothstep(.25,1.4,px))+slopeB*1.7*mid)*(1.-.55*edge));
+        // Grey weathered rhyolite; fresh breaks buff, some faces iron stained.
+        vec3 stone=mix(vec3(.082,.085,.078),vec3(.215,.198,.158),tone);
+        stone=mix(stone,vec3(.175,.118,.062),step(.84,fract(seed*7.31))*smoothstep(.38,.62,n3(q*.7))*.75);
+        stone*=(1.+(n3(q*.55)-.5)*.45)*clamp(1.+(a.r-.52)*1.55,.35,1.7)*(1.+(b.r-.52)*1.05*mid);
+        stone*=1.+(n3(q*38.)-.5)*.55*fine;
+        float age=smoothstep(.85,.20,tone),crusted=1.-smoothstep(.10,.55,px);
+        float rag=n3(q*11.)*.65+n3(q*31.)*.35;
+        // Farther than a rosette can be seen, only its share of the tone is kept.
+        float pale=(.14+.30*age)*.3,gold=0.,black=(.04+.26*age)*.3;
+        if(px<.6){pale=crust(q*2.6,.14+.30*age,rag);gold=crust(q*5.5+19.,.05+.07*age,rag);black=crust(q*1.35+41.,.04+.26*age,n3(q*4.3));}
+        stone=mix(stone,vec3(.052,.050,.040),black*(.45+.4*crusted));
+        stone=mix(stone,vec3(.235,.262,.192)*(.72+.56*n3(q*23.)),pale*mix(.25,.85,crusted));
+        stone=mix(stone,vec3(.29,.245,.045),gold*.75*crusted);
+        // Worn arrises lose their lichen and pale.
+        stone=mix(stone,stone*1.30+vec3(.012),edge*smoothstep(.35,.65,n3(q*6.+3.))*.8);
+        // Moss takes the hollows of the upper faces and the damp foot.
+        float cushion=n3(q*1.15+3.)*.62+n3(q*4.6)*.38+(.52-a.r)*.55;
+        float moss=smoothstep(.50,.62,cushion)*max(smoothstep(.45,.85,flat_.y)*step(.30,fract(seed*3.77)),
+          (1.-smoothstep(.05,.30,lift))*.9);
+        vec3 green=mix(vec3(.028,.047,.010),vec3(.105,.125,.024),n3(q*9.))*(.72+.56*n3(q*29.));
+        stone=mix(stone,green,moss);
+        N=normalize(mix(N,normalize(flat_+vec3(n3(q*14.),n3(q*14.+5.),n3(q*14.+9.))-.5),moss*fine));
+        // Soil and dry needles bank against the buried foot.
+        float banked=1.-smoothstep(-.02,.13,lift+(n3(q*3.1)-.5)*.16);
+        vec3 earth=mix(vec3(.040,.027,.015),vec3(.115,.074,.034),n3(q*17.));
+        stone=mix(stone,earth,banked*.9);
+        float buried=mix(.42,1.,smoothstep(-.08,.30,lift));
+        vec3 skyLight=vec3(.74,.74,.78)*max(.14,.55+.50*N.y);
+        vec3 sunLight=vec3(2.6,1.95,1.20)*max(0.,dot(N,sun)*.85+.12)*sunSeen;
+        gl_FragColor=vec4(veil(stone*(skyLight+sunLight)*buried,wp),1.);
+        #include <colorspace_fragment>
+      }`});
+    const floorMaterial=new T.ShaderMaterial({uniforms:{sun:{value:sun},haze:{value:haze},soilMap:{value:soil}},
+      defines:soil?{PHOTO:''}:{},polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,vertexShader:`
+      attribute vec2 bed;varying vec3 wp,wn;varying vec2 cover;
+      void main(){wp=position;wn=normal;cover=bed;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+      fragmentShader:common+`
+      varying vec3 wp,wn;varying vec2 cover;
+      #ifdef PHOTO
+      uniform sampler2D soilMap;
+      // One mirrored square of the four by four atlas; rows count from the top.
+      vec3 tile(vec2 q,vec2 cell){
+        vec2 f=.012+.976*(1.-abs(2.*fract(q*.5)-1.));
+        vec2 turn=1.-2.*mod(floor(q),2.);
+        return textureGrad(soilMap,vec2(cell.x+f.x,3.-cell.y+f.y)*.25,dFdx(q)*turn*.244,dFdy(q)*turn*.244).rgb;
+      }
+      #endif
+      void main(){
+        // Ragged margin: cover.x runs from nothing at the rim to one inside.
+        if(cover.x<.18+.64*(n3(wp*.9)*.6+n3(wp*3.7)*.4))discard;
+        float px=length(fwidth(wp)),near_=1.-smoothstep(.1,.6,px);
+        float grain=.5,pebble=.5;vec2 slope=vec2(0.);
+        #ifdef PHOTO
+        vec3 loam=tile(wp.xz/3.1,vec2(0.,1.)),stones=tile(wp.xz/2.3+.4,vec2(1.,0.));
+        vec3 relief=tile(wp.xz/3.1,vec2(0.,3.)),grit=tile(wp.xz/2.3+.4,vec2(1.,2.));
+        grain=loam.g;pebble=stones.g;slope=(relief.rg+grit.rg)-1.;
+        #endif
+        float damp=n3(wp*.23+7.),patch_=n3(wp*.62+31.)*.6+n3(wp*2.4)*.4;
+        float moss=smoothstep(.47,.60,patch_+(damp-.5)*.5),litter=smoothstep(.55,.70,n3(wp*.41+13.)*.65+n3(wp*3.3)*.35);
+        float gravel=smoothstep(.56,.68,n3(wp*.33+53.)*.7+n3(wp*1.9)*.3);
+        vec3 earth=vec3(.068,.044,.024)*(.35+1.3*grain);
+        earth=mix(earth,vec3(.145,.090,.038)*(.45+1.1*grain),litter);
+        earth=mix(earth,vec3(.150,.142,.118)*(.25+1.5*pebble),gravel);
+        vec3 green=mix(vec3(.030,.052,.012),vec3(.100,.128,.026),n3(wp*1.7))*(.55+.9*n3(wp*11.)*near_+.45*(1.-near_));
+        vec3 c=mix(earth,green,moss);
+        c*=1.+(n3(wp*27.)-.5)*.7*near_;
+        vec3 tuft=vec3(n3(wp*5.+1.),0.,n3(wp*5.+9.))-.5;
+        vec3 N=normalize(normalize(wn)+vec3(slope.x,0.,slope.y)*.9*(1.-moss)+tuft*1.1*moss*near_);
+        vec3 skyLight=vec3(.74,.73,.74)*max(.15,.55+.50*N.y);
+        vec3 sunLight=vec3(2.6,1.95,1.20)*max(0.,dot(N,sun)*.85+.12)*cover.y;
+        gl_FragColor=vec4(veil(c*(skyLight+sunLight),wp),1.);
+        #include <colorspace_fragment>
+      }`});
+    window.aerieLens?.material(material);
+    function build(list,name){
+      let n=0;for(const b of list)n+=forms[b.form].length;
+      const pos=new Float32Array(n*3),nor=new Float32Array(n*3),look=new Float32Array(n*4);
+      const q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ'),v=new T.Vector3(),m=new T.Vector3();
+      let at=0;
+      for(const b of list){
+        e.set(b.tip,b.yaw,b.roll);q.setFromEuler(e);
+        const seed=hash(Math.round(b.x*7),Math.round(b.z*7),401),sunk=(b.y-elevation(b.x,b.z))/b.size;
+        for(const [x,y,z,a,c,d] of forms[b.form]){
+          v.set(x,y,z).multiplyScalar(b.size).applyQuaternion(q);m.set(a,c,d).applyQuaternion(q);
+          // Bed the block along the slope it lies on.
+          const ground=b.gx*v.x+b.gz*v.z;
+          pos[at*3]=b.x+v.x;pos[at*3+1]=b.y+v.y+ground*.6;pos[at*3+2]=b.z+v.z;
+          nor[at*3]=m.x;nor[at*3+1]=m.y;nor[at*3+2]=m.z;
+          look[at*4]=b.tone;look[at*4+1]=seed;look[at*4+2]=(v.y-ground*.4)/b.size+sunk;look[at*4+3]=b.seen;
+          at++;
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));
+      g.setAttribute('look',new T.BufferAttribute(look,4));
+      // The shader's arris input; every shape here has sharp edges, so zero.
+      g.setAttribute('arris',new T.BufferAttribute(new Float32Array(n),1));
+      g.computeBoundingSphere();
+      const mesh=new T.Mesh(g,material);mesh.name=name;scene.add(mesh);return mesh;
+    }
+    const heights=new Map();
+    const level=(i,j)=>{const key=i+':'+j;let y=heights.get(key);
+      if(y===undefined)heights.set(key,y=elevation(i*2,j*2));
+      return y;};
+    // The drawn terrain is coarser than the survey and stands over this floor
+    // in hollows. Measure by how much on a 1 m grid, from its own triangles.
+    function overrun(cells){
+      let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+      for(const cell of cells){const [i,j]=cell.split(':').map(Number);
+        left=Math.min(left,i*2);right=Math.max(right,i*2+2);top=Math.min(top,j*2);bottom=Math.max(bottom,j*2+2);}
+      const lift=new Map(),v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
+      const raise=(i,j,need)=>{const key=i+':'+j;if(need>(lift.get(key)||0))lift.set(key,need);};
+      scene.traverseVisible(o=>{
+        if(!o.isMesh||!o.material?.fragmentShader?.includes('aerieKineoScree'))return;
+        const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();
+        o.updateMatrixWorld();
+        const box=g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+        if(box.max.x<left||box.min.x>right||box.max.z<top||box.min.z>bottom)return;
+        const p=g.attributes.position,index=g.index,count=index?index.count:p.count;
+        for(let t=0;t<count;t+=3){
+          for(let k=0;k<3;k++)v[k].fromBufferAttribute(p,index?index.getX(t+k):t+k).applyMatrix4(o.matrixWorld);
+          const [a,b,c]=v;
+          const x0=Math.max(left,Math.ceil(Math.min(a.x,b.x,c.x))),x1=Math.min(right,Math.floor(Math.max(a.x,b.x,c.x)));
+          const z0=Math.max(top,Math.ceil(Math.min(a.z,b.z,c.z))),z1=Math.min(bottom,Math.floor(Math.max(a.z,b.z,c.z)));
+          if(x0>x1||z0>z1)continue;
+          const det=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);
+          if(Math.abs(det)<1e-6)continue;
+          for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
+            const l=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/det,m=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/det;
+            if(l<-1e-6||m<-1e-6||l+m>1+1e-6)continue;
+            const i=Math.floor(x/2),j=Math.floor(z/2);
+            if(!cells.has(i+':'+j))continue;
+            const u=x/2-i,w=z/2-j,low=u+w<=1;
+            const under=low?level(i,j)+(level(i+1,j)-level(i,j))*u+(level(i,j+1)-level(i,j))*w
+              :level(i+1,j+1)+(level(i,j+1)-level(i+1,j+1))*(1-u)+(level(i+1,j)-level(i+1,j+1))*(1-w);
+            // Faces of the wall differ by metres; the floor does not climb them.
+            const need=Math.min(1.6,l*a.y+m*b.y+(1-l-m)*c.y-under);
+            if(need<=0)continue;
+            raise(i+1,j,need);raise(i,j+1,need);
+            if(low)raise(i,j,need);else raise(i+1,j+1,need);
+          }
+        }
+      });
+      return lift;
+    }
+    function bed(cells){
+      const pos=[],nor=[],cover=[],index=[],seen=new Map(),run_=Math.hypot(sun.x,sun.z)||1;
+      // A corner shared with the next tile takes that tile's cells into account.
+      const around_=new Set(cells);
+      for(const cell of cells){const [i,j]=cell.split(':').map(Number);
+        for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const key=(i+a)+':'+(j+b);if(floored.has(key))around_.add(key);}}
+      const lift=overrun(around_);
+      const corner=(i,j)=>{
+        const key=i+':'+j;let id=seen.get(key);
+        if(id!==undefined)return id;
+        const x=i*2,z=j*2,y=level(i,j);
+        const gx=(level(i+1,j)-level(i-1,j))/4,gz=(level(i,j+1)-level(i,j-1))/4,l=Math.hypot(gx,1,gz);
+        let around=0;for(const [a,b] of [[0,0],[-1,0],[0,-1],[-1,-1]])if(floored.has((i+a)+':'+(j+b)))around++;
+        let lit=1;for(const d of [9,18,34,62,110])if(elevation(x+sun.x/run_*d,z+sun.z/run_*d)>y+1+d*sun.y/run_){lit=.18;break;}
+        id=pos.length/3;seen.set(key,id);
+        // Under the waterline the floor would only fight the lake.
+        pos.push(x,y+(lift.get(key)||0)+.14,z);nor.push(-gx/l,1/l,-gz/l);cover.push(y<water+.1?0:around/4+(around===4?.2:0),lit);
+        return id;
+      };
+      for(const cell of cells){
+        const [i,j]=cell.split(':').map(Number);
+        const a=corner(i,j),b=corner(i+1,j),c=corner(i,j+1),d=corner(i+1,j+1);
+        index.push(a,c,b,b,c,d);
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));
+      g.setAttribute('bed',new T.Float32BufferAttribute(cover,2));g.setIndex(index);g.computeBoundingSphere();
+      const mesh=new T.Mesh(g,floorMaterial);mesh.name='Kineo talus soil and moss';scene.add(mesh);return mesh;
+    }
+    const last=new T.Vector3(Infinity,Infinity,Infinity);let queue=[];
+    function update(eye){
+      if(eye&&last.distanceToSquared(eye)>400){
+        last.copy(eye);queue=[];
+        for(const t of tiles.values()){
+          const d=Math.hypot(t.x-eye.x,t.z-eye.z),show=d<3200,close=d<260;
+          if(t.mesh)t.mesh.visible=show;else if(show&&t.blocks.length)queue.push([d,t,'mesh']);
+          if(t.fine)t.fine.visible=close;else if(close&&t.rubble.length)queue.push([d,t,'fine']);
+          if(t.ground)t.ground.visible=close;else if(close&&!coarse&&t.floor.size)queue.push([d,t,'ground']);
+        }
+        queue.sort((a,b)=>b[0]-a[0]);
+      }
+      // Two pieces a frame: the wall is in view from the first departure.
+      for(let k=0;k<2&&queue.length;k++){
+        const [,t,part]=queue.pop();
+        if(part==='fine')t.fine=build(t.rubble,'Kineo talus rubble');
+        else if(part==='ground')t.ground=bed(t.floor);
+        else t.mesh=build(t.blocks,'Kineo talus blocks');
+      }
+    }
+    update.count=count;
+    update.floored=(x,z)=>!coarse&&floored.has(Math.floor(x/2)+':'+Math.floor(z/2));
+    update.covers=(x,z)=>open.has(Math.floor(x/5)+':'+Math.floor(z/5));
+    return update;
+  };
   async function readGLB(T,file){
     const res=await fetch(file);if(!res.ok)throw new Error('Missing Kineo model '+file);
     const bytes=await res.arrayBuffer(),view=new DataView(bytes);
@@ -40,6 +409,63 @@
     const mat=new T.MeshStandardMaterial({map,normalMap:normal,aoMap:orm,roughnessMap:orm,roughness:1,metalness:0,aoMapIntensity:spec.occlusionTexture.strength,normalScale:new T.Vector2(s,s),vertexColors:!!geometry.attributes.color,side:T.DoubleSide});
     geometry.computeBoundingSphere();return new T.Mesh(geometry,mat);
   }
+  // The east wall model was cut with a ruled grid of joint grooves, which read
+  // from the air as a painted block. Fill them from the surrounding face, then
+  // break the plate into uneven upright facets. Its margins keep the survey.
+  function healJoints(mesh){
+    const g=mesh.geometry,p=g.attributes.position,n=p.count;
+    let rows=1;while(rows<n&&Math.abs(p.getZ(rows)-p.getZ(0))<.05)rows++;
+    const cols=n/rows;
+    if(rows<8||!Number.isInteger(cols)){console.warn('Kineo east wall layout changed; joint grooves kept.');return;}
+    let high=0;for(let i=0;i<n;i++)high=Math.max(high,p.getY(i));
+    const ny=Math.ceil(high)+2,face=new Float32Array(cols*ny).fill(NaN);
+    for(let c=0;c<cols;c++){
+      const top=p.getY(c*rows+rows-1);let j=0;
+      for(let i=0;i<ny&&i<=top+1;i++){
+        while(j<rows-2&&p.getY(c*rows+j+1)<i)j++;
+        const a=c*rows+j,t=Math.min(1,Math.max(0,(i-p.getY(a))/((p.getY(a+1)-p.getY(a))||1)));
+        face[c*ny+i]=p.getX(a)+(p.getX(a+1)-p.getX(a))*t;
+      }
+    }
+    // A wide median follows the face and ignores the narrow grooves.
+    const trend=new Float32Array(cols*ny),low=new Uint8Array(cols*ny),window_=new Float32Array(13*21);
+    for(let c=0;c<cols;c++)for(let i=0;i<ny;i++){
+      const at=c*ny+i;if(Number.isNaN(face[at]))continue;
+      let count=0;
+      for(let a=Math.max(0,c-6);a<=Math.min(cols-1,c+6);a++)for(let b=Math.max(0,i-10);b<=Math.min(ny-1,i+10);b++){
+        const v=face[a*ny+b];if(!Number.isNaN(v))window_[count++]=v;
+      }
+      const sorted=window_.subarray(0,count).sort();
+      trend[at]=sorted[count>>1];low[at]=face[at]-trend[at]<-.45?1:0;
+    }
+    const fill=face.slice(),open=[];
+    for(let c=0;c<cols;c++)for(let i=0;i<ny;i++){
+      const at=c*ny+i;if(Number.isNaN(face[at]))continue;
+      let cut=false;
+      for(let a=Math.max(0,c-2);!cut&&a<=Math.min(cols-1,c+2);a++)for(let b=Math.max(0,i-3);b<=Math.min(ny-1,i+3);b++)if(low[a*ny+b]){cut=true;break;}
+      if(cut){fill[at]=Math.max(face[at],trend[at]);open.push(at);}
+    }
+    for(let pass=0;pass<160;pass++)for(const at of open){
+      const i=at%ny;let sum=0,count=0;
+      for(const k of [at-ny,at+ny,i>0?at-1:-1,i<ny-1?at+1:-1])if(k>=0&&k<fill.length&&!Number.isNaN(fill[k])){sum+=fill[k];count++;}
+      if(count)fill[at]=sum/count;
+    }
+    const hash=(i,j)=>{let v=Math.imul(i,0x45d9f3b)^Math.imul(j+7919,0x27d4eb2d);v=Math.imul(v^(v>>>16),0x21f0aaad);return ((v^(v>>>15))>>>0)/4294967296;};
+    const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,u=a*a*(3-2*a),w=b*b*(3-2*b);
+      return (1-u)*((1-w)*hash(i,j)+w*hash(i,j+1))+u*((1-w)*hash(i+1,j)+w*hash(i+1,j+1));};
+    for(let c=0;c<cols;c++){
+      const top=p.getY(c*rows+rows-1);
+      for(let j=0;j<rows;j++){
+        const at=c*rows+j,y=p.getY(at),z=p.getZ(at),i=Math.min(ny-2,Math.floor(y)),t=y-i;
+        const lift=k=>{const v=fill[c*ny+k]-face[c*ny+k];return Number.isNaN(v)?0:v;};
+        const margin=Math.max(0,Math.min(1,Math.min(c,cols-1-c)/5))*Math.max(0,Math.min(1,Math.min(y,top-y)/7));
+        const lean=z+y*.11+(noise(z/23,y/31)-.5)*11;
+        const broken=(noise(lean/8.5,y/34)-.5)*4.6+(noise(lean/3.1,y/9)-.5)*1.7+(noise(z/1.9,y/2.7)-.5)*.6;
+        p.setX(at,p.getX(at)+(lift(i)*(1-t)+lift(i+1)*t+broken)*margin);
+      }
+    }
+    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+  }
   function matchSurveyLight(T,mesh,world,offset){
     // The regional terrain uses a measured horizon field in its own linear
     // lighting pipeline. Apply that same shader directly to these adjoining
@@ -48,7 +474,8 @@
     const material=native.clone();
     scan.map.colorSpace=T.NoColorSpace;
     const origin=new T.Vector3().fromArray(offset);
-    material.uniforms={...native.uniforms,surveyBase:{value:scan.map},surveyNormal:{value:scan.normalMap},surveyOrigin:{value:origin}};
+    material.uniforms={...native.uniforms,surveyBase:{value:scan.map},surveyNormal:{value:scan.normalMap},surveyOrigin:{value:origin},
+      kineoPanel:{value:mesh.name==='kineo-east-cliff'?1:0}};
     mesh.geometry.setAttribute('surveyDetailUv',mesh.geometry.getAttribute('uv1'));
     material.vertexShader='uniform vec3 surveyOrigin;attribute vec2 surveyDetailUv;varying vec2 captureUv,detailUv;\n'+native.vertexShader.replace('wp=position;','wp=position+surveyOrigin;captureUv=uv;detailUv=surveyDetailUv;');
     const isEastWall=mesh.name==='kineo-east-cliff';
@@ -188,6 +615,7 @@
       mesh.userData.terrainCaster=true;
       // The lake approach first sees the close shore rack in both the mirror and main camera.
       if(name==='kineo-wave-margin')mesh.userData.prepareFlightMaterial=true;
+      if(name==='kineo-east-cliff')healJoints(mesh);
       mesh.name=name;mesh.userData.aerieRegional={model:name,lod:'near'};mesh.userData.nearIndex=mesh.geometry.index;mesh.userData.farIndex=lods[idx];
       if(rec.position){mesh.position.fromArray(rec.position);matchSurveyLight(T,mesh,world,rec.position);}
       else {

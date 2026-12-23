@@ -19,8 +19,20 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
   const stalled = [];
   scene.updateMatrixWorld(true);
   scene.traverse(obj => {
-    if(!obj.isMesh || !obj.name.startsWith('Keene '))return;
+    if(!obj.isMesh)return;
     const material=obj.material;
+    // Main Street's trees cast their own limbs and sprays, gaps and all.
+    if(obj.isInstancedMesh&&obj.name.startsWith('Main Street trees')){
+      if(material.alphaTest&&material.map&&!cutouts.has(material))
+        cutouts.set(material,new T.MeshDepthMaterial({map:material.map,alphaTest:material.alphaTest,
+          colorWrite:false,side:T.DoubleSide}));
+      const planted=new T.InstancedMesh(obj.geometry,cutouts.get(material)||depth,obj.count),at=new T.Matrix4();
+      for(let i=0;i<obj.count;i++){obj.getMatrixAt(i,at);planted.setMatrixAt(i,at);}
+      planted.frustumCulled=false;planted.matrixAutoUpdate=false;planted.matrix.copy(obj.matrixWorld);
+      block.add(planted);stalled.push(planted);
+      return;
+    }
+    if(!obj.name.startsWith('Keene '))return;
     if(/^Keene (asphalt|walk|linePaint|flatDeck)$|^Keene parked cars · .* (near|far)$/.test(obj.name))paved.add(material);
     if(obj.isInstancedMesh){
       receivers.add(material);
@@ -44,7 +56,7 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
     for(const m of Array.isArray(obj.material)?obj.material:[obj.material])receivers.add(m);
   });
 
-  const trees = world.trees.filter(t=>Math.abs(t.x-center.x)<395 && Math.abs(t.z-center.z)<430);
+  const trees = world.trees.filter(t=>!t.street && Math.abs(t.x-center.x)<395 && Math.abs(t.z-center.z)<430);
   const leafGeometry = new T.IcosahedronGeometry(1,1);
   const leafDepth = depth.clone();
   // A porous crown casts broken patches of light on glazing and masonry.
@@ -73,20 +85,30 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
     for(const material of cutouts.values())material.dispose();
   }
   const projection = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-  const uniforms = {keeneDepth:{value:target.depthTexture},keeneSunMatrix:{value:projection}};
-  const sampling = `uniform sampler2D keeneDepth; uniform mat4 keeneSunMatrix;
-    float keeneVisibility(vec3 p){
+  const uniforms = {keeneDepth:{value:target.depthTexture},keeneSunMatrix:{value:projection},keeneSunWay:{value:world.sunDirection}};
+  // The low sun grazes paving and many walls, where one depth texel spans
+  // more than the flat offset and a surface streaks itself. Lean the offset
+  // with the slope to the light.
+  const sampling = `uniform sampler2D keeneDepth; uniform mat4 keeneSunMatrix; uniform vec3 keeneSunWay;
+    float keeneDepthTest(vec3 p,float bias){
       if(abs(p.x-1916.)>347. || abs(p.z-4550.)>360.)return 1.;
       vec3 sc=(keeneSunMatrix*vec4(p,1.)).xyz*.5+.5;
       float border=min(min(sc.x,1.-sc.x),min(sc.y,1.-sc.y));
       if(border<=0. || sc.z<=0. || sc.z>=1.)return 1.;
-      float visible=0.;
-      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-        float hit=texture2D(keeneDepth,sc.xy+vec2(float(i),float(j))*.00052).x;
-        visible+=step(sc.z-.00028,hit);
-      }
+      // Four compares blended between texel centres give a crisp edge one
+      // texel wide, as a roof line throws across a road.
+      vec2 texel=sc.xy*2048.-.5,part=fract(texel),low=(floor(texel)+.5)/2048.;
+      float depth_=sc.z-bias;
+      float visible=mix(
+        mix(step(depth_,texture2D(keeneDepth,low).x),step(depth_,texture2D(keeneDepth,low+vec2(.00048828,0.)).x),part.x),
+        mix(step(depth_,texture2D(keeneDepth,low+vec2(0.,.00048828)).x),step(depth_,texture2D(keeneDepth,low+vec2(.00048828)).x),part.x),part.y);
       float edge=min(347.-abs(p.x-1916.),360.-abs(p.z-4550.));
-      return mix(1.,visible/9.,smoothstep(0.,18.,edge)*smoothstep(0.,.01,border));
+      return mix(1.,visible,smoothstep(0.,18.,edge)*smoothstep(0.,.01,border));
+    }
+    float keeneVisibility(vec3 p){return keeneDepthTest(p,.00028);}
+    float keeneSurface(vec3 p,vec3 n){
+      float c=abs(dot(n,keeneSunWay));
+      return keeneDepthTest(p,.00028*(1.+min(5.,sqrt(max(0.,1.-c*c))/max(c,.05))));
     }`;
   const plumage=new Set();
   eagle.traverse(obj=>{
@@ -114,7 +136,7 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
           'directLight.color*=birdSunVisibility*mix(.17,1.,keeneVisibility(keenePosition));');
       } else {
         s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_begin>',
-          'float streetSun=keeneVisibility(keenePosition);\n'+lighting);
+          'float streetSun=keeneSurface(keenePosition,inverseTransformDirection(nonPerturbedNormal,viewMatrix));\n'+lighting);
       }
       s.fragmentShader='varying vec3 keenePosition;\n'+sampling+'\n'+s.fragmentShader;
       // The street's stronger sky fill, meant for masonry, washed the dark
@@ -126,7 +148,10 @@ window.lightKeeneStreet = function (T, renderer, scene, world, eagle) {
         `#include <lights_fragment_end>
         float keeneFill=dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722));
         reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,
-          diffuseColor.rgb*keeneFill/max(.0005,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)))*vec3(.985,1.,1.035),.8);`);
+          diffuseColor.rgb*keeneFill/max(.0005,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)))*vec3(.985,1.,1.035),.8);
+        // What hides the sun here hides part of the bright sky too, so that
+        // the shade of roofs and crowns reads across the road.
+        reflectedLight.indirectDiffuse*=mix(vec3(.77,.79,.83),vec3(1.),streetSun);`);
       if(plumage.has(m))s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse*=mix(vec3(.55,.57,.62),vec3(1.),smoothstep(.22,.50,dot(diffuseColor.rgb,vec3(.3333))));`);

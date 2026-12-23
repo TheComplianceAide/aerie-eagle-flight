@@ -103,11 +103,11 @@ window.makeFlightLight = function makeFlightLight(THREE, renderer, scene, world,
     float against=pow(max(0.,dot(-toEye,plumageSun)),3.);
     reflectedLight.indirectDiffuse+=plumage*solar*${moonlit?'vec3(.35)':'vec3(2.4,1.3,.55)'}*against*thin*sunUp*vanePigment;`:''}
     ${world.region==='canyon'?`
-    // The white head and tail take the low sun and the red rock below: warmer
-    // and a step down, as a camera exposed for the canyon records them.
-    vec3 ivoryTone=mix(vec3(.80,.66,.54),vec3(1.),vanePigment);
-    reflectedLight.directDiffuse*=ivoryTone;reflectedLight.indirectDiffuse*=ivoryTone;
-    reflectedLight.indirectSpecular*=ivoryTone;`:''}`;
+    // The white head and tail stay white: the low sun warms the side it lights
+    // and the shade beside it is cool, as a camera balanced for daylight sees.
+    vec3 ivorySun=mix(vec3(1.14,1.06,.95),vec3(1.),vanePigment),ivoryShade=mix(vec3(.95,.98,1.045),vec3(1.),vanePigment);
+    reflectedLight.directDiffuse*=ivorySun;reflectedLight.indirectDiffuse*=ivoryShade;
+    reflectedLight.indirectSpecular*=ivoryShade;`:''}`;
   const changed=new Set();
   const lightChunk=THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
@@ -1329,7 +1329,18 @@ ${driftLayer?`
         float softness=clamp(.19*resolution+.40*stepWidth,7.,54.);
         float light=sunInAir(endPoint+vec3(0.,softness,0.));
         float upper=sunInAir(endPoint+vec3(0.,softness*3.6,0.));
-        float localSun=.72*light+.28*upper;
+        float localSun=.72*light+.28*upper;${world.region==='yosemite'?`
+        // As the ground shadow itself: soft and ragged across the valley floor.
+        float onFloor=1.-smoothstep(1330.,1520.,endPoint.y);
+        if(onFloor>0.){
+          float stray=(textureLod(valleyVapour,vec3(endPoint.x,57.,endPoint.z)/420.,0.).r-.5)*220.;
+          float spread=0.;
+          for(int k=0;k<5;k++){
+            float slide=stray+(float(k)-2.)*30.;
+            spread+=sunInAir(endPoint+vec3(slide*.3,softness+3.,slide));
+          }
+          localSun=mix(localSun,spread*.2,onFloor);
+        }`:''}
         vec4 local=textureLod(ridgeSurvey,edge,0.);
         vec2 fall=(local.xy-128./255.)*2.;
         float slopeSun=clamp(.55+1.06*dot(fall,valleySun.xz),.0,1.);
@@ -1475,7 +1486,10 @@ ${driftLayer?`
         float quant=-facing.y*eye*eye/(lens.x*16777216.);
         float residual=abs(point.y-datum)${world.region==='acadia'?'*(1.-seaMark)':''};
         float tolerance=${river?'2.15':world.region==='alaska'||world.region==='swiss'?'.38+.47*pixelWidth':'.45'};
-        float wet=1.-smoothstep(tolerance+2.*quant,2.1*tolerance+4.*quant,residual);
+        // quant is one step of the depth buffer, metres at these ranges. A
+        // rasterizer may carry the water plane several steps off, in screen
+        // blocks, and a tight match then drew the lake as a checkerboard.
+        float wet=1.-smoothstep(tolerance+${river?'2':'8'}.*quant,2.1*tolerance+${river?'4':'14'}.*quant,residual);
         wet*=smoothstep(73.,206.,eye)*(1.-smoothstep(3000.,6200.,eye))*smoothstep(.038,.115,-facing.y);
         if(wet<=0.)return lit;
         // Sample the broad wave on the level surface. Quantized depths

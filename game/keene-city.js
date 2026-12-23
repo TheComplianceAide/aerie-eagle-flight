@@ -49,7 +49,30 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         float X=dot(paneAt,across)+9000.,Y=paneUv.y*2.23+.56;
         float room=floor(X/4.2),seed=paneHash(mod(room,997.));
         vec3 o=vec3(X-room*4.2,Y,0.),lo=vec3(0.,0.,0.),hi=vec3(4.2,3.3,3.4+2.*seed);`:`
-        float seed=floor(vColor.r*983.+.5)/983.,H=vColor.g*4.,W=vColor.b*4.,X=paneUv.x,Y=paneUv.y;
+        float seed=floor(vColor.r*983.+.5)/983.,H=vColor.g*4.,W=vColor.b*4.;
+        // A recessed sash is flagged by a u offset. The ray may strike a jamb,
+        // the head or the sill on its way back to the glass.
+        float deep=step(50.,paneUv.x),X=paneUv.x-100.*deep,Y=paneUv.y,setBack=.15*deep;
+        vec2 glassAt=vec2(X,Y)+dir.xy*setBack/dir.z;
+        float past=max(max(-glassAt.x,glassAt.x-W),max(-glassAt.y,glassAt.y-H));
+        float reveal=deep*clamp(past/px+.5,0.,1.);
+        float toSide=dir.x>0.?(W-X)/dir.x:-X/dir.x,toFlat=dir.y>0.?(H-Y)/dir.y:-Y/dir.y;
+        vec3 jambN=toSide<toFlat?across*(dir.x>0.?-1.:1.):vec3(0.,dir.y>0.?-1.:1.,0.);
+        vec3 sunWay=vec3(0.,1.,0.),sunCol=vec3(0.),skyCol=ambientLightColor;
+        #if NUM_DIR_LIGHTS > 0
+        sunWay=inverseTransformDirection(directionalLights[0].direction,viewMatrix);sunCol=directionalLights[0].color;
+        #endif
+        #if NUM_HEMI_LIGHTS > 0
+        skyCol+=.5*(hemisphereLights[0].skyColor+hemisphereLights[0].groundColor);
+        #endif
+        float sunOut=dot(sunWay,face_),open_=1.;
+        if(deep>.5){
+          if(sunOut>.02){
+            vec2 up_=glassAt+vec2(dot(sunWay,across),sunWay.y)*setBack/sunOut;
+            open_=1.-.55*clamp(max(max(-up_.x,up_.x-W),max(-up_.y,up_.y-H))/px+.5,0.,1.);
+          }else open_=.8;
+          X=clamp(glassAt.x,0.,W);Y=clamp(glassAt.y,0.,H);
+        }
         vec3 o=vec3(X,Y,0.),lo=vec3(-.6,-.85,0.),hi=vec3(W+.6,H+.45,3.2);`}
         vec3 reach=(mix(lo,hi,step(vec3(0.),dir))-o)/dir;
         float far=min(reach.x,min(reach.y,reach.z));
@@ -92,20 +115,20 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         inside*=mix(1.15,.6,clamp(hit.z/3.2,0.,1.));`}
         // Plate and sash glass are never quite flat: each pane leans a little.
         float lean=paneHash(${shop?'room*3.+floor(X/1.25)':'seed*71.'})-.5;
-        vec3 ray=reflect(look,normalize(face_+vec3(lean*.035,lean*.02,-lean*.03)));
+        vec3 ray=reflect(look,normalize(face_+vec3(lean*.035,${shop?'lean*.02':'lean*.02+(paneHash(seed*29.+step(.5*H,Y))-.3)*.17'},-lean*.03)));
         float turn=atan(ray.z,ray.x+1e-5);
         float roof=.12+.055*step(.3,sin(turn*7.+1.))+.035*step(.35,sin(turn*19.));
         float bayX=fract(turn*13.),bayY=fract(ray.y*17.);
         float holes=step(.52,bayX)*step(.42,bayY);
         vec3 fronts=mix(vec3(.105,.052,.035),vec3(.16,.14,.11),step(.2,sin(turn*5.+.7)));
         fronts=mix(fronts,vec3(.022,.028,.036),holes);
-        vec3 sky=mix(vec3(.55,.59,.63),vec3(.27,.32,.41),smoothstep(roof,.75,ray.y));
+        vec3 sky=mix(vec3(.62,.68,.76),vec3(.30,.40,.60),smoothstep(roof,.75,ray.y));
         vec3 street=mix(fronts,sky,smoothstep(roof-.008,roof+.008,ray.y));
         // Looking down, a pane returns the flags, then the roadway beyond.
         float reachOut=${shop?'Y':'(Y+3.6)'}*length(ray.xz)/max(.02,-ray.y);
         vec3 ground=mix(vec3(.23,.215,.19),vec3(.070,.069,.068),smoothstep(3.2,4.4,reachOut));
         street=mix(ground,street,max(smoothstep(-.12,-.05,ray.y),smoothstep(14.,22.,reachOut)));
-        float mirror=${shop?'.19':'.11'}+.80*pow(1.-clamp(-dot(look,face_),0.,1.),4.);
+        float mirror=${shop?'.19':'.13'}+.80*pow(1.-clamp(-dot(look,face_),0.,1.),4.);
         ${shop?'':`bool works=W>1.8;
         if(works){street=mix(street,vec3(.14,.20,.21),.75);inside*=.6;}`}
         ${shop?`
@@ -132,24 +155,37 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         // Some sashes stand open, so nothing mirrors in the gap.
         bool open=kind>.59&&kind<.71&&Y<.30*H;
         if(open){mirror=0.;inside*=.45;}
-        vec3 pane=inside*(1.-mirror)+street*(open?0.:mirror+.025);
-        vec3 paint=paneHash(seed*13.)>.45?vec3(.33,.32,.28):vec3(.045,.040,.034);
-        float frame=paneBar(min(min(X,W-X),min(Y,H-Y)),.045,px);
-        frame=max(frame,paneBar(abs(Y-(open?.30:.50)*H),.028,px));
-        frame=max(frame,paneBar(H-Y,.075,px)*.5);
+        // Both sheets of a sash carry a faint wash of the sky, the upper most.
+        vec3 wash=vec3(.34,.44,.62)*(.025+.060*step(.5*H,Y)*(.4+paneHash(seed*17.)));
+        vec3 pane=inside*(1.-mirror)*open_+(open?vec3(0.):street*(mirror+.025)+wash);
+        vec3 paint=(paneHash(seed*13.)>.45?vec3(.47,.45,.40):vec3(.045,.040,.034))*(.55+.45*open_);
+        float frame=paneBar(min(min(X,W-X),min(Y,H-Y)),.060,px);
+        frame=max(frame,paneBar(abs(Y-(open?.30:.50)*H),.032,px));
+        frame=max(frame,paneBar(H-Y,.085,px)*.5);
+        // Two-over-two sashes divide each light down the middle.
+        if(!works&&paneHash(seed*2.7)>.35)frame=max(frame,paneBar(abs(X-.5*W),.018,px));
         if(works)frame=max(frame,.8*max(paneBar(abs(fract(X/.62+.5)-.5)*.62,.016,px),
                                         paneBar(abs(fract(Y/.74+.5)-.5)*.74,.016,px)));
-        pane=mix(pane,works?vec3(.075,.070,.062):paint,frame);`}
+        pane=mix(pane,works?vec3(.075,.070,.062):paint,frame);
+        if(reveal>0.){
+          // Brick jambs and head, a stone sill, each lit by its own facing.
+          bool sill=jambN.y>.5;
+          vec3 skin=sill?vec3(.36,.33,.28):vec3(.24,.10,.062);
+          vec3 lit_=sunCol*max(0.,dot(jambN,sunWay))*(sunOut>0.?.8:0.)+skyCol*(sill?.9:jambN.y<-.5?.35:.6);
+          pane=mix(pane,skin*lit_*RECIPROCAL_PI,reveal);
+        }`}
         outgoingLight=pane;
+        // The weathering passes that follow treat this as paint; a pane has none.
+        diffuseColor.rgb=vec3(.02);
         }
         #include <opaque_fragment>`);
     };
     mat.customProgramCacheKey=()=>(shop?'keene-shop':'keene-sash')+'-buildingGlass-pane';
   }
   // Pane quads carry their size in metres and one fixed seed.
-  function sashPane(point,l,r,h,k,o){
-    const at=point(l,h,o),seed=Math.abs(Math.sin(at[0]*12.99+at[1]*37.72+at[2]*78.23)*43758.55)%1;
-    face('townPane',new T.Color(seed,(k-h)/4,(r-l)/4),[at,point(r,h,o),point(r,k,o),point(l,k,o)],[[0,0],[r-l,0],[r-l,k-h],[0,k-h]]);
+  function sashPane(point,l,r,h,k,o,deep){
+    const at=point(l,h,o),seed=Math.abs(Math.sin(at[0]*12.99+at[1]*37.72+at[2]*78.23)*43758.55)%1,u=deep?100:0;
+    face('townPane',new T.Color(seed,(k-h)/4,(r-l)/4),[at,point(r,h,o),point(r,k,o),point(l,k,o)],[[u,0],[u+r-l,0],[u+r-l,k-h],[u,k-h]]);
   }
   const detail=window.makeBuildingFittings(T,scene);
   const cellSize = 54;
@@ -210,8 +246,11 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
     const moulding = color(0xb5aa92).lerp(white,value*.4);
     const shadow = color(0x37302b);
     const sash = color(shopColors[Math.floor(value*shopColors.length)]);
-    panel('smooth',shadow,0,length,y-.45,y-.27,.052);
-    panel('smooth',moulding,0,length,y-.22,y+.12,.105);
+    const dressed = value>.62?color(0xa8937f):moulding;
+    // A projecting cornice: shaded bed course, fascia and weathered top.
+    panel('smooth',shadow,0,length,y-.48,y-.26,.06);
+    panel('smooth',moulding,-.2,length+.2,y-.26,y+.14,.23);
+    face('smooth',moulding,[point(-.2,y+.14,0),point(length+.2,y+.14,0),point(length+.2,y+.14,.23),point(-.2,y+.14,.23)]);
     if(kind==='theatre'&&Math.abs(dz)>.68&&nx>.1&&length>10){
       const half=Math.min(5.6,length*.33),m=length*.5,low=3.55,high=4.82,depth=1.48;
       panel('marquee',color(0xffffff),m-half,m+half,low,high,depth,[[0,0],[1,0],[1,1],[0,1]]);
@@ -230,10 +269,11 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
         for(let i=0;i<count;i++){
           const midpoint=(i+.5)*length/count,w=Math.min(1.03,length/count*.53)*(.9+value*.18);
           const left=midpoint-w/2,right=midpoint+w/2;
-          panel('smooth',moulding,left-.13,right+.13,h-.13,k+.1,.036);
-          sashPane(point,left,right,h,k,.054);
-          panel('smooth',sash,midpoint-.023,midpoint+.023,h,k,.067);
-          panel('smooth',moulding,left-.2,right+.2,h-.18,h-.07,.095);
+          // Granite or brownstone lintel and sill round a sash set back in the brick.
+          sashPane(point,left,right,h,k,.04,true);
+          panel('smooth',dressed,left-.14,right+.14,k,k+.24,.085);
+          panel('smooth',dressed,left-.09,right+.09,h-.12,h,.13);
+          face('smooth',dressed,[point(left-.09,h,.02),point(right+.09,h,.02),point(right+.09,h,.13),point(left-.09,h,.13)]);
         }
       }
     }
@@ -854,12 +894,13 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
                        mix(fireHash(i+vec2(0.,1.)),fireHash(i+1.),f.x),f.y);
           }
         `+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-          diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),diffuseColor.rgb,.68)*vec3(.88,.92,.95);
+          diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),diffuseColor.rgb,.86)*vec3(.86,.84,.85);
           // Kiln batches and repointing leave each wall patchy at arm's span.
-          vec2 lay=vec2(brickAt.x+brickAt.z,brickAt.y);
-          diffuseColor.rgb*=(.84+.32*fireNoise(lay*vec2(.9,2.1)))*(.90+.20*fireNoise(lay*.23+5.));`);
+          // Measured obliquely to the street grid, so no wall sees a constant.
+          vec2 lay=vec2(.6*brickAt.x+.8*brickAt.z,brickAt.y);
+          diffuseColor.rgb*=(.955+.09*fireNoise(lay*vec2(.9,2.1)))*(.945+.11*fireNoise(lay*.23+5.));`);
       };
-      mat.customProgramCacheKey=()=>'keene-weathered-brick-2';
+      mat.customProgramCacheKey=()=>'keene-weathered-brick-4';
     }
     if(name==='flatDeck'){
       // The aerial picture gives each roof only its tone. Laps, gravel,
@@ -977,16 +1018,31 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
               tone*=1.-smoothstep(r+px,r*.25,d)*(.25+.40*roadHash(id+4.4));
             }
           }
-          // Cut-and-fill repairs, a shade darker or paler, with sealed edges.
+          // Cut-and-fill repairs. Hot mix raked by hand keeps no square edge:
+          // outlines wander, corners round off and the tar bead comes and goes.
           vec2 cell=floor(vec2(t/3.6,s/12.5));
           float h=roadHash(cell+7.);
           if(h<.17){
-            vec2 half_=vec2(.55+.95*roadHash(cell+1.),.9+3.6*roadHash(cell+2.));
+            vec2 half_=vec2(.55+.75*roadHash(cell+1.),.9+3.2*roadHash(cell+2.));
             vec2 mid=(cell+.5)*vec2(3.6,12.5)+vec2(0.,3.*(roadHash(cell+3.)-.5));
-            vec2 e=abs(vec2(t,s)-mid)-half_+(roadNoise(vec2(t,s)*2.3)-.5)*.05;
-            float edge=max(e.x,e.y);
-            tone*=mix(1.,h<.085?.68:1.24,clamp(.5-edge/px,0.,1.));
-            tone*=1.-.45*roadLine(abs(edge),.028,px);
+            vec2 at_=vec2(t,s)-mid;
+            at_+=vec2(roadNoise(vec2(s*.8,cell.x*5.+cell.y))-.5,roadNoise(vec2(t*1.1,cell.y*3.+cell.x))-.5)*vec2(.26,.36);
+            float turn_=min(half_.x,.28);
+            vec2 e=abs(at_)-half_+turn_;
+            float edge=length(max(e,0.))+min(max(e.x,e.y),0.)-turn_
+              +(roadNoise(vec2(t,s)*2.1+11.)-.5)*.13+(roadNoise(vec2(t,s)*7.)-.5)*.07;
+            float fill_=(h<.085?.80:1.16)*(.92+.16*roadNoise(vec2(t,s)*3.7+cell));
+            tone*=mix(1.,fill_,clamp(.5-edge/px,0.,1.));
+            float bead=roadNoise(vec2(t,s)*1.3+cell*7.);
+            tone*=1.-.55*roadLine(abs(edge-.02),.016+.055*bead*bead,px)*smoothstep(.18,.42,roadNoise(vec2(t,s)*.8+cell*3.));
+          }
+          // Small shovelled fills over old potholes.
+          vec2 lot=floor(vec2(t,s)/5.7);
+          if(roadHash(lot+31.)<.09){
+            vec2 from_=vec2(t,s)-(lot+.2+.6*vec2(roadHash(lot+32.),roadHash(lot+33.)))*5.7;
+            float edge=length(from_*vec2(1.,.72))-(.22+.42*roadHash(lot+34.))*(.55+.9*roadNoise(from_*3.1+lot));
+            tone*=mix(1.,.74,clamp(.5-edge/px,0.,1.));
+            tone*=1.-.4*roadLine(abs(edge),.022,px);
           }
           // Tar poured into cracks: wandering black ribbons across and along.
           float seal=0.;
@@ -1024,7 +1080,7 @@ window.makeKeeneCity = function makeKeeneCity(T, scene, {height}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.082,.078),.62*smoothstep(.58,.78,flake+.10*track));
           }`);
       };
-      mat.customProgramCacheKey=()=>road?'keene-paving-2':'keene-road-paint-1';
+      mat.customProgramCacheKey=()=>road?'keene-paving-3':'keene-road-paint-1';
     }
     if(name==='autoGlass')scene.userData.buildingLight.glaze(mat,1.12);
     // A clear coat mirrors the street and sky strongly at a glancing angle.

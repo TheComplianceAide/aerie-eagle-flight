@@ -136,7 +136,10 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
       // mapped picture. Restore it against the mean light of the same layer,
       // so a bright sky can never leak a halo over a dark ridge.
       float held=1.;
-      float leafy=0.;
+      float leafy=0.;${river?`
+      // Takes this pixel's light to the light of its surroundings. A roll off
+      // reckoned there dims a place as a whole and leaves its form alone.
+      float calm=1.;`:''}
       if(!land||scenery){
         vec4 field=texture2D(around,at);
         vec2 layer=land?field.xy:field.zw;
@@ -147,7 +150,10 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         if(land)broad*=1.+.18*(1.-smoothstep(.10,.38,mean));`}
         leafy=land?smoothstep(.0,.05,light.g-light.r)*smoothstep(-.06,.03,light.g-light.b):0.;
         float fine=pow(value/max(.02,mean),land?${night?'mix(mix(.72-.16*leafy,.96,own),.94,step(.99,texelFetch(graded,pixel,0).a))':'mix(.72-.16*leafy,.96,own)'}:.74);
-        light*=pow(clamp(broad*fine/value,.45,1.9),2.2);
+        light*=pow(clamp(broad*fine/value,.45,1.9),2.2);${river?`
+        // The surroundings never differ from the pixel by more than .12 of the
+        // display range, so no band can run along a skyline or the foot of a wall.
+        if(land)calm=pow(max(.02,value-.12*tanh((value-mean)/.12))/value,2.2*mix(.72-.16*leafy,.96,own));`:''}
         ${night?'':`// A wide face in full sun is exposed for its own surface. Half of
         // the reading is broad, which keeps its texture without a rim at its edge.
         if(land)held=1.-.34*smoothstep(.45,.82,mix(.5*(mean+value),mean,own))${snowy?`
@@ -264,7 +270,9 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         ${river?`// Navajo sandstone runs from cream to rust. It is never lime.
         float stone=smoothstep(.3,1.5,point.y-(${surface})-quant-${reach.toFixed(2)});
         light.g=mix(light.g,min(light.g,.64*light.r+.12*light.b),stone);
-        light=mix(light,light*(1.-.35*smoothstep(.45,.9,light.r)),stone);
+        // Bright sandstone is held down by where it lies, not pixel by pixel:
+        // reckoned per pixel the curve ran flat, and lit walls lost their beds.
+        light=mix(light,light*(1.-.38*smoothstep(.40,.80,light.r*calm)),stone);
         crop=0.;`:''}
         crop*=1.-ice;
         ${night||river||world.region==='dixville'||world.region==='crater'?'':`// Sunlit turf is not a crown. Sorting it by hue split one meadow into dark
@@ -536,13 +544,17 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   function draw(material,output){
     mesh.material=material;renderer.setRenderTarget(output);renderer.render(scene,view);
   }
-  // A device that cannot hold its frame rate gives up every other redraw of a
-  // lake mirror, then the finest ground grain. The grain fades at one octave a
-  // second and the grade never changes, so neither step shows as a jump.
+  // A device that cannot hold its frame rate gives up, a step at a time: every other redraw
+  // of a lake mirror, the finest ground grain, more and more redraws of the river
+  // reflections, and last its own resolution (game.js). The grain fades at one octave a
+  // second and the grade never changes. A step down takes nine slow seconds, a step back
+  // half a minute of fast ones, and a rate between the two changes nothing.
   const steps=small?[[4,false],[2,false]]:[[6,false],[4,true],[2,true]];
   const slowBelow=small?40:28;
+  // One step past the table keeps its detail and lets the resolution fall too.
+  const lowest=steps.length,detail=()=>Math.min(step,steps.length-1);
   let step=0,firstDrawn=0,lastDrawn=0,timed=0,drawn=0,slow=0,quick=0,raised=false,settled=false;
-  window.aerieHalfMirror=false;
+  window.aerieHalfMirror=false;window.aerieRiverEvery=1;window.aerieLowScale=false;
   // meadow-cover.js, ground-light.js and the cliff shader follow the same steps.
   const rock=window.aerieRockBias||={value:1},litter=window.aerieCoverBias||={value:1};
   window.aerieGrassShare=1;rock.value=litter.value=1;
@@ -550,18 +562,21 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
   if(small)console.warn('Aerie detail: touch device, drawing 4 of 6 octaves of ground grain and a narrower glow.');
   function setStep(next,fps){
     step=next;
-    const [octaves,half]=steps[step];
+    const [octaves,half]=steps[detail()],river=[1,2,4][Math.min(step,2)];
     window.aerieHalfMirror=half;
-    window.aerieGrassShare=[1,.7,.5][step];
-    console.warn('Aerie detail: '+Math.round(fps)+' frames a second in '+world.region+', now at step '+step+' of '+(steps.length-1)+
-      ' ('+octaves+' octaves of ground grain'+(half?', lake mirrors redrawn on alternate frames':'')+(step?', thinner grass, cliff and ground detail nearer':'')+').');
+    window.aerieRiverEvery=river;
+    window.aerieLowScale=step===lowest;
+    window.aerieGrassShare=[1,.7,.5][detail()];
+    console.warn('Aerie detail: '+Math.round(fps)+' frames a second in '+world.region+', now at step '+step+' of '+lowest+
+      ' ('+octaves+' octaves of ground grain'+(half?', lake mirrors redrawn on alternate frames':'')+(river>1?', river reflections redrawn '+river+' times less often':'')+
+      (step?', thinner grass, cliff and ground detail nearer':'')+(step===lowest?', resolution may fall to 0.85 of the screen':'')+').');
   }
   function pace(){
     const now=performance.now(),gap=(now-lastDrawn)/1000,shown=uniforms.grainOctaves,most=Math.min(gap,.1);
     lastDrawn=now;firstDrawn||=now;
-    shown.value+=Math.max(-most,Math.min(most,steps[step][0]-shown.value));
-    rock.value+=Math.max(-most,Math.min(most,[1,1.4,2][step]-rock.value));
-    litter.value+=Math.max(-most,Math.min(most,[1,2,4][step]-litter.value));
+    shown.value+=Math.max(-most,Math.min(most,steps[detail()][0]-shown.value));
+    rock.value+=Math.max(-most,Math.min(most,[1,1.4,2][detail()]-rock.value));
+    litter.value+=Math.max(-most,Math.min(most,[1,2,4][detail()]-litter.value));
     // Start-up, pauses, hidden tabs and single hitches say nothing about the device.
     if(now-firstDrawn<12000||gap>1||document.hidden){timed=drawn=0;return;}
     timed+=gap;drawn++;
@@ -569,7 +584,7 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
     const fps=drawn/timed;timed=drawn=0;
     slow=fps<slowBelow?slow+1:0;quick=fps>55?quick+1:0;
     // Nine seconds, long enough for game.js to have lowered the resolution first.
-    if(slow>=3&&step<steps.length-1){slow=0;settled||=raised;setStep(step+1,fps);}
+    if(slow>=3&&step<lowest){slow=0;settled||=raised;setStep(step+1,fps);}
     // Half a minute of headroom earns one more try at the finer step.
     else if(quick>=10&&step>0&&!settled){quick=0;raised=true;setStep(step-1,fps);}
   }

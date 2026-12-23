@@ -143,13 +143,37 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
       return shade*.1;
     }
   `;
+  // Yosemite: the south wall's shadow crosses a level valley floor. Looked up
+  // once it ends on a ruled line, so read it a little north and south of each
+  // point, further where the crest and its trees would break it up.
+  const floorSoft=world.region==='yosemite';
+  const floorShade=`
+    float aerieShadeNoise(vec2 q){
+      vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);
+      vec4 h=fract(sin(vec4(dot(i,vec2(12.9898,78.233)),dot(i+vec2(1.,0.),vec2(12.9898,78.233)),
+        dot(i+vec2(0.,1.),vec2(12.9898,78.233)),dot(i+1.,vec2(12.9898,78.233))))*43758.5453);
+      return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    }
+    float floorOcclusion(vec3 coord,vec3 at){
+      float low=1.-smoothstep(1330.,1520.,at.y);
+      if(low<=0.)return terrainOcclusion(coord);
+      vec2 q=mod(at.xz,4096.);
+      float stray=(aerieShadeNoise(q/128.)-.5)*150.+(aerieShadeNoise(q/32.+7.)-.5)*55.;
+      float shade=0.;
+      for(int i=0;i<5;i++){
+        float slide=stray+(float(i)-2.)*30.;
+        shade+=terrainOcclusion(coord+mat3(terrainLocalPV)*vec3(slide*.3,3.,slide)*.5);
+      }
+      return mix(terrainOcclusion(coord),shade*.2,low);
+    }
+  `;
   function receive(mat,staticGround){
     if(receivers.has(mat))return;
     const previous=mat.onBeforeCompile,cacheKey=mat.customProgramCacheKey,baseKey=cacheKey.call(mat);
     receivers.set(mat,{previous,cacheKey});
     const directWater=mat.userData.shadowDirectWater===true;
     const alpineLake=!!mat.uniforms?.mirrorSampler&&(world.region==='swiss'||world.region==='alaska');
-    mat.customProgramCacheKey=()=>baseKey+(alpineLake?'|lake-penumbra':'')+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'');
+    mat.customProgramCacheKey=()=>baseKey+(alpineLake?'|lake-penumbra':'')+'|survey-sun-'+Number(staticGround)+'-'+(hardware?'pcf':'packed')+(directWater?'-water-light':'')+(fjord?'-fjord':'')+(floorSoft?'-floor':'');
     mat.onBeforeCompile=function(shader,...args){
       previous.call(this,shader,...args);
       // The sky volume has already shaded the stand before tone mapping.
@@ -167,13 +191,15 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
       let slots=0;
       for(const declaration of declarations)if(declaration[1]!=='terrainDepth')slots+=declaration[1].split(',').length;
       const atVertex=slots>=renderer.capabilities.maxTextures-1;
-      const interpolator=atVertex?'varying highp float vertexRidgeShade;\n':vary;
-      shader.vertexShader=interpolator+'uniform mat4 terrainLocalPV;\n'+(atVertex?lighting:'')+
+      const softAt=floorSoft&&!atVertex;
+      const interpolator=(atVertex?'varying highp float vertexRidgeShade;\n':vary)+(softAt?'varying highp vec3 aerieShadeAt;\n':'');
+      shader.vertexShader=interpolator+'uniform mat4 terrainLocalPV;\n'+(atVertex?lighting+(floorSoft?floorShade:''):'')+
         finishMain(shader.vertexShader,worldPosition+
           'vec3 ridgePoint=(terrainLocalPV*vec4(surveyPosition,1.)).xyz*.5+.5;'+
-          (atVertex?'vertexRidgeShade=terrainOcclusion(ridgePoint);':'localSunCoord=ridgePoint;'));
+          (atVertex?'vertexRidgeShade='+(floorSoft?'floorOcclusion(ridgePoint,surveyPosition)':'terrainOcclusion(ridgePoint)')+';':
+            'localSunCoord=ridgePoint;'+(softAt?'aerieShadeAt=surveyPosition;':'')));
       const shade='terrainShadeStrength*'+(atVertex?'vertexRidgeShade':
-        alpineLake?'lakeOcclusion(localSunCoord)':'terrainOcclusion(localSunCoord)');
+        alpineLake?'lakeOcclusion(localSunCoord)':softAt?'floorOcclusion(localSunCoord,aerieShadeAt)':'terrainOcclusion(localSunCoord)');
       // The ridge blocks the sun on the wave and lake bed. The same wave
       // still sees the open sky, as well as shore already shaded in the mirror.
       const visibility='1. /* direct terrain visibility */';
@@ -186,7 +212,7 @@ window.makeTerrainShadows=function makeTerrainShadows(T,renderer,scene,world){
           (shader.fragmentShader.includes('aerieSkyShade=0.')?'mix(vec3(.63,.66,.70),vec3(.88,.90,.94),aerieSkyShade)':'vec3(.63,.66,.70)')+
           ',ridgeShade);');
       shader.fragmentShader=interpolator+(atVertex?'uniform float terrainShadeStrength;\n':
-        lighting+(alpineLake?lakePenumbra:''))+receiveSun;
+        lighting+(alpineLake?lakePenumbra:'')+(softAt?'uniform mat4 terrainLocalPV;\n'+floorShade:''))+receiveSun;
       if(hardware&&world.region==='acadia'){
         // Moonlight over the islands. Keep the warm windows and the black
         // water near the bird, and separate successive headlands at range.
@@ -558,6 +584,9 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const deck=/membrane|Keene (streetPhoto|roofPhoto)|flat roof/i.test(skin);
     const roof=island||deck||raised||/roof|streetPhoto|shingle|shakes|asphalt|slate| · shake\b/i.test(skin);
     const detail=!shine||glazing||stone?'':raised?'sheet':roof?'slate':brick?'brick':boards?'boards':'';
+    // Keene's brick picture already has true courses and joints. A second,
+    // coarser grid and dark drain streaks turned those walls into one smear.
+    const tidyBrick=world.region==='surry'&&detail==='brick'&&/keene/i.test(skin);
     // The ground scan does not describe roof coverings. Keep the
     // local image on paving and let the fitted surface carry its grain.
     const texture=!!mineral&&!m.userData.plainFinish&&!glazing&&!sash&&!customGlass&&!(detail&&roof);
@@ -568,7 +597,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
     const lowHorizon=shine&&!stone&&!glazing&&world.sunDirection.y<.36;
     const weathered=shine&&!stone&&!glazing&&!!detail;
     const lamp=world.sunDirection.y<.22&&world.region!=='acadia'&&opening!=='public'&&(m.userData.innPane||opening);
-    const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(slate?'cool-slate|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
+    const finish=(lowHorizon?(evening?'moon|':'dusk|'):'')+(island?'island|':'')+(ribbed?'ribbed|':'')+(deck?'membrane|':'')+(slate?'cool-slate|':'')+(dormer?'diamond|':'')+(spill?'interior|':'')+(lamp?'occupied':'')+(opening||'')+(tidyBrick?'tidy|':'')+detail+(outcrop?'outcrop':pavement?'pavement':stone?'site':metal?'metal':glazing?'glass':'envelope')+(shine?'|sky':'')+(texture?'|scan':'');
     receivers.set(m,{prev,cache});
     m.customProgramCacheKey=()=>key+'|local-architecture-'+finish;
     m.onBeforeCompile=function(s,...args){
@@ -719,8 +748,8 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float trails=deposit(uv*vec2(3.75,.32));
           float wet=smoothstep(.15,.88,.72*broad+.28*trails);
           float streak=(trails-.5)*(1.-smoothstep(.12,.44,width));
-          vec3 aged=shade*mix(vec3(1.09,1.045,.97),vec3(.37,.42,.49),wet);
-          aged*=1.+.39*streak;
+          vec3 aged=shade*mix(${tidyBrick?'vec3(1.03,1.015,1.),vec3(.82,.83,.85),.45*wet':'vec3(1.09,1.045,.97),vec3(.37,.42,.49),wet'});
+          aged*=1.+${tidyBrick?'.08':'.39'}*streak;
           ${roof?`
           ${deck?`
           float runoff=deposit(uv*vec2(.075,.15)+.35*deposit(uv*.47));
@@ -817,7 +846,7 @@ function makeAerieArchitectureOcclusion(T,renderer,scene,world,finishMain) {
           float attenuation=1.-smoothstep(145.,460.,distance(cameraPosition,p));
           vec3 response=base;
           ${detail?`
-          ${!ribbed?'response*=cladding(p,builtPlane);':''}
+          ${!ribbed&&!tidyBrick?'response*=cladding(p,builtPlane);':''}
           response=finishAge(p,builtPlane,response);`:''}
           vec3 aerieDressed=response;
           ${glazing?`

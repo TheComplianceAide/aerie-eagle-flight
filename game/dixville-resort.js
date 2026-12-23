@@ -340,24 +340,170 @@ window.finishBalsamsGround=function(material,texture){
         vec2 pool=xz-vec2(-191.1,-243.);
         pool=vec2(dot(pool,vec2(.61,.792)),dot(pool,vec2(-.792,.61)));
         vec2 deck=abs(pool)-vec2(18.9,13.),basin=abs(pool)-vec2(12.1,5.7);
-        float soft=clamp(length(fwidth(xz))*.6,.08,1.2);
-        c=mix(c,vec3(.35,.32,.27),1.-smoothstep(-soft,soft,max(deck.x,deck.y)));
-        c=mix(c,vec3(.52,.49,.42),1.-smoothstep(-soft,soft,max(basin.x,basin.y)-.6));
-        c=mix(c,vec3(.07,.13,.16),1.-smoothstep(-soft,soft,max(basin.x,basin.y)));
+        float soft=clamp(length(fwidth(xz))*.6,.05,1.2);
+        // Flagged concrete with dark joints, then a basin that holds the sky
+        // at a low angle and shows its dark floor from above.
+        vec2 flag=abs(fract(pool*.62)-.5);
+        float joint=smoothstep(.5-soft*.62-.02,.5,max(flag.x,flag.y))*(1.-smoothstep(.18,.5,soft));
+        vec3 concrete=vec3(.335,.312,.272)*(.86+.28*fieldGrain(xz*.9))*(1.-.34*joint);
+        float onDeck=1.-smoothstep(-soft,soft,max(deck.x,deck.y));
+        c=mix(c,concrete,onDeck);
+        vec3 look=normalize(cameraPosition-wp);
+        float sheen=pow(1.-clamp(look.y,0.,1.),3.);
+        float wall=1.-smoothstep(0.,1.3,-basin.y);
+        vec3 water=mix(vec3(.040,.082,.092),vec3(.20,.245,.31),sheen)*(1.-.34*wall)
+          *(1.+.10*(fieldGrain(xz*1.7+3.)-.5));
+        c=mix(c,water,1.-smoothstep(-soft,soft,max(basin.x,basin.y)));
         balsamsKeep=max(balsamsKeep,park.a);
       }
     }
-    // Gloriette laps against dark stones and rough grass, not a sand beach.
+    // Gloriette laps against silt, dark stones and overhanging grass by
+    // turns. No band keeps one width or one height for long.
     float balsamsRise=wp.y-shoreLevel;
-    float balsamsRim=(1.-smoothstep(1.0,2.0,balsamsRise))*smoothstep(-.7,-.3,balsamsRise)
+    float balsamsRim=(1.-smoothstep(1.3,2.0,balsamsRise))*smoothstep(-.9,-.45,balsamsRise)
       *(1.-smoothstep(.85,1.,length((xz-vec2(-100.,-60.))/vec2(380.,300.))))*(1.-smoothstep(650.,1100.,d));
     if(balsamsRim>0.){
-      float clump=fieldGrain(xz*.57),patchy=fieldGrain(xz*.12+3.);
-      float fine=1.-smoothstep(25.,140.,d),stones=mix(.5,fieldGrain(xz*1.9+9.),fine);
-      vec3 sedge=mix(vec3(.19,.21,.10),vec3(.30,.26,.13),smoothstep(.3,.7,clump))*(.78+.44*patchy);
-      vec3 rubble=vec3(.225,.215,.19)*(.45+1.1*stones)*mix(.55,1.,smoothstep(.15,.38,balsamsRise));
-      c=mix(c,mix(sedge,rubble,1.-smoothstep(.34,.80,balsamsRise+.55*(patchy-.5)+.25*(clump-.5))),balsamsRim);
-      balsamsKeep=max(balsamsKeep,balsamsRim);
+      float fine=1.-smoothstep(25.,140.,d);
+      float ragged=.34*(fieldGrain(xz*.21+5.)-.5)+.24*(fieldGrain(xz*.83)-.5)+.12*(fieldGrain(xz*3.1)-.5)*fine;
+      float high=balsamsRise+ragged,kind=fieldGrain(xz*.061+11.),clump=fieldGrain(xz*.62+2.);
+      vec3 turf=mix(vec3(.130,.158,.070),vec3(.262,.225,.096),smoothstep(.42,.74,clump))
+        *(.64+.72*mix(.5,fieldGrain(xz*3.4),fine));
+      // Grown banks reach the water; open ones show stones and dark mud.
+      float grown=smoothstep(.50,.62,kind);
+      vec3 mud=vec3(.118,.100,.072)*(.72+.56*fieldGrain(xz*1.7+4.));
+      vec4 lump=notchLump(xz*2.3);
+      float seen=1.-smoothstep(.08,.28,length(fwidth(xz)));
+      float body=1.-smoothstep(.30,.52,lump.z+.25*(fieldGrain(xz*5.1)-.5));
+      float round_=clamp(.62-1.1*dot(lump.xy,normalize(sun.xz+vec2(1e-4))),0.,1.);
+      vec3 pebble=mix(vec3(.145,.140,.124),vec3(.285,.262,.215),fract(lump.w*7.7))*(.62+.75*round_);
+      vec3 open_=mix(vec3(.16,.146,.118),mix(mud,pebble,body*smoothstep(.34,.62,fieldGrain(xz*.33+8.))),seen);
+      vec3 bank=mix(open_,turf,smoothstep(.20,.42,high-.34*grown+.30*(clump-.5)));
+      // Stone and soil below the waterline and just above it stay wet.
+      bank*=mix(.46,1.,smoothstep(.015,.15,high));
+      bank*=1.-.45*grown*(1.-smoothstep(.02,.09,abs(high-.10)))*fine;
+      float lawnBack=smoothstep(.55,1.15,high+.5*(fieldGrain(xz*.14+17.)-.5));
+      float cover=balsamsRim*(1.-lawnBack);
+      c=mix(c,bank,cover);
+      balsamsKeep=max(balsamsKeep,cover);
     }
     float skyView=occ.g,relief=`);
+};
+
+// Lake Gloriette's real margin. The surveyed outline is kept; reeds, sedge
+// and dark stones are set along the water's edge in uneven stretches, so the
+// lake does not end in one smooth ruled line.
+window.addDixvilleShore=function(T,scene,{survey,ground,level,blocked}){
+  // Phones keep the same margin, set about half as thickly.
+  const spacing=window.matchMedia?.('(pointer: coarse)').matches?1.8:.9;
+  let seed=90211;
+  const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  const hash=i=>{const s=Math.sin(i*127.1+11.3)*43758.5453;return s-Math.floor(s);};
+  // Smooth noise along the shore, in metres of walked outline.
+  const wander=(s,scale,salt)=>{const u=s/scale+salt,i=Math.floor(u),f=u-i;
+    return hash(i)+(hash(i+1)-hash(i))*f*f*(3-2*f);};
+  // One mesh for every 250 m square, so the camera drops what it cannot see.
+  const cells=new Map();
+  function cellAt(x,z){
+    const key=Math.floor(x/250)+','+Math.floor(z/250);let c=cells.get(key);
+    if(!c)cells.set(key,c={blade:{p:[],n:[],c:[]},stone:{p:[],n:[],c:[]}});
+    return c;
+  }
+  const tone=hex=>new T.Color(hex);
+  const straw=[0x8d7a45,0xa08a4e,0x6f6a34,0x55602e,0x7a5230,0x62662f].map(tone);
+  const rocks=[0x4c4a44,0x5d5950,0x3c3b37,0x6b6558,0x45423a].map(tone);
+  function blade(out,x,y,z,height,width,leanX,leanZ,colour){
+    const turn=random()*Math.PI,wx=Math.cos(turn)*width*.5,wz=Math.sin(turn)*width*.5;
+    const mid=[x+leanX*height*.35,y+height*.62,z+leanZ*height*.35],top=[x+leanX*height,y+height*(.86+.14*random()),z+leanZ*height];
+    const a=[x-wx,y,z-wz],b=[x+wx,y,z+wz],c=[mid[0]+wx*.62,mid[1],mid[2]+wz*.62],d=[mid[0]-wx*.62,mid[1],mid[2]-wz*.62];
+    const put=(p,k)=>{out.p.push(...p);out.n.push(leanX*.4,.9,leanZ*.4);out.c.push(colour.r*k,colour.g*k,colour.b*k);};
+    put(a,.45);put(b,.45);put(c,.95);put(a,.45);put(c,.95);put(d,.95);put(d,.95);put(c,.95);put(top,1.25);
+  }
+  function tuft(x,z,y,count,height,spread,colour){
+    const out=cellAt(x,z).blade;
+    for(let i=0;i<count;i++){
+      const a=random()*6.283,r=Math.sqrt(random())*spread,bx=x+Math.cos(a)*r,bz=z+Math.sin(a)*r;
+      const lean=.12+.5*random()*(r/spread);
+      blade(out,bx,y-.05,bz,height*(.45+.55*random()),.035+.03*random(),
+        Math.cos(a)*lean+.10,Math.sin(a)*lean+.06,i%5===0?straw[Math.floor(random()*straw.length)]:colour);
+    }
+  }
+  const t=1.618034,corners=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]]
+    .map(v=>v.map(n=>n/Math.hypot(1,t)));
+  const faces=[0,11,5,0,5,1,0,1,7,0,7,10,0,10,11,1,5,9,5,11,4,11,10,2,10,7,6,7,1,8,3,9,4,3,4,2,3,2,6,3,6,8,3,8,9,4,9,5,2,4,11,6,2,10,8,6,7,9,8,1];
+  function stone(x,y,z,size){
+    const out=cellAt(x,z).stone,turn=random()*6.283,co=Math.cos(turn),si=Math.sin(turn);
+    const long=size*(.8+.7*random()),tall=size*(.34+.4*random()),deep=size*(.6+.6*random());
+    const colour=rocks[Math.floor(random()*rocks.length)];
+    const points=corners.map(v=>{const k=.62+.62*random(),u=v[0]*long*k,w=v[2]*deep*k;return [x+co*u-si*w,y+v[1]*tall*k,z+si*u+co*w];});
+    for(let i=0;i<faces.length;i+=3){
+      const a=points[faces[i]],b=points[faces[i+1]],c=points[faces[i+2]];
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const len=Math.hypot(nx,ny,nz)||1;nx/=len;ny/=len;nz/=len;
+      for(const p of [a,b,c]){
+        // Stone is near black where the water wets it, drier and paler above.
+        const wet=Math.max(0,Math.min(1,(p[1]-level-.02)/.16)),k=.34+.66*wet;
+        out.p.push(...p);out.n.push(nx,ny,nz);out.c.push(colour.r*k,colour.g*k,colour.b*k);
+      }
+    }
+  }
+  const rings=[survey.shore,...(survey.shoreHoles||[])];
+  let walked=0;
+  for(const [n,ring] of rings.entries()){
+    let area=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];}
+    const side=(area>0?1:-1)*(n===0?1:-1);
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<.05)continue;
+      const nx=side*dz/len,nz=-side*dx/len;
+      for(let s=random()*spacing;s<len;s+=spacing){
+        const along=walked+s,px=a[0]+dx*s/len,pz=a[1]+dz*s/len;
+        // Where the ground actually meets the water here, inland being positive.
+        let edge=0,before=ground(px-3*nx,pz-3*nz);
+        for(let d=-2.25;d<=3.01;d+=.75){
+          const now=ground(px+d*nx,pz+d*nz);
+          if(before<level&&now>=level){edge=d-.75*(now-level)/Math.max(.01,now-before);break;}
+          before=now;
+        }
+        const at=d=>[px+(edge+d)*nx+(random()-.5)*.5*dx/len,pz+(edge+d)*nz+(random()-.5)*.5*dz/len];
+        const reeds=wander(along,17,3.7)*.7+wander(along,5.3,8.1)*.3,stony=wander(along,12,19.3);
+        if(blocked?.(px+(edge+.8)*nx,pz+(edge+.8)*nz))continue;
+        // Reed beds stand in the shallows, thick in some bays and absent between.
+        if(reeds>.55){
+          const thick=Math.min(1,(reeds-.55)*6);
+          for(let k=0;k<(thick>.6?2:1);k++){
+            const [x,z]=at(-1.7*random()*thick+.25);
+            tuft(x,z,Math.max(level-.02,ground(x,z)),8,(.45+.75*thick)*(.7+.6*random()),.34,straw[Math.floor(hash(Math.floor(along/7))*straw.length)]);
+          }
+        }
+        // Sedge and rough grass overhang most of the rest of the edge.
+        if(random()<.62){
+          const [x,z]=at(.05+.9*random()*random());
+          tuft(x,z,Math.max(level-.01,ground(x,z)),6,.18+.34*random(),.30,straw[2+Math.floor(random()*2)]);
+        }
+        // Stones lie in the wet margin and a few stand out in the shallows.
+        const many=stony>.60?2:stony>.36?1:0;
+        for(let k=0;k<many;k++){
+          const [x,z]=at(-.55+1.15*random()-(random()<.08?1.6*random():0));
+          const size=.11+.34*random()*random()+(random()<.035?.45:0);
+          stone(x,Math.max(level-.05,ground(x,z))+size*.08,z,size);
+        }
+      }
+      walked+=len;
+    }
+  }
+  const blades=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
+    stones=new T.MeshStandardMaterial({vertexColors:true,roughness:.82});
+  blades.name='Gloriette reeds and sedge';stones.name='Gloriette shore stones';
+  const group=new T.Group();group.name='Lake Gloriette · wet margin';
+  for(const cell of cells.values())for(const [kind,material] of [['blade',blades],['stone',stones]]){
+    const data=cell[kind];if(!data.p.length)continue;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(data.p,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(data.n,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(data.c,3));
+    g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,material);mesh.name=material.name;group.add(mesh);
+  }
+  scene.add(group);
+  return group;
 };

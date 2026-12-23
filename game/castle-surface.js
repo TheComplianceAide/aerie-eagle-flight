@@ -71,7 +71,10 @@
     geometry.setIndex(new T.BufferAttribute(Uint32Array.from(triangles),1));
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    const material = new T.MeshStandardMaterial({map,roughness:.88,metalness:0,color:0xf0eee3,side:T.FrontSide});
+    // The ground round the cone is lit brighter than a standard surface;
+    // return the same share of sky so pale sinter does not read as a dark ring.
+    const material = new T.MeshStandardMaterial({map,roughness:.88,metalness:0,color:0xf0eee3,side:T.FrontSide,
+      emissive:0xa8adb8,emissiveMap:map});
     const mesh = new T.Mesh(geometry,material);
     mesh.name='Yellowstone · Castle Geyser joined scan';
     mesh.userData.terrainCaster=true;

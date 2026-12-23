@@ -155,6 +155,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           vec3 stone=pow(max(pigment,vec3(.001)),vec3(2.2))*mineralTint;
           ${world.region==='lofoten'?`stone=aerieGneissSkin(stone,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
           ${world.region==='alaska'?'stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.97,1.,1.05),.85);':''}
+          ${world.region==='yosemite'?'// The scans are orange desert stone; Sierra talus is pale grey granite.\n          stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.98,1.,1.03),.93)*.92;':''}
           float occ=.58+.36*max(0.,n.y),sun=max(0.,dot(n,landscapeSun));
           vec3 c=stone*(landscapeSky*(.56+.37*occ)+landscapeBeam*(.09+.85*sun));
           ${world.region==='lofoten'?'c=aerieGneissLit(c,dot(n,landscapeSun));':''}
@@ -267,7 +268,11 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
         const distance=Math.hypot(obj.x-eye.x,obj.y-eye.y,obj.z-eye.z);
         if(distance>reach){obj.lod=-1;continue;}
         const px=focal*obj.width/Math.max(1,distance);
-        const lod=px>(obj.lod===0?79:92)?0:px>(obj.lod===1?21:25)?1:px>(obj.lod===2?3.1:4)?2:-1;
+        let lod=px>(obj.lod===0?79:92)?0:px>(obj.lod===1?21:25)?1:px>(obj.lod===2?3.1:4)?2:-1;
+        // Lofoten: the coarse face only breaks the surface in small jagged
+        // slivers, which read as dark scribbles on the fjord walls. On the
+        // caldera's scree they read as flat brown stamps.
+        if((world.region==='lofoten'||world.region==='crater')&&obj.kind===0&&lod===2)lod=-1;
         obj.lod=lod;if(lod>=0)levels[obj.kind][lod].push(obj);
       }
     }

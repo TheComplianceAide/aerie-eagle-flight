@@ -389,6 +389,24 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
       float n=mix(mix(cwKey(i),cwKey(i+vec2(1.,0.)),f.x),mix(cwKey(i+vec2(0.,1.)),cwKey(i+vec2(1.)),f.x),f.y);
       return mix(n,.5,smoothstep(.22,.70,px/metres));
     }
+    // One conifer to a seven-metre cell, a narrow tiered spire drawn up the
+    // slope, where the survey shows forest and no modelled tree stands.
+    float cwFirs(vec2 at,vec2 up,float density,float px,vec2 light,out float lit){
+      vec2 across=vec2(-up.y,up.x),cell=floor(at/7.);
+      float cover=0.;lit=.5;
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+        vec2 id=cell+vec2(float(i),float(j));
+        if(cwKey(id+31.7)>density)continue;
+        float a1=cwKey(id),a2=cwKey(id+17.3);
+        vec2 q=at-(id+.1+.8*vec2(a1,a2))*7.;
+        float t=dot(q,up)/(5.+6.*a2*a2);
+        if(t<-.08||t>1.)continue;
+        float wide=(1.3+1.4*a1)*(1.-t)*(.72+.45*fract(t*4.+a1)),off=dot(q,across);
+        float inside=1.-smoothstep(wide-.45*px,wide+.45*px,abs(off));
+        if(inside>cover){cover=inside;lit=smoothstep(-wide,wide,off*dot(across,light));}
+      }
+      return cover;
+    }
   `;
   extend(terrain,surfaceFlow.flowGLSL+'\n'+front+wall,lightLine,`
     // The caldera wall is read as geology: stacked andesite and dacite flows
@@ -405,9 +423,13 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     float flows=cwBand(vec2(bedY/27.,wp.x/760.+wp.z/1130.),27.,px);
     float ledge=cwBand(vec2(bedY/7.3,wp.z/240.-wp.x/310.),7.3,px);
     float joint=mix(cwBand(vec2(wp.x/5.8,bedY/31.),5.8,px),cwBand(vec2(wp.z/5.8,bedY/31.),5.8,px),side);
-    float rib=mix(cwBand(vec2(wp.x/44.,bedY/210.),44.,px),cwBand(vec2(wp.z/44.,bedY/210.),44.,px),side);
-    float chute=mix(cwBand(vec2(wp.x/17.,bedY/330.),17.,px),cwBand(vec2(wp.z/17.,bedY/330.),17.,px),side);
-    float rill=mix(cwBand(vec2(wp.x/4.6,bedY/90.),4.6,px),cwBand(vec2(wp.z/4.6,bedY/90.),4.6,px),side);
+    // Debris wanders as it falls. Unbent noise drawn down the fall line made
+    // long parallel stripes across every slope.
+    float cwWarp=36.*(cwBand(vec2(bedY/54.,(wp.x-wp.z)/130.),54.,px)-.5)+11.*(cwBand(vec2(bedY/17.,(wp.x+wp.z)/70.),17.,px)-.5);
+    vec2 cwRun=wp.xz+cwWarp;
+    float rib=mix(cwBand(vec2(cwRun.x/44.,bedY/150.),44.,px),cwBand(vec2(cwRun.y/44.,bedY/150.),44.,px),side);
+    float chute=mix(cwBand(vec2(cwRun.x/17.,bedY/110.),17.,px),cwBand(vec2(cwRun.y/17.,bedY/110.),17.,px),side);
+    float rill=mix(cwBand(vec2(cwRun.x/4.6,bedY/34.),4.6,px),cwBand(vec2(cwRun.y/4.6,bedY/34.),4.6,px),side);
     float rubble=cwBand(wp.xz/2.3+wp.y*.19,2.3,px);
     vec3 ortho=mix(photo,texture2D(calderaAlbedo,vec2(fieldUV.x,1.-fieldUV.y)).rgb,surveyed);
     // The survey photograph was taken in high sun. Weathered volcanic rock
@@ -419,7 +441,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     lava=mix(lava,vec3(.215,.112,.064),oxide);
     albedo=mix(albedo,mix(lava,albedo,.34),crag*.85);
     albedo*=mix(1.,clamp(1.+.62*(flows-.5)+.70*(ledge-.5)+.95*(joint-.5)+.78*(rib-.5),.34,1.75),crag);
-    albedo*=mix(vec3(1.),vec3(1.05,.97,.87)*clamp(1.+1.55*(chute-.5)+1.0*(rill-.5)+.46*(rubble-.5),.38,1.65),talus);
+    albedo*=mix(vec3(1.),vec3(1.05,.97,.87)*clamp(1.+.70*(chute-.5)+.50*(rill-.5)+.46*(rubble-.5),.55,1.45),talus);
     // Ribs of older lava stand out of the fans.
     float outcrop=smoothstep(.55,.72,.62*rib+.38*flows)*talus;
     albedo=mix(albedo,lava*(.55+.9*joint),outcrop*.62);
@@ -428,6 +450,25 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     // Close by, the scanned stone adds the grain the survey cannot hold.
     float close=(1.-smoothstep(90.,520.,d))*max(crag,talus);
     albedo*=max(.45,1.+close*(1.15*(cliff-.31)+.70*(fissure-.32)));
+    // The air photograph's soft tan and green patches read as camouflage.
+    // Loose slopes take the colour of what they are made of, pumice tongues and
+    // grey scree down the fall line, and keep only the photograph's light.
+    float cwTone=clamp(dot(ortho,vec3(.25,.65,.10))*2.1,.66,1.34);
+    float cwSlope=smoothstep(.045,.12,steep);
+    float cwFan=mix(cwBand(vec2(cwRun.x/52.,bedY/165.),52.,px),cwBand(vec2(cwRun.y/52.,bedY/165.),52.,px),side);
+    vec3 cwLoose=mix(vec3(.096,.101,.108),vec3(.184,.176,.164),smoothstep(.42,.58,.66*cwFan+.34*chute));
+    cwLoose=mix(cwLoose,vec3(.150,.112,.090),.55*smoothstep(.60,.70,cwBand(wp.xz/240.+9.,240.,px)));
+    albedo=mix(albedo,cwLoose*cwTone*(.74+.52*rubble)*(.90+.20*rill),cwSlope*(1.-crag)*(1.-smoothstep(.08,.45,crowns))*.86);
+    // Harder lava beds stand out as broken ledges, a pale lip over its shadow.
+    float cwBed=bedY/21.+1.6*cwBand(vec2(bedY/67.,wp.x/310.+wp.z/420.),67.,px);
+    float cwLevel=fract(cwBed),cwHard=cwKey(vec2(floor(cwBed),5.3)),cwSoft=clamp(px/21.,.025,.3);
+    float cwLip=smoothstep(.56-cwSoft,.56+cwSoft,cwLevel)*(1.-smoothstep(.90-cwSoft,.90+cwSoft,cwLevel));
+    float cwUnder=smoothstep(.28-cwSoft,.28+cwSoft,cwLevel)*(1.-smoothstep(.56-cwSoft,.56+cwSoft,cwLevel));
+    float cwLedges=smoothstep(.09,.26,steep+.11*(rib-.5))*(1.-smoothstep(.20,.70,crowns))
+      *smoothstep(.34,.50,cwHard)*(1.-smoothstep(5.,12.,px))
+      *smoothstep(.34,.52,cwBand(vec2((wp.x+wp.z)/130.,floor(cwBed)*7.3),130.,px));
+    albedo=mix(albedo,mix(lava*1.5,vec3(.246,.222,.192),smoothstep(.6,.9,cwHard))*(.70+.60*joint),cwLip*cwLedges*.9);
+    albedo*=1.-.60*cwUnder*cwLedges;
     // Wizard Island: red-brown cinders on the cone, black blocky andesite apron.
     float cone=1.-smoothstep(470.,800.,length(wp.xz-vec2(-1959.,764.)));
     float ash=cone*smoothstep(1945.,2025.,wp.y)*(1.-smoothstep(.12,.55,crowns));
@@ -435,8 +476,17 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     float apron=(1.-smoothstep(800.,1050.,length(wp.xz-vec2(-2180.,760.))))*
                 (1.-smoothstep(1924.,1955.,wp.y))*(1.-smoothstep(.12,.50,crowns))*step(1881.4,wp.y);
     albedo*=1.-.42*apron*(.6+.8*cwBand(wp.xz/11.,11.,px));
-    vec3 needles=vec3(.019,.034,.022)*(.55+.90*cwBand(wp.xz/9.,9.,px))*(.75+.50*cwBand(wp.xz/41.,41.,px));
-    albedo=mix(albedo,needles,smoothstep(.10,.62,crowns)*.78);
+    // Under the forest lies litter and shade, and on it single hemlocks and
+    // firs. Far off they merge to their average.
+    float cwGrove=smoothstep(.04,.60,crowns);
+    albedo=mix(albedo,vec3(.074,.060,.042)*cwTone,cwGrove*.62);
+    float cwLit=.5,cwFir=.55*cwGrove;
+    if(cwGrove>.02&&px<5.){
+      vec2 cwUp=normalize(-normal.xz-normalize(sun.xz)*.05);
+      float cwDrawn=cwFirs(wp.xz,cwUp,cwGrove*.95,px,sun.xz,cwLit);
+      cwFir=mix(cwDrawn,cwFir,smoothstep(2.6,5.,px));
+    }
+    albedo=mix(albedo,vec3(.012,.026,.017)*(.65+1.3*cwLit)*(.75+.50*cwBand(wp.xz/41.,41.,px)),cwFir*.94);
     // Jointed faces and protruding ledges turn toward or away from the sun.
     vec2 faceX=texture2D(fracture,vec2(wp.z,bedY)/vec2(41.,33.)).rg*2.-1.;
     vec2 faceZ=texture2D(fracture,vec2(wp.x,bedY)/vec2(41.,33.)).rg*2.-1.;
@@ -450,7 +500,7 @@ window.addCraterWeather=function addCraterWeather(T,scene,{sun,clock,sky,terrain
     vec3 skyFill=ambient*(.70+.34*max(rockNormal.y,0.))*(1.+.42*westward)*vec3(1.09,1.0,.89)*(1.-.30*crag*(1.-smoothstep(.25,.62,joint)));
     vec3 beam=vec3(1.38,1.00,.68)*(.12+1.10*facing)*sunlit;
     vec3 stone=albedo*(skyFill+beam);
-    float claim=mix(max(crag,talus),mix(.72,1.,max(max(crag,talus),cone)),surveyed);
+    float claim=mix(max(crag,talus),mix(.72,1.,max(max(max(crag,talus),cone),cwGrove*cwSlope)),surveyed);
     c=mix(c,stone,claim*(1.-.85*snow)*(.45+.55*smoothstep(.2,5.,aboveShore)));
     float squallShade=craterShade(wp);
     float ribbon=apertures(clearSlot(wp));

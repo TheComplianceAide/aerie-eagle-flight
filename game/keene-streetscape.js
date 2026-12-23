@@ -457,7 +457,7 @@ window.keeneStreetTree=(x,z)=>{
   return Math.abs(across)<32&&along>-60&&along<470;
 };
 // Habits, each built 13 m tall and about 9 m across: crown base and widest
-// place as fractions, radius and clump count, and the pictured leaf.
+// place as fractions, radius and clump count, and the leaf card's tile.
 const HABITS=[
   {base:.27,mid:.40,radius:4.5,clumps:44,tile:0},
   {base:.30,mid:.52,radius:4.8,clumps:48,tile:1},
@@ -465,6 +465,128 @@ const HABITS=[
   {base:.33,mid:.74,radius:4.8,clumps:36,tile:3},
   {base:.34,mid:.50,radius:4.0,clumps:30,tile:0}
 ];
+// The cards' picture: a shoot set with some 200 separate maple, beech or birch
+// leaves, so that each is about 10 cm long on a card about a metre across.
+// Mip levels keep the share of covered texels, so that a far crown stays a fine
+// broken texture instead of closing into solid leaf-shaped plates.
+function leafSprays(T){
+  const S=256,W=S*2,CUT=.4;
+  // Mean stored colour of the woods' own pictured sprays, tile for tile.
+  const KINDS=[
+    {rgb:[71,98,15],r:.051,lobed:true},
+    {rgb:[84,116,27],r:.047,lobed:false,width:.72},
+    {rgb:[128,85,22],r:.051,lobed:true},
+    {rgb:[124,138,22],r:.043,lobed:false,width:.80}];
+  const ink=new Float32Array(W*W*4),cover=[];
+  KINDS.forEach((kind,tile)=>{
+    let state=977+tile*7919;
+    const random=()=>{state=state+0x6D2B79F5|0;let t=Math.imul(state^state>>>15,1|state);
+      t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+    const x0=(tile%2)*S,y0=(1-Math.floor(tile/2))*S;
+    const span=(lo,hi)=>[Math.max(0,Math.floor(lo)),Math.min(S-1,Math.ceil(hi))];
+    const paint=(x,y,a,r,g,b)=>{
+      const n=((y0+y)*W+x0+x)*4,keep=1-a;
+      ink[n]=r*a+ink[n]*keep;ink[n+1]=g*a+ink[n+1]*keep;ink[n+2]=b*a+ink[n+2]*keep;ink[n+3]=a+ink[n+3]*keep;
+    };
+    const twig=(a,b,width)=>{
+      const ax=a[0]*S,ay=a[1]*S,ux=b[0]*S-ax,uy=b[1]*S-ay,long=ux*ux+uy*uy||1;
+      const [l,r]=span(Math.min(ax,ax+ux)-width,Math.max(ax,ax+ux)+width);
+      const [d,u]=span(Math.min(ay,ay+uy)-width,Math.max(ay,ay+uy)+width);
+      for(let y=d;y<=u;y++)for(let x=l;x<=r;x++){
+        const t=Math.max(0,Math.min(1,((x+.5-ax)*ux+(y+.5-ay)*uy)/long));
+        const alpha=Math.min(1,width*(1-.5*t)*.5+.5-Math.sqrt((x+.5-ax-ux*t)**2+(y+.5-ay-uy*t)**2));
+        if(alpha>0)paint(x,y,alpha,62,50,34);
+      }
+    };
+    // A leading shoot and side shoots, each set with leaves on both sides.
+    const foot=[.5,.02],head=[.5+(random()-.5)*.1,.60],leaves=[];
+    twig(foot,head,4.5);
+    for(let k=0;k<11;k++){
+      const up=k===10?1:.04+.84*k/10,side=k%2?1:-1;
+      const from=[foot[0]+(head[0]-foot[0])*up,foot[1]+(head[1]-foot[1])*up];
+      const aim=k===10?(random()-.5)*.6:side*(.75+.75*random())*(1-.3*up);
+      const long=k===10?.34:(.31+.21*random())*(1-.2*Math.abs(up-.5));
+      const to=[Math.max(.09,Math.min(.91,from[0]+Math.sin(aim)*long)),Math.max(.09,Math.min(.91,from[1]+Math.cos(aim)*long))];
+      twig(from,to,2.8);
+      const run=Math.atan2(to[0]-from[0],to[1]-from[1]);
+      for(let t=.14;t<=1.06;t+=.093)for(const hand of [-1,1]){
+        const out=hand*(.030+.040*random());
+        leaves.push({
+          x:from[0]+(to[0]-from[0])*t+Math.cos(run)*out+(random()-.5)*.03,
+          y:from[1]+(to[1]-from[1])*t-Math.sin(run)*out+(random()-.5)*.03,
+          turn:run+hand*(.4+.9*random()),r:kind.r*(.74+.46*random()),
+          // Leaves lie tipped to the card, so most are seen somewhat narrowed.
+          flat:.55+.45*random(),lit:random(),order:random()});
+      }
+    }
+    leaves.sort((a,b)=>a.order-b.order);
+    leaves.forEach((leaf,n)=>{
+      const R=leaf.r*S,cx=Math.max(.04,Math.min(.96,leaf.x))*S,cy=Math.max(.04,Math.min(.96,leaf.y))*S;
+      const ca=Math.cos(leaf.turn),sa=Math.sin(leaf.turn);
+      // Few leaves face the sun squarely; the deeper ones sit in shade.
+      const light=(.52+1.15*leaf.lit*leaf.lit)*(.80+.34*n/leaves.length);
+      const warm=1+.20*Math.max(-.6,light-1);
+      const [l,r]=span(cx-R-1,cx+R+1),[d,u]=span(cy-R-1,cy+R+1);
+      for(let y=d;y<=u;y++)for(let x=l;x<=r;x++){
+        const dx=x+.5-cx,dy=y+.5-cy;
+        const along=(dx*sa+dy*ca)/R,across=(dx*ca-dy*sa)/(R*leaf.flat);
+        if(along*along+across*across>1.6)continue;
+        let inside;
+        if(kind.lobed){
+          // |cos(2.5a)| through the fifth Chebyshev polynomial: five lobes.
+          const d=Math.sqrt(along*along+across*across),u=d>0?along/d:1,u2=u*u;
+          const lobe=Math.sqrt(Math.max(0,.5+.5*u*(5+u2*(16*u2-20))));
+          inside=.44+.56*lobe*Math.sqrt(lobe)-d;
+        }else{const wide=across/(kind.width*(1-.34*Math.max(0,along)));inside=1-Math.sqrt(along*along+wide*wide);}
+        const alpha=Math.min(1,inside*R*leaf.flat+.5);
+        if(alpha<=0)continue;
+        // A pale midrib, and one half folded a little away from the light.
+        const tone=light*(Math.abs(across)<.08?1.16:across>0?.88:1.05);
+        paint(x,y,alpha,kind.rgb[0]*tone*warm,kind.rgb[1]*tone,kind.rgb[2]*tone);
+      }
+    });
+    let filled=0;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++)if(ink[((y0+y)*W+x0+x)*4+3]>=CUT)filled++;
+    cover.push(filled/(S*S));
+  });
+  const levels=[];
+  for(let from=ink,size=W;;size>>=1){
+    const data=new Uint8Array(size*size*4);
+    const tiles=size>1?4:1,side=size>1?size/2:1;
+    for(let tile=0;tile<tiles;tile++){
+      const x0=size>1?(tile%2)*side:0,y0=size>1?(1-Math.floor(tile/2))*side:0;
+      let gain=1;
+      if(size>1&&size<W){
+        const alphas=new Float32Array(side*side);
+        for(let y=0;y<side;y++)for(let x=0;x<side;x++)alphas[y*side+x]=from[((y0+y)*size+x0+x)*4+3];
+        alphas.sort();
+        const at=alphas[Math.max(0,Math.min(alphas.length-1,Math.round((1-cover[tile])*alphas.length)))];
+        gain=Math.max(1,Math.min(5,CUT/Math.max(.001,at)));
+      }
+      const mean=KINDS[tile].rgb;
+      for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+        const n=((y0+y)*size+x0+x)*4,a=from[n+3];
+        // Clear texels keep a leaf colour, so filtered edges do not darken.
+        for(let c=0;c<3;c++)data[n+c]=Math.min(255,a>.001?from[n+c]/a:mean[c]);
+        data[n+3]=Math.min(255,a*gain*255);
+      }
+    }
+    // The last level serves crowns too small to resolve; they must not vanish.
+    if(size===1)data[3]=110;
+    levels.push({data,width:size,height:size});
+    if(size===1)break;
+    const half=size/2,next=new Float32Array(half*half*4);
+    for(let y=0;y<half;y++)for(let x=0;x<half;x++)for(let c=0;c<4;c++){
+      const a=(2*y*size+2*x)*4+c,b=a+size*4;
+      next[(y*half+x)*4+c]=(from[a]+from[a+4]+from[b]+from[b+4])/4;
+    }
+    from=next;
+  }
+  const texture=new T.DataTexture(levels[0].data,W,W);
+  texture.mipmaps=levels;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+  texture.anisotropy=8;texture.needsUpdate=true;
+  return texture;
+}
 function build(T,habit,seed){
   let state=seed>>>0;
   const random=()=>{state=state+0x6D2B79F5|0;let t=Math.imul(state^state>>>15,1|state);
@@ -511,7 +633,7 @@ function build(T,habit,seed){
   tube([V(0,-.15,0),V(0,.85,0)],.42,.19,9);
   const tip=V(lean.x*1.6,base+(H-base)*.80,lean.z*1.6);
   const leader=curve(crotch,V(lean.x*.4,(fork+tip.y)*.55,lean.z*1.8),tip,6);
-  tube(leader,.17,.035,7);
+  tube(leader,.17,.035,6);
   const sectors=Array.from({length:6},()=>[]),crown=[];
   for(const c of clumps){
     if(c.p.y>base+(H-base)*.70||Math.hypot(c.p.x,c.p.z)<1.1)crown.push(c);
@@ -616,9 +738,8 @@ function crownShape(form,tree,frame){
 
 window.addKeeneStreetTrees=function addKeeneStreetTrees(T,scene,trees,{sun,clock}){
   const wind=window.getCanopyWind(T,scene),uniforms={...wind.uniforms,treeClock:clock,treeSun:{value:sun}};
-  // The same pictured sprays as the distant woods; read here as stored bytes.
-  const sprays=scene.userData.hardwoodBoughs?.closeMat.uniforms.leaves.value||new T.TextureLoader().load('hardwood-branches.webp');
-  sprays.anisotropy=8;
+  // Read as stored bytes, like the pictured sprays whose colours they take.
+  const sprays=leafSprays(T);
   const sway=(shader,leafy)=>{
     Object.assign(shader.uniforms,uniforms);
     shader.vertexShader=wind.glsl+'\nuniform float treeClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -651,10 +772,7 @@ window.addKeeneStreetTrees=function addKeeneStreetTrees(T,scene,trees,{sun,clock
           diffuseColor.rgb*=pow(spray.rgb,vec3(2.2));
           // Matched to the muted green of the distant woods in the same light.
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.32)*vec3(.72,.85,.88);
-          // Far mips thin a card's cover; give it back so crowns do not fade out.
-          vec2 texel=vMapUv*1024.;
-          float level=.5*log2(max(1.,max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
-          diffuseColor.a=spray.a*(1.+.20*min(level,4.));
+          diffuseColor.a=spray.a;
           // A card seen on edge is a hard streak.
           vec3 sheet=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
           diffuseColor.a*=smoothstep(.06,.46,abs(dot(sheet,normalize(vViewPosition))))*.85+.15;
@@ -668,7 +786,7 @@ window.addKeeneStreetTrees=function addKeeneStreetTrees(T,scene,trees,{sun,clock
           totalEmissiveRadiance+=diffuseColor.rgb*vec3(.90,1.08,.78)*(.07+.42*through);
         }`);
   };
-  foliage.customProgramCacheKey=()=>'keene-street-leaves-2';
+  foliage.customProgramCacheKey=()=>'keene-street-leaves-3';
   window.aerieLens?.material(bark);window.aerieLens?.material(foliage);
   // Dappled shade on the pavement, leaning away from the sun.
   const shade=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3,
@@ -680,7 +798,8 @@ window.addKeeneStreetTrees=function addKeeneStreetTrees(T,scene,trees,{sun,clock
         return mix(mix(leafHash(i),leafHash(i+vec2(1.,0.)),f.x),mix(leafHash(i+vec2(0.,1.)),leafHash(i+1.),f.x),f.y);}
       void main(){
         float leaves=.62*leafNoise(patch_*6.)+.38*leafNoise(patch_*15.);
-        float a=.46*(1.-smoothstep(.45,1.,length(spot)+.5*(leaves-.5)))*(.35+.65*smoothstep(.28,.66,leaves));
+        // Sky cut off beneath the crown; the sun's own shadow is baked with the street's.
+        float a=.30*(1.-smoothstep(.45,1.,length(spot)+.5*(leaves-.5)))*(.35+.65*smoothstep(.28,.66,leaves));
         if(a<.01)discard;
         gl_FragColor=vec4(.005,.007,.011,a);}`});
   const disc=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);

@@ -396,6 +396,17 @@ float roadStripe(float x,float a,float b,float px){
     };
   }
   const gardenRoof=carriageGarden();
+  // A raised stone coping gives the pool a real rim and its shadow line.
+  {
+    const turn=Math.atan2(.792,.61),co=Math.cos(turn),si=Math.sin(turn);
+    for(const [u,w,long,wide] of [[0,-6.0,24.8,.55],[0,6.0,24.8,.55],[-12.4,0,.55,11.45],[12.4,0,.55,11.45]]){
+      const parts=Math.max(1,Math.round(long/6));
+      for(let i=0;i<parts;i++){
+        const a=u+(parts>1?-long/2+(i+.5)*long/parts:0),x=-191.1+co*a-si*w,z=-243+si*a+co*w,y=ground(x,z);
+        block(frame(x,y,z,turn),long/parts,wide,-.4,.18,granite,granite);
+      }
+    }
+  }
   const hampshireRoof=window.makeDixvilleHampshireHouse(T,{material,image,tri,face,block,scene});
   const haleRoof=window.makeDixvilleHale(T,{material,image,tri,face,block,frame,detail,elevation});
   const entry=frame(-243,elevation(-243,-333),-333,-.10);
@@ -963,14 +974,17 @@ float laneGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     };
     const [hue,hg]=paint('#d29a4c'),[cut,cg]=paint('#000');
     let seed=7331;const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-    const tones=['#e39a45','#edb950','#b9542f','#f5d873','#bfa06a','#d9883c','#8f6a40'];
-    for(let i=0;i<9000;i++){
-      const a=random()*6.283,r=Math.pow(random(),.72)*120,x=128+Math.cos(a)*r,y=128+Math.sin(a)*r;
+    // Mostly browned leaves with a few still bright, spread thin with a ragged
+    // edge, so no tree stands on a coloured disc.
+    const tones=['#a98552','#bb9a58','#8f5c3c','#c9b06c','#98845c','#a9713f','#765f45'];
+    for(let i=0;i<2100;i++){
+      const a=random()*6.283,reach=62+34*Math.sin(a*3+1.7)+22*Math.sin(a*5+.4),r=Math.pow(random(),.55)*reach,
+        x=128+Math.cos(a)*r*1.2,y=128+Math.sin(a)*r;
       // Leaves gather in windrows and leave gaps of grass between them.
       if(Math.sin(x*.075+Math.sin(y*.047)*2.3)+Math.sin(y*.11)*.6+random()*1.7<.55)continue;
       const wide=1.3+1.3*random(),high=.9+.8*random(),turn=random()*6.3;
       hg.fillStyle=tones[Math.floor(random()*7)];cg.fillStyle='#fff';
-      cg.globalAlpha=Math.max(.15,Math.min(1,(122-r)/60));
+      cg.globalAlpha=Math.max(.12,Math.min(.9,(reach-r)/34));
       for(const g of [hg,cg]){g.beginPath();g.ellipse(x,y,wide,high,turn,0,6.283);g.fill();}
     }
     const map=new T.CanvasTexture(hue),coverage=new T.CanvasTexture(cut);
@@ -986,6 +1000,8 @@ float laneGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     for(const [x,z,width] of crowns){
       // Nothing drifts onto the hotel pool, which is swept and netted.
       if(!(width>2)||elevation(x,z)<lake+.5||Math.hypot(x+191.1,z+243)<26)continue;
+      // The grounds are raked: only some trees still have their fall lying.
+      if(random()<.45)continue;
       const cx=x+wx*width*.38,cz=z+wz*width*.38,turn=random()*6.283,co=Math.cos(turn),si=Math.sin(turn);
       const at=(i,j)=>{
         const s=i/cells*2-1,t=j/cells*2-1,px=cx+wx*s*width*.95-wz*t*width*.66,pz=cz+wz*s*width*.95+wx*t*width*.66;
@@ -1004,8 +1020,7 @@ float laneGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     geometry.setAttribute('normal',new T.BufferAttribute(up,3));geometry.setIndex(index);
     const leaves=new T.Mesh(geometry,new T.MeshStandardMaterial({map,alphaMap:coverage,roughness:1,side:T.DoubleSide,transparent:true,opacity:.85,
       depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
-    // A standard surface takes less of this light than the lawn shader does.
-    leaves.material.color.setScalar(1.15);
+    leaves.material.opacity=.66;
     // Over the drives too.
     leaves.name='Dixville fallen leaves';leaves.renderOrder=3;scene.add(leaves);
   }
@@ -1015,11 +1030,9 @@ float laneGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 };
 
 
-// A georegistered weathering field is confined to the exposed Table Rock spur.
-// These tiles already replace the regional detail orthophoto with a 6-inch
-// local image. Its spare sampler can carry this bounded surface instead.
-window.finishDixvilleTableRock=function(material,texture){
-  material.uniforms.detailOrtho={value:texture('dixville-ledge-surface.webp')};
+// The bare crest of Table Rock: the upturned edges of schist leaves, seen
+// end on. It is drawn in metres along and across the fin, so it has no tile.
+window.finishDixvilleTableRock=function(material){
   const irradiance='c=pow(max(c,vec3(0.)),vec3(2.2))*(ambient+direct)*(1.+(.32+.42*desert)*relief);';
   material.fragmentShader=material.fragmentShader.replace(irradiance,irradiance+`
     if(xz.x>-24.&&xz.x<42.&&xz.y>311.&&xz.y<372.&&wp.y>728.){
@@ -1030,24 +1043,37 @@ window.finishDixvilleTableRock=function(material,texture){
       float rightEdge=mix(5.7,3.2,smoothstep(13.,32.,run));
       float westWall=smoothstep(-9.,-5.6,crossRidge);
       float bare=longitudinal*westWall*(1.-smoothstep(rightEdge-.35,rightEdge+1.3,crossRidge));
-      vec2 fieldUV=vec2((run+12.)/54.,1.-(crossRidge+9.)/21.);
-      vec4 surface=texture2D(detailOrtho,clamp(fieldUV,0.,1.));
+      float px=max(.004,length(fwidth(xz)));
+      float bend=1.3*(fieldGrain(vec2(run*.21,crossRidge*.45))-.5)+.24*(fieldGrain(xz*1.9)-.5);
+      float across=(crossRidge+bend)*2.1,leafId=floor(across),inLeaf=fract(across);
+      float kind=fract(sin(leafId*91.7)*437.5);
+      float course=(run+9.*kind+.7*fieldGrain(xz*1.3))*(.4+.7*kind);
+      float stand=fract(sin(leafId*37.3+floor(course)*11.1)*758.5);
+      float seen=1.-smoothstep(.10,.34,px);
+      stand=mix(.5,stand,seen);
+      float seam=(1.-smoothstep(.02,.07+px*2.1,min(inLeaf,1.-inLeaf)))*seen;
+      float cleft=(1.-smoothstep(.01,.04+px,min(fract(course),1.-fract(course))))*seen;
       vec2 faceUV=vec2(run*.204,(wp.y-.19*run)*.212);
       vec4 split=texture2D(notchStone,faceUV);
+      vec4 grain=texture2D(notchStone,vec2(crossRidge*.34,run*.085)+kind);
       float upward=smoothstep(.29,.78,normal.y);
-      float photoLichen=smoothstep(.43,.68,lum(surface.rgb));
-      vec3 side=split.rgb*vec3(1.08,1.057,1.065)*(.86+.28*split.a);
-      side=mix(side,surface.rgb*vec3(.92,.94,.96),.23+photoLichen*.22);
-      vec3 bed=mix(side,surface.rgb,upward);
-      float grain=mix(split.a,surface.a,upward);
+      vec3 side=split.rgb*vec3(1.02,1.04,1.09)*(.62+.62*split.a);
+      vec3 top=mix(vec3(.215,.225,.248),vec3(.345,.322,.282),smoothstep(.3,.85,kind))*(.42+1.35*grain.a)*(.70+.60*stand);
+      float lichen=smoothstep(.62,.74,fieldGrain(xz*2.3+3.))*smoothstep(.40,.66,fieldGrain(xz*.33+1.));
+      top=mix(top,vec3(.47,.49,.41)*(.75+.5*grain.a),lichen*.72);
+      vec3 bed=mix(side,top,upward);
+      bed*=1.-upward*(.62*seam+.42*cleft);
+      float pocket=smoothstep(.58,.68,fieldGrain(xz*.57+9.)+.34*(fieldGrain(xz*2.7)-.5)+.12*seam)*upward;
+      vec3 heath=mix(vec3(.115,.140,.075),vec3(.33,.19,.085),smoothstep(.52,.66,fieldGrain(xz*.83+21.)));
+      bed=mix(bed,heath*(.55+.9*mix(.5,fieldGrain(xz*7.3),seen)),pocket);
+      float height=mix(split.a,.55*stand+.35*grain.a-.40*seam-.22*cleft+.25*pocket,upward);
       vec3 gx=dFdx(wp),gy=dFdy(wp),rx=cross(gy,normal),ry=cross(normal,gx);
       float jacobian=dot(gx,rx);
-      vec3 g=(rx*dFdx(grain)+ry*dFdy(grain))*sign(jacobian)/max(.0001,abs(jacobian));
-      vec3 nd=normalize(normal-clamp(.052*(1.-smoothstep(38.,155.,d)),0.,.052)*g);
+      vec3 g=(rx*dFdx(height)+ry*dFdy(height))*sign(jacobian)/max(.0001,abs(jacobian));
+      vec3 nd=normalize(normal-.14*(1.-smoothstep(38.,155.,d))*g/max(1.,length(g)*.2));
       float rockSun=max(0.,dot(nd,sun));
-      vec3 localLight=ambient+direct*clamp((.21+rockSun)/(.21+incidence),.48,1.52);
-      float recess=.78+.25*grain;
-      vec3 dressed=pow(max(vec3(0.),bed),vec3(2.2))*localLight*recess;
+      vec3 localLight=ambient*(.86+.14*nd.y)+direct*clamp((.21+rockSun)/(.21+incidence),.3,1.7);
+      vec3 dressed=pow(max(vec3(0.),bed),vec3(2.2))*localLight;
       c=mix(c,dressed,bare*(1.-smoothstep(480.,1050.,d))*.985);
 #ifdef NOTCH_ROCK
       notchKeep=max(notchKeep,bare);
@@ -1069,4 +1095,194 @@ window.dixvilleTurnoutHeights=function(){
     }
   }
   return {x:647,z:365,half:165,step:2.5,grid};
+};
+
+// The notch cliffs are thin upright leaves of schist, shattered along their
+// cleavage. The height survey rounds them into smooth slopes, so the leaves,
+// the blocks that have fallen from them and the stunted spruce on their ledges
+// are stood on the surveyed ground. Nothing is moved from where it was measured.
+window.addDixvilleSchist=function(T,scene,{elevation,material,table,blocked}){
+  // Phones keep the leaves that make the skyline and drop half the small pieces.
+  const compact=!!window.matchMedia?.('(pointer: coarse)').matches;
+  let seed=40961;
+  const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  const cellHash=(i,j)=>{const s=Math.sin(i*127.1+j*311.7)*43758.5453;return s-Math.floor(s);};
+  const noise=(x,z)=>{const i=Math.floor(x),j=Math.floor(z),a=x-i,b=z-j,u=a*a*(3-2*a),v=b*b*(3-2*b);
+    return (cellHash(i,j)*(1-u)+cellHash(i+1,j)*u)*(1-v)+(cellHash(i,j+1)*(1-u)+cellHash(i+1,j+1)*u)*v;};
+  // Rise over run of the surveyed ground, read across four metres.
+  const steepness=(x,z)=>Math.hypot(elevation(x+2,z)-elevation(x-2,z),elevation(x,z+2)-elevation(x,z-2))/4;
+  // Route 26 runs along the floor of the notch; keep its shoulders clear.
+  const inNotch=(x,z)=>{const u=(x-90)/470,v=(z-330)/270;return u*u+v*v;};
+  const leaves={near:[],far:[]},blocks={p:[],n:[],c:[]};
+  const tops=new Map();
+  function note(x,z,y){
+    const k=Math.floor(x/3)+','+Math.floor(z/3);
+    if(!(tops.get(k)>y))tops.set(k,y);
+  }
+  function triangle(out,a,b,c){out.push(...a,...b,...c);}
+  function quad(out,a,b,c,d){triangle(out,a,b,c);triangle(out,a,c,d);}
+  // One leaf: a ragged upright plate following the ground along its strike.
+  function leaf(x,z,azimuth,length,height,thick,dip){
+    const sx=Math.cos(azimuth),sz=-Math.sin(azimuth),mx=-sz,mz=sx;
+    const stations=4,front=[],back=[],peak=1+Math.floor(random()*(stations-2));
+    for(let i=0;i<stations;i++){
+      const end=i===0||i===stations-1,u=(i/(stations-1)-.5)*length+(end?0:(random()-.5)*length*.18);
+      const h=height*(end?.12+.45*random():i===peak?.85+.45*random():.45+.55*random());
+      const w=thick*(end?.45:.8+.5*random());
+      for(const [side,list] of [[1,front],[-1,back]]){
+        const bx=x+sx*u+mx*w*.5*side,bz=z+sz*u+mz*w*.5*side,ground=elevation(bx,bz);
+        const skew=(random()-.5)*thick*.7,lean=h*dip;
+        const tw=w*(.18+.3*random())*side;
+        const mid=[x+sx*(u+(random()-.5)*.5)+mx*(w*.42*side+skew+lean*.5),0,z+sz*(u+(random()-.5)*.5)+mz*(w*.42*side+skew+lean*.5)];
+        const tip=[x+sx*(u+(random()-.5)*.7)+mx*(tw*.5+lean),0,z+sz*(u+(random()-.5)*.7)+mz*(tw*.5+lean)];
+        const here=elevation(x+sx*u,z+sz*u);
+        mid[1]=here+h*(.38+.22*random());tip[1]=here+h;
+        list.push([[bx,ground-1.4-thick,bz],mid,tip]);
+        note(tip[0],tip[2],tip[1]-.3);
+      }
+    }
+    const out=x>-256&&x<256&&z>128&&z<512?leaves.near:leaves.far;
+    for(let i=0;i<stations-1;i++){
+      for(let r=0;r<2;r++){
+        quad(out,front[i][r],front[i+1][r],front[i+1][r+1],front[i][r+1]);
+        quad(out,back[i+1][r],back[i][r],back[i][r+1],back[i+1][r+1]);
+      }
+      quad(out,front[i][2],front[i+1][2],back[i+1][2],back[i][2]);
+    }
+    for(const [i,flip] of [[0,false],[stations-1,true]])for(let r=0;r<2;r++){
+      const a=back[i][r],b=front[i][r],c=front[i][r+1],d=back[i][r+1];
+      flip?quad(out,b,a,d,c):quad(out,a,b,c,d);
+    }
+  }
+  // Angular blocks of the same stone lie where they fell below the crags.
+  const greys=[0x55575b,0x646464,0x4a4c52,0x6b675f,0x45474c].map(c=>new T.Color(c));
+  function block(x,z,size){
+    const y=elevation(x,z),turn=random()*6.283,co=Math.cos(turn),si=Math.sin(turn);
+    const l=size*(.7+.8*random()),h=size*(.25+.35*random()),d=size*(.4+.5*random()),tilt=(random()-.5)*.9;
+    const colour=greys[Math.floor(random()*greys.length)],points=[];
+    for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
+      const u=a*l*.5*(.6+.6*random()),v=b*h*(.6+.6*random())+tilt*u*.5,w=c*d*.5*(.6+.6*random());
+      points.push([x+co*u-si*w,y+h*.35+v,z+si*u+co*w]);
+    }
+    const lift=[0,1,3,2, 4,6,7,5, 0,4,5,1, 2,3,7,6, 0,2,6,4, 1,5,7,3];
+    for(let f=0;f<24;f+=4){
+      const [a,b,c,e]=[0,1,2,3].map(i=>points[lift[f+i]]);
+      for(const [p,q,r] of [[a,b,c],[a,c,e]]){
+        const ux=q[0]-p[0],uy=q[1]-p[1],uz=q[2]-p[2],vx=r[0]-p[0],vy=r[1]-p[1],vz=r[2]-p[2];
+        let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const n=Math.hypot(nx,ny,nz)||1;
+        for(const v of [p,q,r]){blocks.p.push(...v);blocks.n.push(nx/n,ny/n,nz/n);blocks.c.push(colour.r,colour.g,colour.b);}
+      }
+    }
+  }
+  const spruce=[];
+  const strike=.524; // Cleavage strikes north-east, as the Table Rock fin does.
+  for(let j=0;j<45;j++)for(let i=0;i<90;i++){
+    const x=-370+i*10+(random()-.5)*8,z=80+j*11+(random()-.5)*9;
+    const reach=inNotch(x,z);if(reach>1)continue;
+    const slope=steepness(x,z),bare=noise(x*.031+5,z*.031+9)+.4*(noise(x*.11,z*.11)-.5);
+    if(blocked?.(x,z))continue;
+    if(slope>.90&&bare>.37){
+      // A stack of two to five leaves shares one strike and lean.
+      const count=2+Math.floor(random()*3.6),azimuth=strike+(noise(x*.02,z*.02)-.5)*.5,size=.6+1.15*noise(x*.047+3,z*.047)*random()+(random()<.06?.9:0);
+      const dip=(noise(x*.037+11,z*.037)-.5)*.34,px=Math.sin(azimuth),pz=Math.cos(azimuth);
+      for(let k=0;k<count;k++){
+        const off=(k-(count-1)/2)*(.9+.9*random()),along=(random()-.5)*3.2;
+        leaf(x+px*off+Math.cos(azimuth)*along,z+pz*off-Math.sin(azimuth)*along,azimuth+(random()-.5)*.16,
+          (1.6+3.2*random())*size,(.7+3.3*random()*random())*size,(.24+.5*random())*size,dip+(random()-.5)*.08);
+      }
+      if(random()<.32)spruce.push([x+(random()-.5)*7,z+(random()-.5)*7,1.1+2.6*random()]);
+    }else if(slope>.50&&slope<.95){
+      // Chutes of fallen stone, broken by ledges that hold spruce.
+      const chute=noise((x+z*.3)*.085+17,(z-x*.3)*.016);
+      if(chute>.60&&reach<.8)for(let k=0;k<(compact?2:4);k++)block(x+(random()-.5)*9,z+(random()-.5)*9,.45+1.7*random()*random()*random()+.3*random());
+      else if(bare>.52&&random()<.34)spruce.push([x,z,1.3+3.4*random()*random()]);
+    }
+  }
+  // Table Rock is a single thin leaf standing out from the south wall.
+  for(let run=0;run<=38;run+=1.25){
+    const x=-5+run*.866,z=354-run*.5;
+    for(const side of [-1,1]){
+      const off=side*(1.9+1.8*random()),px=x+off*.5,pz=z+off*.866;
+      leaf(px,pz,strike+(random()-.5)*.18,1.8+2.4*random(),.45+1.5*random()*random(),.25+.45*random(),side*-.06);
+    }
+    if(random()<.55)leaf(x+(random()-.5)*1.2,z+(random()-.5)*1.2,strike+(random()-.5)*.3,.9+1.6*random(),.18+.45*random(),.16+.26*random(),(random()-.5)*.2);
+    if(run>8&&random()<.4)spruce.push([x+(random()-.5)*5+2,z+(random()-.5)*5+3,.7+1.6*random()]);
+  }
+  function solid(data,name,mat){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(data.p,3));
+    if(data.n){g.setAttribute('normal',new T.Float32BufferAttribute(data.n,3));g.setAttribute('color',new T.Float32BufferAttribute(data.c,3));}
+    else{
+      g.computeVertexNormals();
+      // The wall shader grows turf on anything level. A leaf's thin top is
+      // broken stone, so it keeps the lean of a face.
+      const n=g.attributes.normal;
+      for(let i=0;i<n.count;i++){
+        const y=n.getY(i);if(y<=.30)continue;
+        let x=n.getX(i),z=n.getZ(i),h=Math.hypot(x,z);
+        if(h<.12){x=Math.sin(strike);z=Math.cos(strike);h=1;}
+        n.setXYZ(i,x/h*.954,.30,z/h*.954);
+      }
+    }
+    g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,mat);mesh.name=name;mesh.userData.terrainCaster=true;scene.add(mesh);
+    return mesh;
+  }
+  // The leaves take the wall's own shading, so their colour, light and haze
+  // cannot drift from the face they stand on.
+  if(leaves.near.length)solid({p:leaves.near},'Dixville Notch · schist leaves',table||material);
+  if(leaves.far.length)solid({p:leaves.far},'Dixville Notch · outer schist leaves',material);
+  const rubble=new T.MeshStandardMaterial({vertexColors:true,roughness:.93});rubble.name='Dixville Notch · fallen schist';
+  if(blocks.p.length){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(blocks.p,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(blocks.n,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(blocks.c,3));
+    g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,rubble);mesh.name=rubble.name;scene.add(mesh);
+  }
+  // Stunted red spruce: a thin spire of short, uneven boughs.
+  {
+    const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');
+    g.clearRect(0,0,128,64);g.lineCap='round';
+    for(let i=0;i<520;i++){
+      const u=random(),x=3+u*118,spread=(1-u*.82)*26,y=32+(random()-.5)*spread;
+      const lum=28+Math.floor(random()*40);
+      g.strokeStyle='rgb('+Math.floor(lum*.82)+','+(lum+12)+','+Math.floor(lum*.66)+')';g.lineWidth=1.3+random();
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+4+6*random(),y+(y-32)*.35+(random()-.5)*7);g.stroke();
+    }
+    g.strokeStyle='#3a3126';g.lineWidth=2;g.beginPath();g.moveTo(0,32);g.lineTo(112,32);g.stroke();
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    const p=[],n=[],uv=[],col=[];
+    for(const [x,z,height] of compact?spruce.filter((_,i)=>i%2===0):spruce){
+      const y=elevation(x,z)-.25,lean=(random()-.5)*.12,leanZ=(random()-.5)*.12,tone=.75+.5*random();
+      const tiers=Math.max(4,Math.round(height*2.2)),open=random();
+      for(let t=0;t<tiers;t++){
+        const f=t/tiers,at=y+height*(.10+.88*f),reach=height*.27*(1-f*.86)*(.65+.55*random())*(open>.8&&f<.4?.5:1);
+        const boughs=f>.8?3:4,spin=random()*6.283;
+        for(let b=0;b<boughs;b++){
+          const a=spin+b*6.283/boughs+(random()-.5)*.6,dx=Math.cos(a),dz=Math.sin(a),half=reach*.42;
+          const cx=x+lean*(at-y),cz=z+leanZ*(at-y),droop=reach*(.34+.3*random());
+          const root=[cx,at+reach*.12,cz],tip=[cx+dx*reach,at-droop,cz+dz*reach];
+          const corners=[[root[0]+dz*half*.3,root[1],root[2]-dx*half*.3,0,0],[tip[0]+dz*half,tip[1],tip[2]-dx*half,1,0],
+            [tip[0]-dz*half,tip[1],tip[2]+dx*half,1,1],[root[0]-dz*half*.3,root[1],root[2]+dx*half*.3,0,1]];
+          for(const k of [0,1,2,0,2,3]){const q=corners[k];p.push(q[0],q[1],q[2]);uv.push(q[3],q[4]);n.push(dx*.45,.89,dz*.45);const s=tone*(.62+.55*f)*(q[3]?1.12:.7);col.push(s,s,s);}
+        }
+      }
+      // A dead or living leader above the last tier.
+      const top=y+height*1.06,cx=x+lean*height,cz=z+leanZ*height;
+      for(const [dx,dz] of [[1,0],[0,1]]){
+        const w=height*.045,corners=[[cx-dx*w,y+height*.82,cz-dz*w,0,0],[cx-dx*.01,top,cz-dz*.01,1,0],[cx+dx*.01,top,cz+dz*.01,1,1],[cx+dx*w,y+height*.82,cz+dz*w,0,1]];
+        for(const k of [0,1,2,0,2,3]){const q=corners[k];p.push(q[0],q[1],q[2]);uv.push(q[3],q[4]);n.push(0,1,0);col.push(tone,tone,tone);}
+      }
+      note(x,z,y+height*.7);
+    }
+    const g2=new T.BufferGeometry();
+    g2.setAttribute('position',new T.Float32BufferAttribute(p,3));g2.setAttribute('normal',new T.Float32BufferAttribute(n,3));
+    g2.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g2.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    g2.computeBoundingSphere();
+    const needles=new T.MeshLambertMaterial({map,alphaTest:.38,side:T.DoubleSide,vertexColors:true});needles.name='Dixville Notch · ledge spruce';
+    const mesh=new T.Mesh(g2,needles);mesh.name=needles.name;scene.add(mesh);
+  }
+  return (x,z)=>tops.get(Math.floor(x/3)+','+Math.floor(z/3))??-Infinity;
 };

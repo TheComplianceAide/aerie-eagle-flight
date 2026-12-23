@@ -123,6 +123,9 @@ window.addTalus = function addTalus(THREE, scene, world) {
     const dz=(substrate(x,z+r)-substrate(x,z-r))/(2*r);
     const slope=Math.hypot(dx,dz);
     if(slope>2.4)return;
+    // The mapped flumes cross the crags of the notch, where a boulder cannot
+    // come to rest. Only small stones are left on faces that steep.
+    if(world.region==='dixville'&&slope>.95)size=Math.min(size,.42);
     const variant=Math.floor(random()*meshes.length);
     const geom=meshes[variant][0].geometry;
     const height=geom.boundingBox.max.y*size;

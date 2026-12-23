@@ -441,7 +441,13 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         #include <tonemapping_fragment>
         #include <colorspace_fragment>`+(walled?`
         if(cwStone.a>.5)gl_FragColor.rgb=mix(cwShadedStone(cwStone.rgb,abs(normalize(leafNormal).y),distance(cameraPosition,plantWorld)),gl_FragColor.rgb,cwOpen);`:'')+`
+        #ifdef SURRY_SHRUB_SHADE
+        // The low sun shines straight through these and they read as neon.
+        gl_FragColor.rgb*=vec3(.66,.64,.70);
+        #endif
       }`});
+  // Only the low plants: the other materials built from this shader keep their light.
+  if(region==='surry')mat.defines.SURRY_SHRUB_SHADE=1;
   if(walled)mat.fragmentShader='varying float cwOpen;\n'+world.shadedStone+mat.fragmentShader.replace('void main(){\n        float id=','vec4 cwStone=vec4(0.);\n      void main(){\n        float id=');
   window.aerieLens?.material(mat);
   const nativeGrid=world.treeGrid,ownBins=new Map(),tiles=new Map(),forms=new Map();
@@ -728,7 +734,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
         if(size<.15)continue;
         // One central shrub, younger shoots around it, then a broken
         // fringe of low foliage. Mobile retains the same inner roots.
-        const n=touch?6:11;
+        // The Balsams lawns are mown to the trunks: only a few short tufts
+        // of grass are missed there, not a ring of brush round every tree.
+        const n=estate?(size<.55?0:3):touch?6:11;
         for(let j=0;j<n;j++){
           const angle=j*2.39996+size*6.28;
           const span=Math.min(width,4.8)*Math.sqrt(j/10)*(.67+.49*hash(cx,cz,308+j));
@@ -736,9 +744,9 @@ window.makeApproachCanopy=function(T,renderer,scene,world,params,survey,image,to
           const seed=hash(px,pz,227),formSeed=hash(px,pz,318);
           const core=j<3,young=!street&&!salt&&!dryBank&&j===0&&formSeed<.53;
           const shrub=northern?'coppice':dryBank||salt?'heath':formSeed<.6?'coppice':'willow';
-          const form=young?'sapling':core?shrub:dryBank?'drymeadow':salt?'heathbed':formSeed<.48?'fern':'meadow';
-          const h=Math.min(3.10,height*(.58+.51*size)*(.78+.4*seed)*(j===0?1:core?.74:.36));
-          const r=Math.min(city?1.04:2.85,h*(young?.61:core?1.01:1.8));
+          const form=estate?'meadow':young?'sapling':core?shrub:dryBank?'drymeadow':salt?'heathbed':formSeed<.48?'fern':'meadow';
+          const h=estate?.22+.16*seed:Math.min(3.10,height*(.58+.51*size)*(.78+.4*seed)*(j===0?1:core?.74:.36));
+          const r=estate?h*1.5:Math.min(city?1.04:2.85,h*(young?.61:core?1.01:1.8));
           const y=atRoot(px,pz,r);
           if(y===null)continue;
           const w=atRoot(px-r,pz,.1),e=atRoot(px+r,pz,.1);

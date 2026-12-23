@@ -926,20 +926,26 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           // for the cloud volume. Trees and linear terrain share this weight.
           const landPath=({swiss:'.20',canyon:'.15',lofoten:'.28',crater:'.19',
             surry:'.22',alaska:'.30',winnipesaukee:'.24',labrador:'.37'})[world.region]||'.32';
+          // Limestone and snow under cloud are cool grey, only faintly blue.
+          // The general ground tint turned the Oeschinen scree bright blue.
+          const greyShade=world.region==='swiss';
           const shadeRGB=(brokenLight||slantLight)&&volume?`{
             vec3 softened=gl_FragColor.rgb;
             float reserve=1.-smoothstep(${linear?'.052,.66':'.21,.83'},max(softened.r,max(softened.g,softened.b)));
             float gap=max(0.,-cloudShade);
             float occlusion=max(0.,cloudShade);
             vec3 spectral=vec3(1.)+${linear?linearGap:srgbGap}*gap*reserve
-              -${linear?'vec3(1.19,1.04,.72)':'vec3(1.07,.87,.52)'}*occlusion;
+              -${linear?'vec3(1.19,1.04,.72)':greyShade?'vec3(.95,.89,.765)':'vec3(1.07,.87,.52)'}*occlusion;
             // Preserve indirect light in crevices. The bright side reflects
             // the warmer solar disc, the dark side the local blue sky.
             float value=dot(softened,vec3(.2126,.7152,.0722));
-            vec3 reflected=${linear?'vec3(.012,.016,.026)*smoothstep(.002,.036,value)':'vec3(.045,.063,.082)*smoothstep(.015,.16,value)'};
+            vec3 reflected=${linear?'vec3(.012,.016,.026)*smoothstep(.002,.036,value)':(greyShade?'vec3(.058,.063,.071)':'vec3(.045,.063,.082)')+'*smoothstep(.015,.16,value)'};
             reflected*=(1.-smoothstep(.23,.51,value))*
               (.17+.63*smoothstep(.03,.51,occlusion));
             softened+=reflected*(.39+.92*occlusion);
+            ${greyShade?`// Without the blue the survey's rust stain showed through the shade.
+            softened=mix(softened,vec3(dot(softened,vec3(.2126,.7152,.0722))),
+              .65*smoothstep(-.015,.035,softened.r-softened.g)*smoothstep(0.,.5,occlusion));`:''}
             gl_FragColor.rgb=softened*spectral;
             // The low fjord path already includes haze in the reflection.
             float pathWeight=${water?'.23':linear?landPath:slantLight?'.72':'.82'};

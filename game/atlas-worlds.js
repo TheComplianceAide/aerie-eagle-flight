@@ -794,6 +794,32 @@ class Water extends Mesh {
         vec2 xz=at.xz,wind=xz+38.*(vec2(moorNoise(xz/61.),moorNoise(xz/53.+31.))-.5);
         float trail=moorNoise(wind/137.+4.7),second=moorNoise(mat2(.6,.8,-.8,.6)*wind/89.+19.);
         float trailStep=max(1.e-5,fwidth(trail)),secondStep=max(1.e-5,fwidth(second));
+        // Sheer faces: the photograph has only smeared pixels here, so joints,
+        // blocks and grassy ledges are laid on in metres up and along the face.
+        float sheer=(1.-smoothstep(.60,.82,normal.y))*smoothstep(1.5,7.,above)*(1.-smoothstep(1300.,2600.,range));
+        if(sheer>.004){
+          float side=smoothstep(.36,.64,abs(normal.x)/(abs(normal.x)+abs(normal.z)+.001));
+          vec2 warp=5.6*(vec2(moorNoise(at.xz/9.+at.y/13.),moorNoise(at.zx/11.-at.y/7.))-.5);
+          vec2 qa=vec2(at.z,at.y+.21*at.z)+warp,qb=vec2(at.x,at.y+.16*at.x)+warp;
+          #define MOOR_FACE(scale,shift,cell) mix(moorSeen(qb*scale+shift,cell,px),moorSeen(qa*scale+shift,cell,px),side)
+          float block=MOOR_FACE(vec2(1.,.55),vec2(37.,11.),6.5),stone=MOOR_FACE(vec2(1.,.8),vec2(7.,3.),1.7);
+          float split=MOOR_FACE(vec2(1.,.16),vec2(3.,71.),2.9);
+          float ledge=MOOR_FACE(vec2(.24,1.),vec2(53.,29.),3.8);
+          float over=MOOR_FACE(vec2(.24,1.),vec2(53.,29.)+vec2(0.,1.2),3.8);
+          float lichen=MOOR_FACE(vec2(1.,1.),vec2(91.,17.),2.3);
+          float grey=dot(c,vec3(.26,.58,.16));
+          vec3 face=c*(1.+.46*(block-.5))*(1.+.34*(stone-.5));
+          // open joints, each with a lit edge beside the dark
+          float seen=1.-smoothstep(.6,1.2,px/2.9);
+          face*=1.-.48*(1.-smoothstep(.015,.085,abs(split-.52)))*seen;
+          face*=1.+.24*(1.-smoothstep(.015,.075,abs(split-.40)))*seen;
+          face=mix(face,grey*vec3(1.30,1.34,1.24),.55*smoothstep(.66,.78,lichen));
+          float shelf=smoothstep(.60,.70,ledge)*smoothstep(.30,.55,normal.y);
+          face=mix(face,grey*vec3(1.02,1.05,.70)*(.70+.75*stone),.48*shelf*smoothstep(.36,.64,block));
+          face*=1.-.26*smoothstep(.60,.70,over)*(1.-smoothstep(.60,.70,ledge))*smoothstep(.36,.64,block);
+          #undef MOOR_FACE
+          c=mix(c,face,sheer);
+        }
         float open=smoothstep(.56,.80,normal.y)*smoothstep(.35,2.2,above)*(1.-smoothstep(2600.,4200.,range));
         if(open<.004)return c;
         // the photograph's rosy streaks are bare gravel
@@ -1454,16 +1480,18 @@ class Water extends Mesh {
         if(bare>.01){
           vec4 field=aerieSierraMeadow(wp.xz,normalize(sun.xz+vec2(1.e-4,0.)),
             max(length(dFdx(wp.xz)),length(dFdy(wp.xz))),unitCover.g);
-          vec3 sward=mix(field.rgb,vec3(.480,.445,.355),field.a*.9)*clamp(.80+.55*lum(photo),.82,1.14);
+          vec3 sward=mix(field.rgb,vec3(.455,.510,.430),field.a*.94)*clamp(.80+.55*lum(photo),.82,1.14);
           c=mix(c,pow(sward,vec3(2.18))*(ambient+direct),bare*.90);
         }
       }`:''}
       // Relative to the measured wet line, newly exposed bars are coarser
       // and paler than the organic floor immediately under alder and willow.
       float nearBank=(1.-smoothstep(.71,.98,riparianSurvey.a))*floodplain;
-      // Bars come and go along the Merced: broken patches, grass between them,
-      // never one pale line beside the water.
-      ${window.aerieSierraMeadow?`nearBank*=.12+.88*smoothstep(.50,.70,aerieMN(wp.xz/31.)+.35*(aerieMN(wp.xz/6.)-.5));`:''}
+      // The river draws its own gravel, on the inside of its bends. Beside it
+      // the valley floor is damp and dark under willow and sedge, never one
+      // pale rim.
+      ${window.aerieSierraMeadow?`c*=mix(vec3(1.),vec3(.50,.60,.50),nearBank*(.35+.65*smoothstep(.35,.65,aerieMN(wp.xz/17.)+.4*(aerieMN(wp.xz/4.)-.5))));
+      nearBank=0.;`:''}
       if(nearBank>.008){
         vec2 p=wp.xz;
         vec4 stones=soilCapture(sod,p*.49+.10*sin(p.yx*.022),3.);
@@ -1630,6 +1658,12 @@ class Water extends Mesh {
           float grain=mix(lum(print),lum(texture2D(notchStone,wall*vec2(.0125,.0094)+.37).rgb),.42)/.43,speck=fieldGrain(wall*2.1+9.);
           speck=mix(.5,speck,1.-smoothstep(.2,.6,px));
           vec3 stone=vec3(.202,.218,.248)*(.28+.72*grain)*(.62+.52*broad.w+.30*fine.w)*(.84+.32*speck);
+          // Close by, hairline cleavage and chips break each block face.
+          float near=1.-smoothstep(35.,140.,d);
+          if(near>0.){
+            vec4 chip=texture2D(notchStone,wall*vec2(.31,.205)+.53+.04*broad.w);
+            stone*=1.+near*(1.25*(lum(chip.rgb)-.43)+.5*(chip.a-.5));
+          }
           // Rust bleeds from a few seams; lichen sits in small rosettes.
           float rust=smoothstep(.72,.82,fieldGrain(wall*vec2(1.3,.75)+11.))*smoothstep(.55,.70,fieldGrain(wall*.11+3.))*(1.-smoothstep(.5,1.2,px));
           stone=mix(stone,vec3(.250,.180,.138)*(.55+.45*grain),rust*.55);
@@ -1648,9 +1682,12 @@ class Water extends Mesh {
           // Turf and small spruce hold the ledges and the easier ground.
           float patchy=smoothstep(.36,.62,fieldGrain(wall*vec2(.17,.31)+13.));
           float soil=max(ledge*patchy,flatTop*smoothstep(.30,.52,fieldGrain(xz*.11+7.)+.3*(speck-.5)));
-          float turf=soil;
+          // From close by, grass on a ledge is separate clumps, not a ruled
+          // tan stripe along the top of each block.
+          float upright=near*(1.-flatTop);
+          float turf=soil*mix(1.,.78*smoothstep(.34,.66,fieldGrain(wall*2.3+41.)+.4*(speck-.5)),upright);
           vec3 sward=mix(vec3(.19,.225,.12),vec3(.315,.265,.14),smoothstep(.45,.70,fieldGrain(xz*.06+61.)))*(.60+.8*speck)
-            *mix(1.,.45+1.1*fieldGrain(xz*.83+71.),1.-smoothstep(.3,1.,px));
+            *mix(1.,.45+1.1*fieldGrain(xz*.83+71.),1.-smoothstep(.3,1.,px))*(1.-.36*upright);
           stone=mix(stone,sward,turf);
           float clump=smoothstep(.63,.70,fieldGrain(vec2(wall.x*.92,wall.y*mix(.47,.92,flatTop))+53.))
             *smoothstep(.45,.6,fieldGrain(wall*vec2(.10,.19)+29.))*(1.-chute);
@@ -1792,7 +1829,18 @@ void main(){`);
         float w=max(width,px);
         return (1.-smoothstep(.25*w,w,away))*min(1.,1.7*width/w);
       }
-      vec3 aerieKineoRock(vec3 p,vec3 n,vec3 sun,float sunSeen,vec4 grain,float px){
+      // Pale crustose rosettes, yellow map lichen and black rock tripe, in patches.
+      vec3 aerieKnLichen(vec3 stone,vec3 p,float shade,float px){
+        float seen=1.-smoothstep(.9,2.8,px);
+        float home=aerieKnNoise(p/13.+61.),spot=aerieKnNoise(p/1.7+vec3(0.,0.,23.))*.68+aerieKnNoise(p/.55+9.)*.32*seen;
+        float pale=smoothstep(.60,.66,spot+(home-.5)*.55)*(.45+.55*seen);
+        float gold=smoothstep(.66,.70,aerieKnNoise(p/2.9+47.)*.7+aerieKnNoise(p/.7)*.3+(aerieKnNoise(p/19.+5.)-.5)*.5);
+        float tripe=smoothstep(.57,.66,aerieKnNoise(p/4.1+77.)*.62+spot*.38+(shade-.5)*.4);
+        stone=mix(stone,vec3(.320,.338,.282),pale*.60);
+        stone=mix(stone,vec3(.34,.275,.095),gold*.42*seen);
+        return mix(stone,vec3(.052,.050,.040),tripe*.62);
+      }
+      vec3 aerieKineoRock(vec3 p,vec3 n,vec3 sun,float sunSeen,vec4 grain,vec4 mass,float px){
         float broad=aerieKnNoise(p/61.),mid=aerieKnNoise(p/17.+5.3),fine=aerieKnNoise(p/4.3+9.1);
         float nearSeen=1.-smoothstep(3.,7.,px),closeSeen=1.-smoothstep(.45,1.4,px);
         float height=p.y-312.23;
@@ -1802,12 +1850,14 @@ void main(){`);
         // Buttresses some thirty metres wide, then columns within them.
         vec2 idB,otB,toB,idC,otC,toC;float eB,eC;
         aerieKnPrism((p.xz+lean*.6+bend*12.)/31.,idB,otB,eB,toB);eB*=31.;
-        aerieKnPrism((p.xz+lean+bend*5.+(mid-.5)*2.4+(fine-.5)*1.3)/9.5,idC,otC,eC,toC);eC*=9.5;
+        // Broken arrises: the joint wanders with small lumps and the scanned cracks.
+        float chip=aerieKnNoise(p/vec3(2.3,3.1,2.3)+41.)-.5;
+        aerieKnPrism((p.xz+lean+bend*5.+(mid-.5)*3.6+(fine-.5)*2.6+chip*1.3+(mass.gb-.5)*3.2)/9.5,idC,otC,eC,toC);eC*=9.5;
         float depthB=(aerieKnHash(vec3(idB,3.))-.5)*11.,stepB=(aerieKnHash(vec3(otB,3.))-.5)*11.-depthB;
         float depthC=(aerieKnHash(vec3(idC,4.))-.5)*3.6,stepC=(aerieKnHash(vec3(otC,4.))-.5)*3.6-depthC;
         // Each column breaks at its own heights, so short ledges step and stop.
         float tall=6.+13.*aerieKnHash(vec3(idC,5.));
-        float bed=(p.y+dot(p.xz,vec2(.19,.13))+(mid-.5)*8.+(fine-.5)*2.4)/tall+17.*aerieKnHash(vec3(idC,6.));
+        float bed=(p.y+dot(p.xz,vec2(.19,.13))+(mid-.5)*8.+(fine-.5)*3.8+chip*2.+(mass.g-.5)*3.)/tall+17.*aerieKnHash(vec3(idC,6.));
         float k=floor(bed),up=(k+1.-bed)*tall,down=(bed-k)*tall;
         float here=(aerieKnHash(vec3(idC,k))-.5)*4.4,above=(aerieKnHash(vec3(idC,k+1.))-.5)*4.4;
         float over=max(0.,above-here),tread=max(0.,here-above);
@@ -1837,7 +1887,14 @@ void main(){`);
         float flankB=smoothstep(0.,2.4,-stepB)*(1.-smoothstep(0.,1.2-stepB*.9,eB));
         face=mix(face,vec3(toC.x,.05,toC.y),flankC*.45);
         face=mix(face,vec3(toB.x,.05,toB.y),flankB*.7);
-        face+=(t*(grain.g-.5)+vec3(0.,grain.b-.5,0.))*1.1*(1.-smoothstep(.3,1.8,px));
+        face+=(t*(grain.g-.5)+vec3(0.,grain.b-.5,0.))*1.7*(1.-smoothstep(.5,2.6,px));
+        // The same photograph enlarged fourfold gives relief that still reads
+        // from across the bay, so a column face is never one flat plate.
+        float massSeen=1.-smoothstep(3.5,11.,px);
+        face+=(t*(mass.g-.5)*1.5+vec3(0.,(mass.b-.5)*1.6,0.))*massSeen;
+        // Rounded, worn lumps between the joints.
+        vec2 lump=vec2(aerieKnNoise(p/vec3(3.6,5.1,3.6)+13.),aerieKnNoise(p/vec3(5.,2.9,5.)+29.))-.5;
+        face+=(t*lump.x*.9+vec3(0.,lump.y*1.1,0.))*(1.-smoothstep(1.4,4.,px));
         face=normalize(face);
         face=normalize(mix(face,vec3(n.x*.35,1.,n.z*.35),max(ledge,lip)*.40));
         // Colour zones follow the joints: grey weathered skin, buff felsite, rust.
@@ -1849,6 +1906,7 @@ void main(){`);
         stone=mix(stone,vec3(.375,.332,.248),1.-smoothstep(.43,.55,zoneA));
         stone=mix(stone,vec3(.33,.212,.098),smoothstep(.60,.72,zoneB)*.85);
         stone*=1.+(aerieKnHash(vec3(idC,k+83.))-.5)*.22*nearSeen+(aerieKnHash(vec3(idB,83.))-.5)*.20+(mid-.5)*.12;
+        stone*=mix(1.,clamp(.36+1.24*mass.r,.55,1.45),massSeen);
         // Where a slab has fallen the face is fresh and pale, under a shadowed brow.
         float slab=(p.y+(bend.x+bend.y)*24.+(mid-.5)*5.)/37.+7.*aerieKnHash(vec3(idB,11.));
         float scar=step(.81,aerieKnHash(vec3(idB,floor(slab)+19.)))*smoothstep(.2,.8+px,eB);
@@ -1861,9 +1919,14 @@ void main(){`);
         float seep=(1.-smoothstep(.47,.62,thread+(.55-curtain)*1.15-.09*smoothstep(400.,480.,p.y)))*(1.-.75*scar);
         seep=max(seep,held*(1.-smoothstep(4.,26.,-past))*step(past,0.)*smoothstep(.46,.62,thread)*.8*(1.-scar));
         stone=mix(stone,vec3(.070,.070,.064),seep*.70*(1.-.55*smoothstep(3.,9.,px)));
-        float speck=1.-smoothstep(.2,1.1,px);
-        stone*=1.+(grain.r-.47)*.45*speck;
-        stone*=mix(1.,.80+.30*grain.a,speck);
+        float speck=1.-smoothstep(.35,1.9,px);
+        stone*=1.+(grain.r-.52)*.95*speck;
+        stone*=mix(1.,.55+.48*grain.a,speck);
+        stone=aerieKnLichen(stone,p,seep,px);
+        // Edge wear: a paler broken arris on the sunward side of each joint.
+        float arris=(1.-smoothstep(.10,.35+px*.3,eC))*smoothstep(-.1,.5,dot(toC,sunward))*smoothstep(.42,.62,aerieKnNoise(p/6.3+3.));
+        arris=max(arris,(1.-smoothstep(.10,.30+px*.3,down))*smoothstep(.45,.65,aerieKnNoise(p/5.1+71.)));
+        stone=mix(stone,stone*1.45+vec3(.025),arris*.42*(1.-smoothstep(1.,2.8,px)));
         // Small spruce and birch hold the treads.
         float tuft=aerieKnNoise(p/vec3(2.4,4.6,2.4)),sprig=aerieKnNoise(p/1.05+2.);
         float colony=aerieKnNoise(p/vec3(26.,15.,26.)+11.);
@@ -1888,43 +1951,30 @@ void main(){`);
         // Narrow sunlit treads must not sparkle as dashes across the face.
         return lit/(1.+.9*max(0.,max(lit.r,max(lit.g,lit.b))-.55));
       }
-      // Fallen blocks under the wall, giving way to the needle and leaf floor.
+      // The floor under the fallen blocks (they are separate geometry): broken
+      // chips, soil and needle litter, darker in the gaps.
       vec3 aerieKineoScree(vec3 p,vec3 n,vec3 sun,float blocks,float px){
         float mid=aerieKnNoise(p/11.+31.),fine=aerieKnNoise(p/2.6+7.),tiny=aerieKnNoise(p/.8+3.);
-        float seen=1.-smoothstep(1.5,4.5,px),seenBig=1.-smoothstep(3.5,10.,px);
+        float seen=1.-smoothstep(.5,2.2,px),seenBig=1.-smoothstep(2.5,8.,px);
         vec3 floorTone=mix(vec3(.052,.043,.022),vec3(.040,.066,.022),smoothstep(.40,.62,mid));
         floorTone=mix(floorTone,vec3(.135,.086,.038),smoothstep(.58,.74,aerieKnNoise(p/6.+13.))*.7);
         floorTone*=1.+(fine-.5)*.9*seenBig+(tiny-.5)*.9*seen;
-        vec3 stoneTone=vec3(.27,.245,.20);
-        vec3 face=n;float cover=0.,gap=0.,relief=1.;
-        // Two sizes of angular block; the large ones sit on the small.
-        for(int i=0;i<2;i++){
-          float size=i==0?5.:14.;
-          vec2 id,other,toward;float edge;
-          // Warped so the fallen blocks never settle into a honeycomb.
-          vec2 jumble=vec2(aerieKnNoise(p/9.+float(i)*5.),aerieKnNoise(p/9.+19.))-.5;
-          aerieKnPrism((p.xz+vec2(fine-.5,tiny-.5)*(i==0?.9:2.)+jumble*(i==0?5.5:9.))/size,id,other,edge,toward);edge*=size;
-          float pick=aerieKnHash(vec3(id,41.+float(i)));
-          float sight=i==0?seen:seenBig;
-          float there=smoothstep(pick-.04,pick+.04,blocks*(i==0?1.:.65))*smoothstep(.05,.35+px*.7,edge);
-          there=mix(blocks*(i==0?.8:.4),there,sight);
-          vec3 tilt=vec3(aerieKnHash(vec3(id,43.))-.5,0.,aerieKnHash(vec3(id,47.))-.5);
-          face=normalize(mix(face,normalize(vec3(n.x,1.,n.z)+tilt*2.6*sight),there));
-          cover=max(cover,there);
-          // Sun is north: each block is lit on that side and shaded to the south.
-          relief*=1.-.55*toward.y*(1.-smoothstep(0.,.24*size,edge))*there*sight;
-          gap=max(gap,(1.-there)*(1.-smoothstep(pick-.04,pick+.12,blocks))*(1.-smoothstep(.1,1.2,edge))*sight*blocks);
-          stoneTone=mix(stoneTone,vec3(.27,.245,.20)*(.55+.95*aerieKnHash(vec3(id,53.))),there);
-        }
+        // Chips of the same stone, lost in soil and lichen.
+        float chips=smoothstep(.44,.68,aerieKnNoise(p/1.35+17.)*.6+fine*.4);
+        vec3 stoneTone=mix(vec3(.085,.078,.060),vec3(.20,.175,.125),chips*seen+.40*(1.-seen));
         stoneTone=mix(stoneTone,vec3(.098,.112,.082),smoothstep(.56,.72,mid+(tiny-.5)*.3*seen)*.75);
-        stoneTone*=1.+(tiny-.5)*.5*seen;
-        vec3 albedo=mix(floorTone,stoneTone,cover)*(1.-.80*gap)*relief;
-        vec3 skyLight=vec3(.70,.74,.82)*max(.15,.55+.50*face.y);
+        float cover=blocks*smoothstep(.30,.62,aerieKnNoise(p/4.+51.)*.55+mid*.45+.18*blocks);
+        vec3 albedo=mix(floorTone,stoneTone,cover)*(1.+(fine-.5)*.5*seenBig);
+        vec3 face=normalize(vec3(n.x,1.,n.z)+vec3(tiny-.5,0.,fine-.5)*1.2*seen);
+        // A shaded floor among the blocks: the lake return added later
+        // turns anything brighter into what reads as lying snow.
+        vec3 skyLight=vec3(.74,.73,.72)*max(.15,.55+.50*face.y);
         vec3 sunLight=vec3(3.0,2.15,1.25)*max(0.,dot(face,sun)*.8+.2);
-        return albedo*(skyLight+sunLight);
+        return albedo*(skyLight+sunLight)*.46;
       }
     `;
-    terrain.fragmentShader='uniform sampler2D localRhyolite,kineoSlopes;\n'+kineoRock+terrain.fragmentShader
+    terrain.uniforms.kineoPanel={value:0};
+    terrain.fragmentShader='uniform sampler2D localRhyolite,kineoSlopes;uniform float kineoPanel;\n'+kineoRock+terrain.fragmentShader
       .replace('vec3 normal=normalize(norm);', `
         vec3 normal=normalize(norm);
         // USGS 1 m bare earth survey, east/up/south axes. Keep the shoreline apron independent.
@@ -1965,7 +2015,16 @@ void main(){`);
           vec3 grainX=vec3(.55,0.,-.84),grainY=vec3(.11,1.,.11);
           vec4 grain=textureGrad(localRhyolite,grainUv,vec2(dot(wallDx,grainX),dot(wallDx,grainY))/vec2(34.,6.8),
             vec2(dot(wallDy,grainX),dot(wallDy,grainY))/vec2(34.,6.8));
-          c=mix(c,aerieKineoRock(wp,rockGeom,sun,mix(1.,occ.r,.3),grain,kineoPx),kineoSteep);
+          // Warped a little so the enlarged copy does not repeat in rows.
+          vec2 massSize=vec2(139.,27.8);
+          vec2 massUv=along/massSize+vec2(.37,.21)+.22*vec2(aerieKnNoise(wp/53.+11.),aerieKnNoise(wp/47.+37.));
+          vec4 mass=textureGrad(localRhyolite,massUv,vec2(dot(wallDx,grainX),dot(wallDx,grainY))/massSize,
+            vec2(dot(wallDy,grainX),dot(wallDy,grainY))/massSize);
+          vec3 wall=aerieKineoRock(wp,rockGeom,sun,mix(1.,occ.r,.3),grain,mass,kineoPx);
+          // The east wall model stands squarer to the sun than the measured
+          // ground around it; bring the two faces to one tone.
+          wall*=1.-kineoPanel*(.30+.20*(aerieKnNoise(wp/vec3(17.,41.,17.)+5.)-.5));
+          c=mix(c,wall,kineoSteep);
         }
         if(kineoFoot>.002){
           float tongue=aerieKnNoise(wp/23.+57.);
@@ -2183,7 +2242,7 @@ void main(){`);
     tableMaterial.fragmentShader=terrain.fragmentShader.replace(/vec3 photo=mix\(texture2D\(aerial,photoUv\).*?;/,
       'vec3 photo=texture2D(aerial,vec2((xz.x+256.)/512.,(512.-xz.y)/384.)).rgb;')
       .replace('photo=mix(photo,texture2D(detailOrtho,vec2(focus.x,-focus.y)/2900.+.5).rgb,blend);','');
-    window.finishDixvilleTableRock(tableMaterial,texture);
+    window.finishDixvilleTableRock(tableMaterial);
     for(let z=128;z<512;z+=64)for(let x=-256;x<256;x+=64){
       const mesh=new THREE.Mesh(tableGeometry(x,z,4),tableMaterial);
       mesh.userData.terrainCaster=true;
@@ -2439,7 +2498,8 @@ void main(){`);
         float shoreBarWidth=mix(1.,.08+1.25*smoothstep(.30,.78,.7*shoreBankGrain(xz*.047)+.3*shoreBankGrain(xz*.21+5.3)),shoreLakeBank);
         float shoreRagged=shoreLakeBank*(shoreBankGrain(xz*.93+2.1)-.5);
         float strip=(1.-smoothstep(1.3*shoreBarWidth,5.5*shoreBarWidth,local.x+1.3*shoreRagged))
-                   *(1.-smoothstep(.32*shoreBarWidth,2.4*shoreBarWidth,above+.22*shoreRagged));${acadia?`
+                   *(1.-smoothstep(.32*shoreBarWidth,2.4*shoreBarWidth,above+.22*shoreRagged));${dixville?`
+        strip*=.18; // Gloriette's margin is drawn with the resort grounds.`:''}${acadia?`
         strip*=1.-.93*ottRock;`:''}
         if(strip*local.y>.006){
           vec2 uv=xz*.47;
@@ -2549,8 +2609,9 @@ void main(){`);
       shoreTexel:{value:1/(surry?2048:dixville?768:region==='labrador'?640:1024)},
       shoreField:{value:berteShore?berteShore.field(THREE,loader,'atlas-labrador-shore.webp',h*2):texture('atlas-'+region+'-shore.webp')},terrainLight:{value:terrainLight},
       pebbles:{value:texture('shore-pebbles.webp',true)},basinSpan:{value:h*2},
-      oceanSurf:{value:acadia?.15:region==='lofoten'?.24:region==='milford'?.09:0},seaState:{value:acadia?1.38:region==='lofoten'?1.28:surry?.14:newEngland?.87:.94},
-      rockyBed:{value:newEngland?1:.75},lakeGlancingFilter:{value:region==='winnipesaukee'?1:0}
+      oceanSurf:{value:acadia?.15:region==='lofoten'?.24:region==='milford'?.09:0},seaState:{value:acadia?1.38:region==='lofoten'?1.28:surry?.14:dixville?.30:newEngland?.87:.94},
+      // Gloriette's bed is dark mountain silt, so its shallows are not sandy.
+      rockyBed:{value:dixville?-1.1:newEngland?1:.75},lakeGlancingFilter:{value:region==='winnipesaukee'?1:0}
     });
     Object.assign(water.material.uniforms,shoreDetail.uniforms,{
       shoreExposure:{value:exposure},bedRelief:{value:texture('shore-pebbles-normal.webp',true)},
@@ -2649,6 +2710,9 @@ void main(){`);
   const campPlane=cabin?window.addBerteFloatplane(THREE,scene,{level:settings.water,texture,sky:skyMap,elevation}):null;
   if(dixville)window.finishBalsamsGround(terrain,texture);
   const resort=dixville?window.addDixvilleLandmarks(THREE,scene,survey.sites,elevation,shoreFloor?.ground||elevation):null;
+  if(dixville&&shoreFloor)window.addDixvilleShore(THREE,scene,{survey,level:water.position.y,
+    ground:(x,z)=>Math.max(shoreFloor.ground(x,z),shoreFloor(x,z)),
+    blocked:(x,z)=>resort.clearance(x,z)>water.position.y+.6});
   const birchCover=region==='lofoten'?window.aerieLandClassSampler(region):null;
   function wetGround(x,z,y,margin){
     if(cabert&&y<cabert.at(x,z)+margin)return true;
@@ -3043,14 +3107,30 @@ void main(){`);
       return plant(tree,true);
     });
   }
+  // Fallen blocks come first: young growth keeps off the fresh tongues.
+  const talus=kineo?window.addKineoTalus(THREE,scene,{elevation,water:settings.water+.16,sun,haze:color,grain:terrain.uniforms.localRhyolite.value}):null;
+  // Young growth, standing dead and drift logs between the surveyed crowns.
+  let woods=null;
+  if(region==='moosehead'){
+    const kindAt=window.aerieLandClassSampler(region);
+    woods=window.mooseheadWoods({trees,bounds:crownBounds,elevation,water:settings.water+.16,
+      shore:[survey.shore,...(survey.shoreHoles||[])],thin:matchMedia('(pointer: coarse)').matches?.45:1,
+      blocked:(x,z,y)=>{
+        const kind=kindAt(x,z);
+        return kind===4||kind===5||kind===8||inLake(x,z)||blockVegetationAt(x,z,y)||!!talus?.covers(x,z)||
+          !!bankHabitat?.managedGround?.(x,z)||!!bankHabitat?.ownsTree(x,z)||repairedLanding?.edge(x,z)>.04||
+          [[6,0],[-6,0],[0,6],[0,-6]].some(([a,b])=>Number.isFinite(roofHeight?.(x+a,z+b)));
+      }});
+  }
+  const updateDeadwood=woods?window.addMooseheadDeadwood(THREE,scene,{snags:woods.snags,logs:woods.logs,sun,haze:color,clock}):null;
   const sunMask=terrainLight;
   const updateWeather=region==='labrador'?window.addBerteWeather(THREE,scene,{sun,clock,sky,terrain,settings,survey}):
     region==='crater'?window.addCraterWeather(THREE,scene,{sun,clock,sky,terrain,water}):
     surry?window.addKeeneWeather(THREE,scene,{sun,clock,sky,terrain}):null;
-  window.shadeAtlasForest(THREE,terrain,trees,sun,h);
+  window.shadeAtlasForest(THREE,terrain,woods?trees.concat(woods.young):trees,sun,h);
   if(meadowField)terrain.fragmentShader=terrain.fragmentShader.replace('0. /* meadow tree shade */','texture2D(crownShadowField,xz/11000.+.5).r');
   // Main Street's trees stay in the collision grid but are drawn by the town.
-  const pictured=surry?broadTrees.filter(t=>!t.street):broadTrees;
+  const pictured=surry?broadTrees.filter(t=>!t.street):woods?broadTrees.concat(woods.young.filter(t=>!t.conifer)):broadTrees;
   const updateHardwoods=pictured.length?window.addHardwoods(THREE,scene,pictured,{region,sun,sunMask,half:h,fogColor:color,clock}):null;
   const streetTrees=surry?broadTrees.filter(t=>t.street):[];
   if(streetTrees.length)window.addKeeneStreetTrees(THREE,scene,streetTrees,{sun,clock});
@@ -3076,8 +3156,9 @@ void main(){`);
     waterLevel:settings.water+.16,growth,roof:roofHeight,nearTrees:(x,z)=>cells.get(cell(x,z))||[],sun,sunMask,span:2*h,texture,clock}):null;
   // A shrub may grow under an existing crown. Keep the terrain and
   // building survey available separately from the full flight envelope.
+  let schistTop=null;
   function structureHeightAt(x,z,altitude){
-    return Math.max(height(x,z),hut?.clearance(x,z)??-Infinity,lucknow?.clearance(x,z)??-Infinity,footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);
+    return Math.max(height(x,z),schistTop?.(x,z)??-Infinity,hut?.clearance(x,z)??-Infinity,lucknow?.clearance(x,z)??-Infinity,footbridge?.bridgeAt(x,z,altitude)??-Infinity,footbridge?.rockTop(x,z)??-Infinity,bankGrowth?.clearance(x,z)??-Infinity,resort?.clearance(x,z,altitude)??-Infinity,cabin?.clearance(x,z)??-Infinity,campPlane?.clearance(x,z,altitude)??-Infinity,roofHeight?.(x,z,altitude)??-Infinity,dam?.structureHeight(x,z)??-Infinity,waterfrontHeight?.(x,z)??-Infinity);
   }
   function clearance(x,z,altitude){
     let y=structureHeightAt(x,z,altitude);
@@ -3174,7 +3255,7 @@ void main(){`);
   const world={region,treeGrid:{cells,size:50,cell},waterfalls,height,elevation,clearance,structureHeightAt,spawn,launches,landmarks,groundCover,blockVegetationAt,coverHalf:h,cityTerrainMaterial:surry?terrain:null,
     bounds:{minX:-(settings.flightHalf||h)+90,maxX:(settings.flightHalf||h)-90+(region==='crater'?520:0),minZ:region==='acadia'?-8550:-(settings.flightHalf||h)+90,maxZ:lightStations?9780:reineWall?5500:(settings.flightHalf||h)-90},waterLevel:settings.water,lakeLevel:settings.water,
     skyTexture:skyMap,cloudDensityMap:!acadia&&twilight&&twilight.sky+'-cloud.webp',sunDirection:sun,sunMask,trees,firTrees,forestLightSpan:2*h,longForest:newEngland||region==='yosemite'||region==='labrador',useFirForest:firTrees.length>0,altitudeOffset:0,
-    update(dt,t,player){clock.value=t;berteRocks?.update(player);campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
+    update(dt,t,player){clock.value=t;berteRocks?.update(player);updateDeadwood?.(player);world.kineoTalus?.(player);campPlane?.update(t,player);lightStations?.update(t,player);if(world.islandMeshes)for(const mesh of world.islandMeshes)mesh.userData.updateDetail?.(player);reineVessel?.update();bankHabitat?.updateBoats?.(t,player,world.windField);updateDistantTerrain(player);updateTable(player);shoreDetail?.update(player);bankGrowth?.update(player);updateUplandWoods?.(player);updateWeather?.(t,player,world.windField);rainTrace?.(t,player,world.windField);updateHardwoods?.(player);if(water)water.material.uniforms.time.value=t*.65;}};
   if(worldOtterMetadata)world.otterTerrain=worldOtterMetadata;
   if(lightStations){world.acadiaLights=lightStations;world.islandMeshes=offshore.map(area=>area.add(THREE,scene,terrain,(x,z)=>regionalElevation(x,z,false),texture));}
   if(!survey.shore?.length&&shoreDetail)world.fieldBankAt=shoreDetail.closestBank;
@@ -3223,7 +3304,9 @@ void main(){`);
     }
     harbor.traverse(mesh=>{if(mesh.isMesh)shoreDetail.terrainEdges(mesh.geometry,false);});
   }
-  if(kineo){world.kineoTerrainMaterial=terrain;world.kineoBase=(x,z)=>regionalElevation(x,z,false);}
+  if(woods)world.youngFirs=woods.young.filter(t=>t.conifer);
+  if(kineo){world.kineoTerrainMaterial=terrain;world.kineoBase=(x,z)=>regionalElevation(x,z,false);
+    world.kineoTalus=talus;}
   if(footbridge){world.surveyedCreek=footbridge;world.blocksInfillTree=footbridge.contains;world.ownsFallsWater=(x,z)=>window.yosemiteFallsWater(x,z)||footbridge.ownsFlow(x,z);world.talusFans=survey.talusFans;world.elCapitanMeadowCover=meadowField.cover;}
   const rainTrace=window.makeRainTrace(THREE,scene,{world,terrain,water,cabin,survey,inLake,ground:(x,z)=>Math.max(shoreFloor?.ground(x,z)??elevation(x,z),shoreFloor?.(x,z)??-Infinity)});
   if(landmarkTerrain&&region==='labrador'){
@@ -3266,6 +3349,8 @@ void main(){`);
     delete scene.userData.mountMajorFocus;
   }
   if(tableHeight)buildTable();
+  if(dixville)schistTop=window.addDixvilleSchist(THREE,scene,{elevation,material:terrain,table:tableMaterial,
+    blocked:(x,z)=>resort.openRoadAt(x,z,6)});
   if(region==='labrador')window.lightBerteNarrows(THREE,scene,world.berteCanopyAir);
   if(hut||lucknow)world.blocksLooseStone=(x,z)=>hut?.contains(x,z)||lucknow?.openLawn(x,z);
   return world;

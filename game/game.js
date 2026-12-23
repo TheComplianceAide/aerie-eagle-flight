@@ -1376,9 +1376,18 @@
       const fps=frameCount/frameSeconds, current=renderer.getPixelRatio();measuredFps=fps;
       fastWindows=fps>54?fastWindows+1:0;
       let next=current;
-      if(fps<(touchFirst?45:28))next=Math.max(Math.min(devicePixelRatio,pixelRatioLimit,touchFirst?1:1.5),current-.12);
+      if(fps<(touchFirst?45:28)){
+        let floor=Math.min(devicePixelRatio,pixelRatioLimit,touchFirst?1:1.5);
+        // photo-finish.js has no other saving left: any screen may now draw under its own pixels.
+        if(window.aerieLowScale)floor=Math.min(floor,devicePixelRatio*.85);
+        // A slow window never raises the resolution, wherever it stands.
+        next=Math.min(current,Math.max(floor,current-.12));
+      }
       else if(fastWindows>=4){next=Math.min(devicePixelRatio,pixelRatioLimit,current+.12);fastWindows=0;}
-      if(Math.abs(next-current)>.01)renderer.setPixelRatio(next);
+      if(Math.abs(next-current)>.01){
+        renderer.setPixelRatio(next);
+        console.warn('Aerie detail: '+Math.round(fps)+' frames a second, render scale now '+next.toFixed(2)+'.');
+      }
       frameSeconds=0;frameCount=0;
     }
     advance(Math.min(realDt,.18));

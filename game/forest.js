@@ -58,8 +58,11 @@ window.partitionSurveyCrowns=function(T,scene,source,label){
   };
 };
 window.addForest = function addForest(THREE, scene, world) {
-  const forest = world.firTrees || world.trees;
+  let forest = world.firTrees || world.trees;
   if (!forest || !forest.length || !window.firAsset) return;
+  // Moosehead's young fir sits after the surveyed list, so no surveyed stem
+  // changes its model, turn or shade.
+  if (world.youngFirs?.length) forest = forest.concat(world.youngFirs);
   const asset = window.firAsset;
   const wind=window.getCanopyWind(THREE,scene),squall=scene.userData.calderaCanopy;
   const mobile=matchMedia("(pointer: coarse)").matches;
@@ -304,7 +307,7 @@ window.addForest = function addForest(THREE, scene, world) {
         roots.set([t.x,t.y-.2,t.z],3*k);
         for(let j=0;j<4;j++)sizes[4*k+j]=sizesByTree[4*index+j];
         if(surveyForms)surveyForms.set(lakeCrowns.traits(t,true),4*k);
-        const maxDistance=Math.min(11200,Math.max(2900,t.height*(mobile?240:360)))*(.83+.34*random(t.x*.73+t.z*.21));
+        const maxDistance=(t.young?1500:Math.min(11200,Math.max(2900,t.height*(mobile?240:360))))*(.83+.34*random(t.x*.73+t.z*.21));
         limits[k]=maxDistance*maxDistance;
         if(maxDistance>maxReach)maxReach=maxDistance;
         standIds[index]=id;slots[index]=k;
@@ -374,7 +377,12 @@ window.addForest = function addForest(THREE, scene, world) {
               transform.rotation.y=sizesByTree[offset+2];
               transform.scale.set(sx,sizesByTree[offset+1],sx);
               transform.updateMatrix();b.near.setMatrixAt(n,transform.matrix);
-              color.setRGB(shade,shade,shade);b.near.setColorAt(n,color);
+              if(lakeCrowns){
+                // Young fir is fresher; older stems run from blue-dark to olive.
+                const hue=random(index+131),lift=t.young?1.24:.82+.36*random(index+173);
+                color.setRGB(shade*lift*(.90+.24*hue),shade*lift*(1.02+.06*hue),shade*lift*(t.young?.90:1.08-.28*hue));
+              }else color.setRGB(shade,shade,shade);
+              b.near.setColorAt(n,color);
 
             }
           }

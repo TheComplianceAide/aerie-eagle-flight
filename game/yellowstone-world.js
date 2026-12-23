@@ -161,7 +161,7 @@
     float ystgLine(float away,float width,float fp){
       return (1.-smoothstep(width,width+max(width*.6,fp*.8),away))*min(1.,1.5*width/(width+fp*.6));
     }
-    vec3 ystgFloor(vec3 ortho,vec3 p,vec3 n,vec3 sun,float grain){
+    vec3 ystgFloor(vec3 ortho,float blurred,vec3 p,vec3 n,vec3 sun,float grain){
       vec2 q=p.xz,qx=dFdx(q),qy=dFdy(q);
       float fp=max(sqrt(abs(qx.x*qy.y-qx.y*qy.x)),.3*max(length(qx),length(qy)));
       vec2 sunward=sun.xz/max(.001,length(sun.xz));
@@ -175,8 +175,10 @@
       float forest=(1.-smoothstep(.055,.14,lum+ragged*.5))*(1.-sinter);
       float paved=(1.-smoothstep(.13,.24,sat))*(1.-sinter)*(1.-forest);
       float meadow=max(0.,1.-sinter-forest-paved);
-      // Silica sinter is a pale warm grey, darker than the washed-out aerial print.
-      vec3 silica=mix(ortho,vec3(lum)*vec3(1.035,1.,.94),.90)*.66;
+      // Silica sinter is grey white. The aerial print is white on white there,
+      // so lift its own local contrast to bring out the surveyed channels.
+      float relief0=clamp((lum-blurred)/max(.06,blurred),-.4,.4);
+      vec3 silica=mix(ortho,vec3(lum)*vec3(.995,1.,.985),.90)*.60*(1.+1.7*relief0);
       vec3 turf=mix(ortho*mix(vec3(1.10,.98,.80),vec3(.96,.98,.84),smoothstep(.0,.25,green)),
         lum*mix(vec3(1.24,1.02,.64),vec3(.96,1.03,.60),smoothstep(.02,.22,green)),.66);
       vec3 duff=mix(mix(ortho,vec3(lum)*vec3(1.18,1.,.74),.38)*.80,vec3(.105,.083,.052),.72*ystgSeen(.8,fp));
@@ -211,6 +213,20 @@
             smoothstep(.56,.78,ystgNoise(q/5.3+9.))*cs;
         }
         float detail=1.+relief+knobs*.85-crack*.14;
+        // Scalloped rims and little basins, from a photograph of real sinter,
+        // embossed toward the low sun at two sizes.
+        float rimA=ystgSeen(1.5,fp),rimB=ystgSeen(.55,fp);
+        if(rimA>0.){
+          mat2 turn=mat2(.80,.60,-.60,.80);vec2 at=turn*q/12.6+.13;
+          float here=sqrt(texture2D(deposit,at).r),up=sqrt(texture2D(deposit,at+turn*sunward*.030).r);
+          float patchy=.45+.55*smoothstep(.34,.66,ystgNoise(q/17.+3.3));
+          detail+=rimA*patchy*((here-.56)*.85+(here-up)*1.7);
+        }
+        if(rimB>0.){
+          mat2 turn=mat2(.28,.96,-.96,.28);vec2 at=turn*q/4.3+.57;
+          float here=sqrt(texture2D(deposit,at).r),up=sqrt(texture2D(deposit,at+turn*sunward*.033).r);
+          detail+=rimB*((here-.56)*.45+(here-up)*1.1);
+        }
 #ifndef YSTG_LIGHT
         // Loose slabs of broken crust, then grit between them.
         float ru=ystgSeen(.6,fp);
@@ -229,7 +245,9 @@
         // Older crust weathers grey in ragged, sharp edged sheets.
         float aged=smoothstep(.50,.57,ystgNoise(q/1.6+19.)*.66+ystgNoise(q/.43)*.34)*
           smoothstep(.42,.66,ystgNoise(q/9.+3.))*ystgSeen(1.6,fp);
-        vec3 crust=colour*mix(vec3(1.),vec3(1.05,.95,.83),film)*mix(vec3(1.),vec3(.82,.83,.84),aged)*clamp(detail,.48,1.45);
+        vec3 crust=colour*mix(vec3(1.),vec3(1.05,.95,.83),film)*mix(vec3(1.),vec3(.82,.83,.84),aged)*clamp(detail,.42,1.55);
+        float bleach=ystgNoise(q/31.+8.)*.65+ystgNoise(q/9.7)*.35;
+        crust*=mix(vec3(.74,.73,.70),vec3(1.08,1.09,1.10),smoothstep(.30,.68,bleach));
         colour=mix(colour,crust,sinter);
       }
       if(meadow>.02){
@@ -268,14 +286,13 @@
       // Bare crust near the bird: jointed plates, little run-off channels, grit.
       float hard=max(sinter,max(paved*smoothstep(.14,.24,lum),.6*meadow*smoothstep(.20,.34,lum)))*(1.-ystgStand);
       if(hard>.02&&fp<.30){
-        float level=1.-smoothstep(.18,.38,length(n.xz)/max(.25,n.y));
         vec2 wander=q+.16*(vec2(ystgNoise(q*3.3),ystgNoise(q*3.3+7.))-.5);
         float wide=ystgSeen(.55,fp),fine=ystgSeen(.16,fp),mark=1.;
         if(wide>0.){
           float away=ystgJoint(wander,.83);
           float some=smoothstep(.34,.58,ystgNoise(q/6.5+5.))*wide;
           float open_=.25+.75*smoothstep(.30,.62,ystgNoise(q/.55+3.));
-          mark+=some*open_*(.10*(1.-smoothstep(.02,.09,away))-.40*ystgLine(away,.012,fp));
+          mark+=some*open_*(.06*(1.-smoothstep(.02,.09,away))-.17*ystgLine(away,.012,fp));
         }
         if(fine>0.){
           float some=smoothstep(.46,.70,ystgNoise(q/2.4+11.))*fine;
@@ -287,17 +304,6 @@
           mark+=gs*(grit.x*(mix(.55,1.30,grit.w)-1.+.26*grit.z)-.30*grit.y);
         }
         colour*=mix(1.,clamp(mark,.50,1.45),hard);
-        float run=ystgSeen(.7,fp)*level*smoothstep(.48,.64,ystgNoise(q/23.+37.));
-        if(run>0.){
-          // Thin, branching threads drawn out toward the river, never looping.
-          vec2 down=vec2(dot(q,vec2(.71,.71)),dot(q,vec2(-.71,.71)));
-          vec2 bent=vec2(down.x/3.2,down.y/17.)+vec2(.55*ystgNoise(q/4.1),.20*ystgNoise(q/2.3+19.))
-            +.10*vec2(ystgNoise(q/.8),0.);
-          float h=abs(ystgNoise(bent)-.5),broad=.35+1.3*ystgNoise(q/3.7+71.);
-          float bed=1.-smoothstep(.012*broad,.030*broad+.10*fp,h);
-          float rim=smoothstep(.034*broad,.048*broad,h)*(1.-smoothstep(.052*broad,.085*broad,h));
-          colour*=1.+run*hard*(bed*(vec3(.76,.68,.57)-1.)+rim*.11);
-        }
       }
 #endif
       if(forest>.02){
@@ -311,32 +317,15 @@
         colour=mix(colour,litter,forest);
       }
       colour*=1.+paved*(ystgNoise(q/.07)-.5)*.30*ystgSeen(.07,fp)+paved*(ystgNoise(q/.4)-.5)*.12*ystgSeen(.4,fp);
-      // Chalky crust, buff where it has aged, with gravel and thin rusty runs
-      // that make their way down to the Firehole.
+      // Chalky crust, buff where it has aged, with patches of gravel.
       float pale=max(sinter,max(paved*smoothstep(.12,.22,lum),meadow*smoothstep(.22,.40,lum)*(1.-smoothstep(.0,.14,green))));
       pale*=1.-ystgStand;
       if(pale>.02){
         float buff=smoothstep(.47,.58,ystgNoise(q/23.+5.)*.62+ystgNoise(q/6.5)*.38);
-        vec3 tint=mix(vec3(1.02,1.01,.99),vec3(1.00,.93,.82),buff*.7);
+        vec3 tint=mix(vec3(1.),vec3(1.00,.94,.85),buff*.55);
         float gravel=smoothstep(.55,.63,ystgNoise(q/11.+31.)*.6+ystgNoise(q/2.7)*.4);
         float grit=ystgNoise(q/.31)*.6+ystgNoise(q/.9+4.)*.4;
         tint*=mix(1.,.79+(grit-.5)*.85*ystgSeen(.7,fp),gravel);
-        float run=smoothstep(.40,.62,ystgNoise(q/47.+11.));
-        if(run>0.){
-          float line=0.;
-          for(int k=0;k<2;k++){
-            vec2 down=k==0?vec2(-.47,-.88):vec2(.28,-.96);
-            float across=dot(q,vec2(-down.y,down.x))+float(k)*37.,along=dot(q,down);
-            float warp=12.*ystgNoise(vec2(along/27.,across/45.)+float(k)*9.)+3.2*ystgNoise(q/6.5+float(k)*4.)+.8*ystgNoise(q/1.9);
-            float lane=(across+warp)/15.,id=floor(lane);
-            // Each lane carries water for only part of its length.
-            float wet=smoothstep(.42,.60,ystgNoise(vec2(id*7.31+float(k)*3.7,along/36.)));
-            float broad=(.10+.55*ystgNoise(vec2(along/9.,id*3.1)))*wet;
-            float away=abs(fract(lane)-.5)*15.;
-            line=max(line,(1.-smoothstep(broad*.5,broad+.8*fp,away))*min(1.,2.2*broad/(broad+fp))*wet);
-          }
-          tint*=mix(vec3(1.),vec3(.84,.73,.58),line*run);
-        }
         colour*=mix(vec3(1.),tint,pale);
       }
       // Mapped stands: needle litter close by, closed dark canopy from afar.
@@ -351,17 +340,52 @@
       }
       // Mineral grain of the ground scan, only where it is resolved.
       colour*=1.+(grain-.37)*.55*ystgSeen(.25,fp)*(1.-forest);
+      // Water leaves each vent in braided threads. It runs clear and pale at the
+      // source, then carries yellow, orange and brown microbial mats as it cools.
+      float hot=sinter*(1.-ystgStand),wet=0.;
+      if(hot>.02){
+        ystgVents(q);
+        float within=1.-smoothstep(.55,1.,ystgVent);
+        float sheet=smoothstep(.60,.76,ystgNoise(q/vec2(9.3,6.7)+51.)*.68+ystgNoise(q/2.3+7.)*.32);
+        if(within>0.){
+          float away=length(ystgRay);vec2 ray=ystgRay/max(away,1.);
+          vec2 warp=vec2(ystgNoise(q/9.),ystgNoise(q/9.+41.))-.5;
+          float fan=ystgNoise(ray*6.3+warp*2.3+vec2(away*.021,13.));
+          float fine=ystgNoise(ray*17.+warp*3.1+vec2(3.,away*.047));
+          float run=fan*.66+fine*.34-.55*relief0+(ystgNoise(q/.9)-.5)*.14*ystgSeen(.9,fp);
+          // Keep a mean tone when the threads are thinner than a pixel.
+          float thread=mix(.20,smoothstep(.55,.66,run),ystgSeen(2.6,fp))*within;
+          wet=max(thread*.85,(1.-smoothstep(.07,.40,ystgVent+warp.x*.18))*.75);
+          sheet=max(sheet*.55,wet);
+        }else sheet*=.55;
+        wet=sheet*hot*(1.-smoothstep(.10,.30,length(n.xz)/max(.25,n.y)));
+        colour*=mix(1.,.66,wet);
+      }
       float sunny=clamp(dot(n,sun)/max(.25,sun.y),0.,1.25);
-      return colour*(vec3(.71,.72,.75)+vec3(.53,.44,.31)*sunny);
+      vec3 shown=colour*(vec3(.71,.72,.75)+vec3(.53,.44,.31)*sunny);
+      if(wet>.01){
+        // A film of water returns the sky at grazing angles and flashes toward
+        // the sun. Knobs of crust stand through it.
+        vec3 eye=normalize(cameraPosition-p);
+        float ripple=(ystgNoise(q/1.3)-.5)*.11*ystgSeen(1.3,fp)+(ystgNoise(q/.37)-.5)*.07*ystgSeen(.37,fp);
+        float mirror=pow(clamp(1.-eye.y+ripple,0.,1.),3.);
+        shown=mix(shown,vec3(.34,.42,.56),wet*clamp(.04+.80*mirror,0.,.72));
+        vec3 back=reflect(-eye,normalize(vec3(ripple,1.,-ripple)));
+        shown+=vec3(1.,.70,.38)*pow(clamp(dot(back,sun),0.,1.),48.)*wet*.55;
+      }
+      return shown;
     }`;
 
-  function terrainMaterial(T, photo, details, rock, soil, sinter, rect, sun, fog, poolBounds, cliffPhoto) {
+  function terrainMaterial(T, photo, details, rock, soil, sinter, rect, sun, fog, poolBounds, cliffPhoto, vents=[]) {
     const uniforms = {
       photo: {value: photo.image}, frame: {value: new T.Vector4(...rect)},
       stone: {value: rock}, soil: {value: soil}, deposit: {value: sinter},
       sun: {value: sun}, haze: {value: fog}
     };
     let declarations = '', sampler = '';
+    // Hot ground: the vents whose runoff reaches this tile.
+    const ystgVentCode=vents.filter(([x,z,r])=>x+r>=rect[0]&&z+r>=rect[1]&&x-r<=rect[0]+rect[2]&&z-r<=rect[1]+rect[2])
+      .map(([x,z,r])=>`{vec2 d=q-vec2(${x.toFixed(2)},${z.toFixed(2)});float r=length(d)/${r.toFixed(1)};if(r<ystgVent){ystgVent=r;ystgRay=d;}}`).join('');
     if(cliffPhoto){
       uniforms.fairyStone={value:cliffPhoto};
       declarations+='uniform sampler2D fairyStone;\n';
@@ -391,6 +415,7 @@
           vec3 localColor=texture2D(localMap${i},localUV).rgb;
           ${upgrade?`if(localFineBlend${i}>0.)localColor=mix(localColor,texture2D(localFine${i},localUV).rgb,localFineBlend${i});`:''}
           rgb=mix(rgb,localColor,weight);
+          ystgBlurred=mix(ystgBlurred,dot(texture2D(localMap${i},localUV,3.4).rgb,vec3(.25,.6,.15)),weight);
         }
       }`;
     }
@@ -431,11 +456,14 @@
         }`:''}
         ${window.aerieCloseMaterial?.fieldShader||''}
         ${window.matchMedia('(pointer: coarse)').matches?'#define YSTG_LIGHT':''}
+        float ystgVent=1.;vec2 ystgRay=vec2(0.,1.);
+        void ystgVents(vec2 q){${ystgVentCode}}
         ${floorShader}
         void main(){
           vec2 xz=wp.xz;
           vec2 uv=(xz-frame.xy)/frame.z;
           vec3 rgb=texture2D(photo,vec2(uv.x,1.-uv.y)).rgb;
+          float ystgBlurred=dot(texture2D(photo,vec2(uv.x,1.-uv.y),2.2).rgb,vec3(.25,.6,.15));
           ${sampler}
           vec3 ystgSurvey=rgb;
           vec3 normal=normalize(n);
@@ -521,7 +549,7 @@
           rgb=mix(rgb,runnel,iron*chalk*(1.-smoothstep(800.,2250.,dist)));
           // Level and rolling ground takes the floor material. Faces too
           // steep for the overhead photograph keep the rock treatment above.
-          rgb=mix(ystgFloor(ystgSurvey,wp,normal,sun,micro),rgb,smoothstep(.06,.45,steep)*(1.-ystgStand));
+          rgb=mix(ystgFloor(ystgSurvey,ystgBlurred,wp,normal,sun,micro),rgb,smoothstep(.06,.45,steep)*(1.-ystgStand));
           ${aprons?`
           // Estimate a small relief normal across the photographed drainages.
           // Recover the horizontal gradient in metres from both pixel axes so
@@ -1501,12 +1529,17 @@
     const focus=[...['faithful','prismatic','sapphire','morning','excelsior','Lone Star Geyser','Kepler Cascades']
       .map(name=>meta.landmarks[name]).filter(Boolean),[-3690,-7182],[-693,-441],[-1110,-1720],[-2415,-3020]];
     const tilePhotos=[],drawn=[];
+    // Erupting and flowing vents, with the reach of their runoff in metres.
+    const vents=Object.entries({faithful:95,'Castle Geyser':70,'Grand Geyser':75,'Giant Geyser':60,
+      'Beehive Geyser':50,'Sawmill Geyser':40,'Anemone Geyser':28,'Riverside Geyser':40,'White Dome Geyser':55,
+      'Great Fountain Geyser':70,'Cliff Geyser':45,'Lone Star Geyser':40,morning:34,sapphire:48,'black-sand':42,fountain:36})
+      .flatMap(([key,r])=>meta.landmarks[key]?[[...meta.landmarks[key],r]]:[]);
     for(const [x,z,step] of meta.tiles){
       const targets=details.filter(d=>d.x<x+SPAN&&d.x+1000>x&&d.z<z+SPAN&&d.z+1000>z);
       const stone=x===-4000&&z===-8000?fairyStone:null;
       const tilePhoto=surfacePhoto(x+'_'+z,x,z,SPAN);
       tilePhotos.push({x,z,size:SPAN,texture:tilePhoto.image});
-      const mat=terrainMaterial(T,tilePhoto,targets,rock,soil,sinter,[x,z,SPAN,0],sun,fog,poolBounds,stone);
+      const mat=terrainMaterial(T,tilePhoto,targets,rock,soil,sinter,[x,z,SPAN,0],sun,fog,poolBounds,stone,vents);
       // Split the route tiles for visibility while using the same ortho and sample grid.
       const chunks=step===8?4:2;
       const size=SPAN/chunks;
@@ -1620,7 +1653,9 @@
       blocksInfillTree(x,z){return dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z);},
       blocksWildlifeAt(x,z){return dry(x,z)||features.managed(x,z);},
       blockVegetationAt(x,z){return dry(x,z)||Number.isFinite(river.at(x,z))||features.managed(x,z);},
-      openRoadAt:features.managed,blocksLooseStone:(x,z)=>dry(x,z)||midwayCover(x,z)<.20,visibleRelief:'USGS Yellowstone National Park 2020 lidar',
+      openRoadAt:features.managed,blocksLooseStone:(x,z)=>dry(x,z)||midwayCover(x,z)<.20,
+      // Boulders lie on the rhyolite slopes, never on the sinter flats or meadows.
+      blocksPerchStone:(x,z)=>Math.hypot(elevation(x+6,z)-elevation(x-6,z),elevation(x,z+6)-elevation(x,z-6))<3.2,visibleRelief:'USGS Yellowstone National Park 2020 lidar',
       yellowstone:{survey:meta,river,thermal:features,midwayCover,structureRoots:forest.structureRoots},
       update(dt,t,player){
         fallsClock.value=t;waterfalls.update(world.windField,t,player);

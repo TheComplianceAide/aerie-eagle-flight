@@ -154,6 +154,12 @@
               (.46+.46*shallow)*(1.-smoothstep(.86,1.,edge)));
             curl+=riffle.xy;
           }
+          // Most of the Firehole slides smooth and dark between its riffles.
+          float glide=0.;
+          if(stream>.5){
+            glide=1.-smoothstep(.46,.62,noise(coord*vec2(.031,.085)+17.)*.68+noise(coord*vec2(.093,.21))*.32);
+            curl*=1.-.80*glide;
+          }
           vec3 surface=normalize(vec3(curl.x*(.45+.55*stream),1.,curl.y*(.45+.55*stream)));
           vec3 bounce=reflect(-view,surface);
           float fresnel=.024+.976*pow(1.-max(0.,dot(view,surface)),5.);
@@ -227,7 +233,7 @@
             float knee=smoothstep(.42,.84,.47*shelf+.32*bend+.21*edge);
             float ripple=noise(q*vec2(1.77,.94)+.63*shelf);
             float resolving=1.-smoothstep(.10,.43,max(foot.x,foot.y));
-            float waveFace=clamp(.50+1.51*dot(view.xz,surface.xz)+.74*(ripple-.5)*resolving,0.,1.);
+            float waveFace=clamp(.50+1.51*dot(view.xz,surface.xz)+.74*(ripple-.5)*resolving*(1.-.9*glide),0.,1.);
             // Deeper tongues part around the standing riffle. Keep
             // the gravel bars stationary and the foam moving.
             vec2 riverbed=coord*vec2(.081,.18);
@@ -239,11 +245,11 @@
             vec3 stones=gravelBed*vec3(1.06,.89,.61)*floorLight;
             vec3 pool=mix(vec3(.003,.044,.040),stones,clarity);
             pool*=.59+.64*waveFace+.18*visibility;
-            float turn=clamp(.41+2.67*dot(surface.xz,view.xz)+.45*(ripple-.5),0.,1.);
+            float turn=clamp(.41+2.67*dot(surface.xz,view.xz)+.45*(ripple-.5)*(1.-.9*glide),0.,1.);
             vec3 reflected=mix(pool,sky,.016+.097*turn+.58*fresnel);
             float seams=noise(mat2(1.47,.92,-.86,1.88)*q+vec2(ripple*.87,branch*1.23));
             float spray=smoothstep(.47,.86,.41*shelf+.35*knee+.24*(1.-trough));
-            float foam=smoothstep(.54,.79,.59*seams+.41*ripple)*(.19+.81*spray);
+            float foam=smoothstep(.54,.79,.59*seams+.41*ripple)*(.19+.81*spray)*(1.-glide);
             float crest=noise(q*vec2(4.6,3.7)+vec2(wave1,wave2)*.33);
             float fine=1.-smoothstep(.046,.19,max(foot.x,foot.y));
             vec3 broken=vec3(.35,.39,.36)*foam*resolving*(.61+fine*(crest-.33));
@@ -256,7 +262,7 @@
             vec2 twist=q+vec2(.92*seams,.61*ripple)+tongues;
             float folds=noise(mat2(.84,.54,-.54,.84)*twist*vec2(2.46,1.29));
             float thread=noise(mat2(.94,-.34,.34,.94)*twist*vec2(.76,3.83));
-            float rippleSlope=.29*(ripple-.5)+(.55*(folds-.5)+.26*(seams-.5))*resolving;
+            float rippleSlope=(.29*(ripple-.5)+(.55*(folds-.5)+.26*(seams-.5))*resolving)*(1.-.9*glide);
             float share=.023+.85*pow(1.-clamp(view.y+rippleSlope,.02,1.),5.);
             vec3 transmitted=mix(vec3(.007,.051,.043),stones,clarity);
             vec3 skyPatch=sky*vec3(.60,.75,.82)*(.51+.49*visibility);
@@ -360,7 +366,13 @@
             surfaceRGB=mix(surfaceRGB,vec3(.002,.026,.024),poolMask*resolve*.24);
             surfaceRGB+=vec3(.37,.46,.44)*quick*resolve;
           }
-          surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream;
+          surfaceRGB+=vec3(.45,.48,.46)*lace*(.14+.36*peak)*stream*(1.-.8*glide);
+          if(stream>.5){
+            float toe=edge+(noise(p*.34)-.5)*.20+(noise(p*1.3)-.5)*.11;
+            float silt=smoothstep(.76,.90,toe);
+            vec3 mud=mix(vec3(.014,.014,.010),vec3(.060,.044,.022),smoothstep(.35,.70,noise(p*.8+9.)));
+            surfaceRGB=mix(surfaceRGB,mud+sky*.05*fresnel,silt*.82);
+          }
           ${bankMasks?'surfaceRGB+=sky*.095*bankFilm;':''}
           float air=1.-exp(-d*.000069);
           // Keep the photographed rim of the thermal pools. The stream

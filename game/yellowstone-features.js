@@ -60,7 +60,8 @@
     const map=loader.load(bare?'atlas-jointed-rock.webp':asset(stem+'-scan.webp'));
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
     if(bare)map.wrapS=map.wrapT=T.RepeatWrapping;
-    const mat=new T.MeshStandardMaterial({map,roughness:.88,metalness:0,color:bare?0xd3bc95:0xf0eee3,side:T.DoubleSide});
+    const mat=new T.MeshStandardMaterial({map,roughness:.88,metalness:0,color:bare?0xd3bc95:0xf0eee3,side:T.DoubleSide,
+      emissive:bare?0x5c5348:0xa8adb8,emissiveMap:map});
     const mesh=new T.Mesh(geometry,mat);
     mesh.name='Yellowstone · NPS photogrammetry · '+stem;
     mesh.userData.terrainCaster=true;
@@ -542,8 +543,8 @@
               float pace=length(heading);
               heading=pace>.3?heading/pace:vec2(0.,1.);
               // What falls back is soft mist, not drawn streaks.
-              width*=mix(.80,1.9,falling);
-              float stretch=width+min(3.2,pace*.10)*(1.-.8*falling);
+              width*=mix(.80,1.35,falling);
+              float stretch=width+min(3.2,pace*.10)*(1.-.45*falling);
               vec4 eye=viewMatrix*vec4(world,1.);
               eye.xy+=heading*position.y*stretch+vec2(heading.y,-heading.x)*position.x*width;
               gl_Position=(y<0.||form.z<.02)?vec4(0.,0.,3.,1.):projectionMatrix*eye;
@@ -608,18 +609,27 @@
               // Water and steam climbing together: thick at the heart, torn at
               // the rim, with loose drops outside it.
               float h=card.y*.5+.5;
-              vec2 at=vec2(card.x*sunCard.x/13.+seed*3.7,(h*sunCard.y-clock*13.)/34.);
-              float broad=texture2D(billow,at).r,fine=texture2D(billow,at*vec2(3.1,1.7)+vec2(.37,-clock*.11)).g;
-              float profile=mix(.40,.80,smoothstep(0.,.8,h));
-              float x=abs(card.x+(broad-.5)*.70+(fine-.5)*.34);
-              float mass=(1.-smoothstep(profile*.40,profile*1.20,x))*(1.-smoothstep(.62,1.,h+(broad-.5)*.60));
+              vec2 at=vec2(card.x*sunCard.x/11.+seed*3.7,(h*sunCard.y-clock*13.)/15.);
+              float broad=texture2D(billow,at).r,fine=texture2D(billow,at*vec2(2.7,2.1)+vec2(.37,-clock*.11)).g;
+              float tuft=texture2D(billow,at*vec2(6.8,4.3)+vec2(.11,-clock*.23)).b;
+              float profile=.66-.28*smoothstep(0.,.28,h)+.44*smoothstep(.34,.92,h);
+              float x=abs(card.x+(broad-.5)*.95+(fine-.5)*.55+(tuft-.5)*.22);
+              float mass=(1.-smoothstep(profile*.52,profile*1.08,x))*(1.-smoothstep(.66,1.,h+(broad-.5)*.70+(tuft-.5)*.18));
+              // The foot is a churning skirt of water and spray.
+              float skirt=(1.-smoothstep(.04,.22,h+(fine-.5)*.20+(tuft-.5)*.10))*(1.-smoothstep(.50,1.02,abs(card.x)+(broad-.5)*.6+(tuft-.5)*.4));
+              mass=max(mass,skirt);
               // loose drops stay small and round as they fall outside the core
               float speck=texture2D(billow,vec2(card.x*sunCard.x/5.3+seed,(h*sunCard.y-clock*15.)/6.4)).b;
               float drops=smoothstep(.50,.80,speck*.62+broad*.38)*(1.-smoothstep(.40,1.,x))*(1.-smoothstep(.40,.80,h));
-              opacity=mix(clamp(mass*(.80+.45*fine),0.,.95),drops*.34,p);
+              // Heavy water drops out of the flanks and falls as ragged curtains.
+              float sheet=texture2D(billow,vec2(card.x*sunCard.x/3.6+seed*2.3,(h*sunCard.y+clock*10.)/23.)).r;
+              float fall=smoothstep(.50,.74,sheet*.7+tuft*.3)*smoothstep(profile*.55,profile,x)*(1.-smoothstep(profile+.10,profile+.62,abs(card.x)+(broad-.5)*.4))*(1.-smoothstep(.50,.86,h+(broad-.5)*.4));
+              float bead=smoothstep(.56,.72,texture2D(billow,vec2(card.x*sunCard.x/1.7,(h*sunCard.y+clock*13.)/2.9)).g);
+              float core=clamp(mass*(.62+.62*fine+.34*(tuft-.5)),0.,.97);
+              opacity=mix(max(core,fall*(.30+.50*bead)),max(drops*.34,bead*fall*.55),p);
               opacity*=1.-smoothstep(.86,1.,abs(card.x));
-              float light=clamp(.66+.42*lit.x*card.x/profile+1.1*(broad-.5)+.5*(fine-.5),0.,1.);
-              color=mix(vec3(.45,.55,.70),vec3(.99,.96,.91),light);
+              float light=clamp(.64+.46*lit.x*card.x/profile+1.25*(broad-.5)+.7*(fine-.5)+.5*(tuft-.5)-.18*(1.-smoothstep(.0,.3,h)),0.,1.);
+              color=mix(vec3(.40,.50,.65),vec3(1.,.97,.92),light);
               color+=vec3(.26,.20,.13)*toSun*toSun*smoothstep(.3,1.1,x/profile);
             }else if(db.z>.5){
               // A thrown parcel: a bright rounded head drawing a thinning tail.
@@ -633,6 +643,10 @@
               float speck=texture2D(billow,card*vec2(1.3,1.7)+vec2(seed*5.3,seed*11.-clock*.33)).b;
               opacity*=mix(1.,smoothstep(.40,.68,fineDrops)*1.1,.30+.65*clamp(db.z-1.,0.,1.));
               opacity*=mix(1.,smoothstep(.34,.72,speck)*.55,loose);
+              // Falling parcels resolve into separate beads of water.
+              float beads=texture2D(billow,card*vec2(2.7,3.9)+vec2(seed*9.7,seed*2.9+clock*.61)).g;
+              float near_=1.-smoothstep(90.,420.,db.w);
+              opacity*=mix(1.,smoothstep(.50,.66,beads)*1.9,clamp(db.z-1.,0.,1.)*near_*.85);
               float light=.60+.34*lit.x+.55*(grain.b-.5)-.14*(1.-lit.y)+.12*card.y;
               color=mix(vec3(.34,.43,.55),vec3(.98,.93,.83),clamp(light,0.,1.));
               color+=vec3(.30,.24,.16)*toSun*toSun*(1.-body*.6);
@@ -647,8 +661,9 @@
               // Steam off still water is all wisps and holes; a jet's cloud is solid.
               float wisp=1.-step(.01,form.w)*form.z;
               // Bend the rim by the same eddies, so no puff shows as a disc.
-              vec2 torn=card+(vec2(fine.r,coarse.b)-.5)*.66;
-              float body=(1.-dot(torn,torn))+(grain-.5)*(1.9+1.6*wisp)-.22*wisp-p*p*.75;
+              float jetting=step(.1,form.w)*form.z;
+              vec2 torn=card+(vec2(fine.r,coarse.b)-.5)*(.66+.34*jetting);
+              float body=(1.-dot(torn,torn))+(grain-.5)*(1.9+1.6*wisp+.7*jetting)-.22*wisp-p*p*.75+(fine.g-.5)*.7*jetting;
               float outline=smoothstep(.02,.34+.5*p,body)*(1.-smoothstep(.55,1.,edge));
               float age=smoothstep(0.,mix(.10,.24,step(.01,form.w)*form.z),p)*(1.-smoothstep(.45,1.,p));
               opacity=outline*age*density*(1.-.66*step(.01,form.w)*(1.-form.z))*(1.-smoothstep(720.,1620.,db.w));
@@ -723,13 +738,16 @@
           void main(){
             float broad=texture2D(billow,at.xz/31.).r,fine=texture2D(billow,at.xz/7.3+.31).g;
             float angle=atan(reach.y,reach.x+.00001),run=texture2D(billow,vec2(angle*.9549,length(reach)*.23)).b;
-            float soaked=1.-smoothstep(.28,1.,length(reach)+(broad-.5)*.80+(run-.5)*.90+(fine-.5)*.30);
+            float soaked=1.-smoothstep(.20,1.,length(reach)+(broad-.5)*.85+(run-.5)*1.05+(fine-.5)*.45);
             if(soaked<.01)discard;
-            vec3 color=mix(vec3(.040,.034,.029),vec3(.115,.072,.038),smoothstep(.40,.68,fine));
-            float grazing=pow(1.-abs(normalize(cameraPosition-at).y),3.);
-            color+=vec3(.16,.21,.28)*grazing*smoothstep(.50,.70,broad);
+            float grit=texture2D(billow,at.xz/1.9+.57).b;
+            vec3 color=mix(vec3(.085,.080,.072),vec3(.21,.17,.12),smoothstep(.38,.68,fine*.65+grit*.35));
+            float low=1.-abs(normalize(cameraPosition-at).y);
+            // Standing films take the sky; knobs of crust break them up.
+            float film=smoothstep(.40,.62,broad*.6+grit*.4);
+            color=mix(color,vec3(.33,.41,.55),film*clamp(.10+.75*low*low*low,0.,.70));
             color=mix(color,fog,1.-exp(-distance(cameraPosition,at)*.000068));
-            gl_FragColor=vec4(color,soaked*.80);
+            gl_FragColor=vec4(color,soaked*.66);
             #include <colorspace_fragment>
           }`});
       const mesh=new T.Mesh(g,wet);mesh.name='Yellowstone · soaked ground at '+name;mesh.renderOrder=1;scene.add(mesh);

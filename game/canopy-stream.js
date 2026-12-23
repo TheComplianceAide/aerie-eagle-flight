@@ -968,13 +968,13 @@
   // column plus eight times row, picked for clean foliage on that sheet.
   const sierraForms={
     // Ponderosa: a long clear orange bole, separate upswept boughs ending in tufts.
-    'yosemite-tree':{foot:[.26,.16],whorls:36,arms:[5,5],girth:.20,taper:.80,droop:[.20,-.55],lift:.26,
-      bare:.30,wide:.34,deep:[.17,.22],stem:.023,leaf:[1.22,1.22,.86],bole:[2.3,1.20,.62],tiles:[2,3,36,37,2,3,36,37,4,7,17,33]},
-    // Incense cedar: full almost to the ground, a dense flame on a wide red base.
-    'yosemite-incense':{foot:[.05,.08],whorls:38,arms:[6,5],girth:.21,taper:.92,droop:[.14,-.70],lift:.20,
-      bare:0,wide:.36,deep:[.10,.36],stem:.027,leaf:[1.30,1.38,.80],bole:[1.9,.86,.62],tiles:[0,1,3,7,16,17,19,21,23,32,34,38,39,49,50,52]},
+    'yosemite-tree':{foot:[.38,.14],whorls:46,arms:[5,4],tiers:8,gappy:.16,girth:.20,taper:.80,droop:[.20,-.55],lift:.26,
+      bare:.40,wide:.36,deep:[.15,.19],stem:.023,leaf:[1.22,1.22,.86],bole:[2.3,1.20,.62],tiles:[2,3,36,37,2,3,36,37,4,7,17,33]},
+    // Incense cedar: a flame-shaped crown over a long, wide red base when mature.
+    'yosemite-incense':{foot:[.30,.15],whorls:44,arms:[5,4],tiers:11,gappy:.11,girth:.21,taper:.92,droop:[.14,-.70],lift:.20,
+      bare:.14,wide:.36,deep:[.09,.30],stem:.027,leaf:[1.30,1.38,.80],bole:[1.9,.86,.62],tiles:[0,1,3,7,16,17,19,21,23,32,34,38,39,49,50,52]},
     // White fir: level whorls with shadow between them and a sharp spire.
-    'yosemite-white-fir':{foot:[.09,.09],whorls:31,arms:[6,5],girth:.18,taper:.86,droop:[.26,-.28],lift:.08,
+    'yosemite-white-fir':{foot:[.17,.13],whorls:36,arms:[6,5],tiers:11,gappy:.07,girth:.18,taper:.86,droop:[.26,-.28],lift:.08,
       bare:.08,wide:.46,deep:[.07,.19],stem:.020,leaf:[.92,1.22,1.55],bole:[1.05,1.15,1.40],tiles:[0,1,2,3,5,6,7,16,17,19,32,33,35,48,49,54]},
     // Broad crowns are built as a few leafy masses on forking limbs, from the
     // same sheet's sprays. Here the leaf colour is that of a sunlit leaf.
@@ -1083,15 +1083,20 @@
       }
     }
     function sierraCrown(){
-      const {foot:[low,spread],whorls,arms,droop,lift,bare,wide,deep,tiles}=sierra;
-      const girth=sierra.girth*(.86+.28*rand()),taper=sierra.taper,bottom=low+spread*rand();
+      const {foot:[low,spread],whorls,arms,droop,lift,bare,wide,deep,tiles,tiers,gappy}=sierra;
+      // Young and overtopped stems keep their boughs nearly to the ground.
+      const young=cell===1||cell===6||cell===12;
+      const girth=sierra.girth*(.86+.28*rand()),taper=sierra.taper,bottom=young?.07+.08*rand():low+spread*rand();
       const pine=sheet==='yosemite-tree';
+      // Boughs come in tiers with sky between, each tier its own reach.
+      const reaches=Array.from({length:tiers},()=>.74+.52*rand());
       for(let level=0;level<whorls;level++){
-        const f=level/(whorls-1),y=bottom+(.955-bottom)*f+(rand()-.5)*(pine?.026:.012);
+        const f=level/(whorls-1),step=Math.min(tiers-1,Math.floor(f*tiers));
+        const y=bottom+(.955-bottom)*(step+.14+.50*(f*tiers-step))/tiers+(rand()-.5)*(pine?.018:.010);
         // A pine carries its greatest width a quarter of the way up its crown;
         // cedar and fir narrow steadily from the lowest boughs.
         const profile=pine&&f<.24?.70+1.25*f:Math.pow(1-f,taper)*(pine?1.246:1);
-        const tier=1+(pine?.16:.22)*Math.sin(level*(pine?2.1:1.38)+phase);
+        const tier=reaches[step];
         const fall=droop[0]+(droop[1]-droop[0])*Math.max(0,Math.min(1,(f-.30)/.60));
         const count=f<.82?arms[0]:arms[1];
         for(let arm=0;arm<count;arm++){
@@ -1099,11 +1104,11 @@
           const length=(girth*profile+.018)*tier*(.66+.56*rand());
           const pick=Math.floor(rand()*tiles.length),roll=(rand()-.5)*.8;
           // A few missing boughs let the sky into a pine's side.
-          const missing=rand()<(pine?.10:.03);
+          const missing=rand()<gappy&&f<.86;
           if(missing||far&&level%2)continue;
           const c=Math.cos(angle),n=Math.sin(angle),half=length*wide*(far?1.28:1);
           const at=t=>[c*length*t,y-fall*length*(t*(1.15-.5*t))+length*lift*t*t,n*length*t];
-          const from=pine?bare:0,steps=far?[0,1]:[0,.55,1];
+          const from=young?0:bare,steps=far?[0,1]:[0,.55,1];
           const spray=(tile,left,right,normal)=>strip(steps.map(t=>{const q=at(from+(1-from)*t);
             return [t,left(q),right(q)];}),tile%8,Math.floor(tile/8),normal,2);
           spray(tiles[pick],q=>[q[0]-n*half,q[1]+roll*half*.5,q[2]+c*half],q=>[q[0]+n*half,q[1]-roll*half*.5,q[2]-c*half],
@@ -1399,6 +1404,9 @@
     }
     return {queue,finish,retireIdleChunk,shadow,dispose};
   }
+  // Pale birch beside dark spruce and fir, as the Maine shore reads from the air.
+  const MAINE_HUE={'Paper birch':[1.18,1.16,.94],'Yellow birch':[1.14,1.10,.90],
+    'Red spruce':[.92,.90,.90],'Balsam fir':[.90,.95,.98]};
   window.makeCanopyStream=function(T,renderer,scene,world){
     const mobile=window.matchMedia('(pointer: coarse)').matches;
     const maine=world.region==='moosehead';
@@ -1854,7 +1862,8 @@
       // Young red spruce and western hemlock grow from a neighbour's fuller
       // models, keeping their own tint: theirs read as bare rods and as leaves.
       const grown=(surveyRegion==='moosehead'||surveyRegion==='acadia')&&s.name==='Red spruce'?'Balsam fir'
-        :surveyRegion==='alaska'&&s.name==='Western hemlock'?'Sitka spruce':s.name;
+        :surveyRegion==='alaska'&&s.name==='Western hemlock'?'Sitka spruce'
+        :maine&&s.name==='Yellow birch'?'Paper birch':s.name;
       const authored=regionalSpecies.get(grown)||surveyRegion==='surry'&&s.family==='broad'&&regionalSpecies.get('Red maple')||undefined;
       const pilot=counters.sitkaReady&&s.name==='Sitka spruce';
       const variation=Math.imul(seed^(seed>>>16),0x45d9f3b)>>>0;
@@ -1914,10 +1923,12 @@
         const variant=kind==='original'&&Number.isFinite(t.species)?t.species:patch<.24?3:patch<.48?1:patch<.80?0:2;
         leafTone=(variant+.12+.73*leafTone)/4;
       }
-      const gain=t.photoGain||(.90+(seed%997)/997*.19);
+      // The same age and health spread as the distant Moosehead pictures.
+      const vigor=maine?((seed%104729)/104729*6.2831853*7.717)%1:0;
+      const gain=(t.photoGain||(.90+(seed%997)/997*.19))*(maine?.84+.32*vigor:1);
       return {id:(kind==='survey'?'s':'')+key(t.x,t.z),leafTone,x:t.x,y:y-Math.min(.16,h*.025),z:t.z,h,seed,model:drawn,turn,env,kind,veteran,
         species:veteran?veteranDefinition.species:s.name||s.family,broad:s.family==='broad',
-        color:s.tint.map((v,i)=>clamp(v*gain*(t.photoTint?.[i]??1),.25,2.4)),radius:Math.min(radius,oval),shrub};
+        color:s.tint.map((v,i)=>clamp(v*gain*(t.photoTint?.[i]??1)*(maine?MAINE_HUE[s.name]?.[i]??1:1),.25,2.4)),radius:Math.min(radius,oval),shrub};
     }
     const obstacleSize=16;
     const obstacleKey=(i,j)=>(i+4096)*8192+j+4096;

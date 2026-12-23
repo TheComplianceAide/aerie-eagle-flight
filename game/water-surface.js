@@ -435,7 +435,9 @@
     surface.onBeforeRender=(renderer,viewScene,camera)=>{
       if(!camera.isPerspectiveCamera||camera.userData.lakeReflection)return;
       const eye=camera.position,time=u.t.value;camera.getWorldDirection(direction);
-      if(time>=lastUpdate&&time-lastUpdate<.16&&lastEye.distanceToSquared(eye)<25&&lastDirection.dot(direction)>.997)return;
+      // A slow device redraws this less often (photo-finish.js says how much less).
+      const every=window.aerieRiverEvery||1;
+      if(time>=lastUpdate&&time-lastUpdate<.16*every&&lastEye.distanceToSquared(eye)<25*every*every&&lastDirection.dot(direction)>(every>1?.994:.997))return;
       lastUpdate=time;lastEye.copy(eye);lastDirection.copy(direction);
       const weight=surfacePlane(eye,centre,normal);u.reflectionWeight.value=weight;
       if(!weight)return;
@@ -450,6 +452,8 @@
       const e=mirror.projectionMatrix.elements;
       corner.set((Math.sign(clip.x)+e[8])/e[0],(Math.sign(clip.y)+e[9])/e[5],-1,(1+e[10])/e[14]);
       clip.multiplyScalar(2/clip.dot(corner));e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+.997;e[14]=clip.w;
+      // Only what the water can reach in this view need be drawn (unseen-draws.js).
+      mirror.userData.window=window.aerieReflectionWindow?.(surface,centre,mirror)||null;
       const saved=renderer.getRenderTarget(),xr=renderer.xr.enabled,shadows=renderer.shadowMap.autoUpdate;
       const unseen=[];
       if(omit)viewScene.traverse(o=>{if(o.visible&&omit.test(o.name||o.parent?.name||'')){o.visible=false;unseen.push(o);}});
@@ -625,11 +629,15 @@
       const width=Math.hypot(points[start+inner]-points[start],points[start+inner+2]-points[start+2]);
       if(width<1.1)return;
       const patches=Math.ceil(length/5);
+      // The Firehole runs between turf and sinter ledges. Its cobbles gather on
+      // occasional bars, so most reaches of bank stay clear.
+      const bar=firehole&&Math.sin(points[start]*.061+points[start+2]*.047)+.7*Math.sin(points[start]*.023-points[start+2]*.038+side*2.1);
+      if(firehole&&bar<.55)return;
       for(let j=0;j<patches;j++){
-        if(sample()>.29*length/patches)continue;
+        if(sample()>(firehole?.34:.29)*length/patches)continue;
         const centre=(j+sample())/patches;
         const toe=.30+.83*sample();
-        const size=.38+.54*sample(),number=8+Math.floor(9*sample());
+        const size=(.38+.54*sample())*(firehole?.72:1),number=8+Math.floor(9*sample());
         for(let i=0;i<number;i++){
           const along=centre+(i?3.8*(sample()-.5)/length:0);
           if(along<0||along>1)continue;
@@ -659,7 +667,8 @@
       const pos=rock.attributes.position;
       for(let i=0;i<pos.count;i++){
         const x=pos.getX(i),z=pos.getZ(i);
-        pos.setY(i,Math.min(.72,pos.getY(i))+.14*x-.09*z);
+        // Firehole cobbles lie half sunk in the silt.
+        pos.setY(i,Math.min(.72,pos.getY(i))+.14*x-.09*z-(firehole?.28:0));
       }
       rock.computeVertexNormals();
       const material=new T.ShaderMaterial({
@@ -699,10 +708,12 @@
         group.forEach(([x,y,z,angle,radius,breadth,t],i)=>{
           transform.position.set(x,y-.046*radius,z);
           transform.rotation.y=angle;
+          if(firehole){transform.rotation.x=.7*(t-.5);transform.rotation.z=.7*((t*7.31)%1-.5);}
           transform.scale.set(radius,Math.min(.31,.51*radius),radius*breadth);
           transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
           hue.setRGB(.088+.25*t,.078+.218*t,.064+.176*t);
-          if(firehole)hue.multiply(ochre);
+          // Dark wet rhyolite with a little rusty stain.
+          if(firehole)hue.setRGB(.035+.13*t*t,.031+.108*t*t,.027+.088*t*t);
           mesh.setColorAt(i,hue);
         });
         mesh.computeBoundingSphere();scene.add(mesh);
@@ -838,10 +849,10 @@
     const viewMap=valley?loader.load('yosemite-merced-banks.webp'):null;
     if(viewMap){viewMap.minFilter=T.LinearFilter;viewMap.generateMipmaps=false;}
     const m=new T.ShaderMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-      uniforms:{t:clock,bed:{value:pebbles},deposit:{value:deposit},bankViews:{value:viewMap},sky:{value:w.skyTexture},sun:{value:w.sunDirection},desert:{value:0}},
+      uniforms:{t:clock,bed:{value:pebbles},deposit:{value:deposit},bankViews:{value:viewMap},sunMask:{value:w.sunMask||null},sky:{value:w.skyTexture},sun:{value:w.sunDirection},desert:{value:0}},
       vertexShader:`attribute float grade,bankStation;attribute vec4 section;varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform mat4 reflectProjection;
         void main(){fall=grade;station=bankStation;wp=position;flow=uv;channel=section;mirrorUv=reflectProjection*vec4(wp,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform mat4 reflectProjection;uniform float t,desert,reflectionWeight;uniform vec3 sun,reflectCentre;uniform sampler2D sky,bed,deposit,sceneReflection,bankViews;
+      fragmentShader:`varying float fall,station;varying vec3 wp;varying vec2 flow;varying vec4 channel,mirrorUv;uniform mat4 reflectProjection;uniform float t,desert,reflectionWeight;uniform vec3 sun,reflectCentre;uniform sampler2D sunMask,sky,bed,deposit,sceneReflection,bankViews;
         ${valley?`
         vec4 surveyedBank(float index,vec3 direction){
           vec2 base=vec2(mod(index,${valley.columns}.),floor(index/${valley.columns}.))*vec2(${valley.tile[0]}.,${valley.tile[1]}.);
@@ -1130,72 +1141,85 @@
           float fray=streamNoise(wp.xz*.83+3.);
           if(fromBank<1.35*stoneBank*fray*fray*(1.-.7*deepSide))discard;
           vec3 merced;float shallows;
+          float daylight=mix(.46,1.,texture2D(sunMask,clamp(vec2(.5+wp.x/11000.,.5-wp.z/11000.),.001,.999)).r);
           {
-            float shelf=smoothstep(0.,1.,margin/max(1.8,halfWidth*.85-halfWidth*.62*deepSide));
+            // Deep and dark along most of its course; the bed shows only near
+            // the edges and over the shelf inside a bend.
+            float shelf=smoothstep(.04,1.,margin/max(1.6,halfWidth*(.52+.45*barSide*abs(bend)-.40*deepSide)));
             float hollow=.5*pool+.5*streamNoise(wp.xz*.043+vec2(7.,3.));
-            float water=.04+clamp(halfWidth*.13,.3,1.35)*shelf*(.22+1.15*smoothstep(.28,.76,hollow))
-              +1.9*deepSide*shelf;
+            float water=.05+clamp(halfWidth*.19,.4,2.3)*shelf*(.55+1.05*smoothstep(.22,.74,hollow))
+              +1.4*deepSide*shelf;
             vec3 under=refract(-v,n,.7502);
-            vec2 at=wp.xz+under.xz*water/max(.45,-under.y);
+            vec2 at=wp.xz+under.xz*min(water,1.8)/max(.45,-under.y);
             float ripples=sin(dot(at,dir)*4.6+4.*streamNoise(at*.63))*(1.-smoothstep(.09,.50,px));
-            vec3 sand=vec3(.36,.245,.105)*(.74+.46*streamNoise(at*.47)+.11*ripples);
-            float drift=clamp(smoothstep(.44,.66,streamNoise(at*.17+vec2(2.,9.)))+.45*(1.-shelf),0.,1.);
-            vec3 cobbles=pow(texture2D(deposit,mat2(.8,-.6,.6,.8)*at*.37).rgb,vec3(2.2))*vec3(1.55,1.34,1.02);
+            vec3 sand=vec3(.27,.185,.085)*(.70+.54*streamNoise(at*.47)+.13*ripples);
+            float drift=clamp(smoothstep(.40,.62,streamNoise(at*.17+vec2(2.,9.)))+.45*(1.-shelf),0.,1.);
+            vec3 cobbles=pow(texture2D(deposit,mat2(.8,-.6,.6,.8)*at*.37).rgb,vec3(2.2))*vec3(1.30,1.12,.86);
             vec3 bedColor=mix(sand,cobbles,drift);
-            // Sunken boulders and dark weed break up the floor.
-            float sunkRock=smoothstep(.70,.80,streamNoise(at*.71+vec2(13.,5.)))*(1.-smoothstep(.5,1.6,px));
-            bedColor=mix(bedColor,vec3(.040,.047,.030),.8*sunkRock);
+            float sunkRock=smoothstep(.66,.78,streamNoise(at*.71+vec2(13.,5.)))*(1.-smoothstep(.5,1.6,px));
+            bedColor=mix(bedColor,vec3(.030,.036,.022),.82*sunkRock);
             float sunk=water*(1.+1./max(.45,-under.y));
-            vec3 pass=exp(-sunk*vec3(.80,.30,.42));
-            vec3 clearWater=bedColor*pass+mix(vec3(.004,.052,.032),vec3(.001,.024,.016),smoothstep(1.,2.8,water))*(1.-pass);
+            vec3 pass=exp(-sunk*vec3(.95,.42,.55));
+            vec3 clearWater=(bedColor*pass+mix(vec3(.003,.030,.022),vec3(.001,.012,.012),smoothstep(.9,2.4,water))*(1.-pass))*daylight;
             float graze=1.-clamp(dot(n,v),0.,1.);
-            // Drifting slicks carry the light down the current.
             float slick=mix(streamNoise(parcel*vec2(.13,.85)+4.),streamNoise(parcel2*vec2(.13,.85)+4.),blend);
-            float gloss=clamp(.035+.85*graze*graze*graze+.30*(slick-.5)*(1.-smoothstep(1.2,3.5,px)),.02,.72);
-            vec3 mirrored=skyLight*vec3(.82,.90,1.);
-            // Pines lining the banks stand in the water along either side.
-            float ragged=streamNoise(wp.xz*.19+vec2(5.,1.))-.5+.35*(streamNoise(wp.xz*.71+9.)-.5);
-            float wooded=(1.-smoothstep(.10,.80,margin/max(1.8,halfWidth)+.75*ragged+.5*(slick-.5)*.4))*
-              smoothstep(.30,.52,streamNoise(vec2(flow.y*.031,sign(flow.x)*9.1+4.)));
-            wooded=max(wooded,deepSide*(1.-smoothstep(.1,.55,margin/max(1.8,halfWidth)+.6*ragged)));
-            mirrored=mix(mirrored,vec3(.008,.020,.012),.88*wooded);
-            merced=mix(clearWater,mirrored,max(gloss,.62*wooded))+vec3(.50,.40,.24)*spark;
-            shallows=(1.-smoothstep(.12,1.05,water))*(1.-.7*wooded);
+            float gloss=clamp(.05+.80*graze*graze*graze+.34*(slick-.5)*(1.-smoothstep(1.2,3.5,px)),.03,.66);
+            vec3 mirrored=skyLight*vec3(.66,.80,1.);
+            // Forest lines both banks: its crowns hang upside down in the water,
+            // ragged toward the middle where the sky and the cliffs show.
+            float crowns=streamNoise(vec2(flow.y*.23,sign(flow.x)*13.+.5))-.5
+              +.55*(streamNoise(vec2(flow.y*.81,sign(flow.x)*5.+.5))-.5)
+              +.22*(streamNoise(wp.xz*.9+9.)-.5);
+            float reach=margin/max(2.,halfWidth)+.95*crowns+.16*(slick-.5);
+            float wooded=(1.-smoothstep(.44,.66,reach))*(1.-.75*barSide*smoothstep(.2,.6,abs(bend)));
+            mirrored=mix(mirrored,vec3(.006,.017,.010)*(.6+.8*streamNoise(vec2(flow.y*1.7,margin*.22))),
+              wooded*(.94-.55*bankView));
+            merced=mix(clearWater,mirrored,max(gloss,.74*wooded))+vec3(.50,.40,.24)*spark*daylight*(1.-wooded);
+            shallows=(1.-smoothstep(.10,.95,water))*(1.-.6*wooded);
           }
           c=merced;
           c*=1.-.16*(1.-smoothstep(.0,.38,fromBank-wetLine));
           // The current's own light has been laid over the water above. Give the
           // bed back in the shallows, where it shows through.
-          c=mix(c,merced,.30+.55*shallows);
-          c+=vec3(.26,.33,.34)*whiteWater*(.20+.55*riffle)*(1.-smoothstep(.4,1.6,px));
+          c=mix(c,merced,.52+.40*shallows);
+          {
+            // Light riding on the current: short bright creases and dark
+            // troughs, carried downstream with the two parcels.
+            float closeUp=1.-smoothstep(.20,.95,px);
+            float crease=mix(streamNoise(parcel*vec2(.62,2.1)+vec2(3.,.7*streak)),
+                             streamNoise(parcel2*vec2(.62,2.1)+vec2(3.,.7*streak)),blend);
+            c*=1.+closeUp*(.62*(crease-.5)+.34*(rills-.5));
+            c+=skyLight*vec3(.20,.25,.30)*closeUp*smoothstep(.66,.84,crease+.30*(wrinkle-.5));
+          }
+          c+=vec3(.26,.33,.34)*whiteWater*(.20+.55*riffle)*(1.-smoothstep(.4,1.6,px))*daylight;
           {
             // Point bars build on the inside of each bend; elsewhere sand lies
             // only in patches. Cut banks drop dark soil along the outer side.
-            float bar1=streamNoise(vec2(flow.y*.036,sign(flow.x)*3.7+.5));
-            float reachBar=smoothstep(.54,.80,bar1);
-            float width=stoneBank*(5.6*barSide*abs(bend)*smoothstep(.20,.72,streamNoise(vec2(flow.y*.021,sign(flow.x)*5.3+8.)))
-              +3.4*reachBar*(1.-deepSide));
+            // Bars build only where the river swings: nowhere else.
+            float width=stoneBank*6.4*barSide*smoothstep(.16,.55,abs(bend))
+              *smoothstep(.22,.66,streamNoise(vec2(flow.y*.021,sign(flow.x)*5.3+8.)));
             width*=.45+1.1*streamNoise(wp.xz*.23+vec2(1.,7.));
             float torn=(streamNoise(wp.xz*.78)-.5)*1.5+(streamNoise(wp.xz*2.3+4.)-.5)*.55;
             float bank=wetLine+width+torn*min(1.,.35+width);
             float onBank=(1.-smoothstep(-max(px,.12),max(px,.12),fromBank-bank))*smoothstep(.15,.9,width);
             float grain=streamNoise(wp.xz*2.3),patchy=streamNoise(wp.xz*.29+vec2(8.,2.));
-            vec3 stonesDry=pow(texture2D(deposit,wp.xz*.29).rgb,vec3(2.2))*vec3(1.30,1.18,.98);
-            vec3 sandDry=vec3(.255,.205,.128)*(.72+.56*grain);
+            vec3 stonesDry=pow(texture2D(deposit,wp.xz*.29).rgb,vec3(2.2))*vec3(1.12,1.06,.94)*daylight;
+            vec3 sandDry=vec3(.215,.180,.122)*(.66+.68*grain)*daylight;
             float height=clamp((bank-fromBank)/max(.6,width),0.,1.);
             vec3 dry=mix(sandDry,stonesDry,smoothstep(.35,.62,patchy+.30*height-.12));
             dry*=mix(1.,.46,1.-smoothstep(0.,.55,bank-fromBank));
             // Sedge takes hold along the back of the bar.
-            vec3 sedge=mix(vec3(.048,.076,.022),vec3(.170,.140,.052),smoothstep(.42,.68,streamNoise(wp.xz*.13+3.)))*(.55+.9*grain);
+            vec3 sedge=mix(vec3(.022,.040,.014),vec3(.066,.078,.028),smoothstep(.42,.68,streamNoise(wp.xz*.13+3.)))
+              *(.45+1.1*grain)*daylight;
             float back=1.-smoothstep(.25,1.1+1.6*patchy,fromBank-wetLine*.35+torn*.6);
             dry=mix(dry,sedge,back);
             c=mix(c,dry,onBank);
             float cut=deepSide*smoothstep(.25,.7,abs(bend)+.5*(streamNoise(wp.xz*.11+6.)-.35))*(1.-onBank);
             float soil=1.-smoothstep(.55,1.15+.5*patchy,fromBank+torn*.5-wetLine*.4);
             c*=1.-.55*cut*(1.-smoothstep(.2,2.6,fromBank-wetLine));
-            c=mix(c,vec3(.034,.023,.013)*(.55+.9*grain),cut*soil);
+            c=mix(c,vec3(.030,.021,.012)*(.55+.9*grain)*daylight,cut*soil);
             // Turf overhangs the lip on both kinds of bank.
-            float turf=1.-smoothstep(.30,.75,fromBank+torn*.85-.25*wetLine*(1.-cut));
+            float turf=1.-smoothstep(.45,1.35,fromBank+torn*1.15+(patchy-.5)*1.6-.25*wetLine*(1.-cut));
             c=mix(c,sedge*.85,turf);
             foam*=(1.-onBank)*(1.-turf)*.55;
           }
@@ -1222,6 +1246,9 @@
           gl_FragColor=vec4(mix(c,vec3(.65,.70,.65),foam*.75),1.);`);
     }
     const mesh=new T.Mesh(g,m);mesh.name='Mapped stream channels';scene.add(mesh);
+    // Keep with the shader above: `nearby` ends at 95 m, and `shift/(1.+abs(shift)*vec2(19.,11.))`
+    // stays under a nineteenth of the frame across and an eleventh up.
+    mesh.userData.reflectionReach={reach:95,across:1/19,up:1/11};
     const unmirrored=/Low meadow|Woodland regeneration|Surveyed stand crowns|Turf depth|approach|tussock|erratic|ledge/;
     w.reflectLocalWater=(surface,plane)=>window.attachLocalWaterReflection(T,surface,plane,unmirrored);
     w.reflectLocalWater(mesh,(eye,centre,normal)=>{

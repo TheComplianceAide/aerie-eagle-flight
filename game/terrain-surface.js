@@ -13,21 +13,24 @@ window.aerieSierraMeadow=`
   }
   vec4 aerieSierraMeadow(vec2 p,vec2 toSun,float px,float wetness){
     float broad=aerieMN(p/83.+3.),mid=aerieMN(mat2(.8,-.6,.6,.8)*p/26.),fine=aerieMN(p/7.3+11.);
-    float damp=smoothstep(.28,.60,.55*broad+.45*mid+.25*(wetness-.5));
-    vec3 grass=mix(vec3(.455,.470,.310),vec3(.280,.400,.195),damp);
+    float damp=smoothstep(.22,.56,.62*broad+.38*mid+.25*(wetness-.5));
+    vec3 grass=mix(vec3(.365,.440,.315),vec3(.235,.390,.210),damp);
     // Rush beds, bleached seed heads and patches of bare earth.
-    grass=mix(grass,vec3(.205,.280,.150),smoothstep(.58,.72,fine)*(.45+.55*damp));
-    grass=mix(grass,vec3(.545,.570,.450),.75*smoothstep(.60,.78,aerieMN(p/11.+29.))*(1.-.8*damp));
-    grass=mix(grass,vec3(.310,.290,.235),.70*smoothstep(.72,.84,aerieMN(p/4.7+41.)));
+    grass=mix(grass,vec3(.205,.290,.160),smoothstep(.58,.74,fine)*(.30+.45*damp));
+    grass=mix(grass,vec3(.430,.520,.435),.55*smoothstep(.58,.80,aerieMN(p/17.+29.))*(1.-.8*damp));
+    grass=mix(grass,vec3(.265,.300,.250),.45*smoothstep(.74,.86,aerieMN(p/4.7+41.)));
+    // Grass lies in long drifts along the old flood channels.
+    vec2 lay=mat2(.6,-.8,.8,.6)*p+vec2(9.*aerieMN(p/31.),0.);
+    grass*=1.+(aerieMN(lay*vec2(1./52.,1./6.5))-.5)*.30*(1.-smoothstep(2.,6.,px));
     // Standing clumps: lit toward the sun, shaded behind, dark at the root.
     float closeBy=1.-smoothstep(.30,1.30,px),midway=1.-smoothstep(1.0,3.6,px);
     vec2 at=p/.95+vec2(.8*aerieMN(p/2.3),.8*aerieMN(p/2.3+5.));
     float a=aerieMN(at),b=aerieMN(at+toSun*.60);
     float c=aerieMN(p/3.3+17.),d=aerieMN(p/3.3+17.+toSun*.55);
-    float relief=((a-b)*.95+(a-.5)*.45)*closeBy+((c-d)*.75+(c-.5)*.35)*midway+(fine-.5)*.22;
-    grass*=clamp(1.+relief,.52,1.45);
+    float relief=((a-b)*.80+(a-.5)*.38)*closeBy+((c-d)*.42+(c-.5)*.20)*midway+(fine-.5)*.14;
+    grass*=clamp(1.+relief,.64,1.34);
     float way=aerieMN(p/57.+vec2(7.,13.))+.11*(aerieMN(p/9.)-.5);
-    float trail=(1.-smoothstep(.007,.015+.012*px,abs(way-.5)))*smoothstep(.34,.56,aerieMN(p/150.+2.));
+    float trail=(1.-smoothstep(.011,.022+.012*px,abs(way-.5)))*smoothstep(.26,.46,aerieMN(p/150.+2.));
     return vec4(grass,trail);
   }`;
 (() => {
@@ -326,7 +329,10 @@ window.aerieSierraMeadow=`
         ${region==='dixville'?`
         // The hotel fields are one mown surface. Keep this stony skin for the
         // banks there; the ground beneath draws the turf, and plants still root.
-        alpha*=1.-.82*(1.-smoothstep(.85,1.05,length((wp.xz-vec2(-420.,-400.))/vec2(560.,420.))))*(1.-smoothstep(.22,.42,1.-normalize(smoothN).y));`:''}
+        alpha*=1.-.82*(1.-smoothstep(.85,1.05,length((wp.xz-vec2(-420.,-400.))/vec2(560.,420.))))*(1.-smoothstep(.22,.42,1.-normalize(smoothN).y));
+        // The notch cliffs are bare schist drawn by the terrain itself. A soft
+        // ground skin over them hid its joints and ledges at close range.
+        alpha*=1.-smoothstep(.09,.26,1.-normalize(smoothN).y)*(1.-smoothstep(.80,1.05,length((wp.xz-vec2(90.,330.))/vec2(560.,330.))));`:''}
         if(alpha<.012)discard;
         vec2 field=vec2(dot(wp.xz,vec2(angle.x,-angle.y)),dot(wp.xz,vec2(angle.y,angle.x)));
         vec2 stoneUV=field/${rockM.toFixed(2)}+vec2(.31,.57);
@@ -1400,7 +1406,7 @@ window.aerieSierraMeadow=`
           float grain=clamp(dot(texture2D(openMap,wp.xz/3.3).rgb,vec3(.30,.59,.11))/${means[grass]},.55,1.45);
           float tuft=clamp(lum(closeCover.rgb)/${means[grass]},.60,1.40);
           vec3 daylit=vec3(.42,.50,.62)*sky+vec3(1.22,1.06,.82)*.63*lightInfo.x*(.55+.45*direct/max(.2,sun.y+.3));
-          sward=mix(sward,vec3(.480,.445,.355)*(.82+.36*grain),field.a*.92);
+          sward=mix(sward,vec3(.455,.510,.430)*(.82+.36*grain),field.a*.95);
           surface=mix(surface,sward*daylit*mix(1.,.55*grain+.45*tuft,.85*(1.-.7*field.a)),.90*soil);
           float held=.93*min(1.,mask.w*2.5)*(1.-smoothstep(105.,153.,distanceToEagle));
           alpha=mix(alpha,max(alpha,held),soil);
@@ -1471,6 +1477,8 @@ window.aerieSierraMeadow=`
       const direct=ramp(-.13,.14,sun.y/len-horizon);
       // The woodland fraction already lives in landMask.z. Reserve
       // exposure.y for mapped grass or marsh, never rockfill.
+      // Fallen rock under Kineo lies on its own floor of soil and moss.
+      if(world.kineoTalus?.floored?.(x,z))visible=0;
       return [rock,armor?1:shoreW,wood,visible,direct,!armor&&(land===3||land===9)?1:0];
     }
     const indices=new Uint16Array(intervals*intervals*6);
