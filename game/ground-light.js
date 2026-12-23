@@ -48,7 +48,8 @@ window.aerieGroundCover=`
   vec4 aerieSoilAt(float tile,vec2 uv,vec2 dx,vec2 dy){
     vec2 q=mod(uv,2.)-1.;
     vec2 flip=vec2(q.x<0.?-.2421875:.2421875,q.y<0.?-.2421875:.2421875);
-    vec2 cell=vec2(mod(tile,4.),floor(tile*.25));
+    // Tiles are numbered from the top left of the file; textures load flipped.
+    vec2 cell=vec2(mod(tile,4.),3.-floor(tile*.25));
     return aerieSoilTap((cell+.015625+abs(q)*.96875)*.25,dx*flip,dy*flip);
   }
   // A scan laid in metres. Two shifted copies trade places across irregular
@@ -496,13 +497,13 @@ window.aerieGroundCover=`
   // rgb: colour over the tile's mean. a: height above the ground toward the sun.
   // Linear means measured from the atlas as these tile numbers read it.
   vec3 aerieMidMean(float tile){
-    if(tile<4.)return vec3(.091,.069,.042);   // dark stony soil
-    if(tile<6.)return vec3(.248,.224,.185);   // grey pebbles
-    if(tile<9.)return vec3(.139,.099,.018);   // mossy blotches
-    if(tile<10.)return vec3(.176,.117,.083);  // brown rubble
-    if(tile<11.)return vec3(.249,.145,.064);  // earth with pebbles
-    if(tile<13.)return vec3(.157,.102,.021);  // moss and soil
-    return vec3(.055,.108,.006);              // tufted grass
+    if(tile<1.)return vec3(.157,.102,.021);   // moss and soil
+    if(tile<3.)return vec3(.055,.108,.006);   // tufted grass
+    if(tile<5.)return vec3(.139,.099,.018);   // mossy blotches
+    if(tile<6.)return vec3(.176,.117,.083);   // brown rubble
+    if(tile<9.)return vec3(.249,.145,.064);   // earth with pebbles
+    if(tile<13.)return vec3(.248,.224,.185);  // grey pebbles
+    return vec3(.091,.069,.042);              // dark stony soil
   }
   vec4 aerieMidTile(float tile,vec2 uv,vec2 dx,vec2 dy,float salt,vec2 toSun){
     float k=aerieCoverNoise(uv*1.15+salt)*6.,i=floor(k),f=smoothstep(.34,.66,k-i);
@@ -540,10 +541,10 @@ window.aerieGroundCover=`
     float m=aerieCoverNoise(at*.13+4.),m2=aerieCoverNoise(at*.31+9.);
     float green=smoothstep(-.16,.03,(seen.g-seen.r)/max(seen.g,.001))*smoothstep(.10,.24,chroma)+(m-.5)*.6;
     float grey=1.-smoothstep(.12,.27,chroma)+(m2-.5)*.6;
-    float tileA=10.,tileB=9.;
-    if(canopy+(m2-.5)*.4>.55){tileA=3.;tileB=14.;}
-    else if(green>.5){tileA=12.;tileB=8.;}
-    else if(grey>.5){tileA=5.;tileB=9.;}
+    float tileA=6.,tileB=5.;
+    if(canopy+(m2-.5)*.4>.55){tileA=15.;tileB=2.;}
+    else if(green>.5){tileA=0.;tileB=4.;}
+    else if(grey>.5){tileA=9.;tileB=5.;}
     vec2 sunward=sun.xz/max(.001,length(sun.xz));
     float lit=.25+.75*clamp(beam,0.,1.)*smoothstep(.0,.14,sun.y);
     vec3 gain=vec3(1.);

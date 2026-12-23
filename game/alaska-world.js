@@ -1522,7 +1522,7 @@ class Water extends Mesh {
           // Photographed leaves break each painted crown into sprays.
           {
             vec2 at=(p.xz+p.y*vec2(.37,-.29))/1.9;
-            vec4 sprays=aerieSoilAt(7.,at,dFdx(at),dFdy(at));
+            vec4 sprays=aerieSoilAt(11.,at,dFdx(at),dFdy(at));
             if(sprays.r>=0.)leaf*=clamp(pow(aerieSoilLum(sprays.rgb)/.224,.55),.45,1.7);
           }
           #endif
