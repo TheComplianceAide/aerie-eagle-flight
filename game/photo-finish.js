@@ -330,7 +330,10 @@ window.makePhotoFinish=function makePhotoFinish(T,renderer,world){
         vec3 sod=mix(vec3(.94,.89,.54),vec3(1.45,1.17,.68),smoothstep(.38,.64,hay));
         sod=mix(sod,vec3(1.02,1.10,.50),(1.-smoothstep(.2,.7,tread))*smoothstep(.62,.74,cushion));
         sod=mix(sod,vec3(.66,.63,.46),smoothstep(.46,.64,mat_));
-        light=mix(light,dot(light,vec3(.2126,.7152,.0722))*sod,.86*heather);
+        // Level moor only: the steep sward carries its own tussocks, and these
+        // patches laid over it read as camouflage.
+        float level_=abs(plane.y)*inversesqrt(max(1.e-24,dot(plane,plane)));
+        light=mix(light,dot(light,vec3(.2126,.7152,.0722))*sod,.86*heather*mix(.18,1.,smoothstep(.80,.95,level_)));
         }`:''}
         crop*=1.-turf;`}
         if(crop>.02&&path<5200.){

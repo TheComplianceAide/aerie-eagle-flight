@@ -1280,6 +1280,73 @@ class Water extends Mesh {
         float zone=elcapNoise(vec3(across/105.,height/520.,8.5));
         return smoothstep(.53,.70,.64*wide+.36*thin)*smoothstep(.34,.62,zone);
       }
+      // A thin line at each whole number of phase, kept as wide as a pixel and
+      // weakened by as much, so that it never breaks into dots.
+      float sierraLine(float phase,float width){
+        float w=max(width,fwidth(phase)*.8);
+        return (1.-smoothstep(w*.4,w*1.2,abs(fract(phase+.5)-.5)))*min(1.,1.5*width/w);
+      }
+      // Bare slabs and domes. The survey photograph holds only a few soft pixels
+      // there, so the granite is laid out in metres: shells which spall parallel
+      // to the dome, two sets of joints with brush rooted in them, water streaks
+      // down the fall line, lichen, loose blocks and grain.
+      vec3 sierraSlab(vec3 p,vec3 n,vec3 sun,float grain,float px){
+        float steep=1.-n.y;
+        float broad=elcapNoise(p/47.+5.1),mid=elcapNoise(p/vec3(13.,9.,13.)+2.3);
+        float fine=mix(.5,elcapNoise(p/2.9+9.),1.-smoothstep(1.,2.6,px));
+        float tone=(1.+.26*(broad-.5))*(1.+.22*(mid-.5))*(1.+.24*(fine-.5))*grain;
+        vec3 tint=mix(vec3(.985,.995,1.015),vec3(1.07,.995,.90),smoothstep(.48,.72,elcapNoise(p/71.+41.)));
+        // Exfoliation shells: a broken line of shade under each lip, the lip pale.
+        float phase=p.y/8.5+2.1*(broad-.5)+.55*(mid-.5)+.009*p.x-.006*p.z;
+        float fw=max(fwidth(phase),.012),lip=floor(phase+.5),off=phase-lip;
+        float run=elcapNoise(vec3(p.x/29.,p.z/29.,lip*7.31));
+        float edge=smoothstep(.33,.50,run)*(1.-smoothstep(.16,.40,fw))*smoothstep(.008,.05,steep);
+        float under=smoothstep(-.30-fw,-.05,off)*(1.-smoothstep(-fw,fw,off));
+        float over=smoothstep(-fw,fw,off)*(1.-smoothstep(.06,.34,off));
+        tone*=1.+edge*(.28*over-.56*under)+.12*(elcapHash(vec3(floor(phase),3.,7.))-.5)*(1.-smoothstep(.16,.40,fw));
+        // Joints run straight for a long way, and open only along parts of it.
+        float j1=dot(p,vec3(.83,.10,.55))/21.+.55*(broad-.5)+.18*(mid-.5);
+        float j2=dot(p,vec3(-.48,.06,.87))/34.+.70*(broad-.5)-.14*(mid-.5);
+        float open1=smoothstep(.38,.58,elcapNoise(vec3(j2*1.9,floor(j1+.5)*5.7,3.)));
+        float open2=smoothstep(.44,.62,elcapNoise(vec3(j1*1.3,floor(j2+.5)*5.7,8.)));
+        float crack=max(sierraLine(j1,.026)*open1,.85*sierraLine(j2,.018)*open2);
+        if(px<1.6)crack=max(crack,.6*(1.-smoothstep(.8,1.6,px))*sierraLine(dot(p,vec3(.94,.12,-.32))/5.3+1.9*(mid-.5),.035)
+          *smoothstep(.56,.70,elcapNoise(p/11.+61.)));
+        // Water carries black crust straight down the slope from seeps.
+        float side=smoothstep(.32,.68,abs(n.x)/(abs(n.x)+abs(n.z)+.001));
+        float wide=mix(elcapNoise(vec3(p.x/6.3,p.z/71.,7.5)),elcapNoise(vec3(p.z/6.3,p.x/71.,1.5)),side);
+        float thin=mix(.5,mix(elcapNoise(vec3(p.x/2.1,p.z/29.,2.5)),elcapNoise(vec3(p.z/2.1,p.x/29.,9.5)),side),1.-smoothstep(.8,2.,px));
+        float streak=smoothstep(.52,.70,.66*wide+.34*thin)*smoothstep(.36,.62,elcapNoise(p/63.+13.))*smoothstep(.03,.17,steep);
+        float seen=1.-smoothstep(1.6,3.6,px);
+        float crust=smoothstep(.60,.72,elcapNoise(p/vec3(4.3,3.4,4.3)+31.)+.34*(fine-.5)+.20*(mid-.5))*seen;
+        float pale=smoothstep(.62,.76,elcapNoise(p/7.7+17.));
+        vec3 stone=vec3(.385,.381,.369)*tint*tone*(1.+.15*pale);
+        stone*=mix(vec3(1.),vec3(.36,.38,.41),streak*.9);
+        stone*=mix(vec3(1.),vec3(.56,.58,.56),crust*.85);
+        stone*=1.-.62*crack;
+        // Grus and soil collect in the joints and behind the lips, and brush
+        // takes root there.
+        float root=max(sierraLine(j1,.085)*open1,.7*under*edge);
+        float tuft=smoothstep(.52,.68,elcapNoise(p/2.2+77.)*.65+.35*mid)*(1.-smoothstep(2.,4.,px));
+        float soil=smoothstep(.66,.80,elcapNoise(p/17.+53.)+.25*(fine-.5))*(1.-smoothstep(.10,.30,steep));
+        stone=mix(stone,vec3(.150,.126,.090)*(.6+.8*fine),.7*soil);
+        stone=mix(stone,vec3(.040,.058,.030)*(.5+fine),max(root,.75*soil)*tuft*.9);
+        // Loose blocks left by the ice, each with a lit crown and a shaded foot.
+        if(px<2.6){
+          vec2 cell=floor(p.xz/8.);
+          if(elcapHash(vec3(cell,4.))>.70){
+            vec2 q=p.xz-(cell+.22+.56*vec2(elcapHash(vec3(cell,5.)),elcapHash(vec3(cell,6.))))*8.;
+            float r=.45+1.1*elcapHash(vec3(cell,9.))*elcapHash(vec3(cell,2.)),soft=max(.12,px*.6);
+            vec2 toSun=sun.xz/max(.001,length(sun.xz));
+            float body=1.-smoothstep(r-soft,r+soft,length(q*(1.+.5*(mid-.5))));
+            float foot=(1.-smoothstep(r*.9-soft,r*1.25+soft,length(q+toSun*r*.6)))*(1.-body);
+            float show=(1.-smoothstep(1.5,2.6,px))*smoothstep(.0,.04,.34-steep);
+            stone*=1.-.52*foot*show;
+            stone=mix(stone,vec3(.44,.43,.41)*(.80+.45*clamp(dot(q,toSun)/r*.5+.5,0.,1.))*(.85+.3*fine),body*show);
+          }
+        }
+        return stone;
+      }
 `+terrain.fragmentShader.replace(
       '/* exposed field geology */',`
         // Oblique field photographs restore the cliff-scale joints which a
@@ -1417,6 +1484,24 @@ class Water extends Mesh {
           `}
         }
         tone*=.87+.26*elcapNoise(wp/vec3(140.,200.,140.)+7.7);
+        // Upright joints and exfoliation arches, broad enough to be seen from
+        // across the valley; a shaded wall showed only soft photograph.
+        float jointed=smoothstep(.26,.50,1.-normal.y)*(1.-.65*shot)*(1.-smoothstep(2200.,4200.,d));
+        if(jointed>.01){
+          float bend=elcapNoise(wp/vec3(90.,130.,90.)+2.1)-.5,kink=elcapNoise(wp/vec3(23.,37.,23.)+6.4)-.5;
+          float up1=dot(wp.xz,vec2(.86,.51))/29.+1.5*bend+.40*kink;
+          float up2=dot(wp.xz,vec2(-.47,.88))/43.+1.8*bend-.35*kink;
+          float arch=wp.y/36.+2.4*bend+.55*kink+.004*(wp.x-wp.z);
+          float open1=smoothstep(.38,.60,elcapNoise(vec3(floor(up1+.5)*5.3,wp.y/70.,2.)));
+          float open2=smoothstep(.44,.64,elcapNoise(vec3(floor(up2+.5)*5.3,wp.y/110.,9.)));
+          float lip=floor(arch+.5),off=arch-lip,fw=max(fwidth(arch),.012);
+          float run=smoothstep(.40,.58,elcapNoise(vec3(wp.x/71.,wp.z/71.,lip*7.1)))*(1.-smoothstep(.12,.30,fw));
+          float under=smoothstep(-.17-fw,-.03,off)*(1.-smoothstep(-fw,fw,off));
+          float over=smoothstep(-fw,fw,off)*(1.-smoothstep(.04,.22,off));
+          float crack=max(sierraLine(up1,.030)*open1,.8*sierraLine(up2,.022)*open2);
+          float speck=mix(.5,elcapNoise(wp/4.6+3.3),1.-smoothstep(1.8,4.,wallFoot*.7));
+          tone*=mix(1.,(1.-.52*crack)*(1.+run*(.24*over-.52*under))*(.84+.32*speck),jointed);
+        }
         float streak=mix(elcapRuns(wp.x,wp.y,wallFoot),elcapRuns(wp.z+511.,wp.y,wallFoot),sideX);
         streak*=(.55+.45*smoothstep(1400.,1900.,wp.y))*(1.-.45*shot)*smoothstep(.20,.55,1.-normal.y);
         float iron=smoothstep(.52,.74,elcapNoise(vec3(wp.x,wp.y*.5,wp.z)/76.+11.3));
@@ -1439,6 +1524,38 @@ class Water extends Mesh {
         float bright=max(stone.r,max(stone.g,stone.b));
         stone/=1.+.85*max(0.,bright-.62);
         c=mix(c,stone,rockWeight);
+      }
+      // Pale, open ground off the valley floor is bare granite. Sheer walls
+      // keep the stone above.
+      float slabBare=(1.-smoothstep(.14,.46,surveyedCover))*(1.-smoothstep(.14,.46,veg))
+                    *smoothstep(.27,.43,lum(photo))*smoothstep(1198.,1240.,wp.y)
+                    *max(smoothstep(.02,.09,1.-normal.y),smoothstep(1245.,1300.,wp.y))
+                    *(1.-smoothstep(.48,.72,1.-normal.y))*(1.-smoothstep(4400.,6800.,wp.x))
+                    *(1.-smoothstep(2600.,5200.,d));
+      if(slabBare>.003){
+        // A road or a ditch is pale too, but narrow. Granite stays pale and
+        // treeless some thirty metres round about.
+        float open_=0.;
+        for(int i=0;i<6;i++){
+          vec2 away=30.*vec2(cos(1.0472*float(i)+.35),sin(1.0472*float(i)+.35))/(2.*halfMap);
+          vec3 beside=textureLod(aerial,photoUv+vec2(away.x,-away.y),1.).rgb;
+          open_+=smoothstep(.27,.43,lum(beside))
+                *(1.-smoothstep(.14,.46,smoothstep(.0,.075,beside.g-.94*beside.r)*smoothstep(.0,.055,beside.g-beside.b)));
+        }
+        slabBare*=smoothstep(2.7,4.5,open_);
+        // Photographed joints and grain, as a ratio to their own mean.
+        float near_=lum(texture2D(rockScan,wp.xz*.071+.31).rgb),far_=lum(texture2D(rockScan,wp.zx*.0153+.67).rgb);
+        float mean=max(.05,lum(textureLod(rockScan,vec2(.5),12.).rgb));
+        float grain=clamp(1.+.38*(near_/mean-1.)+.26*(far_/mean-1.),.66,1.34);
+        float px=max(length(dFdx(wp)),length(dFdy(wp)));
+        float foot=min(px,wallFoot*.75);
+        vec3 slab=sierraSlab(wp,normal,sun,grain,foot);
+        // Under open sky shaded granite reads pale blue grey, never black.
+        vec3 slabLight=vec3(.69,.76,.90)*(.52+.20*skyView+.14*normal.y)
+                      +vec3(1.08,.97,.82)*sunlit*(.04+.98*max(0.,dot(normal,sun)));
+        slab*=slabLight;
+        slab/=1.+.85*max(0.,max(slab.r,max(slab.g,slab.b))-.62);
+        c=mix(c,slab,slabBare*mix(.72,.97,smoothstep(8.,45.,d)));
       }
       // Sedges follow the floodplain, cottonwood/willow strips follow mapped
       // watercourses and dry summer meadow grasses pick up grazing sunlight.
@@ -1505,7 +1622,14 @@ class Water extends Mesh {
         float foliage=smoothstep(.026,.16,photo.g-(photo.r*.82+photo.b*.18));
         c=mix(c,pow(mineral,vec3(2.14))*(ambient+direct),nearBank*(1.-.64*foliage)*(.92-.24*smoothstep(310.,1900.,d)));
       }
-      /* canopy transmission */`);
+      /* canopy transmission */`).replace('gl_FragColor=vec4(mix(c,aerialHaze,',
+      // The sun is already off this ground where it lies in shade, so the
+      // ridge shadow drawn afterwards must not take the sky light as well.
+      `
+#ifdef AERIE_ROCK
+        aerieSkyShade=max(aerieSkyShade,max(slabBare,.8*(1.-sunlit)));
+#endif
+        gl_FragColor=vec4(mix(c,aerialHaze,`);
   }
   if(region==='yosemite')window.shadeYosemiteCreekBed(terrain,texture);
   if(dixville){

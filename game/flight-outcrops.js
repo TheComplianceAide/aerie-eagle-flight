@@ -153,6 +153,7 @@ window.makeFlightOutcrops=async function(T,scene,world,params,touch){
           n=normalize(n*detail.z+inv*(s*detail.x+t*detail.y)*.73);
           vec3 pigment=texture2D(scan,st).rgb;
           vec3 stone=pow(max(pigment,vec3(.001)),vec3(2.2))*mineralTint;
+          ${world.region==='lofoten'&&!k?'// The cliff scan is dark and runs with drips; keep its shape, wear the wall\'s grey.\n          stone=mix(stone,vec3(.14),.75);':''}
           ${world.region==='lofoten'?`stone=aerieGneissSkin(stone,wp,n.y,${(world.waterLevel||0).toFixed(2)});`:''}
           ${world.region==='alaska'?'stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.97,1.,1.05),.85);':''}
           ${world.region==='yosemite'?'// The scans are orange desert stone; Sierra talus is pale grey granite.\n          stone=mix(stone,vec3(dot(stone,vec3(.30,.56,.14)))*vec3(.98,1.,1.03),.93)*.92;':''}

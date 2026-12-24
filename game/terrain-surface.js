@@ -39,11 +39,11 @@ window.aerieSierraMeadow=`
     // colour, meadow colour and vertical relief of the most exposed stone.
     alaska:        [[0,4,3,7],[.39,.43,.43],[.27,.36,.22],3.0],
     canyon:        [[10,11,5,11],[.56,.41,.32],[.47,.37,.24],2.2],
-    swiss:         [[0,2,3,7],[.54,.55,.53],[.37,.45,.26],2.8],
+    swiss:         [[0,2,3,7],[.54,.55,.53],[.34,.41,.22],2.8],
     acadia:        [[0,4,9,7],[.56,.48,.45],[.37,.40,.22],1.6],
     winnipesaukee: [[0,4,9,7],[.51,.51,.49],[.37,.41,.22],1.8],
     yosemite:      [[0,6,3,7],[.57,.56,.52],[.47,.44,.25],2.8],
-    crater:        [[1,4,5,7],[.44,.37,.34],[.32,.36,.23],3.1],
+    crater:        [[1,4,5,7],[.43,.40,.37],[.36,.38,.25],.4],
     lofoten:       [[0,2,3,7],[.46,.45,.43],[.38,.43,.25],3.2],
     labrador:      [[0,4,9,7],[.43,.45,.43],[.29,.36,.23],2.2],
     yellowstone:   [[1,6,3,7],[.49,.46,.42],[.45,.44,.28],1.6],
@@ -350,10 +350,10 @@ window.aerieSierraMeadow=`
         // photograph. Its scale stays constant between ground tiles.
         vec4 closeCover=texture2D(openMap,mat2(.72,.694,-.694,.72)*fineField/5.7);
         float sunBleach=smoothstep(.13,.44,lum(pasture.rgb));
-        vec3 grasses=mix(vec3(.64,.80,.65),vec3(1.40,1.19,.86),sunBleach);
+        vec3 grasses=mix(vec3(.64,.80,.65),${region==='swiss'?'vec3(1.04,1.10,.80)':'vec3(1.40,1.19,.86)'},sunBleach);
         meadow.rgb*=grasses*clamp(.28+.74*lum(closeCover.rgb)/${means[grass]},.52,1.57);
         alpha=min(1.,alpha*(1.+.56*(1.-mask.x)*(1.-mask.y)));
-        vec3 sandTone=mix(rockTone,vec3(.44,.39,.32),${region==='surry'?'0.04':'.32'});
+        vec3 sandTone=mix(rockTone,${region==='swiss'?'vec3(.43,.43,.40)':'vec3(.44,.39,.32)'},${region==='surry'?'0.04':'.32'});
         vec3 base=mix(dyed(meadow,grassTone,${means[grass]},.52),dyed(forest,mix(grassTone,vec3(.30,.255,.20),.70),${means[litter]},.47),mask.z);
         base=mix(base,dyed(gravel,sandTone,${means[deposit]},.35),mask.y);
         base=mix(base,dyed(rock,rockTone,${means[stone]},.38),mask.x);
@@ -367,7 +367,7 @@ window.aerieSierraMeadow=`
         vec3 n=normalize(smoothN-vec3(slopeXZ.x,0.,slopeXZ.y)*mask.x*fade*1.18);
         float direct=max(0.,dot(n,sun)),sky=.52+.40*max(0.,n.y);
 
-        vec3 shade=vec3(.54,.64,.77)*sky+vec3(1.40,1.11,.79)*direct*1.10*lightInfo.x;
+        vec3 shade=vec3(.54,.64,.77)*sky+${region==='swiss'?'vec3(1.27,1.13,.92)':'vec3(1.40,1.11,.79)'}*direct*1.10*lightInfo.x;
         float pocket=smoothstep(.10,.68,rock.a);
         vec4 fleck=texture2D(rockMap,second*5.7+vec2(.51,.23));
         float strata=clamp(.23+.77*lum(fleck.rgb)/${means[stone]},.56,1.58);
@@ -472,7 +472,7 @@ window.aerieSierraMeadow=`
         float turfWeight=(1.-mask.x)*(1.-mask.y)*(1.-mask.z*.67)*fade;
         float hummock=smoothstep(.24,.74,.51*meadow.a+.49*pasture.a+.38*(closeCover.a-.5));
         float straw=clamp(.57+.54*lum(closeCover.rgb)/${means[grass]},.63,1.51);
-        vec3 shoots=mix(vec3(.51,.68,.62),vec3(1.48,1.21,.83),hummock);
+        vec3 shoots=mix(vec3(.51,.68,.62),${region==='swiss'?'vec3(1.03,1.10,.78)':'vec3(1.48,1.21,.83)'},hummock);
         ${region==='canyon'?'shoots=mix(vec3(.69,.56,.47),vec3(1.38,1.12,.89),hummock);':''}
         base*=mix(vec3(1.),shoots*straw,.77*turfWeight);
         float localLight=texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
@@ -538,7 +538,7 @@ window.aerieSierraMeadow=`
         sward=mix(sward,dyed(forest,grassTone,${means[litter]},.51)*.73,mask.z);
         vec3 bedSoil=mix(sward,slabColor,embedded);
         vec3 fill=vec3(.59,.70,.87)*sky;
-        vec3 bedBeam=vec3(1.51,1.15,.80)*direct*lightInfo.x;
+        vec3 bedBeam=${region==='swiss'?'vec3(1.29,1.14,.93)':'vec3(1.51,1.15,.80)'}*direct*lightInfo.x;
         vec3 daylight=(fill+bedBeam)*(1.-.23*mask.z)*mix(vec3(1.),blueSky,occlusion);
         vec3 surface=base*shade;
         float weight=(.70+.10*embedded)*extent*(1.-moon)*(1.-mask.y);
@@ -580,7 +580,7 @@ window.aerieSierraMeadow=`
         float rockDetail=clamp(.34+.64*lum(joint.rgb)/${means[stone]}+.73*(fissures-.5),.42,1.69);
         float leafDetail=clamp(.32+.68*lum(blade.rgb)/${means[grass]}+.68*(leafHeight-.5),.47,1.55);
         vec3 mineral=mix(vec3(.64,.67,.72),vec3(1.33,1.25,1.12),fissures);
-        vec3 blades=mix(vec3(.53,.72,.64),vec3(1.36,1.14,.94),leafHeight);
+        vec3 blades=mix(vec3(.53,.72,.64),${region==='swiss'?'vec3(1.12,1.14,.90)':'vec3(1.36,1.14,.94)'},leafHeight);
         vec3 reliefColor=mix(blades*leafDetail*mix(1.,grassLight,sunlit),
                               mineral*rockDetail*mix(1.,ridgeLight,sunlit),embedded);
         float resolved=1.-smoothstep(.08,.58,length(fwidth(fineField)));
@@ -596,7 +596,7 @@ window.aerieSierraMeadow=`
         float grains=clamp(.33+.67*lum(chips.rgb)/.42+.62*(chips.a-.47),.42,1.57);
         float crumbs=clamp(.20+.83*lum(mulch.rgb)/${means[litter]}+.64*(mulch.a-.49),.37,1.65);
         float cushion=smoothstep(.25,.68,.53*pasture.a+.39*meadow.a+.38*(mulch.a-.44));
-        vec3 fern=mix(vec3(.31,.209,.114),grassTone*vec3(1.13,1.16,.84),cushion);
+        vec3 fern=mix(${region==='swiss'?'vec3(.23,.232,.135)':'vec3(.31,.209,.114)'},grassTone*vec3(1.13,1.16,.84),cushion);
         vec3 dirt=fern*crumbs*mix(.61,1.28,leafHeight);
         vec3 drift=sandTone*mix(vec3(.53,.64,.73),vec3(1.08,1.01,.87),fines)*grains;
         // Silt darkens toward the wet edge. A grazing view picks up a
@@ -609,7 +609,7 @@ window.aerieSierraMeadow=`
         vec3 mantle=mix(dirt,drift,terrace);
         float diffuseSky=(.66+.29*n.y)*(.72+.28*localLight);
         vec3 bounced=vec3(.74,.84,.97)*diffuseSky;
-        vec3 sunbeam=vec3(1.23,.98,.66)*direct*lightInfo.x*localLight;
+        vec3 sunbeam=${region==='swiss'?'vec3(1.13,1.02,.83)':'vec3(1.23,.98,.66)'}*direct*lightInfo.x*localLight;
         vec3 irradiance=mix(bounced+sunbeam,vec3(.18,.32,.47)*diffuseSky+sunbeam*.23,moon);
         vec3 flood=mantle*irradiance;
         float broad=1.-smoothstep(.30,1.67,length(fwidth(field)));
@@ -652,7 +652,7 @@ window.aerieSierraMeadow=`
         cliff*=1.-.53*shelf*(1.-.62*talus);
         float strawPatch=smoothstep(.25,.72,.62*pasture.a+.29*swath.a+
                                    .42*(meadow.a-.42)+.29*(leafHeight-.44));
-        vec3 turf=grassTone*mix(vec3(.46,.68,.48),vec3(1.48,1.23,.79),strawPatch);
+        vec3 turf=grassTone*mix(vec3(.46,.68,.48),${region==='swiss'?'vec3(.98,1.07,.72)':'vec3(1.48,1.23,.79)'},strawPatch);
         turf*=leafDetail*mix(.79,1.14,hummock);
         float outcrop=smoothstep(.17,.77,embedded+.54*(primary.a-.48)+.30*(joint.a-.54));
         ${region==='canyon'?`
@@ -682,7 +682,7 @@ window.aerieSierraMeadow=`
         float growth=smoothstep(.19,.79,lightInfo.z+.23*(pasture.a-.5)+.31*(forest.a-.5));
         float tuftBed=(1.-smoothstep(.43,.95,embedded))*(1.-smoothstep(.31,.94,mask.y));
         float rootZone=smoothstep(.23,.46,mask.w)*tuftBed*(1.-.65*moon);
-        vec3 leanSoil=mix(vec3(1.19,1.065,.85),vec3(.62,.82,.76),growth);
+        vec3 leanSoil=mix(${region==='swiss'?'vec3(1.02,1.04,.86)':'vec3(1.19,1.065,.85)'},vec3(.62,.82,.76),growth);
         vec3 bedLight=leanSoil*mix(.76,1.27,leafHeight);
         surface*=mix(vec3(1.),bedLight,.85*rootZone);
         alpha+=alpha*(1.-alpha)*rootZone*.57;
@@ -691,7 +691,7 @@ window.aerieSierraMeadow=`
         float hay=broad*lightInfo.y*(1.-smoothstep(.08,.65,mask.y));
         hay*=(1.-smoothstep(.15,.74,embedded))*smoothstep(.24,.41,mask.w)*(1.-moon);
         float meadowWet=smoothstep(.28,.89,lightInfo.z+.26*(pasture.a-.5)+.21*(swath.a-.43));
-        vec3 stems=mix(grassTone*vec3(1.51,1.20,.85),grassTone*vec3(.65,.89,.58),meadowWet);
+        vec3 stems=mix(grassTone*${region==='swiss'?'vec3(1.04,1.12,.80)':'vec3(1.51,1.20,.85)'},grassTone*vec3(.65,.89,.58),meadowWet);
         float thatch=clamp(.69+.42*stalk+.43*(leafHeight-.5)+.31*(hummock-.5),.58,1.34);
         vec3 sunwardGrass=stems*thatch*(fieldSky+fieldSun*.72);
         sunwardGrass*=mix(.81,1.05,lightInfo.z);
@@ -974,7 +974,7 @@ window.aerieSierraMeadow=`
             float terrace=.5+.5*dissolved*sin(run*3.1+.93*sin(.62*run));
             float channel=smoothstep(.21,.64,.38*terrace+.52*pasture.a+.56*(gravel.a-.46));
             float grit=clamp(.36+.68*lum(chips.rgb)/.44+.64*(chips.a-.53),.53,1.49);
-            vec3 dust=mix(vec3(.34,.27,.17),vec3(.88,.76,.49),gravel.a)*grit;
+            vec3 dust=mix(${region==='swiss'?'vec3(.30,.29,.27)':'vec3(.34,.27,.17)'},${region==='swiss'?'vec3(.68,.67,.62)':'vec3(.88,.76,.49)'},gravel.a)*grit;
             float face=clamp(.55+1.41*(toe-lift),.09,.94);
             float lee=1.-smoothstep(.023,.51,lift-cobble.a);
             vec3 block=cobble.rgb*(.28+.96*face+.21*lee)*(.52+.93*cobble.a);
@@ -992,7 +992,7 @@ window.aerieSierraMeadow=`
         // of rock. Sample a continuous patch of meadow across each hollow.
         float clump=smoothstep(.16,.81,.63*pasture.a+.29*meadow.a+.26*growth-.19*mix(.5,fissureDepth,smoothstep(.001,.16,coverFace)));
         float gaps=(1.-smoothstep(.35,.78,embedded))*(1.-.78*mask.y)*(1.-mask.z)*broad;
-        vec3 lateGrass=mix(vec3(1.18,.93,.63),vec3(.68,.85,.58),clump);
+        vec3 lateGrass=mix(${region==='swiss'?'vec3(.96,.98,.66)':'vec3(1.18,.93,.63)'},vec3(.68,.85,.58),clump);
         vec3 strawBed=grassTone*lateGrass*clamp(.4+lum(swath.rgb)*1.74+.43*leafHeight,.46,1.4);
         vec3 bladesSun=strawBed*(fieldSky+fieldSun*.76);
         surface=mix(surface,bladesSun,gaps*.36*(1.-moon));
@@ -1059,7 +1059,7 @@ window.aerieSierraMeadow=`
         float ridgeExposure=bedSky.y-.5;
         float catchLight=(1.-smoothstep(107.,142.,distanceToEagle))*smoothstep(.09,.39,mask.w);
         vec3 narrowing=mix(vec3(1.),vec3(.58,.64,.73),cavity);
-        vec3 flare=mix(vec3(.78,.92,1.14),vec3(1.19,1.06,.83),bedSky.y);
+        vec3 flare=mix(vec3(.78,.92,1.14),${region==='swiss'?'vec3(1.07,1.04,.94)':'vec3(1.19,1.06,.83)'},bedSky.y);
         // Soften very deep seams where the underlying scan has
         // already recorded a shadow. Keep the fine grain on sunlit rock.
         float chiselled=clamp(.55*(grains-1.)+.33*(fissureDepth-.5),-.36,.36);
@@ -1093,7 +1093,7 @@ window.aerieSierraMeadow=`
         float reliefStops=topFace*(.35+.94*bankLight)-1.27*crevice-.27;
         float grassStops=clamp((.58*litter+.42*stalk-.91)*1.58+.84*sunPatch,-.94,.74);
         float materialLight=mix(grassStops,reliefStops,embedded);
-        vec3 occlusionHue=mix(vec3(1.19,1.,.68),vec3(1.08,1.,.77),embedded);
+        vec3 occlusionHue=mix(${region==='swiss'?'vec3(1.07,1.02,.90)':'vec3(1.19,1.,.68)'},vec3(1.08,1.,.77),embedded);
         float reachLight=catchLight*(1.-.91*mask.y)*(1.-.75*moon);
         surface*=exp2(occlusionHue*materialLight*reachLight*(.63+.37*rolloff));
         ${localStone&&nightRock?`
@@ -1178,9 +1178,9 @@ window.aerieSierraMeadow=`
           float growthBand=smoothstep(.19,.78,lightInfo.z+.31*(pasture.a-.48));
           float upright=smoothstep(.22,.78,.62*growthBand+.58*blade.a+.39*(swath.a-.46));
           float shafts=clamp(.18+.52*leafDetail+.43*stalk,.49,1.52);
-          vec3 hayColour=mix(vec3(.631,.474,.224),vec3(.184,.295,.091),growthBand);
+          vec3 hayColour=mix(${region==='swiss'?'vec3(.34,.39,.17)':'vec3(.631,.474,.224)'},vec3(.184,.295,.091),growthBand);
           vec3 shadeStem=hayColour*vec3(.49,.61,.69)*(.57+.49*upright);
-          vec3 tops=mix(hayColour,vec3(.81,.703,.45),.26+.37*(1.-growthBand));
+          vec3 tops=mix(hayColour,${region==='swiss'?'vec3(.50,.55,.30)':'vec3(.81,.703,.45)'},.26+.37*(1.-growthBand));
           vec3 seedColour=mix(shadeStem,tops,smoothstep(.16,.73,blade.a+.31*(swath.a-.46)));
           vec3 grassSky=vec3(.53,.70,.82)*(.52+.48*localLight)*sky;
           vec3 grassSun=vec3(1.18,1.06,.91)*grassLight*sunlit;
@@ -1363,14 +1363,41 @@ window.aerieSierraMeadow=`
         surface=pow(max(aerieCoveredGround(pow(max(surface,vec3(0.)),vec3(2.2)),wp,normalize(smoothN),sun,
           smoothstep(.1,.9,wp.y-waterline),mask.z,smoothstep(.2,.8,mask.y),lightInfo.x),vec3(0.)),vec3(1./2.2));
         ${region==='swiss'?`
+        // Grey limestone scree and mats of dwarf shrub break up the turf of the banks.
+        {
+          vec3 up_=normalize(smoothN);
+          float bank=smoothstep(.025,.20,1.-up_.y)*(1.-mask.y)*(1.-.6*mask.z);
+          vec2 sp=mat2(.86,-.51,.51,.86)*field;
+          float patchA=texture2D(broadMap,sp/vec2(43.,27.)+vec2(.37,.11)).a;
+          float patchB=texture2D(broadMap,field/10.3+vec2(.13,.57)).a;
+          vec2 stoneP=(field+vec2(.57,.33)*wp.y)/3.1;
+          vec4 rubble=texture2D(shingleMap,stoneP);
+          float loose=smoothstep(.565,.625,patchA*.6+patchB*.4+.07*(rubble.a-.5)+.055*bank)*bank*(1.-moon);
+          float scrub=smoothstep(.60,.68,texture2D(openMap,sp/7.9+vec2(.71,.23)).a*.55+patchB*.45)
+            *(1.-mask.y)*(1.-loose)*(1.-moon);
+          // Past sixty metres these read as blotches, so they thin out with range.
+          float close_=1.-smoothstep(55.,110.,distanceToEagle);
+          loose*=.35+.65*close_;scrub*=.25+.75*close_;
+          // Coarse tufts and the shade between them, so turf is never a smooth wash.
+          float nap=(closeCover.a-.55)*.95+(swath.a-.55)*.45;
+          surface*=1.+clamp(nap,-.36,.30)*(1.-mask.y)*(1.-loose)*(1.-moon)*close_;
+          surface*=mix(vec3(1.),vec3(.52,.60,.52)*(.55+.9*blade.a),.85*scrub);
+          float lee=texture2D(shingleMap,stoneP+ray*.014).a;
+          vec3 stone_=mix(vec3(dot(rubble.rgb,vec3(.30,.59,.11))),rubble.rgb,.2)*vec3(1.16,1.18,1.19);
+          vec3 lit=vec3(.66,.70,.76)*(.55+.40*up_.y)+vec3(1.10,.98,.80)*max(0.,dot(up_,sun))*lightInfo.x*localLight;
+          stone_*=lit*clamp(1.+1.7*(rubble.a-lee),.48,1.32)*(.70+.6*rubble.a);
+          stone_/=1.+max(0.,lum(stone_)-.52)*1.1;
+          surface=mix(surface,stone_,loose);
+          alpha+=alpha*(1.-alpha)*loose*.6;
+        }
         // The braided wash is dry limestone gravel and trodden earth.
         {
-          float way=smoothstep(.79,.98,mask.y+.14*(pasture.a-.5))*smoothstep(3.6,5.,wp.y-waterline)
+          float way=smoothstep(.79,.98,mask.y+.42*(pasture.a-.5)+.34*(meadow.a-.5)+.22*(chips.a-.5))*smoothstep(3.6,5.,wp.y-waterline)
             *smoothstep(.72,.90,smoothN.y);
           if(way>.01){
             float value=dot(surface,vec3(.30,.59,.11));
-            vec3 tread=mix(vec3(1.17,1.,.78),vec3(1.05,1.01,.94),smoothstep(.40,.62,gravel.a*.6+bedPhoto.a*.4));
-            vec3 gravelTone=tread*clamp(value*1.15+.17+.22*(gravel.a-.5),.22,.66);
+            vec3 tread=mix(vec3(1.05,1.,.91),vec3(.98,.99,.97),smoothstep(.40,.62,gravel.a*.6+bedPhoto.a*.4));
+            vec3 gravelTone=tread*clamp(value*1.15+.12+.22*(gravel.a-.5),.20,.55);
             surface=mix(surface,gravelTone,.86*way);
           }
           // Turf stands in shade where it meets a boulder.
@@ -1413,12 +1440,89 @@ window.aerieSierraMeadow=`
           float held=.93*min(1.,mask.w*2.5)*(1.-smoothstep(105.,153.,distanceToEagle));
           alpha=mix(alpha,max(alpha,held),soil);
         }`:''}
+        ${region==='lofoten'?`
+        // A hillside is the gneiss wall drawn beneath. This skin lay over it in brown smears.
+        alpha*=smoothstep(.86,.96,normalize(smoothN).y);`:''}
         gl_FragColor=vec4(clamp(surface,0.,1.),alpha);
       }`
     });
     // The sandstone rim is bare rock, drawn whole by the canyon shader. The
     // tiles still carry the stones and plants.
     if(region==='canyon')material.visible=false;
+    // Caldera wall: the surveyed surface beneath already carries colour, sun,
+    // cast shadow and haze. Here the veneer only modulates it with jointed
+    // andesite, flow beds, pale pumice chutes and thin grass, so it cannot
+    // repaint the slope. Result = beneath * (rgb + alpha), a factor of 0 to 2.
+    if(region==='crater'){
+      material.fragmentShader=`
+        uniform sampler2D shadowField,rockMap,openMap,shoreMap,litterMap,broadMap,shingleMap;
+        uniform vec2 who,fieldCenter;uniform vec3 sun;
+        varying vec3 wp,smoothN;varying vec4 mask;varying vec3 lightInfo;
+        // Height above the mean, and above the neighbour toward the sun.
+        vec3 lit(vec4 s,vec4 o){
+          return vec3(s.a-.40,s.a-o.a,dot(s.rgb,vec3(.27,.57,.16))/.23-1.);
+        }
+        float patchy(vec2 uv){return texture2D(openMap,uv).a;}
+        // Angular broken stone: height, and the step up toward the sun.
+        vec3 rubble(vec2 uv,vec2 toward){
+          vec4 s=texture2D(shingleMap,uv),o=texture2D(shingleMap,uv+toward);
+          return vec3(s.a-.49,s.a-o.a,dot(s.rgb,vec3(.27,.57,.16))/.42-1.);
+        }
+        void main(){
+          float reach=min(1.,mask.w*1.8)*(1.-smoothstep(92.,150.,distance(wp.xz,who)));
+          if(reach<.01)discard;
+          vec3 n=normalize(smoothN),w=n*n;w*=w;w*=w;w/=w.x+w.y+w.z;
+          // A coarse mip: finer noise in the warp smeared the stones into swirls.
+          float broad=textureLod(broadMap,wp.xz/347.+vec2(.31,.57),3.).a-.56;
+          vec3 p=wp+vec3(6.,3.,7.)*broad;
+          // Flow blocks and ledges, then joints that stand upright on a face.
+          vec2 crestUV=p.xz/37.+.43,cutU=p.zy/vec2(31.,43.),cutV=p.xy/vec2(35.,47.)+.17;
+          vec2 crestX=dFdx(crestUV),crestY=dFdy(crestUV),ux=dFdx(cutU),uy=dFdy(cutU),vx=dFdx(cutV),vy=dFdy(cutV);
+          vec3 big=lit(textureGrad(rockMap,cutU,ux,uy),textureGrad(rockMap,cutU+sun.zy*.04,ux,uy))*w.x
+            +lit(textureGrad(rockMap,crestUV,crestX,crestY),textureGrad(rockMap,crestUV+sun.xz*.04,crestX,crestY))*w.y
+            +lit(textureGrad(rockMap,cutV,vx,vy),textureGrad(rockMap,cutV+sun.xy*.04,vx,vy))*w.z;
+          vec3 mid=rubble(p.zy/vec2(8.3,15.)+.29,sun.zy*.022)*w.x
+            +rubble(p.xz/10.7+.71,sun.xz*.022)*w.y
+            +rubble(p.xy/vec2(9.1,17.)+.53,sun.xy*.022)*w.z;
+          vec3 fine=rubble(p.zy/vec2(2.7,4.1),sun.zy*.03)*w.x+rubble(p.xz/3.4+.37,sun.xz*.03)*w.y
+            +rubble(p.xy/vec2(2.9,4.3)+.71,sun.xy*.03)*w.z;
+          // Loose material runs down the fall line between the ribs.
+          float chute=patchy(vec2(p.z/37.,p.y/190.))*w.x+patchy(p.xz/67.+.2)*w.y
+            +patchy(vec2(p.x/43.,p.y/210.)+.6)*w.z;
+          float scree=smoothstep(.50,.66,chute+.06*mid.x)*smoothstep(.40,.62,n.y)*(1.-smoothstep(.87,.95,n.y));
+          float rock=(1.-smoothstep(.62,.86,n.y+.3*big.x))*(1.-scree);
+          float sward=smoothstep(.66,.84,n.y+.12*broad)*smoothstep(.46,.62,patchy(p.xz/39.+.7)+.12*big.x)*(1.-.8*scree);
+          float sunny=.45+.55*lightInfo.x*texture2D(shadowField,(wp.xz-fieldCenter)/512.+.5).r;
+          float relief=sunny*(1.3*big.y+.75*mid.y)+.40*big.x+.22*mid.x+.10*big.z+.10*mid.z;
+          // Thin ledges cast a narrow line along each lava flow.
+          float bed=fract((p.y+4.*big.x+.07*p.x-.05*p.z)/8.3);
+          float ledge=smoothstep(.72,.90,bed)*(1.-smoothstep(.93,1.,bed));
+          float tone=1.+.09*sin(p.y*.41+5.*broad)+.08*sin(p.y*.137+1.7);
+          vec3 f=vec3(1.+relief*mix(.45,1.,rock)*(1.-.75*scree));
+          f*=mix(vec3(1.),vec3(.955,.965,.97)*tone*(1.-.30*ledge),rock);
+          // Oxidised flows stay muted: a little ochre, a little brick.
+          float ochre=smoothstep(.62,.97,sin(p.y*.093+4.*broad))*smoothstep(.40,.64,patchy(p.xz/97.+.4));
+          float brick=smoothstep(.72,.98,sin(p.y*.061+2.1-3.*broad));
+          f*=mix(vec3(1.),vec3(1.09,.98,.83),ochre*rock);
+          f*=mix(vec3(1.),vec3(1.02,.91,.85),brick*rock);
+          // Pale pumice, sorted into clasts, in the chutes and on the aprons.
+          f=mix(f,f*vec3(1.24,1.20,1.12),scree);
+          f*=1.+mix(.10,.25,scree)*mid.x+sunny*.32*fine.y+mix(.16,.34,scree)*fine.x+.14*fine.z;
+          float tuft=smoothstep(.40,.72,patchy(p.xz/6.3+.13)+.3*fine.x);
+          f=mix(f,mix(vec3(.93,.92,.72),vec3(.72,.84,.50),tuft)*(1.+relief*.3+.5*fine.x),sward*.8);
+          // Needle litter under the stands, washed gravel along the lake.
+          f*=1.+mask.z*(1.-rock)*.9*(texture2D(litterMap,p.xz/4.3).a-.34);
+          f*=1.+mask.y*2.5*(dot(texture2D(shoreMap,p.xz/5.1).rgb,vec3(.27,.57,.16))-.34);
+          f=mix(vec3(1.),clamp(f,.40,1.75),reach);
+          float base=min(1.,min(f.r,min(f.g,f.b)));
+          gl_FragColor=vec4(f-base,base);
+        }`;
+      // Folded tiles and crossing patches must not modulate a pixel twice.
+      material.stencilWrite=true;material.stencilRef=2;material.stencilFuncMask=material.stencilWriteMask=2;
+      material.stencilFunc=T.NotEqualStencilFunc;material.stencilZPass=T.ReplaceStencilOp;
+      material.blending=T.CustomBlending;material.blendSrc=T.DstColorFactor;material.blendDst=T.SrcAlphaFactor;
+      material.blendSrcAlpha=T.ZeroFactor;material.blendDstAlpha=T.OneFactor;
+    }
     const grid=new Map();
     let forms;
     function site(x,z) {
@@ -1452,7 +1556,8 @@ window.aerieSierraMeadow=`
       const shoreW=(strand?1-ramp(1.2+fray,2.5+fray,shore):1-ramp(3.5,20,shore))*(1-ramp(.5,1.,slope));
       const sward=strand&&shore<20?ramp(1.4+fray,2.6+fray,shore)*(1-ramp(.35,.7,slope)):0;
       const bareSummit=region==='winnipesaukee'&&Math.hypot(x-991,z-7483)<130 ||region==='dixville'&&Math.hypot(x-22,z-340)<75;
-      const exposed=armor?.07:Math.max(land===6||bareSummit?.78:0,ramp(.18,.86,slope));
+      const turfed=region==='swiss'&&(land===3||land===11);
+      const exposed=armor?.07:Math.max(land===6||bareSummit?.78:0,turfed?ramp(.55,1.25,slope):ramp(.18,.86,slope));
       const rock=armor?0:clamp(exposed+(land===6?.16:0)+(region==='acadia'?.58*shoreW:0));
       const wood=land===1?1:land===2?.39:.04;
       // The dam's riprap belongs to the terrain at every range, so the local
@@ -1538,7 +1643,12 @@ window.aerieSierraMeadow=`
         // surveyed shoulder mask again at the actual 2 m relief vertices.
         if(world.roadReliefWeight)v[3]*=world.roadReliefWeight(x,z,spacing);
         // The Oeschinen track is gravel on the meadow, not a hole in it.
-        if(region==='swiss'&&landAt(x,z)===7){v[1]=1;v[3]=Math.max(v[3],.95);}
+        // The mapped cells are metres wide; counting neighbours rounds their steps.
+        if(region==='swiss'){
+          let tread=landAt(x,z)===7?1:0;
+          for(const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4]])if(landAt(x+dx,z+dz)===7)tread++;
+          if(tread){v[1]=Math.max(v[1],clamp((tread-.6)/3));v[3]=Math.max(v[3],.95*clamp(tread/3));}
+        }
         const [u,w]=texCoords(x,z), detail=relief(u,w,v[0],v[1],v[2],1);
         const baseline=ground(x,z);
         const bench=(sediment||jointed)?stepRock(u,w,baseline,v,x,z):0;
@@ -1551,7 +1661,7 @@ window.aerieSierraMeadow=`
       world.receiveWeather?.(mesh);
       // Over buried stone, lay the turf's depth down after everything else, so
       // the finish passes read the turf that is seen and not the skirt beneath.
-      const under=new T.Mesh(g,settle);under.name='Turf depth';under.renderOrder=20;under.raycast=()=>{};mesh.add(under);
+      const under=new T.Mesh(g,settle);under.name='Turf depth';under.renderOrder=20;under.raycast=()=>{};if(region!=='crater')mesh.add(under);
       const tile={mesh,pos,mask};coverCrossings(tile,ox,oz);
       const field=new Uint8Array(2*mesh.geometry.attributes.position.count);
       mesh.geometry.setAttribute('bedHorizon',new T.BufferAttribute(field,2,true));
@@ -1734,7 +1844,8 @@ window.aerieSierraMeadow=`
     // One receiver per material, including tiles streamed after launch.
     for(const m of [material,tuft]){
       if(!m)continue;
-      m.userData.groundWeather=true;
+      // The caldera veneer only modulates lit ground; weather is in it already.
+      m.userData.groundWeather=region!=='crater'||m!==material;
     }
     // Regeneration shares the mapped, supported fern roots. Space young
     // crowns in irregular groups with clearings between them, without
@@ -1924,7 +2035,7 @@ window.aerieSierraMeadow=`
           float c=cos(shape.z),s=sin(shape.z);
           vec2 q=position.xz*vec2(.76+shape.w*.47,.61);
           vec2 offset=mat2(c,s,-s,c)*q*size;
-          float relief=min(.078,size*(.31+.28*shape.w))*position.y;
+          float relief=min(${region==='swiss'?'.34':'.078'},size*(.31+.28*shape.w))*position.y;
           worldStone=bed.xyz+vec3(offset.x,dot(offset,shape.xy)+relief,offset.y);
           grit=vec2(position.y,shape.w);
           gl_Position=projectionMatrix*viewMatrix*vec4(worldStone,1.);
@@ -1942,6 +2053,7 @@ window.aerieSierraMeadow=`
           float daylight=texture2D(shadowField,(worldStone.xz-fieldCenter)/512.+.5).r;
           float facet=max(.0,dot(sun,n));
           float edge=smoothstep(.0,.84,grit.x);
+          ${region==='swiss'?'scan.rgb=vec3(dot(scan.rgb,vec3(.30,.59,.11))*1.4)*vec3(.99,1.,1.01);':''}
           vec3 grain=mix(rockTone,scan.rgb,.64)*(.30+.52*grit.y);
           vec3 bounce=vec3(.41,.49,.59)*(.37+.58*max(0.,n.y));
           vec3 beam=vec3(1.24,1.04,.84)*facet*daylight;
@@ -1959,7 +2071,9 @@ window.aerieSierraMeadow=`
         const cx=rand()*span,cz=rand()*span,angle=6.283*rand();
         const east=Math.cos(angle),south=Math.sin(angle);
         const k=4*(Math.floor(cz/spacing)*count+Math.floor(cx/spacing));
-        const bank=mask[k+1],exposed=Math.max(bank,mask[k]);
+        const bank=mask[k+1],v0=k/4;let exposed=Math.max(bank,mask[k]);
+        // Fallen limestone also lies about in the turf of Oeschinensee's banks.
+        if(region==='swiss'&&Math.hypot(pos[3*v0+4]-pos[3*v0+1],pos[3*(v0+count)+1]-pos[3*v0+1])>.24*spacing)exposed=Math.max(exposed,.24);
         if(mask[k+3]<.28||exposed<.23||rand()>exposed)continue;
         for(let j=0;j<(onPhone?13:26);j++){
           const run=6.*(rand()-.5),cross=(rand()-.5)*(1.2+.52*Math.abs(run));
@@ -1977,7 +2091,8 @@ window.aerieSierraMeadow=`
              world.glacierDistance?.(wx,wz)>0||world.habitat?.wet(wx,wz,h)||
              (world.landscape?.outcrops?.clearance(wx,wz)??-Infinity)>h+.09||
              (world.buildings?.clearance(wx,wz)??-Infinity)>h+.09)continue;
-          const size=(.045+.26*rand()**2)*(1.-.16*Math.abs(run));
+          let size=(.045+.26*rand()**2)*(1.-.16*Math.abs(run));
+          if(region==='swiss'&&j===0&&rand()<.4)size=.35+.55*rand()**2;
           beds.push(wx,h,wz,size);
           shapes.push(dx*step/spacing,dz*step/spacing,angle+2.7*rand(),rand());
         }

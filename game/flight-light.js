@@ -2095,6 +2095,9 @@ ${world.region!=='acadia'?`
         ${world.region==='acadia'?`
         transfer=mix(transfer,vec3(1.),.65*amber*reach);
         `:''}`:''}
+        ${world.region==='yosemite'?`
+        // Open shade in the valley keeps the sky's light; do not darken it twice.
+        transfer=mix(transfer,max(transfer,vec3(1.)),.75);`:''}
         vec3 target=rgb*transfer;
         vec3 over=max(vec3(0.),target-.72-.14*ownLit);
         target-=over*over/(over+.38);

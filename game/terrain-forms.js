@@ -36,7 +36,7 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
           float opening=texture2D(stoneShade,(stoneSite.xy-shadeOrigin)/512.+.5).r;
           float crown=smoothstep(.02,.84,stoneSite.z);
           // Pale rockfill lights its own joints; a blue, deep shade turned it black.
-          vec3 skyFill=mix(${region==='surry'?'vec3(.66,.68,.71)':'vec3(.28,.36,.49)'},vec3(1.),opening);
+          vec3 skyFill=mix(${region==='surry'?'vec3(.66,.68,.71)':region==='crater'?'vec3(.56,.54,.53)':'vec3(.28,.36,.49)'},vec3(1.),opening);
           diffuseColor.rgb*=skyFill*mix(${region==='surry'?'.70':'.39'},1.,crown);
         `);
         if(region==='lofoten'){
@@ -127,6 +127,9 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
     const localLevel=world.waterLevel;
     // Stones are cleared from the hotel's mown fields.
     const mown=(x,z)=>region==='dixville'&&ground(x,z)-localLevel<30&&Math.hypot((x+420)/560,(z+400)/420)<1;
+    // The wide shelf and face scans read as dark fallen logs on the caldera
+    // wall; its own survey carries the ledges, so only boulders fall there.
+    const slabs=region!=='crater';
     for(let j=0;j<14;j++){
       const k=j*19+17,x=ox+(j%4+rng(k))*(cell/4),z=oz+(Math.floor(j/4)+rng(k+1))*(cell/4),p=local(x,z);
       if(p.a[3]<.27)continue;
@@ -137,14 +140,19 @@ window.makeFlightLandforms=async function makeFlightLandforms(T,world,parent,sit
       // Bare slickrock keeps few loose stones.
       if(region==='canyon')chance=rock>.62?.34:.07;
       if(region==='yellowstone'&&rock<.30)chance*=.35;
+      // Limestone blocks come to rest on the turfed banks above Oeschinensee.
+      if(region==='swiss'&&Math.hypot(ground(x+4,z)-ground(x-4,z),ground(x,z+4)-ground(x,z-4))>2.4)chance=Math.max(chance,.46);
       if(rng(k+2)>chance||mown(x,z))continue;
+      // A boulder cannot rest on the steep caldera wall; sheared onto it,
+      // the scan stretched into a dark log.
+      if(!slabs&&Math.hypot(ground(x+4,z)-ground(x-4,z),ground(x,z+4)-ground(x,z-4))>5)continue;
       const coast=region==='acadia'||region==='lofoten';
       // A bare shelf belongs to a crag or a waterline. Level moor a few
       // metres above the water read as broken paving.
       // Rock-class ground that is level carries turf; a slab there is paving.
       const craggy=region==='canyon'||Math.hypot(ground(x+4,z)-ground(x-4,z),ground(x,z+4)-ground(x,z-4))>2;
-      const isShelf=!armor&&j%3===0&&(rock>.48&&craggy||nearBank&&(shore>.2&&(craggy||p.y-localLevel<6)||p.y-localLevel<4))&&rng(k+10)<(coast?.88:.15);
-      const isFace=!armor&&(rock>.62||region==='canyon')&&j%4===1;
+      const isShelf=slabs&&!armor&&j%3===0&&(rock>.48&&craggy||nearBank&&(shore>.2&&(craggy||p.y-localLevel<6)||p.y-localLevel<4))&&rng(k+10)<(coast?.88:.15);
+      const isFace=slabs&&!armor&&(rock>.62||region==='canyon')&&j%4===1;
       const i=isFace?4:isShelf?3:Math.floor(rng(k+3)*3),m=models[i];
       const scale=armor?.40+.32*rng(k+4):isFace?.45+.36*rng(k+4):isShelf?.36+.36*rng(k+4):(.56+1.05*rng(k+4))*(.85+.38*rock);
       const height=scale*(isShelf?.85:isFace?.65:armor?.7:.8);

@@ -213,18 +213,18 @@
       if(!rock&&!green){
         if(draw>keep*(.34+.60*patch))continue;
         const sedge=wave(sz*2.3+40,sx*2.3)>.68&&hue<.8;
-        if(sedge){width=.45+.5*size;tall=width*(.55+.3*hue);tone=[.22,.18,.085,2];}
+        if(sedge){width=.45+.5*size;tall=width*(.55+.3*hue);tone=[.165,.150,.080,2];}
         else{
           width=.75+1.45*size*size;tall=width*(.40+.28*turn);
           const red=wave(sx*1.7-9,sz*1.7+31);
-          tone=red>.72?[.115,.066,.030,0]:red<.36?[.042,.072,.032,0]:[.074,.112,.034,0];
+          tone=red>.72?[.086,.070,.030,0]:red<.36?[.042,.072,.032,0]:[.068,.102,.036,0];
         }
       }else if(rock){
         // Grass and low berry hold in the seams where grit has gathered.
         const edge=cover.share(0,sx,sz,2);
         if(draw>keep*(edge>.25?.12:.014))continue;
         width=.3+.5*size;tall=width*(.5+.25*turn);
-        tone=hue<.6?[.19,.16,.08,2]:[.070,.098,.034,0];
+        tone=hue<.6?[.140,.128,.074,2]:[.066,.094,.034,0];
       }else continue;
       const y=height(sx,sz);
       if(y===undefined)continue;
@@ -485,11 +485,17 @@
         // heath where grit holds. The 2022 photograph places each of them.
         if(localWeight>.003){
           float foot=max(length(dFdx(wp)),length(dFdy(wp)));
+          // A kinder footprint for speckle that should survive a grazing view.
+          float flat_=sqrt(length(dFdx(wp))*length(dFdy(wp)));
           float shade=lum(photo);
           float warp=majorNoise(xz*.31),warp2=majorNoise(xz*.27+19.);
           float ragged=majorNoise(xz*1.3)+.5*majorNoise(xz*4.6)-.75;
           float neutral=1.-smoothstep(.108,.152,photo.r-photo.b);
-          float open=max(smoothstep(.39,.56,shade)*neutral,smoothstep(.18,.62,summit.x)*smoothstep(.29,.42,shade));
+          // Away from the ridge the leaf-off brown is bare hardwood, which is
+          // green in the flying season. Only clearly pale ledge stays open there.
+          vec2 along=vec2(360.,-220.),rel=xz-vec2(780.,7580.);
+          float woods=smoothstep(125.,215.,length(rel-along*clamp(dot(rel,along)/dot(along,along),0.,1.))+44.*(warp-.5));
+          float open=max(smoothstep(.39,.56,shade-.11*woods)*neutral,smoothstep(.18,.62,summit.x)*smoothstep(.29,.42,shade-.11*woods));
           float bare=smoothstep(.36,.60,open+ragged*.42*(1.-smoothstep(.5,2.,foot)));
           vec3 nm=normal;
 
@@ -504,13 +510,19 @@
           float crossLine=floor(crossAt+.5);
           float gapB=abs(crossAt-crossLine)*6.4;
           vec2 slabId=vec2(floor(crossAt),sheet);
-          float openA=smoothstep(.34,.58,majorNoise(vec2(bed.x*.13,sheetLine*7.31)));
-          float openB=step(.45,majorHash(vec2(crossLine,sheet)+7.));
-          float width=.025+.11*majorNoise(xz*.9+3.)*majorNoise(xz*.23+41.);
+          // Joints open in short, ragged runs; the rest of each line stays closed.
+          float run=smoothstep(.40,.66,majorNoise(xz*.43+13.)+.22*(majorNoise(xz*1.7)-.5));
+          float openA=smoothstep(.34,.58,majorNoise(vec2(bed.x*.13,sheetLine*7.31)))*run;
+          float openB=step(.45,majorHash(vec2(crossLine,sheet)+7.))*run;
+          gapA=abs(gapA+(majorNoise(xz*2.3)-.5)*.20);gapB=abs(gapB+(majorNoise(xz*2.6+8.)-.5)*.20);
+          float width=.012+.10*majorNoise(xz*.9+3.)*majorNoise(xz*.23+41.);
           float resolve=1.-smoothstep(.6,1.7,foot);
+          // The flight photograph holds the real joints, blocks and grit pans at
+          // 0.34 m a texel. Its contrast against the neighbourhood restores them.
+          float detail=clamp(lum(texture2D(aerial,mountUv).rgb)/max(.08,lum(texture2D(aerial,mountUv,3.).rgb)),.55,1.35);
           float soft=max(.03,foot);
           float seam=max((1.-smoothstep(width,width+soft,gapA))*openA,(1.-smoothstep(width*.6,width*.6+soft,gapB))*openB)*
-                     min(1.,2.*width/max(.001,foot))*resolve;
+                     min(1.,2.*width/max(.001,foot))*resolve*.7;
           float vein=majorNoise(mat2(.62,-.78,.78,.62)*xz*.62+vec2(warp2,warp)*1.3);
           float hair=(1.-smoothstep(.006,.006+max(.008,foot*.6),abs(vein-.5)))*min(1.,.03/max(.001,foot));
           hair*=smoothstep(.50,.74,majorNoise(xz*.71+23.))*(1.-smoothstep(.1,.35,foot));
@@ -524,45 +536,90 @@
 
           float broad=majorNoise(xz*.085+vec2(warp,warp2)*.7);
           float grain=majorNoise(xz*6.3);
-          vec3 granite=vec3(.355,.330,.295)*mix(1.,clamp(shade/.63,.66,1.20),.8);
-          granite*=mix(vec3(.91,.95,1.02),vec3(1.10,1.0,.90),majorNoise(xz*.19+77.));
+          // The evening sky tints every surface here blue; the stone itself is warm.
+          vec3 granite=vec3(.390,.346,.282)*clamp(shade/.60,.62,1.22)*mix(1.,detail*detail,.75);
+          granite*=mix(vec3(.93,.96,1.02),vec3(1.10,1.0,.89),majorNoise(xz*.19+77.));
+          // Weathering crust in patches of a few metres, never one even sheet.
+          float weather=.62*majorNoise(xz*.47+vec2(warp2,warp)*1.7)+.38*mix(majorNoise(xz*1.6+5.),.5,smoothstep(.2,.6,foot));
+          granite*=.52+.96*weather;
           granite*=1.+(majorHash(slabId+19.)-.5)*.13*resolve;
           // Black rock tripe in blotches, pale map lichen and rain streaks.
-          float tripe=smoothstep(.56,.74,.50*majorNoise(xz*.74+11.)+.32*majorNoise(mat2(.8,.6,-.6,.8)*xz*2.9)+.18*grain)*
+          float tripe=smoothstep(.53,.70,.50*majorNoise(xz*.74+11.)+.32*majorNoise(mat2(.8,.6,-.6,.8)*xz*2.9)+.18*grain)*
                       smoothstep(.34,.66,broad);
-          granite=mix(granite,vec3(.070,.066,.058),tripe*.82);
-          float crust=smoothstep(.62,.78,.55*majorNoise(xz*1.45+37.)+.45*majorNoise(xz*4.9));
-          granite=mix(granite,vec3(.285,.315,.235),crust*.62*(1.-tripe));
+          granite=mix(granite,vec3(.070,.066,.058),tripe*.72);
+          float crust=smoothstep(.55,.72,.55*majorNoise(xz*1.45+37.)+.45*majorNoise(xz*4.9));
+          granite=mix(granite,vec3(.300,.315,.225),crust*.60*(1.-tripe));
+          float rusty=smoothstep(.60,.80,majorNoise(xz*.21+88.)+.3*(majorNoise(xz*1.1)-.5));
+          granite=mix(granite,granite*vec3(1.12,.88,.62),rusty*.75);
+          // Weathered crystals and pits stay legible along the slope of a ledge.
+          float peck=majorNoise(xz*3.1+27.)+majorNoise(mat2(.8,.6,-.6,.8)*xz*7.3)-1.;
+          granite*=1.+peck*.62*(1.-smoothstep(.07,.26,flat_));
+          float pit=smoothstep(.66,.74,majorNoise(xz*4.3+51.)),chip=smoothstep(.68,.76,majorNoise(xz*5.7+3.));
+          granite*=1.+(.30*chip-.46*pit)*(1.-smoothstep(.06,.20,flat_));
           float streak=smoothstep(.55,.85,majorNoise(vec2(bed.x*.16,bed.y*1.9)+9.));
           granite*=1.-.24*streak*smoothstep(.35,.7,majorNoise(xz*.13+4.));
           granite*=1.+(grain-.5)*.36*(1.-smoothstep(.05,.24,foot));
           granite*=1.+(majorNoise(xz*27.)-.5)*.62*(1.-smoothstep(.012,.06,foot));
           granite*=1.-.20*max(lipA,lipB)*resolve;
+          // Granite grus and twigs settle in shallow pans and along every margin.
+          float pan=max(smoothstep(.60,.74,majorNoise(xz*.43+53.)+.24*(majorNoise(xz*2.1)-.5)),
+                        1.-smoothstep(.0,.75,abs(2.*bare-1.)));
+          vec3 grus=mix(vec3(.105,.082,.052),vec3(.205,.168,.118),majorNoise(xz*2.7+9.))*
+                    (1.+(majorNoise(xz*13.)-.5)*.9*(1.-smoothstep(.03,.14,foot)));
+          granite=mix(granite,grus,pan*.72);
           vec3 gritBed=mix(vec3(.040,.032,.022),vec3(.062,.080,.022),smoothstep(.42,.72,majorNoise(xz*1.9+5.)));
-          granite=mix(granite,gritBed,max(seam,hair*.75));
+          granite=mix(granite,gritBed,max(seam,hair*.6));
 
           // Lowbush blueberry, huckleberry and sedge over dark grit.
-          float clump=majorNoise(xz*1.55+vec2(warp,warp2));
+          vec2 mat_=xz*1.55+vec2(warp,warp2);
+          float clump=majorNoise(mat_);
           float leaves=majorNoise(xz*8.7);
           float rust=smoothstep(.50,.76,majorNoise(xz*.21+3.));
-          vec3 heath=mix(vec3(.052,.076,.024),vec3(.115,.056,.024),rust*.75)*(.42+1.15*clump);
-          float straw=smoothstep(.57,.74,majorNoise(xz*.47+71.)+.3*(majorNoise(xz*2.9)-.5));
-          heath=mix(heath,vec3(.165,.132,.064)*(.66+.7*majorNoise(xz*7.)),straw);
-          heath*=1.+(leaves-.5)*.95*(1.-smoothstep(.05,.22,foot));
-          heath*=1.+(majorNoise(xz*31.)-.5)*.6*(1.-smoothstep(.012,.05,foot));
+          vec3 heath=mix(vec3(.048,.073,.026),vec3(.082,.058,.026),rust*.6)*(.60+.80*clump);
+          float straw=smoothstep(.60,.80,majorNoise(xz*.47+71.)+.3*(majorNoise(xz*2.9)-.5));
+          heath=mix(heath,vec3(.118,.112,.064)*(.78+.44*majorNoise(xz*7.)),straw*.8);
+          heath*=1.+(leaves-.5)*.70*(1.-smoothstep(.05,.22,foot));
+          heath*=1.+(majorNoise(xz*31.)-.5)*.5*(1.-smoothstep(.012,.05,foot));
+          // Single berry leaves and dead twigs, sharp where the lens can hold them.
+          float sprig=majorNoise(mat2(.8,.6,-.6,.8)*xz*11.5);
+          heath*=1.+(1.5*smoothstep(.62,.80,sprig)-.55*smoothstep(.34,.16,sprig))*(1.-smoothstep(.05,.19,flat_));
           float needles=1.-smoothstep(.16,.26,shade);
-          heath=mix(heath,vec3(.052,.038,.022)*(.55+.9*leaves),needles);
+          heath=mix(heath,vec3(.040,.040,.022)*(.55+.9*leaves),needles);
           // Loose blocks and ledge tops break through the mat.
-          float stones=smoothstep(.68,.78,majorNoise(xz*1.9+29.)+.25*(majorNoise(xz*6.)-.5))*(1.-needles);
-          heath=mix(heath,granite*.82,stones*(1.-smoothstep(.5,1.6,foot)));
-          vec2 tuft=vec2(majorNoise(xz*1.55+vec2(.35,0.))-clump,majorNoise(xz*1.55+vec2(0.,.35))-clump);
-          vec3 heathN=normalize(nm-vec3(tuft.x,0.,tuft.y)*2.2*(1.-smoothstep(.3,1.1,foot)));
+          float stones=smoothstep(.72,.82,majorNoise(xz*.9+29.)+.25*(majorNoise(xz*4.)-.5))*(1.-needles)*(1.-woods);
+          heath=mix(heath,granite*.70,stones*(1.-smoothstep(.5,1.6,foot)));
+          // A real slope of the lumps, so each cushion is lit on its sunward side.
+          vec2 tuft=vec2(majorNoise(mat_+vec2(.35,0.)),majorNoise(mat_+vec2(0.,.35)))-clump;
+          vec3 heathN=normalize(nm-vec3(tuft.x,0.,tuft.y)*1.5*(1.-smoothstep(.2,.8,foot)));
+          // Young hardwood closes over the ground below the open ridge: rounded
+          // crowns a few metres wide, lit on the sunward side, dark between.
+          if(woods>0.){
+            vec2 cp=mat2(.8,.6,-.6,.8)*xz*.27,base=floor(cp-.5),sunward=mat2(.8,.6,-.6,.8)*normalize(sun.xz),off=vec2(0.);
+            float best=9.,tone=.5;
+            for(int i=0;i<4;i++){
+              vec2 cell=base+vec2(float(i&1),float(i>>1)),from=cp-cell-.2-.6*majorPair(cell);
+              float r=length(from)/(.50+.34*majorHash(cell+5.));
+              if(r<best){best=r;off=from;tone=majorHash(cell+9.);}
+            }
+            best+=(majorNoise(xz*1.3+61.)-.5)*.55;
+            float lit=clamp(.5+1.5*dot(off,sunward),0.,1.);
+            vec3 leaf=mix(vec3(.022,.038,.017),vec3(.062,.082,.024),tone)*(.45+1.15*lit)*(1.+(leaves-.5)*.8*(1.-smoothstep(.07,.3,flat_)));
+            vec3 thicket=mix(vec3(.007,.012,.008),leaf,1.-smoothstep(.72,1.10,best));
+            // Crowns drawn flat would turn to scales at a grazing view, so the
+            // long footprint fades them into broad patches of darker and lighter wood.
+            thicket=mix(vec3(.020,.030,.016),thicket,1.-smoothstep(.30,1.1,foot));
+            thicket*=.55+.45*(majorNoise(xz*.085+5.)+majorNoise(xz*.23+9.));
+            heath=mix(heath,thicket,woods);
+            heathN=normalize(mix(heathN,nm,woods));
+          }
 
           vec3 face=normalize(mix(heathN,rockN,bare));
           vec3 level=normalize(vec3(sun.x,0.,sun.z));
-          vec3 skyFill=vec3(.47,.54,.69)*(.52+.48*max(0.,face.y))*(.55+.45*skyView);
-          vec3 horizon=vec3(.34,.22,.13)*clamp(.5+.9*dot(face,level),0.,1.4);
-          vec3 beam=vec3(2.35,1.42,.70)*max(0.,dot(face,sun))*summit.y;
+          // Cloud and horizon glow fill this evening shade as much as blue sky.
+          vec3 skyFill=vec3(.53,.54,.60)*(.52+.48*max(0.,face.y))*(.55+.45*skyView);
+          vec3 horizon=vec3(.39,.26,.15)*clamp(.5+.9*dot(face,level),0.,1.4);
+          // Past the ridge the low sun mostly catches leaves overhead, not ground.
+          vec3 beam=vec3(2.35,1.42,.70)*max(0.,dot(face,sun))*summit.y*(1.-.8*woods*(1.-bare));
           vec3 ground=mix(heath,granite,bare)*(skyFill+horizon+beam);
           c=mix(c,ground,localWeight);
         }`);

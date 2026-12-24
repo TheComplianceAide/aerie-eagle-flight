@@ -510,13 +510,13 @@ window.makeMovingWeather = async function makeMovingWeather(THREE, scene, world,
           float curl=textureLod(valleyVapour,uv.yzx*3.04+uv*.6,mip+.38).r;
           float moisture=broad+.51*(curl-.5)-.19*h*h;
           float bank=smoothstep(.376,.637,moisture);
-          float drop=smoothstep(0.,.16,h)*(1.-smoothstep(.53,1.,h));
+          float drop=smoothstep(0.,.16,h)*(1.-smoothstep(${world.region==='yosemite'?'.14,.46':'.53,1.'},h));
           float amount=bank*drop*smoothstep(138.,475.,along);
           accum+=amount;
           light+=amount*(.48+.39*h+.28*curl);
         }
         // The fjord stays clear enough to show its walls and its own colour.
-        float opacity=${world.region==='lofoten'?'.24':'.56'}*(1.-exp(-accum*stride*${world.region==='yellowstone'?'.0033':'.0027'}));
+        float opacity=${world.region==='lofoten'?'.24':world.region==='yosemite'?'.40':'.56'}*(1.-exp(-accum*stride*${world.region==='yellowstone'?'.0033':'.0027'}));
         vec3 tint=mix(vec3(.31,.43,.55),vec3(.97,.75,.57),.15+.73*max(0.,dot(ray,valleySun)));
         airLight.rgb=mix(airLight.rgb,tint*(light/max(.001,accum)),opacity);
         airLight.a=mix(airLight.a,1.,opacity);

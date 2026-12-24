@@ -596,7 +596,8 @@ class Water extends Mesh {
       n=normalize(mix(n,geomNormal,surveyWeight*(.94-.2*smoothstep(600.,2600.,d))));
       float steep=1.-smoothstep(.36,.87,n.y);
       float vegetation=smoothstep(.008,.12,rgb.g-rgb.r*.99);
-      float snow=smoothstep(.62,.94,lum)*smoothstep(-.05,.015,min(rgb.b-rgb.r,rgb.g-rgb.r));
+      // In summer, pale ground below the glacier tongues is limestone and scree, not snow.
+      float snow=smoothstep(.62,.94,lum)*smoothstep(-.05,.015,min(rgb.b-rgb.r,rgb.g-rgb.r))*smoothstep(540.,760.,wp.y);
       float sheer=1.-smoothstep(.18,.54,min(n.y,normalize(norm).y));
       float rockMix=max(sheer,steep*(1.-.75*vegetation)*(1.-snow));
       // Survey photos have a vertical line of sight. Replace the directional stretch on near-vertical
@@ -649,6 +650,16 @@ class Water extends Mesh {
       if(alpineFloor>.001)rgb=mix(rgb,tundraColour(earth,wp,n,rgb,d),.72*alpineFloor);
       float soilTexture=dot(underfoot,vec3(.30,.55,.15));
       rgb*=1.+(1.-rockMix)*closeup*.65*(soilTexture-.38);
+      // Pale open ground is limestone scree. The survey's smooth pale pixels read as
+      // snow or paint from close by, so break them into stone at metre scales.
+      float paleScree=smoothstep(.46,.68,dot(rgb,vec3(.27,.60,.13)))*(1.-vegetation)*(1.-.85*rockMix)*(1.-snow)
+                  *smoothstep(3.,14.,wp.y)*(1.-smoothstep(600.,1900.,d));
+      if(paleScree>.002){
+        float blocks=dot(texture2D(stone,wp.xz*.043+vec2(.17,.43)+wp.y*.011).rgb,vec3(.28,.55,.17));
+        float grit=dot(texture2D(stone,mat2(.8,-.6,.6,.8)*wp.xz*.19).rgb,vec3(.28,.55,.17));
+        float broken=clamp(1.+2.6*(blocks-.43)+1.9*(grit-.43),.56,1.30);
+        rgb=mix(rgb,vec3(dot(rgb,vec3(.27,.60,.13)))*vec3(1.,.99,.965)*broken*.81,paleScree*.92);
+      }
       float woodland=vegetation*(1.-smoothstep(230.,570.,wp.y));
       float meadow=(1.-rockMix)*(1.-snow)*smoothstep(.52,.91,n.y);
       rgb=regionalSoil(groundScan,wp,n,rgb,sun,d,woodland,1.-smoothstep(1.4,20.,abs(wp.y)),meadow);
@@ -718,6 +729,8 @@ class Water extends Mesh {
       }
       rgb+=vec3(.012,.019,.029)*(1.-exposure);
       rgb*=oeStrata;
+      // Blue sky fill alone turned shaded scree the colour of old ice.
+      rgb=mix(rgb,vec3(dot(rgb,vec3(.27,.60,.13)))*vec3(1.05,1.,.91),.75*paleScree);
       float peak=max(rgb.r,max(rgb.g,rgb.b));
       if(peak>.74)rgb*= (.74+(peak-.74)/(1.+2.4*(peak-.74)))/peak;
       /* landscape swiss */

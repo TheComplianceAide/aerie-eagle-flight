@@ -326,6 +326,13 @@
     }
     // Resolve the oblique survey on a pair of tilted planes. The bedding
     // crosses the ridge instead of restarting where the normal turns.
+    #ifdef LOFOTEN_GNEISS
+      // Lofoten's first scan is a wall of upright columns. Laid on a slope it
+      // ran down it in streaks; the second, broken rock, has no grain.
+      #define AERIE_WALL_SCAN 1.
+    #else
+      #define AERIE_WALL_SCAN 0.
+    #endif
     vec3 jointLight(vec3 ground,vec3 p,vec3 n,vec3 sun,float exposed,float trees,float protect,float d){
       float altitude=p.y-landscapeLevel;
       // Keep wet stone close to the water. Blend into dry ledges
@@ -354,10 +361,12 @@
         vec2 metres=vec2(29.,46.);
         #ifdef LANDSCAPE_SANDSTONE
           metres=vec2(64.,16.);
+        #elif defined(LOFOTEN_GNEISS)
+          metres=vec2(33.,33.);
         #endif
         vec3 toneA,tiltA,toneB,tiltB;
-        aerieReadScan(vec2(faceXZ.x+.08*p.y,-lift.x)/metres,0.,toneA,tiltA);
-        aerieReadScan(vec2(faceXZ.y-.12*p.y,-lift.y)/metres.yx+.28,0.,toneB,tiltB);
+        aerieReadScan(vec2(faceXZ.x+.08*p.y,-lift.x)/metres,AERIE_WALL_SCAN,toneA,tiltA);
+        aerieReadScan(vec2(faceXZ.y-.12*p.y,-lift.y)/metres.yx+.28,AERIE_WALL_SCAN,toneB,tiltB);
         vec2 tangent=mix(strike*tiltA.x,across*tiltB.x,ratio);
         vec3 slope=vec3(tangent.x,-mix(tiltA.y,tiltB.y,ratio),tangent.y);
         vec3 facet=normalize(n+2.1*(slope-n*dot(slope,n)));
@@ -383,6 +392,9 @@
         // Stretched over hundreds of metres, one block of the scan reads as a
         // pale pillar on Lofoten's walls. Keep it to the size of real slabs.
         scale=vec2(118.,151.);
+        #ifdef LOFOTEN_GNEISS
+          scale=vec2(123.,123.);
+        #endif
         weight*=.6;
       #endif
       vec2 warp=vec2(11.*sin(.021*axis.y+.016*p.y),6.*sin(.029*axis.x+.017*axis.y));
@@ -392,8 +404,8 @@
       // The scan combines reflectance, surface normals and the
       // fraction of open sky. Use a horizontal scan on gentler slopes.
       vec3 west,nw,eastRock,ne,soil,ns;
-      aerieReadScan(u,0.,west,nw);
-      aerieReadScan(v,0.,eastRock,ne);
+      aerieReadScan(u,AERIE_WALL_SCAN,west,nw);
+      aerieReadScan(v,AERIE_WALL_SCAN,eastRock,ne);
       aerieReadScan(floorUV,1.,soil,ns);
       vec2 slope=a*nw.x*(1.-east)+b*ne.x*east;
       vec3 cut=vec3(slope.x,-mix(nw.y,ne.y,east),slope.y);
@@ -620,11 +632,186 @@
       f.tone=((fract(ha*7.13)-.5)*faceA+(fract(hb*7.13)-.5)*faceB)*share*seeSpan+(fract(key*9.7)-.5)*seeBed;
       return f;
     }
+    #ifdef LOFOTEN_GNEISS
+    // Reine's walls: grey gneiss in ice-smoothed slabs, parted by slanting joints and
+    // steep cracks, turf on its shelves and in the gullies, fallen blocks below. All of
+    // it is solid in world metres, so nothing is drawn out down a face.
+    // One set of joint planes. x: open joint, y: the lit edge beside it, z: slab key.
+    vec3 lofoJoint(vec3 p,vec3 n,vec3 sun,vec3 m,float spacing,float warp,float px,float seed){
+      float a=dot(p,m)/spacing+warp,id=floor(a+.5);
+      float slant=dot(n,m),s=(a-id)*spacing/sqrt(max(.10,1.-slant*slant));
+      float h=aerieCragHash(vec3(id,seed,1.));
+      // A joint opens for a stretch and closes again.
+      float open=smoothstep(.22,.42,h)*smoothstep(.36,.56,aerieCragNoise(p/(1.4*spacing)+vec3(id*7.3,seed,0.)))
+                *(1.-smoothstep(.80,.95,abs(slant)));
+      float wide=.12+.55*fract(h*13.7)*fract(h*31.3);
+      float line=clamp((wide-abs(s))/px+.5,0.,1.)*min(1.,2.4*wide/px);
+      float edge=clamp((wide*1.3-abs(s+sign(dot(sun,m))*2.2*wide))/px+.5,0.,1.)*min(1.,2.4*wide/px);
+      return vec3(line*open,edge*open,aerieCragHash(vec3(floor(a),seed,2.)));
+    }
+    // A fallen block, at most one to a cell. x: its light against the ground's,
+    // y: its cover of the pixel, z: the shade it throws.
+    vec3 lofoBlock(vec3 p,vec3 n,vec3 sun,float size,float odds,float px){
+      vec3 q=p/size,id=floor(q);
+      float h=aerieCragHash(id+19.);
+      if(h>odds)return vec3(0.);
+      float k=fract(h/max(odds,.001)*7.31),r=(.16+.18*k)*size;
+      vec3 d=(fract(q)-.5-(vec3(fract(k*97.1),fract(k*53.3),fract(k*17.9))-.5)*.3)*size;
+      d*=1.+.55*(aerieCragNoise(p*2.6/size)-.5);
+      float seen=min(1.,1.7*r/px),body=clamp((r-length(d))/px+.5,0.,1.)*seen;
+      vec3 flat_=sun-n*dot(sun,n);
+      float thrown=clamp((r-length(d+flat_*r*1.1))/px+.5,0.,1.)*seen;
+      vec3 face=normalize(n*.55+(d-n*dot(d,n))/r*1.4+(vec3(k,fract(k*3.7),fract(k*9.1))-.5)*.5);
+      return vec3(.55+.75*max(0.,dot(face,sun))+.20*face.y,body,thrown*(1.-body));
+    }
+    vec3 lofotenGneiss(vec3 ground,vec3 p,vec3 n,vec3 sun,float protect){
+      float d=distance(p,cameraPosition),alt=p.y-landscapeLevel;
+      float w=smoothstep(.2,.95,protect)*smoothstep(.15,1.2,alt)*smoothstep(.025,.13,1.-n.y)
+             *(1.-smoothstep(1700.,3600.,d));
+      if(w<.003)return ground;
+      vec3 across=dFdx(p),down=dFdy(p);
+      float lx=length(across),ly=length(down);
+      float px=max(.03,mix(sqrt(lx*ly),max(lx,ly),.35))*max(aerieRockBias,1.);
+      // Gullies and ribs, from how the surveyed normals close or open.
+      vec2 at=groundFarRect.xy+clamp(landscapeUV(p.xz),.002,.998)*groundFarRect.zw;
+      vec2 reach=landscapeBounds.zw*24.*groundFarRect.zw;
+      float curve=aerieTerrainNormal(texture2D(landscapeSheet,at+vec2(reach.x,0.)).rg).x
+                 -aerieTerrainNormal(texture2D(landscapeSheet,at-vec2(reach.x,0.)).rg).x
+                 +aerieTerrainNormal(texture2D(landscapeSheet,at+vec2(0.,reach.y)).rg).z
+                 -aerieTerrainNormal(texture2D(landscapeSheet,at-vec2(0.,reach.y)).rg).z;
+      float gully=smoothstep(.03,.30,-curve),rib=smoothstep(.05,.40,curve);
+      float broad=aerieCragNoise(p/61.),mid=aerieCragNoise(p/17.+5.);
+      float fine=mix(.5,aerieCragNoise(p/4.6+9.),1.-smoothstep(2.3,4.6,px));
+      float grit=mix(.5,aerieCragNoise(p/1.2+2.),1.-smoothstep(.6,1.2,px));
+      // The scanned crag, laid on from three sides.
+      vec3 side=n*n;side*=side;side/=side.x+side.y+side.z;
+      vec3 tx,nx,ty,ny,tz,nz;
+      aerieReadScan(vec2(p.z,-p.y)/27.,1.,tx,nx);
+      aerieReadScan(p.xz/27.+.37,1.,ty,ny);
+      aerieReadScan(vec2(-p.x,-p.y)/27.+.71,1.,tz,nz);
+      vec3 scan=side.x*tx+side.y*ty+side.z*tz;
+      vec3 bump=side.x*vec3(0.,-nx.y,nx.x)+side.y*vec3(ny.x,0.,ny.y)+side.z*vec3(-nz.x,-nz.y,0.);
+      float grain=clamp(dot(scan,vec3(.24,.61,.15)),.35,1.75);
+      // Long slanting joints, steep chimneys, and a third set which crosses them.
+      float warp=(broad-.5)*.50+(mid-.5)*.17+(fine-.5)*.04;
+      vec3 A=lofoJoint(p,n,sun,vec3(.474,.834,.283),27.,warp,px,1.);
+      vec3 B=lofoJoint(p,n,sun,vec3(.921,-.120,-.371),21.,warp*1.4,px,2.);
+      vec3 C=lofoJoint(p,n,sun,vec3(-.359,.180,.916),39.,warp,px,3.);
+      float seam=max(A.x,max(B.x*.85,C.x*.85)),edge=max(A.y,max(B.y,C.y));
+      float slabSeen=1.-smoothstep(5.,12.,px);
+      float tone=((A.z-.5)*.30+(B.z-.5)*.16+(C.z-.5)*.14)*slabSeen;
+      // Each slab has its own lie; broken ribs stand in smaller planes.
+      vec3 lean=((vec3(fract(A.z*7.1),fract(A.z*13.3),fract(A.z*23.7))-.5)*.50
+                +(vec3(fract(B.z*11.7),fract(B.z*5.9),fract(B.z*19.3))-.5)*.34)*slabSeen;
+      mat3 askew=mat3(.83,.17,-.53, -.08,.98,.19, .55,-.12,.83);
+      float broken=smoothstep(.38,.62,aerieCragNoise(p/33.+17.)+.3*rib);
+      float blocks=1.-smoothstep(1.1,2.4,px);
+      if(blocks>0.&&broken>0.){
+        vec3 piece=vec3(8.,5.,7.);
+        vec4 g=aerieCragFacet(askew*p/piece+vec3(broad,mid,broad)*1.3);
+        vec3 slope=(g.xyz/piece)*askew*sign(g.w-.5);
+        lean-=(slope-n*dot(slope,n))*1.5*broken*blocks;
+      }
+      // Turf: on the shelves, in the gullies and wherever the slope eases. The
+      // survey photograph says which parts of the wall are green at all.
+      vec3 survey=textureLod(landscapeSheet,clamp(landscapeUV(p.xz),.0005,.9995)*landscapeScale,3.).rgb;
+      float surveyGreen=smoothstep(-.03,.07,survey.g-survey.r*.97);
+      float bedAt=dot(p,vec3(-.215,.952,.217))/13.+warp*2.2+(aerieCragNoise(p/43.+11.)-.5)*1.7,bedId=floor(bedAt);
+      float bedKey=aerieCragHash(vec3(bedId,4.,4.)),up=fract(bedAt)*13.;
+      float deep=(.6+4.2*fract(bedKey*17.3))*step(.34,bedKey)
+                *smoothstep(.38,.60,aerieCragNoise(p/23.+bedId*3.7));
+      float shelf=clamp((deep-up)/px+.5,0.,1.)*clamp(up/px+.5,0.,1.)*min(1.,deep/px);
+      float score=.56*smoothstep(.56,.92,n.y)+.20*surveyGreen+.40*gully-.16*rib
+                 -.20*smoothstep(130.,520.,alt)+.90*(broad-.5)+.62*(mid-.5)+.34*(fine-.5)
+                 +.20*(grit-.5)+.14*smoothstep(0.,.14,scan.g-scan.b);
+      float soft=.02+min(.10,px*.012);
+      float veg=max(smoothstep(.43-soft,.43+soft,score),
+                    shelf*smoothstep(.30,.55,n.y)*(1.-.5*smoothstep(200.,600.,alt)));
+      veg*=smoothstep(.6,3.5,alt+3.*(mid-.5));
+      // Rock: dark grey gneiss, banded, patched with pale lichen and black runs of damp.
+      float band=aerieCragNoise(vec3(dot(p,vec3(.30,.94,.15))/2.7+(mid-.5)*3.,.5,.5));
+      band=mix(.5,band,1.-smoothstep(1.3,2.7,px));
+      float lichen=smoothstep(.60,.74,aerieCragNoise(p/8.3+31.)+.30*(fine-.5)+.20*(grit-.5));
+      float damp=smoothstep(.56,.70,aerieCragNoise(p/27.+71.)+.2*(mid-.5))*(.35+.65*gully);
+      vec3 rock=vec3(.137,.134,.125)*(1.+tone+.13*(band-.5)+.34*(broad-.5)+.22*(mid-.5)
+                +.18*(fine-.5)+.20*(grit-.5))*mix(1.,grain,.50);
+      rock=mix(rock,vec3(.245,.240,.215)*mix(1.,grain,.3),.55*lichen);
+      rock=mix(rock,rock*vec3(.56,.58,.62),damp);
+      rock*=1.-.72*seam*(1.-.5*veg);
+      rock*=1.+.34*edge*(1.-seam);
+      // Sward in tussocks, cured straw on the humps, crowberry and willow dark between.
+      float tuft=mix(.5,aerieCragNoise(p/1.7+13.),1.-smoothstep(.85,1.7,px));
+      float clump=mix(.5,aerieCragNoise(p/5.9+40.),1.-smoothstep(3.,6.,px));
+      vec3 turf=mix(vec3(.040,.076,.028),vec3(.108,.114,.042),
+                    smoothstep(.36,.78,aerieCragNoise(p/37.+3.)+.30*(tuft-.5)+.25*rib+.20*(clump-.5)));
+      turf*=(1.+.90*(tuft-.5))*(1.+.55*(grit-.5))*(1.+.35*(clump-.5));
+      turf=mix(turf,vec3(.028,.046,.024),.55*smoothstep(.56,.72,clump+.4*(tuft-.5)));
+      // Scree fans at the foot of the walls, pale and fresh.
+      float foot=smoothstep(.69,.76,n.y)*(1.-smoothstep(.85,.90,n.y))*(1.-smoothstep(45.,150.,alt))
+                *smoothstep(.8,3.,alt);
+      float scree=foot*smoothstep(.47,.58,aerieCragNoise(vec3(p.x+.2*p.y,p.y*.3,p.z-.1*p.y)/31.+80.)
+                                 +.22*(mid-.5)+.12*(fine-.5));
+      if(scree>.003){
+        float stones=mix(.5,aerieCragNoise(p/2.3+29.),1.-smoothstep(1.2,2.3,px));
+        rock=mix(rock,vec3(.175,.172,.165)*(.45+1.1*stones)*(.75+.5*grit),scree);
+        veg*=1.-scree*smoothstep(.3,.6,stones);
+        lean*=1.-.8*scree;bump*=1.+scree;
+      }
+      // Within a stone's throw: blades and tussocks, and the grain of the rock.
+      float close_=1.-smoothstep(.16,.55,px);
+      if(close_>0.){
+        float sprig=aerieCragNoise(p/.62+17.),lump=aerieCragNoise(p/2.9+23.);
+        turf*=1.+close_*(1.1*(sprig-.5)+.5*(lump-.5));
+        vec3 ex,em,ey,en,ez,eo;
+        aerieReadScan(vec2(p.z,-p.y)/5.6+.2,1.,ex,em);
+        aerieReadScan(p.xz/5.6+.6,1.,ey,en);
+        aerieReadScan(vec2(-p.x,-p.y)/5.6+.4,1.,ez,eo);
+        float fineGrain=clamp(dot(side.x*ex+side.y*ey+side.z*ez,vec3(.24,.61,.15)),.4,1.6);
+        rock*=mix(1.,fineGrain,.55*close_);
+        turf*=mix(1.,fineGrain,.30*close_);
+        bump+=close_*(side.x*vec3(0.,-em.y,em.x)+side.y*vec3(en.x,0.,en.y)+side.z*vec3(-eo.x,-eo.y,0.))*.8;
+      }
+      float lit=aerieSunLit<0.?smoothstep(-.02,.25,dot(n,sun)):clamp(aerieSunLit,0.,1.);
+      vec3 face=normalize(n+lean*(1.-.8*veg)+(bump-n*dot(n,bump))*.75);
+      vec3 sod=normalize(n+vec3(0.,.45,0.)+vec3(tuft-.5,0.,clump-.5)*1.3+(bump-n*dot(n,bump))*.35);
+      vec3 normal=normalize(mix(face,sod,veg));
+      // Sky from above and from the bright side of the fjord, then the low sun.
+      vec3 glow=normalize(vec3(sun.x,.8,sun.z));
+      // Grey gneiss stays grey under the evening sky; the violet is mostly greyed out.
+      vec3 skyTone=mix(landscapeSky,vec3(.565,.600,.630),.78);
+      vec3 skyLight=skyTone*(.30+.34*max(0.,normal.y)+.34*max(0.,dot(normal,glow)));
+      vec3 sunLight=landscapeBeam*max(0.,dot(normal,sun))*lit*1.55;
+      vec3 colour=mix(rock,turf*1.08,veg)*(skyLight+sunLight)*(1.-.24*gully)*(1.+.10*rib);
+      // Turf hangs over the edge of a shelf and shades the rock below it.
+      float under=clamp((2.2-(13.-up))/px+.5,0.,1.)*min(1.,2.2/px)*step(.34,aerieCragHash(vec3(bedId+1.,4.,4.)));
+      colour*=1.-.30*under*(1.-veg)*smoothstep(.40,.62,mid+.5*(fine-.5));
+      // Blocks which have fallen: thick along the shore and on the fans, few on the turf.
+      float shore=1.-smoothstep(3.,15.,alt+5.*(mid-.5));
+      float strewn=max(.45*shore,max(.26*scree,.10*smoothstep(.60,.80,n.y)*(1.-smoothstep(150.,400.,alt))));
+      for(int k=0;k<2;k++){
+        float size=k==0?7.5:2.9;
+        if(px>.34*size||strewn<.01)continue;
+        vec3 b=lofoBlock(p+float(k)*3.1,n,sun,size,strewn,px);
+        float fade=1.-smoothstep(.17*size,.34*size,px);
+        colour*=1.-.55*b.z*fade*lit;
+        vec3 stone=vec3(.175,.175,.168)*(.8+.4*aerieCragNoise(p*1.9/size))*mix(1.,grain,.45)
+                  *(skyLight*.75+landscapeBeam*lit*.55+.08)*b.x*1.15;
+        colour=mix(colour,stone,b.y*fade);
+      }
+      // The sea keeps its foot dark and wet.
+      colour*=1.-.45*(1.-smoothstep(.5,2.6,alt+.8*(fine-.5)));
+      aerieSkyShade=mix(aerieSkyShade,1.-lit,w);
+      return mix(ground,colour,w);
+    }
+    #endif
     // Steep rock as each place wears it. AERIE_ROCK picks the habit: 1 massive granite,
     // 2 flat sandstone, 3 blocky lava, 4 gneiss slabs, 5 folded limestone, 6 sheeted
     // granite, 7 upright schist, 8 stacked flows and scree. All of it is fixed in the
     // world, in metres, and fades before it can shimmer.
     vec3 aerieCrag(vec3 ground,vec3 p,vec3 n,vec3 sun,float woody,float protect){
+      #ifdef LOFOTEN_GNEISS
+      return lofotenGneiss(ground,p,n,sun,protect);
+      #endif
       // Metres of rock under one pixel.
       vec3 across=dFdx(p),down=dFdy(p);
       float px=sqrt(max(dot(across,across),dot(down,down)))*max(aerieRockBias,1.);
@@ -1725,7 +1912,7 @@
       Object.assign(mat.uniforms,params);
       const fieldShader=field?'#define LANDSCAPE_FIELD_PHOTO\n'+field+fieldSample:'';
       const cliffLight=region==='swiss'?'#define EXPOSED_HEADWALL\n#define ALPINE_BEDS\n':region==='lofoten'?'#define EXPOSED_HEADWALL\n':'';
-      const floorLight=region==='labrador'?'#define BERTE_HEATH\n#define AERIE_COVER_HEATH\n'+(window.berteMatSource??''):region==='surry'?'#define AERIE_COVER_BUILT\n':region==='lofoten'?'#define AERIE_COVER_COAST\n':'';
+      const floorLight=region==='labrador'?'#define BERTE_HEATH\n#define AERIE_COVER_HEATH\n'+(window.berteMatSource??''):region==='surry'?'#define AERIE_COVER_BUILT\n':region==='lofoten'?'#define AERIE_COVER_COAST\n#define LOFOTEN_GNEISS\n':'';
       const geology=cliffLight+floorLight+(region==='dixville'?'#define AUTUMN_CANOPY\n':'')+(region==='crater'?'#define CALDERA_WALL\n':'')+(region==='moosehead'?'#define LANDSCAPE_KINEO\n':'')+(region==='canyon'?'#define LANDSCAPE_SANDSTONE\n':'')+(midGround.includes(region)?'#define AERIE_MID\n':'')+(region==='canyon'?'#define AERIE_MID_BOLD\n':'')+(site?'#define LANDSCAPE_APPROACH\n':'')+cragSource(region);
       // A wall the region has already built from its own rock keeps it.
       const held=fragment.includes('float ottRock=')?'*(1.-.96*ottRock)':'';
