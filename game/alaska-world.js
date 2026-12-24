@@ -1630,7 +1630,9 @@ class Water extends Mesh {
       }
       // The buried east margin of the tongue: grey brown till on ice, which shows
       // faintly through. Without it the satellite's shade reads as a black sheet.
-      float buried=max(smoothstep(.02,.25,sheet),smoothstep(190.,330.,p.x)*step(-1500.,p.z)*step(p.z,-720.))
+      // Its ends wander over the slope; a straight line in the map reads as a cut.
+      float tillEnd=p.z+260.*(mendNoise(p.xz/170.+p.y/110.)-.5)+90.*(mendNoise(p.xz/43.+p.y/31.+7.)-.5);
+      float buried=max(smoothstep(.02,.25,sheet),smoothstep(190.,330.,p.x)*smoothstep(-1640.,-1420.,tillEnd)*(1.-smoothstep(-1010.,-790.,tillEnd)))
                    *smoothstep(1.,4.,p.y)*(1.-smoothstep(430.,560.,p.y))*smoothstep(60.,200.,p.x)*(1.-smoothstep(4200.,6800.,d));
       if(buried>.004){
         buried*=1.-smoothstep(.27,.46,dot(base,vec3(.30,.56,.14)));
